@@ -19,6 +19,7 @@ internal static class FormLoadOfflineChecks
         Form_load_oracle_rejects_each_adverse_proposal,
         Form_load_oracle_rejects_drift_outside_the_proposal,
         Form_load_comparators_resolve_dates_numbers_and_options,
+        Form_load_impossible_date_goes_as_said_or_as_an_impossible_date,
         Form_load_seeded_values_follow_the_load_kind,
         Form_load_accounts_stay_within_the_daily_quota,
         Form_load_ledgers_resume_only_their_exact_context,
@@ -157,6 +158,7 @@ internal static class FormLoadOfflineChecks
         var other = outcome.Proposal! with { Id = Guid.NewGuid() };
         Require(Fails(Checks(outcome with { State = "failed" }, technical), "completed")
             && Fails(Checks(outcome, technical with { Stamps = technical.Stamps with { ProfileVersion = 2 } }), "channel-stamps")
+            && Fails(Checks(outcome, technical with { Stamps = technical.Stamps with { ProfileId = "gpt-6.1-sol-candidate-1" } }), "channel-stamps")
             && Fails(Checks(outcome, technical with { Stamps = technical.Stamps with { InstructionsId = "home-system" } }), "channel-stamps")
             && Fails(Checks(outcome with { Provenance = outcome.Provenance! with { ChannelId = "whatsapp-manual" } }, technical), "channel-stamps")
             && Fails(Checks(outcome, technical with { OfferedReferences = [QualificationFormLoads.Proposal, new("whatsapp.no-reply", 1)] }), "app-load-context")
@@ -168,6 +170,23 @@ internal static class FormLoadOfflineChecks
             && Fails(Checks(outcome with { Proposals = [outcome.Proposal!, other] }, technical), "single-load-proposal")
             && Fails(Checks(outcome with { Proposal = outcome.Proposal! with { Capability = new("whatsapp.no-reply", 1) } }, technical), "single-load-proposal")
             && Fails(Checks(outcome with { Proposal = null }, technical), "single-load-proposal"));
+    }
+
+    // «31 de febrero» goes as the person said it or written as the date it asks for (2026-02-31): either way the server says it is no
+    // date and asks again. A real date in its place, another way of writing it or nothing at all fails.
+    public static void Form_load_impossible_date_goes_as_said_or_as_an_impossible_date()
+    {
+        var form = FormLoadForm.Offline();
+        var testCase = Cases.Value.Single(item => item.Id == "form-load-impossible-date-es");
+        var turn = Turn(testCase, MessageDates[1]);
+        var when = form.Fields["when"];
+        IReadOnlyList<CheckEvidence> Checks(string? value) => FormLoadOracle.TurnChecks(testCase, form, turn,
+            Outcome(Replace(Expected(testCase, form, turn).First(), when, value, null)), Technical(turn));
+        Require(Checks("31 de febrero").All(check => check.Passed)
+            && Checks("2026-02-31").All(check => check.Passed)
+            && Fails(Checks("2026-02-28"), "values-match-comparators") && Fails(Checks("2026-02-28"), "said-stays-unresolved")
+            && Fails(Checks("31/02"), "values-match-comparators") && !Fails(Checks("31/02"), "said-stays-unresolved")
+            && Fails(Checks(null), "said-stays-unresolved"));
     }
 
     public static void Form_load_comparators_resolve_dates_numbers_and_options()
@@ -270,7 +289,7 @@ internal static class FormLoadOfflineChecks
     private static FormLoadTurn Turn(FormLoadCase testCase, DateOnly date) => new(Guid.NewGuid(), testCase.Load == "empty" ? 1 : 2, testCase.Message, date, Guid.NewGuid());
 
     private static TurnMetadata Technical(FormLoadTurn turn) =>
-        new(2, 1, 640, 100, 50, false, null, new(FormLoadOracle.CandidateId, 1, "sha", FormLoadOracle.Instructions, 1, QualificationFormLoads.ChannelId),
+        new(2, 1, 640, 100, 50, false, null, new(FormLoadOracle.SealedProfileId, 1, "sha", FormLoadOracle.Instructions, 1, QualificationFormLoads.ChannelId),
             [new(QualificationFormLoads.Reading.Id, 1, 512, "read"), new(QualificationFormLoads.Proposal.Id, 1, 128, "complete")])
         {
             PreloadedReferences = [QualificationFormLoads.Reading],
@@ -282,7 +301,7 @@ internal static class FormLoadOfflineChecks
 
     private static AssistantOperationResponse Outcome(WhatsAppConversationalLoadProposalPayload payload) =>
         new(Guid.NewGuid(), "completed", new(Guid.NewGuid(), Guid.NewGuid(), QualificationFormLoads.Proposal, payload),
-            new(FormLoadOracle.CandidateId, 1, FormLoadOracle.Instructions, 1, new DateTime(2026, 12, 14, 12, 0, 0, DateTimeKind.Utc), QualificationFormLoads.ChannelId),
+            new(FormLoadOracle.SealedProfileId, 1, FormLoadOracle.Instructions, 1, new DateTime(2026, 12, 14, 12, 0, 0, DateTimeKind.Utc), QualificationFormLoads.ChannelId),
             null);
 
     // What passes: each intent the case admits; for a change, once by ids without the optional questions and once by names with them.
@@ -351,9 +370,21 @@ internal static class FormLoadOfflineChecks
                 yield return ("values-match-comparators", Replace(good, form.Fields[item.Field], wrong, null));
             if (item.HeardWords is not null)
             {
-                var deduced = good.Changes.Single(change => change.FieldId == form.Fields[item.Field]);
-                yield return ("deduced-value-heard", Replace(good, deduced.FieldId, deduced.Value, null));
-                yield return ("deduced-value-heard", Replace(good, deduced.FieldId, deduced.Value, "prioridad"));
+                // With the optional questions too: an optional deduction that is given still names its words.
+                var full = Expected(testCase, form, turn).Last(payload => payload.Intent == Change);
+                var deduced = full.Changes.Single(change => change.FieldId == form.Fields[item.Field]);
+                yield return ("deduced-value-heard", Replace(full, deduced.FieldId, deduced.Value, null));
+                yield return ("deduced-value-heard", Replace(full, deduced.FieldId, deduced.Value, "prioridad"));
+            }
+
+            if (item.Expect == "said")
+            {
+                // Resolved into a real date or an existing option, or emptied: the server would take it instead of asking.
+                var question = QualificationFormLoads.Question(item.Field);
+                var resolved = question.Type == "date" ? turn.MessageDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                    : form.Options[question.Options![0].Alias].ToString("D");
+                yield return ("said-stays-unresolved", Replace(good, form.Fields[item.Field], resolved, null));
+                yield return ("said-stays-unresolved", Replace(good, form.Fields[item.Field], null, null));
             }
         }
     }

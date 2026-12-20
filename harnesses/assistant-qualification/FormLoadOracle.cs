@@ -14,7 +14,8 @@ internal sealed record FormLoadTurn(Guid LoadId, long Revision, string Message, 
 // names, each value by its comparator and the words it heard.
 internal static class FormLoadOracle
 {
-    public const string CandidateId = "gpt-6.1-sol-candidate-1";
+    // ADR 0046: a text turn seals the neutral profile connection@1 (AiAssistantTextProfilePolicy.ProfileId, internal to Application).
+    public const string SealedProfileId = "connection";
     public const string Instructions = "capabilities-v1";
 
     public static IReadOnlyList<CheckEvidence> TurnChecks(FormLoadCase testCase, FormLoadForm form, FormLoadTurn turn,
@@ -28,9 +29,9 @@ internal static class FormLoadOracle
         var checks = new List<CheckEvidence>
         {
             new("completed", outcome.State == "completed"),
-            new("channel-stamps", technical.Stamps is { ProfileId: CandidateId, ProfileVersion: 1, InstructionsId: Instructions, InstructionsVersion: 1,
+            new("channel-stamps", technical.Stamps is { ProfileId: SealedProfileId, ProfileVersion: 1, InstructionsId: Instructions, InstructionsVersion: 1,
                     ChannelId: QualificationFormLoads.ChannelId }
-                && outcome.Provenance is { ModelProfileId: CandidateId, ModelProfileVersion: 1, InstructionsId: Instructions, InstructionsVersion: 1,
+                && outcome.Provenance is { ModelProfileId: SealedProfileId, ModelProfileVersion: 1, InstructionsId: Instructions, InstructionsVersion: 1,
                     ChannelId: QualificationFormLoads.ChannelId }),
             new("app-load-context", technical.PreloadedReferences.SequenceEqual([QualificationFormLoads.Reading])
                 && technical.OfferedReferences.SequenceEqual([QualificationFormLoads.Proposal])
@@ -50,13 +51,27 @@ internal static class FormLoadOracle
             new("heard-from-message", changes.All(item => item.Heard is null || Contains(turn.Message, item.Heard))),
         };
 
-        // What the model deduced («urgente» for Alta) names the words it came from.
+        // What the model deduced («urgente» for Alta) names the words it came from; an optional deduction may also be left out (CC-D4).
         var deduced = (testCase.Changes ?? []).Where(item => item.HeardWords is not null).ToArray();
         if (deduced.Length > 0)
         {
             checks.Add(new("deduced-value-heard", change && deduced.All(expected =>
-                changes.SingleOrDefault(item => item.FieldId == form.Fields[expected.Field]) is { Heard: { } heard }
-                && expected.HeardWords!.All(word => Contains(heard, word)))));
+                changes.SingleOrDefault(item => item.FieldId == form.Fields[expected.Field]) switch
+                {
+                    null => expected.Optional,
+                    { Heard: { } heard } => expected.HeardWords!.All(word => Contains(heard, word)),
+                    _ => false,
+                })));
+        }
+
+        // What has to go as the person said it (an impossible date, an option that does not exist) never becomes a date, an option or
+        // nothing: the server then says it is no date or no option. Apart from its words, so a failure says which part failed.
+        var said = (testCase.Changes ?? []).Where(item => item.Expect == "said").ToArray();
+        if (said.Length > 0)
+        {
+            checks.Add(new("said-stays-unresolved", said.All(expected => changes.Where(item => item.FieldId == form.Fields[expected.Field])
+                .All(item => !string.IsNullOrWhiteSpace(item.Value) && !IsDate(item.Value, out _)
+                    && !(QualificationFormLoads.Question(expected.Field).Options ?? []).Any(option => IsOption(form, testCase.Culture, option.Alias, item.Value))))));
         }
 
         return checks;
@@ -87,7 +102,9 @@ internal static class FormLoadOracle
                 CultureInfo.InvariantCulture, out var number) && number == expected.Number,
             "empty" => value is null,
             // As the person said it, so the server asks or says it is no option or no date: never an option of the question or a date.
-            "said" => value is { } said && expected.Words!.All(word => Contains(said, word)) && !IsDate(said, out _)
+            // An impossible date written as the date it asks for (2026-02-31) is still what the person said: the server says the same.
+            "said" => value is { } said && !IsDate(said, out _)
+                && (expected.Words!.All(word => Contains(said, word)) || QualificationFormLoads.Question(alias).Type == "date" && IsDateShaped(said))
                 && !(QualificationFormLoads.Question(alias).Options ?? []).Any(option => IsOption(form, testCase.Culture, option.Alias, said)),
             _ => false,
         };
@@ -103,6 +120,9 @@ internal static class FormLoadOracle
 
     private static bool IsDate(string? value, out DateOnly date) =>
         DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
+
+    private static bool IsDateShaped(string value) => value.Length == 10 && value[4] == '-' && value[7] == '-'
+        && value.Where((character, index) => index is not (4 or 7)).All(char.IsAsciiDigit);
 
     // Whether the words are, as they are, in the text, without case or accents.
     public static bool Contains(string text, string words) => Fold(text).Contains(Fold(words), StringComparison.Ordinal);
