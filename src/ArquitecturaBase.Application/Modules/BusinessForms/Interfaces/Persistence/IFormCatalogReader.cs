@@ -19,6 +19,8 @@ public interface IFormCatalogReader
     Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request, bool canEdit, bool canReadForms,
         CancellationToken cancellationToken, bool canReadRecords = false, bool canReadPersonAttributes = false);
     Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken cancellationToken);
+    /// <summary>The catalog a field takes its values from, without counting its options or its uses (AB-358).</summary>
+    Task<FormCatalogSourceRow?> FindSourceAsync(Guid id, CancellationToken cancellationToken);
     Task<int> CountUsageAsync(Guid catalogId, CancellationToken cancellationToken);
     Task<IReadOnlyList<FormCatalogFieldUsageRow>> ListFieldUsageAsync(Guid catalogId, IReadOnlyCollection<Guid> fieldIds, CancellationToken cancellationToken);
     Task<bool> ExistsSourceUsageAsync(Guid catalogId, CancellationToken cancellationToken);

@@ -37,7 +37,7 @@ internal sealed class FormIssuedCatalogItemRecorder(IFormLibraryReader library, 
         var sources = new Dictionary<Guid, IReadOnlyList<FormCatalogStoredItemRow>>();
         foreach (var sourceId in Sources(catalog.FieldsJson))
         {
-            if (await reader.FindAsync(sourceId, cancellationToken) is not { IsActive: true } source || !FormCatalogKindPolicy.HasItems(source.Kind)) return;
+            if (await reader.FindSourceAsync(sourceId, cancellationToken) is not { IsActive: true } source || !FormCatalogKindPolicy.HasItems(source.Kind)) return;
             sources[sourceId] = await reader.ListAllItemsAsync(sourceId, cancellationToken);
         }
         // A value without its field or a code its source does not have is dropped, as «Completar» does; one that does not fit its field

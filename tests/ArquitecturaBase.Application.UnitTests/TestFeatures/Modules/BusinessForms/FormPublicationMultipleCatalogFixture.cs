@@ -33,6 +33,8 @@ internal sealed class FormPublicationMultipleCatalogFixture : IFormCatalogReader
             null, true, null, null, new(CatalogId), Selection: type == "multiChoice" ? new(1, 3) : null);
     }
 
+    public async Task<FormCatalogSourceRow?> FindSourceAsync(Guid id, CancellationToken ct) =>
+        await FindAsync(id, ct) is { } row ? FormCatalogSourceRow.From(row) : null;
     public Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested(); CatalogReads.Add(id);

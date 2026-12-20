@@ -95,6 +95,8 @@ internal sealed class FormCatalogPreparationFixture : IFormRecordRepository, IFo
             .Select(item => new FormCatalogStoredItemRow(item.Id, item.CatalogId, item.Code, item.TextEs, item.TextEn, item.DetailEs, item.DetailEn, item.Position, item.IsActive, item.Value, item.FieldValuesJson)).ToArray());
     }
     public Action? OnCatalogRead { get; set; }
+    public async Task<FormCatalogSourceRow?> FindSourceAsync(Guid id, CancellationToken ct) =>
+        await FindAsync(id, ct) is { } row ? FormCatalogSourceRow.From(row) : null;
     public Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken ct)
     {
         OnCatalogRead?.Invoke();

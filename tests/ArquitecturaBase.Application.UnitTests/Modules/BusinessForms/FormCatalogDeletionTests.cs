@@ -341,6 +341,7 @@ public sealed class FormCatalogDeletionTests
             throw new NotSupportedException();
         public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListAllItemsAsync(Guid catalogId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListOfferItemsAsync(Guid catalogId, CancellationToken cancellationToken, string? fieldValueContainmentJson = null, int limit = 201) => throw new NotSupportedException();
+        public Task<FormCatalogSourceRow?> FindSourceAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> CountUsageAsync(Guid catalogId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<FormCatalogFieldUsageRow>> ListFieldUsageAsync(Guid catalogId, IReadOnlyCollection<Guid> fieldIds, CancellationToken cancellationToken) => throw new NotSupportedException();

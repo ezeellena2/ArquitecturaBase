@@ -81,6 +81,8 @@ internal sealed class FormCatalogProposalFixture : IFormCatalogRepository, IForm
     public Task<bool> ExistsActiveSampleUserAsync(Guid id, CancellationToken ct) => Task.FromResult(SampleExists);
     public Task<FormCatalogFilterPreviewResponse> FindPreviewAsync(Guid sample, FormCatalogFilterDefinition filters, CancellationToken ct)
     { PreviewReads++; return Task.FromResult(Preview); }
+    public async Task<FormCatalogSourceRow?> FindSourceAsync(Guid id, CancellationToken ct) =>
+        await FindAsync(id, ct) is { } row ? FormCatalogSourceRow.From(row) : null;
     public Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken ct)
     {
         var catalog = Catalogs.SingleOrDefault(value => value.Id == id);

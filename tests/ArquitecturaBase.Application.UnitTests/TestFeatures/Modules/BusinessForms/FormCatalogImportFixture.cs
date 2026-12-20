@@ -224,6 +224,8 @@ internal sealed class FormCatalogImportFixture : IFormCatalogRepository, IFormCa
     public Task RemoveDependentsAsync(Guid catalogId, CancellationToken cancellationToken) => throw new NotSupportedException();
     public void AddItems(IEnumerable<BusinessFormCatalogItem> items) { Assert.True(Work.InTransaction); Items.AddRange(items); }
     public void RemoveItems(IEnumerable<BusinessFormCatalogItem> items) => throw new NotSupportedException();
+    public async Task<FormCatalogSourceRow?> FindSourceAsync(Guid id, CancellationToken ct) =>
+        await FindAsync(id, ct) is { } row ? FormCatalogSourceRow.From(row) : null;
     public Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken ct)
     {
         if (sources.Find(source => source.Id == id) is { } source) return Task.FromResult<FormCatalogStoredRow?>(new(source.Id, source.Key,

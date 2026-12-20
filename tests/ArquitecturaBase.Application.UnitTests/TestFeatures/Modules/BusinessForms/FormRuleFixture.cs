@@ -122,6 +122,8 @@ internal sealed class FormRuleFixture : IFormDraftRepository, IFormRuleRepositor
         new(item.Id, catalogId, item.Code, item.Text["es"]!, item.Text.GetValueOrDefault("en"),
             item.Detail.GetValueOrDefault("es"), item.Detail.GetValueOrDefault("en"), item.Position, item.IsActive);
     public Task<IReadOnlyList<FormCatalogStoredItemRow>> ListOfferItemsAsync(Guid id, CancellationToken ct, string? fieldValueContainmentJson = null, int limit = 201) => throw new NotSupportedException();
+    public async Task<FormCatalogSourceRow?> FindSourceAsync(Guid id, CancellationToken ct) =>
+        await FindAsync(id, ct) is { } row ? FormCatalogSourceRow.From(row) : null;
     public Task<FormCatalogStoredRow?> FindAsync(Guid id,CancellationToken ct) => Task.FromResult(Catalogs.GetValueOrDefault(id));
     public Task<int> CountActiveItemsAsync(Guid catalogId, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<int> CountUsageAsync(Guid id,CancellationToken ct) => throw new NotSupportedException();

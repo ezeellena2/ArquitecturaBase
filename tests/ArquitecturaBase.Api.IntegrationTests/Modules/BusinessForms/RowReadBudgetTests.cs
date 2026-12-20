@@ -32,12 +32,7 @@ public sealed class RowReadBudgetTests(ApiFactory factory, ITestOutputHelper out
 
     // Lo que hoy recorre más filas de una tabla cuando crece lo que la pantalla no muestra, «ruta → tabla», con su ticket: sale
     // de la lista cuando se arregla. Lo que se entrega a .NET no tiene excepciones.
-    private static readonly Dictionary<string, string> KnownGrowth = new(StringComparer.Ordinal)
-    {
-        // Guardar valida la fuente de cada campo con su fila entera, que cuenta todas sus opciones.
-        ["PUT /api/forms/catalogs/{id} (nombre) → BusinessFormCatalogItems"] = "AB-358",
-        ["PUT /api/forms/catalogs/{id} (borrar una opción) → BusinessFormCatalogItems"] = "AB-358",
-    };
+    private static readonly Dictionary<string, string> KnownGrowth = new(StringComparer.Ordinal);
 
     [Fact]
     public async Task A_page_by_its_index_reads_the_same_rows_at_both_volumes_and_a_whole_source_read_grows()

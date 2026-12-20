@@ -153,6 +153,8 @@ internal sealed class FormPersonDataFixture : IFormPersonDataRepository, IFormPe
     public Task RemoveDependentsAsync(Guid catalogId, CancellationToken cancellationToken) => throw new NotSupportedException();
     public void AddItems(IEnumerable<BusinessFormCatalogItem> values) => throw new NotSupportedException();
     public void RemoveItems(IEnumerable<BusinessFormCatalogItem> items) => throw new NotSupportedException();
+    public async Task<FormCatalogSourceRow?> FindSourceAsync(Guid id, CancellationToken cancellationToken) =>
+        await FindAsync(id, cancellationToken) is { } row ? FormCatalogSourceRow.From(row) : null;
     public Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult<FormCatalogStoredRow?>(Source(id) is not { } source ? null : new(
         source.Id, source.Key, source.NameJson, source.DescriptionJson, source.OriginalCulture, source.Kind.ToString(), source.Revision, source.IsActive,
         source.CreatedAtUtc, source.CreatedBy, source.ModifiedAtUtc, source.ModifiedBy, id == Catalog.Id ? 2 : 0));

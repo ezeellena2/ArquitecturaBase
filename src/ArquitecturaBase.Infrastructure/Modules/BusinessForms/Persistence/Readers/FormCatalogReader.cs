@@ -176,6 +176,13 @@ internal sealed partial class FormCatalogReader(ApplicationDbContext dbContext) 
                     FeedRefreshedAtUtc = value.FeedRefreshedAtUtc, FeedFailedAtUtc = value.FeedFailedAtUtc, FeedFailureCode = value.FeedFailureCode })
             .SingleOrDefaultAsync(cancellationToken);
 
+    // AB-358: only the catalog's own row, so validating a source does not grow with its options.
+    public Task<FormCatalogSourceRow?> FindSourceAsync(Guid id, CancellationToken cancellationToken) =>
+        dbContext.Set<BusinessFormCatalog>().AsNoTracking().Where(catalog => catalog.Id == id)
+            .Select(catalog => new FormCatalogSourceRow(catalog.Id, catalog.NameJson, catalog.Kind.ToString(), catalog.Revision,
+                catalog.IsActive, catalog.FiltersJson, catalog.ValueType.ToString(), catalog.FieldsJson, catalog.PresentationJson))
+            .SingleOrDefaultAsync(cancellationToken);
+
     public Task<int> CountActiveItemsAsync(Guid catalogId, CancellationToken cancellationToken) =>
         dbContext.Set<BusinessFormCatalogItem>().AsNoTracking()
             .CountAsync(item => item.CatalogId == catalogId && item.IsActive, cancellationToken);

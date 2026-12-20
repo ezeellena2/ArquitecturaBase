@@ -15,6 +15,8 @@ internal sealed class FormCatalogExportReader : IFormCatalogReader
     public int AllItemsReads { get; private set; }
     public Action? AfterDefinition { get; set; }
     public Action? AfterItems { get; set; }
+    public async Task<FormCatalogSourceRow?> FindSourceAsync(Guid id, CancellationToken ct) =>
+        await FindAsync(id, ct) is { } row ? FormCatalogSourceRow.From(row) : null;
     public Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested(); DefinitionReads++; AfterDefinition?.Invoke();

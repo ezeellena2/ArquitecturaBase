@@ -30,6 +30,7 @@ internal sealed class FormCatalogUsageReader(int usageCount) : IFormCatalogReade
         throw new NotSupportedException();
     public Task<FormCatalogsPageResponse> FindPageAsync(ListFormCatalogsRequest request, bool canEdit, bool canReadForms,
         CancellationToken cancellationToken, bool canReadRecords = false, bool canReadPersonAttributes = false) => throw new NotSupportedException();
+    public Task<FormCatalogSourceRow?> FindSourceAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<FormCatalogStoredRow?> FindAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<FormCatalogDetailSummaryRow> FindDetailSummaryAsync(Guid catalogId, FormCatalogSummaryReadRequest request,
         CancellationToken cancellationToken) => throw new NotSupportedException();

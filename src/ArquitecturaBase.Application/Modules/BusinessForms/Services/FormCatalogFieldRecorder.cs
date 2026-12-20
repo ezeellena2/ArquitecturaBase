@@ -93,7 +93,7 @@ internal sealed class FormCatalogFieldRecorder(IFormCatalogReader reader)
             if (field.SourceCatalogId is not { } sourceId || sourceId == catalog.Id) return FieldErrors.On(FormCatalogErrors.FieldInvalid, $"fields[{resolved.IndexOf(field)}].sourceCatalogId");
             if (!namedOptions.TryGetValue(sourceId, out var named))
             {
-                var source = await reader.FindAsync(sourceId, ct);
+                var source = await reader.FindSourceAsync(sourceId, ct);
                 if (source is null || !source.IsActive || !FormCatalogKindPolicy.HasItems(source.Kind)) return FieldErrors.On(FormCatalogErrors.FieldInvalid, $"fields[{resolved.IndexOf(field)}].sourceCatalogId");
                 namedOptions.Add(sourceId, named = []);
             }
