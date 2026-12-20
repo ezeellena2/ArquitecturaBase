@@ -101,6 +101,64 @@ public sealed class FormPersonAttributeInUseIntegrationTests(ApiFactory factory)
         await AssertStoredAsync(scenario, 1, "Zona");
     }
 
+    // AB-360: guardar los datos de una persona, o el borrador de un formulario que filtra por ellos, sólo lee los atributos, así que
+    // comparte su lock: otro que lee no lo demora, y quien cambia un atributo sí.
+    [Fact]
+    public async Task Saving_a_persons_data_or_a_draft_filtered_by_it_waits_for_an_attribute_change_but_not_for_another_reader()
+    {
+        await using var scenario = await FormRecipientScenario.CreateAsync(factory, Ct);
+        // El borrador deja de filtrar por la zona, para volver a filtrar mientras otro comparte el lock.
+        await scenario.SaveDraftAsync(payload => FormRecipientScenario.DropMatch(payload, scenario.ZoneFieldId), Ct);
+        using var client = scenario.Client();
+        var connectionString = await scenario.ScopeAsync(services => Task.FromResult(
+            services.GetRequiredService<ApplicationDbContext>().Database.GetConnectionString()));
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(Ct);
+        var path = $"/api/forms/person-data/{scenario.MissingId}";
+        object Values(Guid option, long? revision) => new
+        {
+            expectedRevision = revision,
+            values = new Dictionary<string, string> { [scenario.AttributeId.ToString("D")] = option.ToString("D") },
+        };
+
+        await using (var reading = await connection.BeginTransactionAsync(Ct))
+        {
+            await using (var sharedLock = new NpgsqlCommand(SharedAttributesLock, connection, reading))
+            {
+                await sharedLock.ExecuteNonQueryAsync(Ct);
+            }
+
+            using var saved = await client.PutAsJsonAsync(path, Values(scenario.CentralId, null), Ct).WaitAsync(TimeSpan.FromSeconds(15), Ct);
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+            await scenario.SaveDraftAsync(payload => payload["draft"]!["fields"]![0]!["source"] = scenario.Source(), Ct)
+                .WaitAsync(TimeSpan.FromSeconds(15), Ct);
+            await reading.RollbackAsync(Ct);
+        }
+
+        await using var changing = await connection.BeginTransactionAsync(Ct);
+        await using (var attributeLock = new NpgsqlCommand(AttributesLock, connection, changing))
+        {
+            await attributeLock.ExecuteNonQueryAsync(Ct);
+        }
+
+        var saving = client.PutAsJsonAsync(path, Values(scenario.SouthId, 1), Ct);
+        try
+        {
+            Assert.NotNull(await PostgresLockWait.FindBlockedBackendAsync(changing, connection.ProcessID, saving, Ct));
+        }
+        finally
+        {
+            await changing.RollbackAsync(Ct);
+        }
+
+        using var waited = await saving.WaitAsync(TimeSpan.FromSeconds(15), Ct);
+        Assert.Equal(HttpStatusCode.OK, waited.StatusCode);
+        Assert.Equal(new[] { (scenario.DefinitionId, "Pedir repuesto") }, await UsedByAsync(client, scenario));
+    }
+
+    private const string SharedAttributesLock = "SELECT pg_advisory_xact_lock_shared(hashtextextended('forms:person-attributes', 0))";
+    private const string AttributesLock = "SELECT pg_advisory_xact_lock(hashtextextended('forms:person-attributes', 0))";
+
     // Lo guardado del dato Zona (fuente Zonas, salvo otra o texto), con lo que cambie cada caso; confirma borrar los valores para que sólo el uso lo frene.
     private static object Edit(FormRecipientScenario scenario, string type = "Catalog", Guid? sourceCatalogId = null, bool isActive = true, string name = "Zona") => new
     {

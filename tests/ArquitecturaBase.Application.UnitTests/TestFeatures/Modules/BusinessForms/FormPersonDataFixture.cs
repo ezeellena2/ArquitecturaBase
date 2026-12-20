@@ -69,6 +69,7 @@ internal sealed class FormPersonDataFixture : IFormPersonDataRepository, IFormPe
 
     public Task LockDefinitionsAsync(CancellationToken cancellationToken) => Lock("definitions");
     public Task LockAttributesAsync(CancellationToken cancellationToken) => Lock("attributes");
+    public Task LockAttributesForReadingAsync(CancellationToken cancellationToken) => Lock("attributes:shared");
     public Task LockDataAsync(Guid userId, CancellationToken cancellationToken) => Lock("data:" + userId.ToString("N"));
     private Task Lock(string name)
     {

@@ -51,8 +51,9 @@ internal sealed class FormLifecycleFixture : IFormDraftRepository, IFormPublicat
     public Task LockDefinitionAsync(Guid definitionId, CancellationToken ct)
     { Assert.True(UnitOfWork.InTransaction); LockedDefinitions.Add(definitionId); BeforeLock?.Invoke(); return Task.CompletedTask; }
     public Task LockCatalogsAsync(IReadOnlyCollection<Guid> catalogIds, CancellationToken ct) => Task.CompletedTask;
+    public Task LockPersonAttributesForReadingAsync(CancellationToken ct) => throw new NotSupportedException();
     public Task LockDraftSourcesAsync(IReadOnlyCollection<Guid> catalogIds, IReadOnlyCollection<Guid> fixedItemIds,
-        bool usesPersonAttributes, CancellationToken ct) => throw new NotSupportedException();
+        CancellationToken ct) => throw new NotSupportedException();
     public Task<FormDefinitionIdentityRow?> FindIdentityAsync(Guid id, CancellationToken ct) =>
         Task.FromResult(id == Definition.Id ? new FormDefinitionIdentityRow(Definition.NameJson, Definition.Prefix, Definition.Revision) : null);
     public Task<BusinessFormDefinition?> GetAsync(Guid id, CancellationToken ct)

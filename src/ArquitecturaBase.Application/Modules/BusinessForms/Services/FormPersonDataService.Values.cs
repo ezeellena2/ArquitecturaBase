@@ -8,7 +8,8 @@ internal sealed partial class FormPersonDataService
 {
     private async Task<Result<FormPersonDataResponse>> SaveDataCoreAsync(Guid userId, UpdateFormPersonDataRequest request, CancellationToken ct)
     {
-        await repository.LockAttributesAsync(ct);
+        // AB-360: saving one person's data only reads the attributes, so it does not wait for another person's save.
+        await repository.LockAttributesForReadingAsync(ct);
         await repository.LockDataAsync(userId, ct);
         var allowed = await access.CheckValuesAsync(userId, ct);
         if (allowed.IsFailure) return allowed.Error;

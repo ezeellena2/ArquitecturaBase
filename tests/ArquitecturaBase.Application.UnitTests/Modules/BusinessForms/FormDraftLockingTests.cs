@@ -205,8 +205,14 @@ public sealed class FormDraftLockingTests
             return Task.CompletedTask;
         }
 
+        public Task LockPersonAttributesForReadingAsync(CancellationToken ct)
+        {
+            Locks.Add("person-attributes:shared");
+            return Task.CompletedTask;
+        }
+
         public Task LockDraftSourcesAsync(IReadOnlyCollection<Guid> catalogIds, IReadOnlyCollection<Guid> fixedItemIds,
-            bool usesPersonAttributes, CancellationToken ct) => LockCatalogsAsync(catalogIds, ct);
+            CancellationToken ct) => LockCatalogsAsync(catalogIds, ct);
 
         public Task<FormDefinitionIdentityRow?> FindIdentityAsync(Guid id, CancellationToken ct) =>
             Task.FromResult(Definitions.TryGetValue(id, out var definition)

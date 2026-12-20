@@ -107,9 +107,10 @@ internal sealed class FormDraftService(IFormDraftRepository repository, FormDefi
         var matches = sources.SelectMany(source => source.Match ?? []).ToArray();
         var fixedItemIds = matches.Select(match => Guid.TryParse(match.Value, out var id) ? (Guid?)id : null)
             .OfType<Guid>().Distinct().ToArray();
-        var usesPersonAttributes = matches.Any(match => match.PersonAttributeId.HasValue);
-        if (catalogIds.Length > 0 || fixedItemIds.Length > 0 || usesPersonAttributes)
-            await repository.LockDraftSourcesAsync(catalogIds, fixedItemIds, usesPersonAttributes, ct);
+        if (matches.Any(match => match.PersonAttributeId.HasValue))
+            await repository.LockPersonAttributesForReadingAsync(ct);
+        if (catalogIds.Length > 0 || fixedItemIds.Length > 0)
+            await repository.LockDraftSourcesAsync(catalogIds, fixedItemIds, ct);
         var updated = definition!.SetDraft(request.ExpectedRevision ?? 1, request.Name[draft.Culture], FormDraftPolicy.Serialize(request.Name), request.Prefix, draft.Culture,
             FormDraftPolicy.Serialize(draft.SubmitLabel), FormDraftPolicy.Serialize(new FormQuestionSchema(1, draft.Fields, draft.Sections)), FormDraftPolicy.QuestionCount(draft.Fields), creating, request.OfferWhen,
             draft.AppOnly == true, draft.DocumentReading is { } reading ? FormDraftPolicy.Serialize(reading) : null,

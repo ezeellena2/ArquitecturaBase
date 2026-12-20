@@ -20,7 +20,6 @@ internal sealed class FormsTransactionContribution : IModuleArchitectureContribu
     // R8 (ResourceLockKeyTests): lo que cada clave sin recurso protege para todo el módulo, y quién lo cambia.
     private const string FormServices = "ArquitecturaBase.Application.Modules.BusinessForms.Services.";
     private const string FormChannels = "ArquitecturaBase.Application.Modules.BusinessForms.Channels.";
-    private const string PersonAttributesRead = "AB-360";
 
     public IReadOnlyDictionary<string, string> GlobalLocks { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -58,17 +57,6 @@ internal sealed class FormsTransactionContribution : IModuleArchitectureContribu
         .. GlobalLockUse.Of("arca-connection:installation", FormServices, "FormActionEffectService.ExecuteAsync", "FormIssueActionService.ExecuteAsync"),
     ];
 
-    // Leen los datos de personas, sin cambiarlos, bajo su lock exclusivo: guardar los datos de una persona, o el borrador de un
-    // formulario con filtros por persona, pone en fila a todos los demás.
-    public IReadOnlyDictionary<string, string> GlobalLockDebt { get; } =
-        ((string[])
-        [
-            .. GlobalLockUse.Of("forms:person-attributes", FormChannels, "BusinessFormAuthoringProposalChannel.CreateAsync"),
-            .. GlobalLockUse.Of("forms:person-attributes", FormServices,
-                "FormDocumentDraftService.CreateAsync", "FormDraftProposalService.CreateAsync", "FormDraftProposalService.CreateFromChannelAsync",
-                "FormDraftProposalService.CreateFromDocumentsAsync", "FormDraftService.CreateAsync", "FormDraftService.UpdateAsync",
-                "FormLibraryService.AddAsync", "FormPersonDataService.SaveDataAsync"),
-        ]).ToDictionary(entry => entry, _ => PersonAttributesRead, StringComparer.Ordinal);
     // FormRecordReadBatch es un lote de filas (FormRecordStoredRow y FormResponseVersionRow), no una fila.
     // StructuredFormVersionReference es el modelo neutral del puerto de retiro, que el lector devuelve tal cual.
     public IReadOnlyCollection<Type> ReaderOutputExceptions => [typeof(FormRecordReadBatch), typeof(StructuredFormVersionReference)];

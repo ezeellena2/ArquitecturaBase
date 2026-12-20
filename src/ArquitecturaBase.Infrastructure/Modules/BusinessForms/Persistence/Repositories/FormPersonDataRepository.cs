@@ -14,6 +14,9 @@ internal sealed class FormPersonDataRepository(ApplicationDbContext dbContext) :
     public Task LockAttributesAsync(CancellationToken cancellationToken) =>
         dbContext.AcquireAdvisoryLocksAsync([FormAdvisoryLockKeys.PersonAttributes], cancellationToken);
 
+    public Task LockAttributesForReadingAsync(CancellationToken cancellationToken) =>
+        dbContext.AcquireSharedAdvisoryLocksAsync([FormAdvisoryLockKeys.PersonAttributes], cancellationToken);
+
     public Task LockDataAsync(Guid userId, CancellationToken cancellationToken) =>
         dbContext.AcquireAdvisoryLocksAsync([FormAdvisoryLockKeys.PersonData(userId)], cancellationToken);
 

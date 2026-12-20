@@ -9,11 +9,16 @@ namespace ArquitecturaBase.ArchitectureTests;
 /// cambia. Una clave sin recurso (una propiedad o un campo de un tipo de claves, no un método con el id) pone en fila a todo
 /// el sistema, así que cada una se declara con su motivo, y sólo la alcanzan, a través de cualquier ayudante, los casos de
 /// uso declarados. Una lectura nunca la alcanza. <see cref="Modules.BusinessForms.AdvisoryLockKeysTests"/> mira sólo
-/// llamadas directas; ésta sigue el recorrido entero, como el lock global que tomaba el borrado de opciones (A5).
+/// llamadas directas; ésta sigue el recorrido entero, como el lock global que tomaba el borrado de opciones (A5). Quien sólo
+/// lee lo que la clave protege la comparte (pg_advisory_xact_lock_shared): espera a quien la toma para cambiarlo, pero no a
+/// otro lector, así que no cuenta (AB-360).
 /// </summary>
 public sealed class ResourceLockKeyTests
 {
     private const string CoreKeys = "ArquitecturaBase.Infrastructure.Persistence.Extensions.AdvisoryLockKeys";
+    // Lo que toma una clave, por el nombre del método de AdvisoryLockExtensions que llama el recorrido.
+    private const string SharedMode = "(shared)";
+    private const string ExclusiveMode = "(exclusive)";
     private static readonly Assembly Application = Assembly.Load("ArquitecturaBase.Application");
     private static readonly Assembly Infrastructure = Assembly.Load("ArquitecturaBase.Infrastructure");
 
@@ -24,6 +29,18 @@ public sealed class ResourceLockKeyTests
     public void A_key_without_a_resource_is_found_and_a_key_built_from_an_id_is_not()
     {
         Assert.Equal(["control:everything"], GlobalKeys([typeof(ControlLockKeys)]).Select(key => key.Text));
+    }
+
+    [Fact]
+    public void A_path_that_only_shares_a_key_is_not_a_taker_and_one_that_also_takes_a_lock_alone_is()
+    {
+        var keys = GlobalKeys([typeof(ControlLockKeys)]).ToDictionary(key => key.Member, key => key.Text, StringComparer.Ordinal);
+
+        var takers = ExclusiveTakers(typeof(ResourceLockKeyTests).Assembly, keys)
+            .Where(taker => taker.Owner == typeof(ControlLockTakers).FullName)
+            .Select(taker => $"{taker.Method} {taker.Member}").Order(StringComparer.Ordinal);
+
+        Assert.Equal(["ShareAndTakeAnother control:everything", "TakeAlone control:everything"], takers);
     }
 
     [Fact]
@@ -93,14 +110,7 @@ public sealed class ResourceLockKeyTests
     private static Dictionary<string, SortedSet<string>> UseCasesReachingGlobalLocks()
     {
         var keys = GlobalKeys(KeyTypes()).ToDictionary(key => key.Member, key => key.Text, StringComparer.Ordinal);
-        var texts = keys.Values.ToHashSet(StringComparer.Ordinal);
-        var takers = CallSites.MembersReadOnPublicPaths(Infrastructure, operand => operand switch
-        {
-            FieldReference or MethodReference when operand is MemberReference { DeclaringType: { } owner } member
-                && keys.TryGetValue(owner.GetElementType().FullName + "::" + member.Name, out var text) => text,
-            string literal when texts.Contains(literal) => literal,
-            _ => null,
-        });
+        var takers = ExclusiveTakers(Infrastructure, keys);
         var calls = CallSites.ProjectCallsOnPublicPaths(Application);
         var result = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
 
@@ -146,6 +156,28 @@ public sealed class ResourceLockKeyTests
         }
 
         return result;
+    }
+
+    // Los recorridos públicos que leen una clave sin recurso (miembro → texto), salvo el que sólo la comparte: llama a
+    // AcquireSharedAdvisoryLocksAsync y nunca a AcquireAdvisoryLocksAsync ni a TryAcquireAdvisoryLockAsync. Uno que también toma
+    // otra clave sola cuenta, porque no se sabe cuál es cuál.
+    private static IReadOnlyList<CallSites.MemberRead> ExclusiveTakers(Assembly assembly, IReadOnlyDictionary<string, string> keys)
+    {
+        var texts = keys.Values.ToHashSet(StringComparer.Ordinal);
+        var reads = CallSites.MembersReadOnPublicPaths(assembly, operand => operand switch
+        {
+            MethodReference { Name: "AcquireSharedAdvisoryLocksAsync" } => SharedMode,
+            MethodReference { Name: "AcquireAdvisoryLocksAsync" or "TryAcquireAdvisoryLockAsync" } => ExclusiveMode,
+            FieldReference or MethodReference when operand is MemberReference { DeclaringType: { } owner } member
+                && keys.TryGetValue(owner.GetElementType().FullName + "::" + member.Name, out var text) => text,
+            string literal when texts.Contains(literal) => literal,
+            _ => null,
+        });
+        var onlyShared = reads.GroupBy(read => (read.Owner, read.Method))
+            .Where(path => path.Any(read => read.Member == SharedMode) && path.All(read => read.Member != ExclusiveMode))
+            .Select(path => path.Key)
+            .ToHashSet();
+        return [.. reads.Where(read => texts.Contains(read.Member) && !onlyShared.Contains((read.Owner, read.Method)))];
     }
 
     // Los métodos de interfaz de Application que implementa ese método de ese tipo.
@@ -219,4 +251,24 @@ file static class ControlLockKeys
     public static string Everything => "control:everything";
 
     public static string Resource(Guid id) => $"control:resource:{id:N}";
+}
+
+// Control only, never executed: who takes the key of the whole system alone, who only shares it, and who shares it but also
+// takes another key alone.
+file static class ControlLockTakers
+{
+    public static Task TakeAlone() => ControlAdvisoryLocks.AcquireAdvisoryLocksAsync([ControlLockKeys.Everything]);
+
+    public static Task Share() => ControlAdvisoryLocks.AcquireSharedAdvisoryLocksAsync([ControlLockKeys.Everything]);
+
+    public static Task ShareAndTakeAnother() => Task.WhenAll(
+        ControlAdvisoryLocks.AcquireSharedAdvisoryLocksAsync([ControlLockKeys.Everything]),
+        ControlAdvisoryLocks.AcquireAdvisoryLocksAsync([ControlLockKeys.Resource(Guid.Empty)]));
+}
+
+file static class ControlAdvisoryLocks
+{
+    public static Task AcquireAdvisoryLocksAsync(IEnumerable<string> keys) => Task.FromResult(keys);
+
+    public static Task AcquireSharedAdvisoryLocksAsync(IEnumerable<string> keys) => Task.FromResult(keys);
 }

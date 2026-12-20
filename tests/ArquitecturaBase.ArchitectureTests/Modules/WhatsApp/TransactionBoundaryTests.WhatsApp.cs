@@ -45,12 +45,6 @@ internal sealed class WhatsAppTransactionContribution : IModuleArchitectureContr
             "WhatsAppAssistantDispatchService.CompleteAsync", "WhatsAppAssistantDocumentService.ProcessTapAsync"),
     ];
 
-    // Como el borrador de un formulario, lee los datos de personas bajo su lock exclusivo (deuda de Formularios).
-    public IReadOnlyDictionary<string, string> GlobalLockDebt { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["forms:person-attributes ← " + WhatsAppServices + "WhatsAppAssistantAuthoringService.ProcessTapAsync"] = "AB-360",
-    };
-
     public IReadOnlyCollection<string> LockPrefixes => ["whatsapp-contact:user:", "whatsapp-contact:wa:", "whatsapp-message:", "whatsapp-flow:", "whatsapp-form-action:",
         "whatsapp-assistant-agent:"];
 

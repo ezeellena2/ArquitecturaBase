@@ -27,11 +27,12 @@ internal sealed class FormDraftRepository(
             ? Task.CompletedTask
             : dbContext.AcquireAdvisoryLocksAsync([.. catalogIds.Distinct().Order().Select(FormAdvisoryLockKeys.Catalog)], cancellationToken);
 
+    public Task LockPersonAttributesForReadingAsync(CancellationToken cancellationToken) =>
+        dbContext.AcquireSharedAdvisoryLocksAsync([FormAdvisoryLockKeys.PersonAttributes], cancellationToken);
+
     public async Task LockDraftSourcesAsync(IReadOnlyCollection<Guid> catalogIds, IReadOnlyCollection<Guid> fixedItemIds,
-        bool usesPersonAttributes, CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
-        if (usesPersonAttributes)
-            await dbContext.AcquireAdvisoryLocksAsync([FormAdvisoryLockKeys.PersonAttributes], cancellationToken);
         if (fixedItemIds.Count > 0)
         {
             var optionCatalogIds = await dbContext.Set<BusinessFormCatalogItem>()

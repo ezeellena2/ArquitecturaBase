@@ -7,8 +7,10 @@ public interface IFormDraftRepository
     Task LockDefinitionsAsync(CancellationToken cancellationToken);
     Task LockDefinitionAsync(Guid definitionId, CancellationToken cancellationToken);
     Task LockCatalogsAsync(IReadOnlyCollection<Guid> catalogIds, CancellationToken cancellationToken);
+    /// <summary>A draft that filters by a person's data only reads the attributes: it shares their lock (AB-360).</summary>
+    Task LockPersonAttributesForReadingAsync(CancellationToken cancellationToken);
     Task LockDraftSourcesAsync(IReadOnlyCollection<Guid> catalogIds, IReadOnlyCollection<Guid> fixedItemIds,
-        bool usesPersonAttributes, CancellationToken cancellationToken);
+        CancellationToken cancellationToken);
     Task<FormDefinitionIdentityRow?> FindIdentityAsync(Guid id, CancellationToken cancellationToken);
     Task<BusinessFormDefinition?> GetAsync(Guid id, CancellationToken cancellationToken);
     Task<BusinessFormDraftChange?> GetChangeAsync(Guid actor, Guid requestId, CancellationToken cancellationToken);

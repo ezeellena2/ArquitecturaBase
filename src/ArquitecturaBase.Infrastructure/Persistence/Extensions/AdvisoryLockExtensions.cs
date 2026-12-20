@@ -77,6 +77,25 @@ internal static class AdvisoryLockExtensions
     }
 
     /// <summary>
+    /// Como <see cref="AcquireAdvisoryLocksAsync"/>, pero compartido: pg_advisory_xact_lock_shared. Para quien sólo lee lo que la
+    /// clave protege: no espera a otro que la comparte, sólo a quien la tiene exclusiva para cambiarlo, y lo hace esperar (AB-360).
+    /// </summary>
+    public static async Task AcquireSharedAdvisoryLocksAsync(
+        this DbContext dbContext,
+        IEnumerable<string> keys,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        dbContext.RequireTransaction();
+
+        foreach (var key in keys.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            await dbContext.Database.ExecuteSqlAsync(
+                $"SELECT pg_advisory_xact_lock_shared(hashtextextended({key}, 0))", cancellationToken);
+        }
+    }
+
+    /// <summary>
     /// Como <see cref="AcquireAdvisoryLocksAsync"/> con una sola clave, pero sin esperar: pg_try_advisory_xact_lock. True si
     /// lo tomó, y entonces dura lo que la transacción; false si otra transacción lo tiene. Para un trabajo de fondo que,
     /// si encuentra a otra copia en lo mismo, no tiene nada que hacer (N16).

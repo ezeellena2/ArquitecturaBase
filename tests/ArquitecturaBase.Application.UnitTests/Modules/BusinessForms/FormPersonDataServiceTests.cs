@@ -341,7 +341,8 @@ public sealed class FormPersonDataServiceTests
         Assert.Single(fixture.Data);
         Assert.Equal(1, fixture.Work.Commits);
         Assert.Equal(CommitPolicy.OnSuccess, fixture.Work.LastPolicy);
-        Assert.Equal(["attributes", "data:" + fixture.Subject.ToString("N"), "catalog:" + fixture.Catalog.Id.ToString("N")], fixture.Events.Take(3));
+        // AB-360: saving one person's data shares the attributes lock, so another person's save does not wait for it.
+        Assert.Equal(["attributes:shared", "data:" + fixture.Subject.ToString("N"), "catalog:" + fixture.Catalog.Id.ToString("N")], fixture.Events.Take(3));
     }
 
     [Fact]
