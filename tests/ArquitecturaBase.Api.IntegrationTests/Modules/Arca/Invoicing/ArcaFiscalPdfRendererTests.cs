@@ -8,7 +8,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.Arca.Invoicing;
 
 /// <summary>
 /// El PDF fiscal sin Docker: un A4 con las fuentes del módulo, los renglones que no entran siguen en otra hoja, y el nombre y el
-/// domicilio del receptor se parten en renglones sin perder nada.
+/// domicilio del emisor y del receptor se parten en renglones sin perder nada.
 /// </summary>
 public sealed partial class ArcaFiscalPdfRendererTests
 {
@@ -55,6 +55,27 @@ public sealed partial class ArcaFiscalPdfRendererTests
         {
             ServiceFrom = new DateOnly(2026, 11, 1), ServiceTo = new DateOnly(2026, 11, 30), PaymentDueOn = new DateOnly(2026, 12, 10),
         })));
+    }
+
+    [Fact]
+    public void The_issuer_name_and_address_are_printed_whole_without_ellipsis()
+    {
+        const string name = "Sociedad Anónima de Servicios Generales, Transportes y Mantenimiento Integral del Litoral";
+        const string address = "Avenida de los Constituyentes 4580, Piso 12, Oficina B, Barrio Parque Industrial Norte, Ciudad Ejemplo, PROVINCIA";
+        var document = Document(2) with { IssuerName = name, IssuerAddress = address };
+
+        using var regular = ArcaFiscalPdfRenderer.LoadFont("PublicSans-Regular.ttf");
+        using var bold = ArcaFiscalPdfRenderer.LoadFont("PublicSans-Bold.ttf");
+        using var title = new SKFont(bold, ArcaFiscalPdfRenderer.TitleSize);
+        using var body = new SKFont(regular, ArcaFiscalPdfRenderer.BodySize);
+        var (nameLines, addressLines) = ArcaFiscalPdfRenderer.IssuerLines(document, title, body);
+
+        Assert.True(nameLines.Count > 1);
+        Assert.True(addressLines.Count > 1);
+        Assert.DoesNotContain(nameLines.Concat(addressLines), line => line.Contains('…', StringComparison.Ordinal));
+        Assert.Equal(name, string.Join(' ', nameLines));
+        Assert.Equal(address, string.Join(' ', addressLines));
+        Assert.Equal(1, Pages(new ArcaFiscalPdfRenderer().Render(document)));
     }
 
     [Fact]

@@ -29,6 +29,11 @@ internal sealed class ArcaFiscalPdfRenderer : IArcaFiscalPdfRenderer
     private const float ReceiverRow = 14;
     private const float ReceiverWidth = Right - Width / 2 - 12;
     internal const float BodySize = 9;
+    internal const float TitleSize = 13;
+    private const float IssuerWidth = Width / 2 - Margin - 40;
+    private const float IssuerTitleRow = 15;
+    private const float IssuerRow = 12;
+    private const float HeaderHeight = 104;
 
     public byte[] Render(ArcaFiscalDocument document)
     {
@@ -44,6 +49,13 @@ internal sealed class ArcaFiscalPdfRenderer : IArcaFiscalPdfRenderer
 
         return output.ToArray();
     }
+
+    /// <summary>
+    /// El nombre y el domicilio del emisor partidos por palabras, como los del receptor: son datos fiscales del comprobante
+    /// (RG 1415) y no se recortan (AUD-06). El encabezado crece con ellos.
+    /// </summary>
+    internal static (List<string> Name, List<string> Address) IssuerLines(ArcaFiscalDocument document, SKFont title, SKFont body) =>
+        (Wrap(document.IssuerName, title, IssuerWidth), Wrap(document.IssuerAddress, body, IssuerWidth));
 
     /// <summary>
     /// Los renglones de la columna derecha del recuadro del receptor, con la fuente del cuerpo: el nombre y el domicilio partidos
@@ -120,7 +132,7 @@ internal sealed class ArcaFiscalPdfRenderer : IArcaFiscalPdfRenderer
             small = new SKFont(regular, 7.5f);
             smallStrong = new SKFont(bold, 7.5f);
             strong = new SKFont(bold, 9);
-            title = new SKFont(bold, 13);
+            title = new SKFont(bold, TitleSize);
             letter = new SKFont(bold, 30);
         }
 
@@ -177,16 +189,22 @@ internal sealed class ArcaFiscalPdfRenderer : IArcaFiscalPdfRenderer
             canvas.DrawRect(Margin, Margin, Right - Margin, 18, stroke);
             Center(strong, "ORIGINAL", Width / 2, Margin + 12.5f);
             var top = Margin + 18;
-            canvas.DrawRect(Margin, top, Right - Margin, 104, stroke);
+            // El emisor ocupa los renglones que haga falta (AUD-06): con un renglón de cada uno, la altura de siempre.
+            var (name, address) = IssuerLines(document, title, body);
+            var addressTop = 36 + (name.Count - 1) * IssuerTitleRow;
+            var taxStatusTop = addressTop + 14 + (Math.Max(1, address.Count) - 1) * IssuerRow;
+            var sheetTop = Math.Max(96, taxStatusTop + 14);
+            var height = Math.Max(HeaderHeight, (page > 1 ? sheetTop : taxStatusTop) + 8);
+            canvas.DrawRect(Margin, top, Right - Margin, height, stroke);
             var middle = Width / 2;
             canvas.DrawRect(middle - 26, top, 52, 50, stroke);
             Center(letter, document.ClassLetter, middle, top + 32);
             Center(small, document.TypeCode, middle, top + 44);
-            canvas.DrawLine(middle, top + 50, middle, top + 104, stroke);
+            canvas.DrawLine(middle, top + 50, middle, top + height, stroke);
 
-            Text(title, Fit(document.IssuerName, title, middle - Margin - 40), Margin + 8, top + 20);
-            Text(body, Fit(document.IssuerAddress, body, middle - Margin - 40), Margin + 8, top + 36);
-            Text(body, document.IssuerTaxStatus, Margin + 8, top + 50);
+            for (var index = 0; index < name.Count; index++) Text(title, name[index], Margin + 8, top + 20 + index * IssuerTitleRow);
+            for (var index = 0; index < address.Count; index++) Text(body, address[index], Margin + 8, top + addressTop + index * IssuerRow);
+            Text(body, document.IssuerTaxStatus, Margin + 8, top + taxStatusTop);
 
             var x = middle + 34;
             Text(title, document.Title, x, top + 20);
@@ -195,8 +213,8 @@ internal sealed class ArcaFiscalPdfRenderer : IArcaFiscalPdfRenderer
             Text(body, $"CUIT: {document.IssuerCuit}", x, top + 66);
             if (document.GrossIncomeNumber is { } grossIncome) Text(body, $"Ingresos brutos: {grossIncome}", x, top + 80);
             if (document.ActivityStartOn is { } start) Text(body, $"Inicio de actividades: {Date(start)}", x, top + 94);
-            if (page > 1) Text(small, $"Hoja {page}", Margin + 8, top + 96);
-            return top + 104;
+            if (page > 1) Text(small, $"Hoja {page}", Margin + 8, top + sheetTop);
+            return top + height;
         }
 
         /// <summary>
@@ -300,13 +318,5 @@ internal sealed class ArcaFiscalPdfRenderer : IArcaFiscalPdfRenderer
         private void Center(SKFont font, string text, float x, float baseline) => canvas.DrawText(text, x, baseline, SKTextAlign.Center, font, ink);
 
         private void Number(SKFont font, string text, float right, float baseline) => canvas.DrawText(text, right, baseline, SKTextAlign.Right, font, ink);
-
-        private static string Fit(string text, SKFont font, float width)
-        {
-            if (font.MeasureText(text) <= width) return text;
-            var cut = text;
-            while (cut.Length > 1 && font.MeasureText(cut + "…") > width) cut = cut[..^1];
-            return cut.TrimEnd() + "…";
-        }
     }
 }

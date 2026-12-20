@@ -351,7 +351,7 @@ misma cola. Lo que falta probar con ARCA real está en [verificación y producci
   El nombre y el
   domicilio del receptor son datos fiscales y
   no se recortan: se parten por palabras en los renglones que hagan falta y el recuadro del receptor crece con ellos, con el
-  período debajo.
+  período debajo. Los del emisor tampoco (RG 1415, AUD-06): se parten igual y el encabezado crece con ellos.
 - **PDF de la A y la B:** la A muestra precios sin IVA con su alícuota y, arriba del pie, el neto gravado, el IVA de cada
   alícuota y lo exento o no gravado; a un monotributista (6, 13 y 16) lleva la leyenda del art. 20 de la RG 5003. La B
   muestra los precios con el IVA incluido; a un exento, un no alcanzado o un consumidor final (4, 15 y 5) lleva abajo a la
