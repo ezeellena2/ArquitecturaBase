@@ -392,3 +392,20 @@ jobs:
       package-run-id: ${{ github.run_id }}
       skip-superseded: true
     secrets: inherit
+
+  # Con dev apagado, la corrida verde igual sube su imagen con la identidad de dev, sin tocar la instalación: un cliente
+  # sólo publica una imagen que ya esté en el registry (AB-369, AB-418).
+  push-image:
+    name: Subir la imagen con dev apagado
+    needs: build
+    if: github.ref == 'refs/heads/main' && vars.DEV_DEPLOY_ENABLED != 'true' && !inputs.ticket
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    uses: ./.github/workflows/publish-azure.yml
+    with:
+      environment: dev
+      package-run-id: ${{ github.run_id }}
+      only-push-image: true
+    secrets: inherit

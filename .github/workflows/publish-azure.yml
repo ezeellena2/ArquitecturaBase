@@ -24,6 +24,11 @@ on:
         required: false
         type: boolean
         default: false
+      only-push-image:
+        description: Sólo subir la imagen del paquete al registry, sin tocar la instalación (dev apagado, AB-418).
+        required: false
+        type: boolean
+        default: false
 
 defaults:
   run:
@@ -31,7 +36,7 @@ defaults:
 
 jobs:
   publish:
-    name: Publicar en ${{ inputs.environment }}
+    name: ${{ inputs.only-push-image && 'Subir la imagen al registry' || format('Publicar en {0}', inputs.environment) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: ${{ inputs.environment }}
@@ -78,20 +83,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FRONTEND_TOKEN: ${{ secrets.FRONTEND_READ_TOKEN || github.token }}
           SKIP_SUPERSEDED: ${{ inputs.skip-superseded }}
+          ONLY_PUSH_IMAGE: ${{ inputs.only-push-image }}
         run: |
-          if [[ "$SKIP_SUPERSEDED" != true ]]; then
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-            exit 0
+          # deploy: subir (dev) y fijar la imagen. install: además migrar y cambiar la revisión de la instalación.
+          if [[ "$ONLY_PUSH_IMAGE" == true && "$ENVIRONMENT" != dev ]]; then
+            echo "::error::Sólo dev sube imágenes al registry (AB-369)."
+            exit 1
           fi
-          backend_sha=$(jq -r .backend package/manifest.json)
-          frontend_sha=$(jq -r .frontend package/manifest.json)
-          backend_head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          frontend_head=$(GH_TOKEN="$FRONTEND_TOKEN" gh api "repos/$FRONTEND_REPOSITORY/commits/main" --jq .sha)
-          if [[ "$backend_sha" != "$backend_head" || "$frontend_sha" != "$frontend_head" ]]; then
-            echo "deploy=false" >> "$GITHUB_OUTPUT"
-            echo "### Despliegue omitido: hay cambios más recientes en main." >> "$GITHUB_STEP_SUMMARY"
+          deploy=true
+          if [[ "$SKIP_SUPERSEDED" == true ]]; then
+            backend_sha=$(jq -r .backend package/manifest.json)
+            frontend_sha=$(jq -r .frontend package/manifest.json)
+            backend_head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+            frontend_head=$(GH_TOKEN="$FRONTEND_TOKEN" gh api "repos/$FRONTEND_REPOSITORY/commits/main" --jq .sha)
+            if [[ "$backend_sha" != "$backend_head" || "$frontend_sha" != "$frontend_head" ]]; then
+              deploy=false
+              echo "### Despliegue omitido: hay cambios más recientes en main." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
+          if [[ "$ONLY_PUSH_IMAGE" == true ]]; then
+            echo "install=false" >> "$GITHUB_OUTPUT"
+            echo "### Sólo se sube la imagen: dev está apagado y ninguna instalación cambia." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            echo "install=$deploy" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Validar configuración sin mostrar valores
@@ -115,7 +130,7 @@ jobs:
       # Antes de cambiar algo en Azure: sin Readiness, la revisión nueva recibe tráfico aunque no tenga base. Sin Redis lo
       # recibe igual, con /health en Degraded (ADR 0032).
       - name: Exigir los probes de la Container App
-        if: steps.current.outputs.deploy == 'true'
+        if: steps.current.outputs.install == 'true'
         run: |
           refs=$(az containerapp show --resource-group "$AZURE_RESOURCE_GROUP" \
             --name "$AZURE_CONTAINER_APP" --query "properties.template.containers[0].env[].{name:name,ref:secretRef}" --output json)
@@ -140,7 +155,7 @@ jobs:
           done
 
       - name: Probar y comprobar la compatibilidad del turno de WhatsApp
-        if: steps.current.outputs.deploy == 'true'
+        if: steps.current.outputs.install == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -172,7 +187,7 @@ jobs:
             node .github/workflows/publish-azure.mjs image
 
       - name: Abrir acceso temporal para migraciones
-        if: steps.current.outputs.deploy == 'true'
+        if: steps.current.outputs.install == 'true'
         id: firewall
         # az 2.93 renombró los argumentos (el servidor pasó a --server-name y la regla a --name): se usa la forma que
         # entiende la CLI del runner, que cambia de versión sin aviso.
@@ -189,7 +204,7 @@ jobs:
             --start-ip-address "$runner_ip" --end-ip-address "$runner_ip" --output none
 
       - name: Aplicar migraciones
-        if: steps.current.outputs.deploy == 'true'
+        if: steps.current.outputs.install == 'true'
         env:
           ConnectionStrings__appdb: Host=localhost;Database=design;Username=design;Password=design
           ConnectionStrings__cache: localhost:6379,abortConnect=false
@@ -206,7 +221,7 @@ jobs:
           package/efbundle --connection "$connection" -- --environment Development
 
       - name: Cerrar acceso temporal incluso ante fallas
-        if: always() && steps.firewall.outcome != 'skipped' && steps.current.outputs.deploy == 'true'
+        if: always() && steps.firewall.outcome != 'skipped' && steps.current.outputs.install == 'true'
         run: |
           rule="gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           if az postgres flexible-server firewall-rule delete --help | grep -q -- '--rule-name'; then
@@ -218,7 +233,7 @@ jobs:
             --yes --output none
 
       - name: Crear revisión de la aplicación
-        if: success() && steps.current.outputs.deploy == 'true'
+        if: success() && steps.current.outputs.install == 'true'
         id: revision
         env:
           IMAGE: ${{ steps.image.outputs.target }}
@@ -226,7 +241,7 @@ jobs:
         run: node .github/workflows/publish-azure.mjs
 
       - name: Esperar revisión nueva lista
-        if: steps.current.outputs.deploy == 'true'
+        if: steps.current.outputs.install == 'true'
         env:
           EXPECTED_REVISION: ${{ steps.revision.outputs.name }}
         run: |
@@ -245,7 +260,7 @@ jobs:
 
       # El origen es el issuer configurado: el dominio propio de un cliente, o el FQDN de Azure mientras no lo tenga.
       - name: Comprobar salud, web y autenticación desde Internet
-        if: steps.current.outputs.deploy == 'true'
+        if: steps.current.outputs.install == 'true'
         id: smoke
         env:
           IMAGE: ${{ steps.image.outputs.target }}
@@ -274,7 +289,7 @@ jobs:
       # cliente se apunta a su instalación; el de dev queda como lo dejó el titular (whatsapp-en-local.md). Sólo se cambia
       # si no coincide, y Meta lo verifica contra la revisión que acaba de quedar lista.
       - name: Apuntar el webhook del número de WhatsApp a esta instalación
-        if: steps.current.outputs.deploy == 'true' && inputs.whatsapp-webhook-override
+        if: steps.current.outputs.install == 'true' && inputs.whatsapp-webhook-override
         env:
           ORIGIN: ${{ steps.smoke.outputs.origin }}
           GRAPH_API_VERSION: v25.0 # la de WhatsApp:GraphApiVersion en appsettings.json

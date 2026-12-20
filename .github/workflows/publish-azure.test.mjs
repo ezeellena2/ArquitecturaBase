@@ -29,6 +29,22 @@ test('each API replica starts a private broker and keeps the installation identi
   assert.ok(startup.includes('listeners.tcp = none'));
 });
 
+test('with dev deploys off, a green run still pushes its image without touching dev', () => {
+  const build = readFileSync(new URL('./deploy.yml', import.meta.url), 'utf8');
+  const publish = readFileSync(new URL('./publish-azure.yml', import.meta.url), 'utf8');
+  const step = name => publish.slice(publish.indexOf(`- name: ${name}`)).split('\n      - name:')[0];
+  assert.ok(/vars\.DEV_DEPLOY_ENABLED != 'true'[\s\S]*?environment: dev[\s\S]*?only-push-image: true/.test(build),
+    'With dev deploys off, deploy.yml should still push the image of a green run.');
+  assert.ok(step('Subir la imagen al registry').includes("steps.current.outputs.deploy == 'true'"));
+  assert.ok(step('Fijar la imagen por su huella').includes("steps.current.outputs.deploy == 'true'"));
+  for (const name of ['Exigir los probes de la Container App', 'Abrir acceso temporal para migraciones',
+    'Aplicar migraciones', 'Crear revisión de la aplicación', 'Esperar revisión nueva lista',
+    'Comprobar salud, web y autenticación desde Internet']) {
+    assert.ok(step(name).includes("steps.current.outputs.install == 'true'"), `${name} should not run when only pushing.`);
+  }
+  assert.ok(publish.includes('Sólo dev sube imágenes'), 'Only dev may push an image, also when only pushing.');
+});
+
 test('reapplying infrastructure keeps the existing key reference', () => {
   const provisioner = readFileSync(new URL('../../docs/deploy/provision-azure.sh', import.meta.url), 'utf8');
   assert.ok(/login_code_hash_ref=\$\(az containerapp show[\s\S]*?HashKey'\]\.secretRef/.test(provisioner),

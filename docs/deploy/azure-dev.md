@@ -241,7 +241,7 @@ Si llegan muchos pushes, GitHub ejecuta uno y conserva el último pendiente; no 
 
 Una falla después de migrar no deshace el esquema; una falla del smoke tampoco revierte por sí sola la revisión. En dev inspeccionamos el estado y corregimos. Single mantiene la revisión anterior hasta que la nueva cumple readiness, pero exige probes bien configurados y no resuelve compatibilidad de migraciones. [Revisiones de Container Apps](https://learn.microsoft.com/en-us/azure/container-apps/revisions).
 
-Para pausar futuros despliegues, DEV_DEPLOY_ENABLED=false en ambos repos. Esto no detiene la aplicación ni elimina cargos. Los recursos viven hasta detenerlos o eliminarlos expresamente.
+Para pausar futuros despliegues, DEV_DEPLOY_ENABLED=false en ambos repos. Esto no detiene la aplicación ni elimina cargos. Cada corrida verde igual sube su imagen al registry (`push-image`, AB-418), para que un cliente pueda publicarla con «Publicar un paquete probado». Los recursos viven hasta detenerlos o eliminarlos expresamente.
 
 ## Comprobaciones todavía externas
 
