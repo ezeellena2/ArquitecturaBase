@@ -5,6 +5,7 @@ using ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Connecti
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Persistence.Registry;
 using ArquitecturaBase.Application.Modules.Arca.Models.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Models.Registry;
+using ArquitecturaBase.Domain.Modules.Arca;
 using ArquitecturaBase.Domain.Modules.Arca.Registry;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -75,6 +76,23 @@ public sealed class ArcaRegistryServiceDefinitionTests(ApiFactory factory) : IDi
         {
             var check = await CheckAsync(certificate);
             Assert.Equal((ArcaServiceCheckStatus.Failed, "registry.withoutData"), (check.Status, check.FailureCode));
+            Assert.Null(await FindCompanyAsync(certificate));
+        }
+        finally
+        {
+            await ArcaPersistenceScenario.RemoveConnectionAsync(factory);
+        }
+    }
+
+    [Fact]
+    public async Task The_connection_test_does_not_save_the_company_vat_condition_from_a_constancia_with_errors()
+    {
+        Arca().Person = FakeArca.Company with { TaxIds = [], RegimeErrors = ["El régimen general no se pudo informar"] };
+        var certificate = await ArcaPersistenceScenario.AddActiveCertificateAsync(factory, authority);
+        try
+        {
+            var check = await CheckAsync(certificate);
+            Assert.Equal((ArcaServiceCheckStatus.Failed, ArcaRegistryErrors.VatConditionUnclear.Code), (check.Status, check.FailureCode));
             Assert.Null(await FindCompanyAsync(certificate));
         }
         finally

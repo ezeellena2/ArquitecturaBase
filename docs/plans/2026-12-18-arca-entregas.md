@@ -23,7 +23,7 @@ La [verificación de la auditoría](../reviews/2026-12-20-verificacion-auditoria
 
 | Tarea | Hallazgo | Depende de | Resultado de aceptación |
 | --- | --- | --- | --- |
-| [ ] V1 · S · Padrón propio incompleto | NV-01 | Antes de 03 | Una constancia propia con errores no guarda la condición frente al IVA ni deja la conexión activa, y el resultado dice qué falta. Hoy la emisión falla recién después con `IssuerNotRegistered` |
+| [x] V1 · S · Padrón propio incompleto (hecho el 20/12, AB-423) | NV-01 | Antes de 03 | Una constancia propia con errores no guarda la condición frente al IVA ni deja la conexión activa, y el resultado dice qué falta. Hoy la emisión falla recién después con `IssuerNotRegistered` |
 | [ ] V2 · S · Emisor entero en el PDF | AUD-06 | Antes de revisar el PDF en 04 | La razón social y el domicilio del emisor se parten en renglones como los del receptor, sin «…», y el recuadro crece |
 | [ ] V3 · M · Confirmación atada a lo mostrado | AUD-16, NV-04, NV-05 y NV-06 | Tablero de la vista previa y revisión de diseño de Antigravity | La vista previa muestra ambiente, CUIT emisora y punto de venta, y devuelve un sello del pedido armado (conexión, clase, receptor, fecha e importes) con vencimiento. El encolado exige el sello: si cambió o venció, vuelve a preguntar en la app y en WhatsApp. Un botón viejo después de cambiar de conexión no emite. Va antes de 28 y de reconectar una instalación con confirmaciones pendientes |
 | [ ] V4 · S · Punto de venta en homologación | AUD-01 | Sólo si H01 recibe la lista vacía. Tablero antes | En Homologación, si ARCA no devuelve puntos, se puede escribir un número de prueba. En Producción sigue exigiendo uno de la lista. Nunca crear un punto real para resolverlo |

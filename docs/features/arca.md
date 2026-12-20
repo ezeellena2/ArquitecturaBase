@@ -151,7 +151,9 @@ cambiaron), y el estado se recalcula en el mismo guardado.
 - `ws_sr_constancia_inscripcion`, `getPersona_v2` sobre la CUIT de la conexión (`idPersona`), con la CUIT de quien firma
   en `cuitRepresentada`: la de la empresa en el modo 1 y la de la plataforma en delegación. Es una consulta: no se delega.
 - La prueba guarda razón social, condición frente al IVA y domicilio fiscal con `IArcaRegistryCompanyService`, en su
-  transacción y con el lock de la conexión. Una CUIT sin nombre no guarda nada.
+  transacción y con el lock de la conexión. Una CUIT sin nombre no guarda nada. Una constancia con errores en el régimen
+  general o el monotributo tampoco: la prueba falla con `Arca.Registry.VatConditionUnclear`, como con un tercero (B3), y la
+  conexión no se activa con una condición inferida (NV-01, 2026-12-20).
 - La condición frente al IVA: el monotributo manda; si no, el impuesto 30 es responsable inscripto y el 32, exento. Una
   persona humana se nombra «nombre apellido».
 
