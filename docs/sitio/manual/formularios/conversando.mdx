@@ -4,7 +4,7 @@ description: La persona cuenta lo que pasó, revisa un resumen y lo confirma, si
 ---
 
 <Warning>
-**Todavía no está disponible.** Se ofrece después del piloto de la etapa E6. Hasta entonces la casilla «Conversando con el asistente» no aparece en el editor, el campo del tope no aparece en «Límites» y nadie carga conversando. Esta página describe cómo va a funcionar, según lo decidido el 13/12/2026 y lo que ya está programado.
+**Todavía no está disponible.** Se ofrece después del piloto de la etapa E6, con WhatsApp, IA y almacenamiento reales. Hasta entonces la casilla «Conversando con el asistente» no aparece en el editor, el campo del tope no aparece en «Límites» y nadie carga conversando. La carga ya está programada y probada de punta a punta con proveedores simulados: esta página describe cómo funciona.
 </Warning>
 
 ## Qué es y cuándo conviene
@@ -48,27 +48,33 @@ Con sólo la conversación, el botón dice **Publicar** y el diálogo muestra «
 
 ### El tope de una carga, en «Límites» del agente
 
-En **WhatsApp › Asistente › Límites**, debajo de «Tope de ofrecimientos de formularios», va **Tope de una carga conversando**: cuántos mensajes de la persona interpreta el asistente mientras carga un formulario. Son 20 por defecto, de 1 a 100. Al pasarlo, la conversación pasa a una persona con la carga a la vista. Estos mensajes no cuentan en el tope de respuestas del día. El campo aparece con la carga conversacional, como las casillas del editor.
+![«Tope de una carga conversando» en «Límites» del agente, debajo de los ofrecimientos de formularios](/imagenes/assistant-agent-limits-conversation-es-1440.png)
+
+*Escena de prueba con un agente ficticio. El campo todavía no aparece en ninguna instalación.*
+
+En **WhatsApp › Asistente › Límites**, debajo de «Tope de ofrecimientos de formularios», va **Tope de una carga conversando**, en mensajes por carga: cuántos mensajes de la persona interpreta el asistente mientras carga un formulario. Son 20 por defecto, de 1 a 100. Estos mensajes no cuentan en el tope de respuestas del día. El campo aparece con la carga conversacional, como las casillas del editor.
+
+Al pasar el tope, o si la persona pide hablar con alguien, la conversación pasa a una persona con la carga en pausa y a la vista, siempre que **Derivar a una persona** esté entre las acciones que puede usar el agente. Sin esa acción, el chat sigue en Asistente y no se marca; quien atiende puede tomarlo igual. En **Probar**, estas derivaciones se explican como «Pasó el tope de mensajes de una carga» y «Pidió hablar con una persona durante una carga».
 
 La carga gasta un ofrecimiento del día al empezar, como mandar un formulario. El plazo para terminarla es el de la sesión del formulario de WhatsApp («Tiempo para contestar un formulario», en **Administración › Configuración › WhatsApp**: 24 horas por defecto, de 1 a 168) y corre desde el último cambio.
 
 ## Qué ve la persona en WhatsApp
 
-Los textos son fijos, en el idioma de la conversación, con el nombre del formulario y de cada pregunta en negrita. Si hay varios formularios posibles, el asistente pregunta cuál, entre los que se publicaron para conversar y la persona puede completar.
+Los textos son fijos, en el idioma de la conversación, con el nombre del formulario y de cada pregunta en negrita. Si hay varios formularios posibles, el asistente pregunta cuál, entre los que se publicaron para conversar y la persona puede completar. Si ya hay otra carga a medias, pide descartarla primero. Si un formulario con las dos formas no se puede empezar conversando, ofrece «Abrir formulario».
 
 <Steps>
 <Step title="Lo que falta">
-«Vamos a cargar **Reporte de incidencia**. Falta **Prioridad** y **Cuándo pasó**. Podés sumar hasta 3 fotos y el comprobante.». Lo que falta se pregunta de a una pregunta: «Elegí **Prioridad**.», con botones si tiene hasta tres opciones o una lista si tiene hasta diez, o «Decime **Cuándo pasó**.». Una foto o un documento obligatorio se pide con «Mandame **Comprobante** por acá.».
+«Vamos a cargar **Reporte de incidencia**. Falta **Prioridad** y **Cuándo pasó**.». Lo que falta se pregunta de a una pregunta: «Elegí **Prioridad**.», con botones si tiene hasta tres opciones o una lista si tiene hasta diez, o «Decime **Cuándo pasó**.». Tocar una opción la toma tal cual. Una foto o un documento obligatorio se pide con «Mandame **Comprobante** por acá.», y una pregunta de fotos con mínimo, con «Mandame **Fotos** por acá: hacen falta al menos 2.».
 </Step>
 <Step title="El resumen">
-Cuando no falta nada llega «**Reporte de incidencia** · revisá antes de confirmar», con una línea por cada pregunta visible: «—» en las vacías, «(por defecto)» en la opción con que empieza, lo calculado y los adjuntos contados. «(cambió)» marca un valor que cambió. Lo que el asistente dedujo va con «(revisá)», o con «(revisá: dijiste «urgente»)» cuando las palabras están tal cual en el mensaje. Los botones son **Confirmar**, **Cambiar algo** y **Cancelar**.
+Cuando no falta nada llega «**Reporte de incidencia** · revisá antes de confirmar», con una línea por cada pregunta visible: «—» en las vacías, «(por defecto)» en la opción con que empieza mientras nadie la cambie, lo calculado y los archivos contados y nombrados («2 (las de las 10:22 y 10:34)», «factura.pdf»). «(cambió)» marca un valor que cambió. Lo que la persona no dijo con esas mismas palabras va con «(revisá)», o con «(revisá: dijiste «urgente»)» cuando las palabras están tal cual en el mensaje, y la marca sigue hasta que lo confirma diciéndolo o lo cambia. Los botones son **Confirmar**, **Cambiar algo** y **Cancelar**.
 </Step>
 <Step title="Confirmar">
-«Listo: guardé **INC-000042**. La ves en la app: …», con el número como lo muestra el formulario. Si una regla pide aprobarla, suma «Queda por aprobar.». Tocar de nuevo devuelve el mismo número: nunca se guarda dos veces.
+«Listo: guardé **INC-000042**. La ves en la app: …», con el número como lo muestra el formulario; sin una dirección pública de la instalación, sale sin el enlace. Si una regla pide aprobarla, suma «Queda por aprobar.». Tocar de nuevo devuelve el mismo número: nunca se guarda dos veces.
 </Step>
 </Steps>
 
-Un resumen que no entra en un mensaje va completo en varios mensajes de texto («… · resumen (1 de 2)») y los botones llegan en un último mensaje corto: «¿Guardo **Reporte de incidencia** con estos N datos y M fotos?». Una respuesta que sola no entra sigue en el mensaje siguiente con «(sigue)». Nada se recorta.
+Un resumen que no entra en un mensaje va completo en hasta seis: los de texto («… · resumen (1 de 2)») y un último mensaje corto con los botones, «¿Guardo **Reporte de incidencia** con estos 4 datos y 2 adjuntos?». Una respuesta que sola no entra sigue en el mensaje siguiente con «(sigue)». Nada se recorta: si no entra en seis mensajes, la conversación pasa a una persona.
 
 **Cambiar algo**, o escribir la corrección, cambia el dato y vuelve a mostrar el resumen. Lo que no se pudo tomar se dice con su motivo, por ejemplo «No tomé lo que dijiste para **Prioridad**. Puede ser más de una de sus opciones.», y lo demás se conserva.
 
@@ -76,11 +82,12 @@ Sólo guarda el toque de **Confirmar**. Escribir «sí, guardalo» vuelve a most
 
 ### Cancelar, otro formulario y otra versión
 
-- **Cancelar**, con el botón o con palabras: «Cancelé la carga de **Reporte de incidencia**. No se guardó nada.». Si el mismo mensaje pide otra cosa («cancelá, quería otra cosa»), el asistente cancela y atiende el pedido nuevo. Si no queda claro, pregunta «¿Querés cancelar **…**?» con el resumen y no cancela.
-- **Otro formulario:** pide cancelar primero el que está a medias. Nunca se mezclan datos de dos formularios.
+- **Cancelar**, con el botón o con palabras: «Cancelé la carga de **Reporte de incidencia**. No se guardó nada.». Si el mismo mensaje pide otra cosa («cancelá, quería otra cosa»), el asistente cancela y después atiende el pedido nuevo. Si no queda claro, pregunta y no cancela: «¿Querés cancelar **Reporte de incidencia**? Si es así, tocá «Cancelar» abajo; si no, seguimos con la carga.».
+- **Otro formulario:** pide cancelar primero el que está a medias: «Para empezar otro formulario, primero cancelá **Reporte de incidencia** con «Cancelar» abajo: no mezclo los datos de los dos.». Si ya están todas las obligatorias, muestra el resumen con sus botones; si faltan, pregunta lo que falta y pide que diga «cancelar».
 - **Otra versión publicada:** la carga pasa a la versión nueva, conserva las respuestas que siguen valiendo y pregunta lo nuevo: «El formulario se actualizó, así que todavía no guardé la respuesta.», con lo que falta o el resumen nuevo.
 - **Un «Confirmar» ya tomado** le gana a «Cancelar» y a «Cambiar algo»: contestan con el número guardado.
 - **Si el formulario se dio de baja,** pasó a «Sólo en la app» o dejó la conversación, o si cambió el permiso o la cuenta vinculada, no se guarda y se dice.
+- **Si la confirmación anterior no terminó,** el asistente no cambia nada: «Todavía no sé si se guardó la confirmación anterior, así que no cambio nada. Tocá «Confirmar» para terminarla o pedí hablar con una persona.». Cancelar en ese estado dice «Cancelé la carga. La confirmación anterior no terminó: la respuesta puede haberse guardado; revisala en la app.».
 
 ### El vencimiento
 
@@ -88,13 +95,20 @@ La carga vence si pasa el plazo sin cambios. El aviso sale cuando la persona vue
 
 ### Audio, fotos y documentos
 
-Un audio se transcribe y se toma como un texto. Las fotos y los documentos del chat se suman a sus preguntas, con su mínimo y su máximo; un archivo se nombra por su hora o por su nombre. Un PDF o una foto se adjuntan sin leerlos; si además traen el dato de otra pregunta, el asistente pregunta si lo usa. Si «sacá la foto» puede ser más de una, pregunta cuál.
+Un audio se transcribe y se toma como un texto; si llega antes o después de una foto, el asistente toma las dos cosas juntas.
 
-Los archivos siguen la retención de los mensajes que fija la administración. Si la retención ya borró uno, sale de la carga y se dice: «La foto de las 10:40 ya no está guardada. Mandala de nuevo si la querés sumar.». Si su pregunta era obligatoria, vuelve a faltar.
+Una foto va a las preguntas de fotos y, si el formulario no tiene, a una de documentos; un PDF o un Word, sólo a una de documentos. Se adjuntan sin leerlos:
 
-<Note>
-Audio, fotos y documentos son la etapa E5, en curso: hasta que termine, un mensaje con un archivo sigue por el turno de siempre del asistente.
-</Note>
+- Con una sola pregunta que lo toma y lugar, se suma: «Sumé la foto a **Fotos** (1 de 3).» o «Lo adjunto en **Comprobante**.», y sigue lo que falta o el resumen.
+- Con más de una pregunta posible, pregunta a cuál va.
+- Si la pregunta ya está llena, pregunta «¿Lo reemplazo por …?», o con varias, «**Fotos** ya tiene 3. Decime cuál saco o no la sumo.», con las fotos y «No la sumo».
+- Una carga lleva hasta diez archivos. El que no entra, o el que ninguna pregunta toma, se dice y queda en el chat.
+
+Si el asistente leyó el archivo y trae un dato que la persona no escribió, no lo toma solo: pregunta «El archivo trae **…**. ¿Lo uso como **…**?», y sólo el sí lo toma. Un archivo que no se puede abrir (con contraseña, vacío, ilegible, más pesado que el tope o con más páginas de las admitidas) se dice una vez, con su motivo, y no entra en la carga.
+
+Para sacar o cambiar un archivo alcanza con decirlo: «sacá la foto», «reemplazá el PDF», «la de las 10:22» o su nombre. Si puede ser más de uno, pregunta cuál.
+
+Los archivos siguen la retención de los mensajes que fija la administración. Si la retención ya borró uno, sale de la carga y se dice: «La foto de las 10:40 ya no está guardada. Mandala de nuevo si la querés sumar.». Si su pregunta era obligatoria, vuelve a faltar. Un video o un sticker no se suman a la carga, y todavía el asistente no avisa que no los admite.
 
 ## Qué ve quien atiende el chat
 
@@ -118,11 +132,11 @@ Con **atención manual**, la carga queda en pausa: «Carga en pausa: …», con 
 
 ![Respuesta guardada en el hilo con «Cargada conversando»](/imagenes/whatsapp-load-saved-es-1440.png)
 
-*Escena de prueba. El texto de guardado de la escena es el de la primera etapa; con E4 la persona recibe «Listo: guardé **INC-000042**…».*
+*Escena de prueba. El mensaje de guardado de la escena es un texto simulado de la primera etapa; el asistente contesta «Listo: guardé **INC-000042**. La ves en la app: …».*
 
 Guardada, la franja se va y la respuesta aparece en el hilo como las del formulario de WhatsApp, con «Cargada conversando», su estado y **Ver respuesta**. La planilla, el detalle y el Excel la muestran como cualquier otra respuesta.
 
-Si la persona pasa el tope de mensajes o pide hablar con alguien, la conversación pasa a una persona («Necesita una persona») con la carga en pausa y a la vista.
+Si la persona pasa el tope de mensajes o pide hablar con alguien, y el agente puede derivar, la conversación pasa a una persona («Necesita una persona») con la carga en pausa y a la vista. Si una confirmación no termina después de varios intentos, la carga queda en pausa aunque el agente no derive.
 
 ## Permisos
 
