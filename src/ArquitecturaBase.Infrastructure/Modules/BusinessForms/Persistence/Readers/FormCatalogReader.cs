@@ -4,13 +4,22 @@ using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
+using ArquitecturaBase.Infrastructure.Caching;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Extensions;
+using ArquitecturaBase.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Readers;
 
-internal sealed partial class FormCatalogReader(ApplicationDbContext dbContext) : IFormCatalogReader
+// The summary of a catalog's detail (FormCatalogReader.DetailSummary) is cached in Redis outside transactions (AB-359).
+internal sealed partial class FormCatalogReader(
+    ApplicationDbContext dbContext,
+    RedisCache? cache = null,
+    IOptions<LoginCodeHashOptions>? hashing = null,
+    ILogger<FormCatalogReader>? logger = null) : IFormCatalogReader
 {
     private sealed class CatalogWithUsage
     {

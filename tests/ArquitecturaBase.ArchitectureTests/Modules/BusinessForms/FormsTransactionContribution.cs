@@ -58,13 +58,6 @@ internal sealed class FormsTransactionContribution : IModuleArchitectureContribu
         .. GlobalLockUse.Of("arca-connection:installation", FormServices, "FormActionEffectService.ExecuteAsync", "FormIssueActionService.ExecuteAsync"),
     ];
 
-    // R3 (BoundedReaderQueryTests): el detalle de un catálogo revisa con expresiones regulares la presentación de todas sus
-    // opciones en cada lectura (5.6 de la propuesta de reglas del 8/12).
-    public IReadOnlyDictionary<string, string> UnboundedSqlReaders { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Readers.FormCatalogReader"] = "AB-359",
-    };
-
     // Leen los datos de personas, sin cambiarlos, bajo su lock exclusivo: guardar los datos de una persona, o el borrador de un
     // formulario con filtros por persona, pone en fila a todos los demás.
     public IReadOnlyDictionary<string, string> GlobalLockDebt { get; } =
