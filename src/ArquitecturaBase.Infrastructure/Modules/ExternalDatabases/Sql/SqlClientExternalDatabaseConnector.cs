@@ -24,10 +24,41 @@ internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetP
     private const int ManagedCertificateRejected = -2146893019;
     private const int NativeCertificateRejected = -2146762480;
 
-    // Runs in every database the login can open. Kinds 2 and 3 are the tested database.
-    private const string DatabaseChecks = """
+    // The database scope: its permissions, what is granted to the user and its roles on any securable and the fixed roles.
+    // It runs in every database the login can open, tempdb included: code of dbo in tempdb writes in msdb, master and the
+    // databases of sa with cross-database ownership chaining, which tempdb has on. Kind 2 is the tested database.
+    private const string DatabaseScopeChecks = """
         SELECT CASE WHEN DB_NAME() = @target THEN 2 ELSE 4 END AS kind, permission_name COLLATE DATABASE_DEFAULT AS permission_name
         FROM sys.fn_my_permissions(NULL, 'DATABASE')
+        UNION ALL
+        -- Grants to the user and its roles on any securable, system objects included (the SQL Agent roles of msdb).
+        SELECT 4, permissions.permission_name COLLATE DATABASE_DEFAULT
+        FROM sys.database_permissions AS permissions
+        WHERE permissions.state IN ('G', 'W') AND permissions.grantee_principal_id <> DATABASE_PRINCIPAL_ID(N'public')
+            AND permissions.grantee_principal_id IN (SELECT principal_id FROM sys.user_token WHERE usage = 'GRANT OR DENY')
+        UNION ALL
+        SELECT 4, N'CONTROL'
+        WHERE IS_MEMBER(N'db_owner') = 1 OR IS_MEMBER(N'db_datawriter') = 1 OR IS_MEMBER(N'db_ddladmin') = 1
+            OR IS_MEMBER(N'db_securityadmin') = 1 OR IS_MEMBER(N'db_backupoperator') = 1 OR IS_MEMBER(N'db_accessadmin') = 1
+        """;
+
+    // tempdb: its database scope and what is granted to public on its securables, temporary objects aside. Its catalog is
+    // not read, and a trigger or a module of dbo there chains to msdb and to the databases of sa with cross-database
+    // ownership chaining, so a grant to public counts too. By default public has none there.
+    private const string TempdbChecks = DatabaseScopeChecks + """
+
+        UNION ALL
+        SELECT 4, permissions.permission_name COLLATE DATABASE_DEFAULT
+        FROM sys.database_permissions AS permissions
+        WHERE permissions.state IN ('G', 'W') AND permissions.grantee_principal_id = DATABASE_PRINCIPAL_ID(N'public')
+            AND permissions.class <> 0 AND NOT (permissions.class = 1 AND permissions.major_id < 0)
+        """;
+
+    // The database scope and the catalog: objects, schemas, users, roles and services. It runs in every database the login
+    // can open but tempdb, whose catalog lists the temporary objects of every session: reading it waits for any of them that
+    // was created inside a transaction (AB-371). Kind 3 is the tested database.
+    private const string DatabaseChecks = DatabaseScopeChecks + """
+
         UNION ALL
         SELECT CASE WHEN DB_NAME() = @target THEN 3 ELSE 4 END, permissions.permission_name COLLATE DATABASE_DEFAULT
         FROM sys.objects AS objects
@@ -50,21 +81,12 @@ internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetP
         UNION ALL
         SELECT 4, permissions.permission_name COLLATE DATABASE_DEFAULT
         FROM sys.services AS services
-        CROSS APPLY sys.fn_my_permissions(N'[' + REPLACE(services.name, N']', N']]') + N']', 'SERVICE') AS permissions
-        UNION ALL
-        -- Grants to the user and its roles on any securable, system objects included (the SQL Agent roles of msdb).
-        SELECT 4, permissions.permission_name COLLATE DATABASE_DEFAULT
-        FROM sys.database_permissions AS permissions
-        WHERE permissions.state IN ('G', 'W') AND permissions.grantee_principal_id <> DATABASE_PRINCIPAL_ID(N'public')
-            AND permissions.grantee_principal_id IN (SELECT principal_id FROM sys.user_token WHERE usage = 'GRANT OR DENY')
-        UNION ALL
-        SELECT 4, N'CONTROL'
-        WHERE IS_MEMBER(N'db_owner') = 1 OR IS_MEMBER(N'db_datawriter') = 1 OR IS_MEMBER(N'db_ddladmin') = 1
-            OR IS_MEMBER(N'db_securityadmin') = 1 OR IS_MEMBER(N'db_backupoperator') = 1 OR IS_MEMBER(N'db_accessadmin') = 1;
+        CROSS APPLY sys.fn_my_permissions(N'[' + REPLACE(services.name, N']', N']]') + N']', 'SERVICE') AS permissions;
         """;
 
-    // Reads permission metadata only: the server, other logins and server roles, linked servers and every database,
-    // one result set each. Effective permissions count, and so does any grant to the login, the user or their roles.
+    // Reads permission metadata only: the server, other logins and server roles, linked servers and every database (of
+    // tempdb, its database scope and the grants to public), one result set each. Effective permissions count, and so does
+    // any grant to the login, the user or their roles.
     private const string ServerChecks = """
         SET NOCOUNT ON;
         DECLARE @target sysname = DB_NAME();
@@ -101,7 +123,17 @@ internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetP
                 SELECT 1 FROM sys.linked_logins AS logins
                 WHERE logins.server_id = servers.server_id AND (logins.local_principal_id = 0 OR logins.local_principal_id IN (
                     SELECT principal_id FROM sys.server_principals WHERE sid = SUSER_SID()))));
-        DECLARE @database sysname = (SELECT MIN(name) FROM sys.databases WHERE state = 0 AND HAS_DBACCESS(name) = 1);
+        -- tempdb is recreated at every start and every login creates objects there without permissions. Its catalog lists
+        -- the temporary tables of every session and waits for those created inside a transaction, so it is not read
+        -- (AB-371). What can reach another database through ownership chaining is still checked.
+        BEGIN TRY
+            EXEC tempdb.sys.sp_executesql @tempdbChecks, N'@target sysname', @target = @target;
+        END TRY
+        BEGIN CATCH
+            SELECT 5 AS kind, N'DATABASE' AS permission_name;
+        END CATCH;
+        DECLARE @database sysname = (SELECT MIN(name) FROM sys.databases
+            WHERE state = 0 AND HAS_DBACCESS(name) = 1 AND database_id <> 2);
         DECLARE @procedure nvarchar(300);
         WHILE @database IS NOT NULL
         BEGIN
@@ -113,7 +145,8 @@ internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetP
             BEGIN CATCH
                 SELECT 5 AS kind, N'DATABASE' AS permission_name;
             END CATCH;
-            SET @database = (SELECT MIN(name) FROM sys.databases WHERE state = 0 AND HAS_DBACCESS(name) = 1 AND name > @database);
+            SET @database = (SELECT MIN(name) FROM sys.databases
+                WHERE state = 0 AND HAS_DBACCESS(name) = 1 AND database_id <> 2 AND name > @database);
         END;
         """;
 
@@ -178,6 +211,7 @@ internal sealed class SqlClientExternalDatabaseConnector(ExternalDatabaseTargetP
         {
             await using var command = new SqlCommand(ServerChecks, connection) { CommandTimeout = snapshot.Target.CommandTimeoutSeconds };
             command.Parameters.Add(new SqlParameter("@databaseChecks", SqlDbType.NVarChar, -1) { Value = DatabaseChecks });
+            command.Parameters.Add(new SqlParameter("@tempdbChecks", SqlDbType.NVarChar, -1) { Value = TempdbChecks });
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(TimeSpan.FromSeconds(snapshot.Target.CommandTimeoutSeconds));
             await using var reader = await command.ExecuteReaderAsync(deadline.Token);

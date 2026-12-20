@@ -20,7 +20,8 @@ public sealed class ExternalDatabaseSqlServerTests
     [
         "stage3_database_writer", "stage3_object_writer", "stage3_executor", "stage3_db_owner", "stage3_impersonator",
         "stage3_backup", "stage3_role_admin", "stage3_application_role_admin", "stage3_server_role_admin",
-        "stage3_other_database_writer", "stage3_agent_user", "stage3_sender", "stage3_receiver",
+        "stage3_other_database_writer", "stage3_agent_user", "stage3_sender", "stage3_receiver", "stage3_tempdb_owner",
+        "stage3_tempdb_schema_admin",
     ];
 
     // The SQL Server of the container runs as mssql (uid 10001). The fixed certificate replaces the self-signed one that
@@ -99,6 +100,15 @@ public sealed class ExternalDatabaseSqlServerTests
             CREATE USER stage3_agent_user FOR LOGIN stage3_agent_user;
             ALTER ROLE SQLAgentUserRole ADD MEMBER stage3_agent_user;
             """, cancellationToken);
+        // In tempdb, a db_owner or ALTER on the schema dbo is enough to put code of dbo there, which writes in msdb and in
+        // the databases of sa with cross-database ownership chaining, because tempdb has it on (AB-371).
+        owner.ChangeDatabase("tempdb");
+        await ExecuteAsync(owner, """
+            CREATE USER stage3_tempdb_owner FOR LOGIN stage3_tempdb_owner;
+            ALTER ROLE db_owner ADD MEMBER stage3_tempdb_owner;
+            CREATE USER stage3_tempdb_schema_admin FOR LOGIN stage3_tempdb_schema_admin;
+            GRANT ALTER ON SCHEMA::dbo TO stage3_tempdb_schema_admin;
+            """, cancellationToken);
         owner.ChangeDatabase(DatabaseName);
         await ExecuteAsync(owner, "CREATE PROCEDURE dbo.ProbeProcedure AS SELECT 1;", cancellationToken);
         await ExecuteAsync(owner, $"""
@@ -147,6 +157,23 @@ public sealed class ExternalDatabaseSqlServerTests
 
         var accepted = await probe.TestAsync(reader, pinned, ProbePassword, cancellationToken);
         Assert.True(accepted.IsSuccess, accepted.Error.Code);
+
+        // AB-371: in tempdb, reading the catalog waits for any session that creates a temporary table inside an open
+        // transaction (right after startup, a Service Broker task does). The check does not read it, so it does not wait.
+        await using (var holder = new SqlConnection(setup.ConnectionString))
+        {
+            await holder.OpenAsync(cancellationToken);
+            holder.ChangeDatabase("tempdb");
+            await using var transaction = (SqlTransaction)await holder.BeginTransactionAsync(cancellationToken);
+            await using (var create = new SqlCommand("CREATE TABLE #held (Id int NOT NULL);", holder, transaction))
+            {
+                await create.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            var whileHeld = await probe.TestAsync(reader, pinned, ProbePassword, cancellationToken);
+            Assert.True(whileHeld.IsSuccess, whileHeld.Error.Code);
+        }
+
         await VerifyQuerySessionAsync(probe, reader, pinned, cancellationToken);
         foreach (var principal in writers)
         {
@@ -181,6 +208,12 @@ public sealed class ExternalDatabaseSqlServerTests
         Assert.True(unmapped.IsSuccess, unmapped.Error.Code);
         var mapped = await probe.TestAsync(reader with { SqlUserName = "stage3_linked" }, pinned, ProbePassword, cancellationToken);
         Assert.Equal(ExternalDatabaseErrors.ReadOnlyNotVerified, mapped.Error);
+
+        // ALTER for public on a table of dbo in tempdb lets any login put a trigger there that writes in msdb (AB-371).
+        owner.ChangeDatabase("tempdb");
+        await ExecuteAsync(owner, "CREATE TABLE dbo.stage3_shared (Id int NOT NULL); GRANT ALTER ON dbo.stage3_shared TO public;",
+            cancellationToken);
+        Assert.Equal(ExternalDatabaseErrors.WritePrivilegeDetected, (await probe.TestAsync(reader, pinned, ProbePassword, cancellationToken)).Error);
     }
 
     private static async Task VerifyQuerySessionAsync(ExternalDatabaseProbe probe, ExternalDatabaseTarget target,

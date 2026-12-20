@@ -4,7 +4,7 @@ Persistencia, política de destino, anillo propio y adaptador SqlClient.
 
 El conector abre una sesión por operación, tanto para el diagnóstico fijo como para las consultas del asistente. Las opciones se validan al habilitar el módulo. La configuración EF permanece al apagarlo.
 
-El diagnóstico recorre el servidor, cada base que el login abre y los servidores vinculados, y acepta sólo los permisos de `IsReadPermission`.
+El diagnóstico recorre el servidor, cada base que el login abre y los servidores vinculados, y acepta sólo los permisos de `IsReadPermission`. De `tempdb` mira el nivel de base y lo otorgado a `public` (`TempdbChecks`), sin su catálogo: lista las tablas temporales de todas las sesiones, y leerlo espera a cualquiera creada dentro de una transacción (AB-371).
 
 El asistente requiere una conexión activa con diagnóstico vigente. En cada turno, `SqlClientExternalQuerySession` busca y describe objetos mediante metadatos parametrizados. Antes de ejecutar, `ExternalSqlGuard` valida con ScriptDom un único SELECT sobre los objetos descriptos, con esquema y nombre exactos. No registres texto SQL, filas ni excepciones de SqlClient.
 

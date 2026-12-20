@@ -30,7 +30,9 @@ ese resultado se aplique a otra configuración.
 La pantalla muestra la duración al terminar la prueba.
 
 La prueba pasa sólo si el usuario SQL lee y nada más: en el servidor, en cada base que puede abrir y sin
-servidores vinculados que pueda usar. Un permiso que escribe, ejecuta o administra en cualquiera de ellos da
+servidores vinculados que pueda usar. De `tempdb` mira el nivel de base y lo otorgado a `public`, sin recorrer su
+catálogo: leerlo trababa la prueba detrás de las tablas temporales de otras sesiones (AB-371). Un permiso que escribe,
+ejecuta o administra en cualquiera de ellos da
 «Usuario con permiso de escritura»; un servidor vinculado utilizable, o con mapeos que el usuario no puede ver,
 da «Sólo lectura sin verificar». También da «Sólo lectura sin verificar» si el usuario no tiene
 `VIEW ANY DATABASE`, porque no ve las demás bases, o si una base que puede abrir no responde. Una prueba exitosa

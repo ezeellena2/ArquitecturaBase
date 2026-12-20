@@ -55,12 +55,15 @@ GO
 
 **Importante:** usá una cuenta dedicada con el perfil de la receta. Al pulsar **Probar conexión** en
 **Administración › Configuración › Bases externas**, el backend consulta los permisos efectivos del servidor,
-de cada base que el usuario puede abrir y de sus objetos, roles y servicios. Si detecta un permiso que no sea
+de cada base que el usuario puede abrir y de sus objetos, roles y servicios (de `tempdb`, los de la base, los roles y
+lo otorgado a `public`). Si detecta un permiso que no sea
 de lectura, registra `ExternalDatabases.Connection.WritePrivilegeDetected`. Por eso el usuario tampoco puede
 escribir en otra base del servidor ni ser miembro de los roles de SQL Agent en `msdb`. Para revisarlas tiene
 que poder verlas: si el servidor le quitó `VIEW ANY DATABASE` a `public`, dáselo al usuario con
 `GRANT VIEW ANY DATABASE TO [<usuario_lectura>];`. Sin eso, la prueba registra
 `ExternalDatabases.Connection.ReadOnlyNotVerified`.
+
+No hagas a la cuenta dueña de objetos ni de esquemas en `tempdb`: la prueba no recorre su catálogo y no lo vería.
 
 Si el servidor tiene servidores vinculados, la prueba no puede ver los permisos del otro lado. Para que pase:
 

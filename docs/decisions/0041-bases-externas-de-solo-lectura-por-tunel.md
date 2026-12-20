@@ -33,7 +33,8 @@ Que la cadena diga `ApplicationIntent=ReadOnly` no impide escribir: sólo sirve 
      al login y a sus roles, y los roles fijos de servidor;
    - cada base que el login puede abrir, no sólo la de la conexión: los permisos de la base, de sus objetos, esquemas,
      usuarios, roles, roles de aplicación y servicios de Service Broker, lo otorgado al usuario y a sus roles (también
-     sobre objetos del sistema, como los roles de SQL Agent en `msdb`) y los roles fijos de base;
+     sobre objetos del sistema, como los roles de SQL Agent en `msdb`) y los roles fijos de base. De `tempdb`, el nivel
+     de base y lo otorgado a `public` (ver los límites conocidos);
    - los servidores vinculados con acceso a datos o RPC: uno que el login puede usar lo lleva a otro servidor que la
      prueba no ve.
 
@@ -45,7 +46,7 @@ Que la cadena diga `ApplicationIntent=ReadOnly` no impide escribir: sólo sirve 
    - Mirar los roles (`db_owner`, `db_datawriter`…) no alcanza: un permiso dado directo al usuario, un rol propio,
      `ALTER` sobre un rol (que permite sumarse a él) o `EXECUTE` sobre un procedimiento también escriben.
    - El esquema con su nombre que tienen cada rol y `guest` no cuenta: está vacío y lo que tenga adentro se revisa como
-     objeto. Sin esa excepción, en `master`, `msdb` y `tempdb` todo login sería dueño del esquema `guest`.
+     objeto. Sin esa excepción, en `master` y `msdb` todo login sería dueño del esquema `guest`.
    - Sin `VIEW ANY DEFINITION` el login no ve los mapeos de los servidores vinculados, así que cualquiera cuenta como
      utilizable. La [guía](../guides/conectar-base-externa-por-tunel.md) dice cómo dejarlo sin mapeo.
    - Sin `VIEW ANY DATABASE` el login sólo ve `master`, `tempdb`, la base de la conexión y las suyas, así que la prueba
@@ -54,6 +55,18 @@ Que la cadena diga `ApplicationIntent=ReadOnly` no impide escribir: sólo sirve 
      `sp_OACreate`), porque SQL Server le da cientos por defecto y no hay cómo separar los agregados. Y una base que el
      login puede abrir pero no responde (en uso exclusivo de otra sesión, o una secundaria de un grupo de disponibilidad
      que no admite lecturas) deja la prueba sin verificar mientras siga así.
+   - `tempdb` no recorre su catálogo (AB-371, 2026-12-20): lista las tablas temporales de todas las sesiones, y leerlo
+     esperaba a cualquiera creada dentro de una transacción (al arrancar el servidor, una tarea interna de Service
+     Broker) hasta el plazo de la prueba, que daba `Unavailable`. Se recrea en cada arranque, cualquier login crea
+     objetos ahí sin permisos y su `TRUSTWORTHY` no se puede prender, así que un `EXECUTE AS` de adentro no llega a otra
+     base. Pero tiene prendido el encadenamiento de propiedad entre bases, como `master` y `msdb`: el código de `dbo`
+     que alguien ponga ahí (un módulo o un disparador) escribe en `msdb` y en las bases de `sa` con `DB_CHAINING` o con
+     la opción de servidor `cross db ownership chaining`. Por eso de `tempdb` se revisan el nivel de base (sus
+     permisos, lo otorgado al usuario y a sus roles y los roles fijos) y lo otorgado a `public` sobre lo que no es
+     temporal, que por defecto es nada. No ve lo que la cuenta posee en `tempdb`, ni lo que haya sobre objetos
+     temporales (`#…`, `##…`), que cualquier login crea. Un cambio de permisos sin confirmar en `tempdb` todavía la hace
+     esperar hasta el plazo. `model` se recorre sólo si el login tiene usuario ahí, porque `guest` está apagado: lo
+     otorgado en `model` se revisa en `tempdb` cuando la copia al arrancar.
    - Una prueba exitosa vence a las 24 horas (`ExternalDatabaseConnection.ReadOnlyVerificationLifetime`): un permiso
      otorgado después aparece en la prueba siguiente. Quien lea datos usa sólo una conexión activa con una prueba
      exitosa vigente (`IsReadableAt`) y, si venció, la vuelve a probar.
