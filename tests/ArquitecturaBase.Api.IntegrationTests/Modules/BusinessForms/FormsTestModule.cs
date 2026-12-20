@@ -66,7 +66,7 @@ internal sealed class FormsTestModule : IApiTestModule
         "GET /api/forms/catalogs/{id:guid}/assistant-import",
         "GET /api/forms/catalogs", "GET /api/forms/catalogs/{id:guid}", "GET /api/forms/catalogs/{id:guid}/items", "POST /api/forms/catalogs", "PUT /api/forms/catalogs/{id:guid}", "DELETE /api/forms/catalogs/{id:guid}",
         "POST /api/forms/catalogs/{id:guid}/presentation-checks",
-        "GET /api/forms/catalog-filter-options", "POST /api/forms/catalog-previews", "POST /api/forms/catalogs/filters", "PUT /api/forms/catalogs/{id:guid}/filters",
+        "GET /api/forms/catalog-filter-options", "GET /api/forms/catalog-filter-samples", "POST /api/forms/catalog-previews", "POST /api/forms/catalogs/filters", "PUT /api/forms/catalogs/{id:guid}/filters",
         "GET /api/forms/library", "POST /api/forms/library/{key}/copies",
         "GET /api/forms/folders", "POST /api/forms/folders", "PUT /api/forms/folders/{id:guid}", "DELETE /api/forms/folders/{id:guid}",
         "GET /api/forms/folders/{id:guid}/deletion", "GET /api/forms/menu",

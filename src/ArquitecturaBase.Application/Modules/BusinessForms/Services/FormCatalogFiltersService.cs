@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
@@ -18,12 +19,10 @@ internal sealed class FormCatalogFiltersService(
     IRequestValidator validator,
     FormCatalogAccessGuard accessGuard, IUserReader users, IFormCatalogReader catalogReader) : IFormCatalogFiltersService
 {
-    public async Task<Result<FormCatalogFilterOptionsResponse>> GetOptionsAsync(
-        FormCatalogFilterOptionsRequest request, CancellationToken cancellationToken)
+    public async Task<Result<FormCatalogFilterOptionsResponse>> GetOptionsAsync(CancellationToken cancellationToken)
     {
         var access = await accessGuard.CheckAsync(false, cancellationToken);
         if (access.IsFailure) return access.Error;
-        if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
 
         var roles = await filterReader.ListRolesAsync(cancellationToken);
         var columns = new[]
@@ -34,11 +33,17 @@ internal sealed class FormCatalogFiltersService(
             new FormCatalogFilterColumnResponse("active", "boolean", true, true, true, ["equals"],
                 [new("true", FormCatalogTexts.Active), new("false", FormCatalogTexts.Inactive)]),
         };
-        var canManage = await accessGuard.HasPermissionAsync(access.Value, BusinessFormsPermissions.CatalogsManage, cancellationToken);
-        var sampleUsers = canManage
-            ? await filterReader.ListSampleUsersAsync(request, cancellationToken)
-            : null;
-        return new FormCatalogFilterOptionsResponse("users", columns, sampleUsers);
+        return new FormCatalogFilterOptionsResponse("users", columns);
+    }
+
+    // The sample people are read apart from the columns, only when their list opens (R5, AB-362), and only by whoever manages.
+    public async Task<Result<PagedResult<FormCatalogFilterSampleUserResponse>>> ListSampleUsersAsync(
+        FormCatalogFilterOptionsRequest request, CancellationToken cancellationToken)
+    {
+        var access = await accessGuard.CheckAsync(true, cancellationToken);
+        if (access.IsFailure) return access.Error;
+        if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
+        return await filterReader.ListSampleUsersAsync(request, cancellationToken);
     }
 
     public async Task<Result<FormCatalogFilterPreviewResponse>> PreviewAsync(

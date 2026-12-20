@@ -15,6 +15,7 @@ public sealed record FormCatalogFilterDefinition(
 
 public sealed record FormCatalogFilterPreviewRequest(Guid SampleUserId, FormCatalogFilterDefinition? Filters);
 
+// A page of the sample people of a Filters catalog, which the preview takes one of (K4).
 public sealed record FormCatalogFilterOptionsRequest : PagedRequest
 {
     public static readonly IReadOnlyCollection<string> SortableFields = ["name"];
@@ -36,8 +37,7 @@ public sealed record FormCatalogFilterColumnResponse(
 
 public sealed record FormCatalogFilterOptionsResponse(
     string Source,
-    IReadOnlyList<FormCatalogFilterColumnResponse> Columns,
-    PagedResult<FormCatalogFilterSampleUserResponse>? SampleUsers);
+    IReadOnlyList<FormCatalogFilterColumnResponse> Columns);
 
 public sealed record FormCatalogFilterOptionResponse(Guid Id, string Text, string? Detail)
 {

@@ -2,6 +2,7 @@ using ArquitecturaBase.Api.Authorization;
 using ArquitecturaBase.Api.ErrorHandling;
 using ArquitecturaBase.Api.Modules.BusinessForms.Contracts;
 using ArquitecturaBase.Api.OpenApi;
+using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
@@ -20,8 +21,16 @@ public sealed class FormCatalogFiltersController(IFormCatalogFiltersService serv
     [HttpGet("catalog-filter-options")]
     [EnableRateLimiting(BusinessFormsApiRegistration.ReadPolicy)]
     [ProducesResponseType<FormCatalogFilterOptionsResponse>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> Options([FromQuery] FormCatalogFilterOptionsQuery query, CancellationToken cancellationToken) =>
-        (await service.GetOptionsAsync(new FormCatalogFilterOptionsRequest
+    public async Task<IActionResult> Options(CancellationToken cancellationToken) =>
+        (await service.GetOptionsAsync(cancellationToken)).ToActionResult(this);
+
+    [HttpGet("catalog-filter-samples")]
+    [HasPermission(BusinessFormsPermissions.CatalogsManage)]
+    [EnableRateLimiting(BusinessFormsApiRegistration.ReadPolicy)]
+    [ProducesResponseType<PagedResult<FormCatalogFilterSampleUserResponse>>(StatusCodes.Status200OK)]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Samples([FromQuery] FormCatalogFilterSamplesQuery query, CancellationToken cancellationToken) =>
+        (await service.ListSampleUsersAsync(new FormCatalogFilterOptionsRequest
         {
             Page = query.Page,
             PageSize = query.PageSize,

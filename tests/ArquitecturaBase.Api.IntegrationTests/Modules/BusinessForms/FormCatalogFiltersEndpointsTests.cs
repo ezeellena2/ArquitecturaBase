@@ -57,11 +57,13 @@ public sealed class FormCatalogFiltersEndpointsTests(ApiFactory factory)
             await users.SetActiveAsync(inactive.Id, false, Ct);
         });
         using var manager = await OperatorAsync(BusinessFormsPermissions.CatalogsRead, BusinessFormsPermissions.CatalogsManage);
-        using var options = await manager.GetAsync("/api/forms/catalog-filter-options?page=1&pageSize=20&search=" + Uri.EscapeDataString(suffix), Ct);
+        // The columns arrive alone: the sample people have their own page, asked for when their list opens (R5, AB-362).
+        using var options = await manager.GetAsync("/api/forms/catalog-filter-options", Ct);
         Assert.Equal(HttpStatusCode.OK, options.StatusCode);
         await ExportResponseAsync(options, "options");
         var optionsJson = await options.ReadJsonAsync();
         Assert.Equal("users", optionsJson.GetProperty("source").GetString());
+        Assert.False(optionsJson.TryGetProperty("sampleUsers", out _));
         var roleColumn = Assert.Single(optionsJson.GetProperty("columns").EnumerateArray(), column =>
             column.GetProperty("key").GetString() == "role");
         Assert.Contains("has", roleColumn.GetProperty("operators").EnumerateArray().Select(value => value.GetString()));
@@ -71,12 +73,15 @@ public sealed class FormCatalogFiltersEndpointsTests(ApiFactory factory)
         Assert.Contains(roleColumn.GetProperty("choices").EnumerateArray(), choice =>
             choice.GetProperty("key").GetString() == emptyRoleId.ToString("D")
             && choice.GetProperty("label").GetString() == emptyRole);
-        var sampleRows = optionsJson.GetProperty("sampleUsers").GetProperty("items");
-        var selectedSample = Assert.Single(sampleRows.EnumerateArray(), user => user.GetProperty("id").GetGuid() == sampleId);
+        using var samples = await manager.GetAsync("/api/forms/catalog-filter-samples?page=1&pageSize=20&search=" + Uri.EscapeDataString(suffix), Ct);
+        Assert.Equal(HttpStatusCode.OK, samples.StatusCode);
+        await ExportResponseAsync(samples, "samples");
+        var samplesJson = await samples.ReadJsonAsync();
+        var selectedSample = Assert.Single(samplesJson.GetProperty("items").EnumerateArray(), user => user.GetProperty("id").GetGuid() == sampleId);
         Assert.Equal("Ana Muestra " + suffix, selectedSample.GetProperty("name").GetString());
         Assert.False(selectedSample.TryGetProperty("email", out _));
-        Assert.Equal(1, optionsJson.GetProperty("sampleUsers").GetProperty("page").GetInt32());
-        using var allSampleUsers = await manager.GetAsync("/api/forms/catalog-filter-options?page=1&pageSize=1", Ct);
+        Assert.Equal(1, samplesJson.GetProperty("page").GetInt32());
+        using var allSampleUsers = await manager.GetAsync("/api/forms/catalog-filter-samples?page=1&pageSize=1", Ct);
         Assert.Equal(HttpStatusCode.OK, allSampleUsers.StatusCode);
         var nonemptyActiveUsers = await factory.ExecuteDbContextAsync(db => db.Database.SqlQueryRaw<int>("""
             SELECT COUNT(*)::integer AS "Value"
@@ -84,8 +89,9 @@ public sealed class FormCatalogFiltersEndpointsTests(ApiFactory factory)
             WHERE "IsActive" AND NOT "IsDeleted"
               AND NULLIF(BTRIM(COALESCE("DisplayName", '')), '') IS NOT NULL
             """).SingleAsync(Ct));
-        Assert.Equal(nonemptyActiveUsers, (await allSampleUsers.ReadJsonAsync())
-            .GetProperty("sampleUsers").GetProperty("totalCount").GetInt32());
+        Assert.Equal(nonemptyActiveUsers, (await allSampleUsers.ReadJsonAsync()).GetProperty("totalCount").GetInt32());
+        using var unsortable = await manager.GetAsync("/api/forms/catalog-filter-samples?sort=email", Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, unsortable.StatusCode);
 
         var catalogCountBefore = await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormCatalog>().CountAsync(Ct));
         var previewRequest = new
@@ -166,7 +172,7 @@ public sealed class FormCatalogFiltersEndpointsTests(ApiFactory factory)
         {
             await services.GetRequiredService<IRoleRepository>().UpdateAsync(supervisorRoleId, renamedSupervisorRole, null, [], Ct);
         });
-        using var renamedOptions = await manager.GetAsync("/api/forms/catalog-filter-options?page=1&pageSize=20", Ct);
+        using var renamedOptions = await manager.GetAsync("/api/forms/catalog-filter-options", Ct);
         var renamedRoleColumn = Assert.Single((await renamedOptions.ReadJsonAsync()).GetProperty("columns").EnumerateArray(), column =>
             column.GetProperty("key").GetString() == "role");
         Assert.Contains(renamedRoleColumn.GetProperty("choices").EnumerateArray(), choice =>
@@ -184,24 +190,30 @@ public sealed class FormCatalogFiltersEndpointsTests(ApiFactory factory)
         manager.DefaultRequestHeaders.AcceptLanguage.Clear();
 
         var descendingPage = await manager.GetAsync(
-            "/api/forms/catalog-filter-options?page=1&pageSize=2&sort=-name&search=" + Uri.EscapeDataString(suffix), Ct);
+            "/api/forms/catalog-filter-samples?page=1&pageSize=2&sort=-name&search=" + Uri.EscapeDataString(suffix), Ct);
         Assert.Equal(HttpStatusCode.OK, descendingPage.StatusCode);
         var descendingPageJson = await descendingPage.ReadJsonAsync();
-        Assert.Equal(3, descendingPageJson.GetProperty("sampleUsers").GetProperty("totalCount").GetInt32());
+        Assert.Equal(3, descendingPageJson.GetProperty("totalCount").GetInt32());
         Assert.Equal(new[] { "Carlos Otro " + suffix, "Beatriz Coincide " + suffix },
-            descendingPageJson.GetProperty("sampleUsers").GetProperty("items").EnumerateArray()
+            descendingPageJson.GetProperty("items").EnumerateArray()
                 .Select(user => user.GetProperty("name").GetString()).ToArray());
         using var descendingNextPage = await manager.GetAsync(
-            "/api/forms/catalog-filter-options?page=2&pageSize=2&sort=-name&search=" + Uri.EscapeDataString(suffix), Ct);
+            "/api/forms/catalog-filter-samples?page=2&pageSize=2&sort=-name&search=" + Uri.EscapeDataString(suffix), Ct);
         Assert.Equal(HttpStatusCode.OK, descendingNextPage.StatusCode);
         Assert.Equal(new[] { "Ana Muestra " + suffix },
-            (await descendingNextPage.ReadJsonAsync()).GetProperty("sampleUsers").GetProperty("items").EnumerateArray()
+            (await descendingNextPage.ReadJsonAsync()).GetProperty("items").EnumerateArray()
                 .Select(user => user.GetProperty("name").GetString()).ToArray());
 
+        // Whoever only reads catalogs sees the columns and never the people; without a session there is nothing to read.
         using var reader = await OperatorAsync(BusinessFormsPermissions.CatalogsRead);
         using var readOnlyOptions = await reader.GetAsync("/api/forms/catalog-filter-options", Ct);
         Assert.Equal(HttpStatusCode.OK, readOnlyOptions.StatusCode);
-        Assert.True((await readOnlyOptions.ReadJsonAsync()).GetProperty("sampleUsers").ValueKind == System.Text.Json.JsonValueKind.Null);
+        Assert.False((await readOnlyOptions.ReadJsonAsync()).TryGetProperty("sampleUsers", out _));
+        using var readOnlySamples = await reader.GetAsync("/api/forms/catalog-filter-samples", Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, readOnlySamples.StatusCode);
+        using var anonymous = factory.CreateClient();
+        using var anonymousSamples = await anonymous.GetAsync("/api/forms/catalog-filter-samples", Ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousSamples.StatusCode);
 
         var savedFilters = new FormCatalogFilterDefinition("name", null, [], true, "name", false);
         var createRequest = new

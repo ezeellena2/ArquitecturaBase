@@ -222,7 +222,7 @@ $cohorts = @(
         RequiredNames = @("created.json", "accepted.json", "status-es.json", "detail-es.json", "created-too-large.json", "suggestion-options-es.json");
         Sources = @(($sourceRoot + "BusinessForms/FormConversationPublicationTests.cs"), ($captureRoot + "Modules/BusinessForms/TestConversationChannel.cs")) },
     @{ Name = "catalog-filters"; Environment = "FORMS_HTTP_CONTRACT_OUTPUT"; Destination = "catalogs-http/filters"; SourceDirectory = "catalog-filters";
-        RequiredNames = @("options.json", "preview-request.json", "preview.json", "create-request.json", "created.json", "detail.json", "update-request.json", "updated.json");
+        RequiredNames = @("options.json", "samples.json", "preview-request.json", "preview.json", "create-request.json", "created.json", "detail.json", "update-request.json", "updated.json");
         Sources = @(($sourceRoot + "BusinessForms/FormCatalogFiltersEndpointsTests.cs")) },
     @{ Name = "catalog-source"; Environment = "FORMS_HTTP_CONTRACT_OUTPUT"; Destination = "catalogs-http/k6-source"; SourceDirectory = "k6-source";
         RequiredNames = @("active-catalog-created.json", "active-catalog-list-usage.json", "catalog-choice-check-invalid.json", "catalog-choice-check-valid.json", "catalog-choice-create-receipt.json", "catalog-choice-created.json", "catalog-choice-detail.json", "catalog-choice-invalid-created.json", "catalog-choice-reloaded.json", "catalog-choice-update-receipt.json", "catalog-choice-updated.json");

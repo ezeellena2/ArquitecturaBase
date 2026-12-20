@@ -78,7 +78,7 @@ E1-A: FormCatalogTransferContractTests controla multipart, permisos y límites s
 
 ### Catálogos de personas (Filters)
 
-K4 Filters: `FormCatalogFiltersEndpointsTests` comprueba con PostgreSQL/Redis las opciones de roles/personas, orden/página de la muestra, preview por rol/activo/usuario elegido, permisos Read/Manage, persistencia de filtros, detalle y 409 por revisión. Verifica que los roles sin miembros aparecen, que una cuenta sin nombre se excluye y que al renombrar un rol se conserva su RoleId y se muestra el nombre actual. El lector consulta las tablas actuales de Identity; no hay vista ni fixture de vista para `EnsureCreated`. `FormCatalogEndpointsTests` verifica conteos `ByKind` sobre el conjunto completo, aun con filtro de origen y página. K6 verifica que lista y detalle cuentan una vez cada definición aunque varias preguntas refieran al mismo catálogo.
+K4 Filters: `FormCatalogFiltersEndpointsTests` comprueba con PostgreSQL/Redis las columnas con los roles sin personas, la muestra de personas en su ruta con orden, página y un orden que no existe (400), preview por rol/activo/usuario elegido, permisos Read/Manage (la muestra da 403 con Read solo y 401 sin sesión), persistencia de filtros, detalle y 409 por revisión. Verifica que los roles sin miembros aparecen, que una cuenta sin nombre se excluye y que al renombrar un rol se conserva su RoleId y se muestra el nombre actual. El lector consulta las tablas actuales de Identity; no hay vista ni fixture de vista para `EnsureCreated`. `FormCatalogEndpointsTests` verifica conteos `ByKind` sobre el conjunto completo, aun con filtro de origen y página. K6 verifica que lista y detalle cuentan una vez cada definición aunque varias preguntas refieran al mismo catálogo.
 
 ### Elegir varias
 

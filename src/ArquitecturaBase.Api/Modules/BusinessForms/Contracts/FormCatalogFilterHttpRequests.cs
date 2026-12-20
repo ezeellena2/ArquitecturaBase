@@ -2,7 +2,10 @@ using System.Text.Json.Serialization;
 
 namespace ArquitecturaBase.Api.Modules.BusinessForms.Contracts;
 
-public sealed record FormCatalogFilterOptionsQuery(int Page = 1, int PageSize = 20, string? Sort = null, string? Search = null);
+public sealed record FormCatalogFilterSamplesQuery(int Page = 1, int PageSize = 20, string? Sort = null, string? Search = null)
+{
+    public override string ToString() => "FormCatalogFilterSamplesQuery { Content = [REDACTED] }";
+}
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record FormCatalogFilterConditionHttpRequest(string? Column, string? Operator, string? Value);
