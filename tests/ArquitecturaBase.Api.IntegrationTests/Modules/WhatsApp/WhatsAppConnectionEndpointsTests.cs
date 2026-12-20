@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using ArquitecturaBase.Api.IntegrationTests.Caching;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Authorization;
@@ -10,6 +11,7 @@ using ArquitecturaBase.Domain.ValueObjects;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using StackExchange.Redis;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
@@ -94,7 +96,8 @@ public sealed class WhatsAppConnectionEndpointsTests(ApiFactory factory)
         using var anotherOperator = await OperatorAsync(host, Permissions.Settings.Manage);
 
         using var first = await client.GetAsync(Route, Ct);
-        using var recheck = await client.GetAsync(ExpandedRoute, Ct);
+        // «Volver a comprobar» pregunta otra vez; otro operador lee lo comprobado sin llamar a Meta (AB-361).
+        using var recheck = await client.GetAsync(ExpandedRoute + "&refresh=true", Ct);
         using var limited = await client.GetAsync(ExpandedRoute, Ct);
         using var independent = await anotherOperator.GetAsync(Route, Ct);
 
@@ -119,9 +122,87 @@ public sealed class WhatsAppConnectionEndpointsTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
         Assert.True(int.Parse(Assert.Single(limited.Headers.GetValues("Retry-After")), CultureInfo.InvariantCulture) > 0);
         Assert.True((await limited.ReadJsonAsync()).GetProperty("retryAfter").GetInt32() > 0);
-        Assert.Equal(3, meta.Paths.Count(path => path.EndsWith("/debug_token", StringComparison.Ordinal)));
+        Assert.Equal(2, meta.Paths.Count(path => path.EndsWith("/debug_token", StringComparison.Ordinal)));
         await CaptureAsync(recheck, "connected");
         await CaptureAsync(limited, "too-many-requests");
+    }
+
+    // AB-361 (R4): lo que Meta contestó lo comparten las copias de la Api por cinco minutos, con una clave sin las credenciales, y
+    // «Volver a comprobar» le pregunta otra vez.
+    [Fact]
+    public async Task Another_host_reads_the_checked_state_from_redis_and_checking_again_asks_Meta()
+    {
+        using var meta = new MetaStub(ConnectedMeta);
+        var prefix = RedisCacheTests.NewPrefix();
+        await using var first = Host(meta, prefix: prefix);
+        await using var second = Host(meta, prefix: prefix);
+        using var client = await OperatorAsync(first, Permissions.Settings.Manage);
+        using var other = await OperatorAsync(second, Permissions.Settings.Manage);
+
+        using var checkedState = await client.GetAsync(Route, Ct);
+        var calls = meta.Paths.Count;
+        using var shared = await other.GetAsync(ExpandedRoute, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, checkedState.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, shared.StatusCode);
+        Assert.True(calls > 0);
+        Assert.Equal(calls, meta.Paths.Count);
+        Assert.Equal("connected", (await shared.ReadJsonAsync()).GetProperty("state").GetString());
+        Assert.Equal((await checkedState.ReadJsonAsync()).GetProperty("checkedAtUtc").GetDateTimeOffset(),
+            (await shared.ReadJsonAsync()).GetProperty("checkedAtUtc").GetDateTimeOffset());
+
+        using var checkedAgain = await other.GetAsync(ExpandedRoute + "&refresh=true", Ct);
+        Assert.Equal(HttpStatusCode.OK, checkedAgain.StatusCode);
+        Assert.Equal(2 * calls, meta.Paths.Count);
+
+        var redis = second.Services.GetRequiredService<IConnectionMultiplexer>();
+        var database = redis.GetDatabase();
+        var server = redis.GetServer(Assert.Single(redis.GetEndPoints()));
+        List<RedisKey> keys = [];
+        await foreach (var key in server.KeysAsync(database.Database, $"{prefix}:v1:{{whatsapp:connection:*}}:data").WithCancellation(Ct))
+            keys.Add(key);
+        var stored = Assert.Single(keys).ToString();
+        Assert.Contains(PhoneId, stored, StringComparison.Ordinal);
+        Assert.DoesNotContain(AccessToken, stored, StringComparison.Ordinal);
+        Assert.InRange(Assert.IsType<TimeSpan>(await database.KeyTimeToLiveAsync(stored)), TimeSpan.FromMinutes(4), TimeSpan.FromMinutes(5));
+    }
+
+    [Fact]
+    public async Task A_copy_with_a_renewed_token_checks_again_instead_of_reading_the_previous_check()
+    {
+        using var meta = new MetaStub(ConnectedMeta);
+        using var renewedMeta = new MetaStub(_ => Json("{\"error\":{\"code\":190}}", HttpStatusCode.BadRequest));
+        var prefix = RedisCacheTests.NewPrefix();
+        await using var previous = Host(meta, prefix: prefix);
+        await using var renewed = Host(renewedMeta, prefix: prefix, accessToken: "renewed-connection-access-token");
+        using var before = await OperatorAsync(previous, Permissions.Settings.Manage);
+        using var after = await OperatorAsync(renewed, Permissions.Settings.Manage);
+
+        using var first = await before.GetAsync(Route, Ct);
+        using var second = await after.GetAsync(Route, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal("connected", (await first.ReadJsonAsync()).GetProperty("state").GetString());
+        Assert.NotEmpty(renewedMeta.Paths);
+        Assert.Equal("degraded", (await second.ReadJsonAsync()).GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task A_check_that_Meta_could_not_answer_is_not_kept_and_the_next_read_asks_again()
+    {
+        var available = false;
+        using var meta = new MetaStub(request => Volatile.Read(ref available) ? ConnectedMeta(request) : Json("{}", HttpStatusCode.ServiceUnavailable));
+        await using var host = Host(meta);
+        using var client = await OperatorAsync(host, Permissions.Settings.Manage);
+
+        using var unavailable = await client.GetAsync(Route, Ct);
+        Volatile.Write(ref available, true);
+        using var connected = await client.GetAsync(Route, Ct);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, unavailable.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, connected.StatusCode);
+        Assert.Equal("connected", (await connected.ReadJsonAsync()).GetProperty("state").GetString());
     }
 
     [Theory]
@@ -347,11 +428,14 @@ public sealed class WhatsAppConnectionEndpointsTests(ApiFactory factory)
         await CaptureAsync(response, "template-missing");
     }
 
-    private WebApplicationFactory<Program> Host(MetaStub meta, bool configured = true, string? metaAppId = null, string? wabaIdOverride = null) =>
+    // Cada host lee su propio caché, salvo que la prueba le dé el mismo prefijo a dos: lo que Meta contestó vive cinco minutos.
+    private WebApplicationFactory<Program> Host(MetaStub meta, bool configured = true, string? metaAppId = null, string? wabaIdOverride = null,
+        string? prefix = null, string? accessToken = null) =>
         factory.WithWebHostBuilder(builder => builder
+        .UseSetting("Caching:KeyPrefix", prefix ?? RedisCacheTests.NewPrefix())
         .UseSetting("WhatsApp:PhoneNumberId", configured ? PhoneId : "")
         .UseSetting("WhatsApp:WabaId", configured ? wabaIdOverride ?? WabaId : "")
-        .UseSetting("WhatsApp:AccessToken", configured ? AccessToken : "")
+        .UseSetting("WhatsApp:AccessToken", configured ? accessToken ?? AccessToken : "")
         .UseSetting("WhatsApp:AppSecret", configured ? AppSecret : "")
         .UseSetting("WhatsApp:VerifyToken", configured ? VerifyToken : "")
         .UseSetting("WhatsApp:MetaAppId", metaAppId ?? "")

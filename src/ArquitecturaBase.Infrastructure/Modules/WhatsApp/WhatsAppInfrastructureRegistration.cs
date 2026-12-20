@@ -64,6 +64,7 @@ public static class WhatsAppInfrastructureRegistration
         services.AddSingleton<IWhatsAppSettingsCache, WhatsAppSettingsCache>();
         services.AddSingleton<IWhatsAppAssistantAgentCache, WhatsAppAssistantAgentCache>();
         services.AddScoped<IWhatsAppUsageCache, WhatsAppUsageCache>();
+        services.AddScoped<IWhatsAppConnectionCache, WhatsAppConnectionCache>();
 
         // Los repositorios y el lector del módulo, siempre: los usan la retención, los servicios del módulo y el estado de
         // entrega de las invitaciones aunque WhatsApp esté apagado. Solo este registro nombra sus clases concretas

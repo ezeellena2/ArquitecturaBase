@@ -5,5 +5,6 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 
 public interface IWhatsAppConnectionService
 {
-    Task<Result<WhatsAppConnectionStatusResponse>> GetAsync(CancellationToken cancellationToken);
+    /// <summary>The last state Meta answered, shared for a few minutes; <paramref name="refresh"/> asks Meta again (AB-361).</summary>
+    Task<Result<WhatsAppConnectionStatusResponse>> GetAsync(bool refresh, CancellationToken cancellationToken);
 }

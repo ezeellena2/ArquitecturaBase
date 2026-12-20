@@ -36,7 +36,7 @@ public sealed class WhatsAppSettingsController(IWhatsAppSettingsService service,
     [ProducesProblem(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> GetConnection([FromQuery] WhatsAppConnectionQuery query, CancellationToken cancellationToken)
     {
-        var result = await connection.GetAsync(cancellationToken);
+        var result = await connection.GetAsync(query.Refresh, cancellationToken);
         if (result.IsSuccess && !query.IncludeIssues)
         {
             result = result.Value with { Issues = null };

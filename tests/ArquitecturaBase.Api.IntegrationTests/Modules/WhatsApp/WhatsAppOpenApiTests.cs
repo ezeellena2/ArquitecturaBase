@@ -18,6 +18,11 @@ public sealed class WhatsAppOpenApiTests(ApiFactory factory)
             parameter => string.Equals(parameter.GetProperty("name").GetString(), "includeIssues", StringComparison.OrdinalIgnoreCase));
         Assert.Equal("query", includeIssues.GetProperty("in").GetString());
         Assert.False(includeIssues.TryGetProperty("required", out var required) && required.GetBoolean());
+        // AB-361: «Volver a comprobar» pide lo de Meta otra vez; sin él, la lectura sale de lo último comprobado.
+        var refresh = Assert.Single(connection.GetProperty("parameters").EnumerateArray(),
+            parameter => string.Equals(parameter.GetProperty("name").GetString(), "refresh", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("query", refresh.GetProperty("in").GetString());
+        Assert.False(refresh.TryGetProperty("required", out var refreshRequired) && refreshRequired.GetBoolean());
         var responses = connection.GetProperty("responses");
         Assert.True(responses.TryGetProperty("400", out _));
         Assert.True(responses.TryGetProperty("429", out _));

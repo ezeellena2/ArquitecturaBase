@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text;
 using ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
@@ -80,6 +82,22 @@ public sealed partial class ApiFactory
             .ConfigurePrimaryHttpMessageHandler(() => new NoNetworkHandler());
         services.AddHttpClient(WhatsAppInfrastructureRegistration.UsageHttpClientName)
             .ConfigurePrimaryHttpMessageHandler(() => new NoNetworkHandler());
+        // La pantalla de conexión sí pregunta a Meta al leerse, la primera vez (AB-361): acá contesta como Meta al token inventado de
+        // los tests, sin salir a internet. WhatsAppConnectionEndpointsTests pone su propio Meta simulado.
+        services.AddHttpClient(WhatsAppInfrastructureRegistration.ConnectionHttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new RejectedTokenHandler());
+    }
+
+    private sealed class RejectedTokenHandler : HttpMessageHandler
+    {
+        private const string Rejected = "{\"error\":{\"code\":190,\"message\":\"Invalid OAuth access token.\"}}";
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                RequestMessage = request,
+                Content = new StringContent(Rejected, Encoding.UTF8, "application/json"),
+            });
     }
 
     private sealed class NoNetworkHandler : HttpMessageHandler

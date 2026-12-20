@@ -1,17 +1,17 @@
 using ArquitecturaBase.Application.Interfaces.Integrations.Phones;
-using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations.Caching;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
-internal sealed class WhatsAppConnectionService(IWhatsAppConnectionClient client, IPhoneNumberParser phoneNumbers)
+internal sealed class WhatsAppConnectionService(IWhatsAppConnectionCache connection, IPhoneNumberParser phoneNumbers)
     : IWhatsAppConnectionService
 {
-    public async Task<Result<WhatsAppConnectionStatusResponse>> GetAsync(CancellationToken cancellationToken)
+    public async Task<Result<WhatsAppConnectionStatusResponse>> GetAsync(bool refresh, CancellationToken cancellationToken)
     {
-        var result = await client.ReadAsync(cancellationToken);
+        var result = await connection.ReadAsync(refresh, cancellationToken);
         if (result.IsFailure || result.Value.DisplayPhoneNumber is not { } display)
         {
             return result;
