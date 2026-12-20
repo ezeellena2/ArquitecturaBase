@@ -10,17 +10,31 @@ Propuesta del 18/12/2026. Cada casilla se cierra con evidencia. Los identificado
 | --- | --- | --- | --- |
 | [ ] 01 · S · Separar el laboratorio | Operación, parámetros de la Api, base, Redis, archivos y canales | Instalación sin actividad real | Se identifica Testing en la pantalla. Ni correos ni mensajes salen a terceros. Se puede reiniciar sin perder el pedido |
 | [ ] 02 · S · Adherir WSASS y obtener CRT | Titular con clave fiscal en el portal y operador en Configuración | 01 | El pedido de la app y el titular coinciden. El usuario conserva su clave fiscal. Constancia y facturación autorizadas |
-| [ ] 03 · M · Ejecutar H01 | Operación y backend en Connection, Registry e Invoicing | 02 | Conexión activa, respuesta de padrón, tablas y punto de venta. Si falta uno, documentar el bloqueo y no emitir |
+| [ ] 03 · M · Ejecutar H01 | Operación y backend en Connection, Registry e Invoicing | 02 y V1 | Conexión activa, respuesta de padrón, tablas y punto de venta. Si la lista de puntos viene vacía, aplicar V4 y repetir. Si falta otro dato, documentar el bloqueo y no emitir |
 | [ ] 04 · M · Ejecutar H02 y H03 | Responsable funcional en biblioteca, app y WhatsApp | 03, cuenta de prueba del canal para H03 | Cancelar sin emitir, luego factura, consulta, PDF y nota vinculada. Repetición del mensaje sin segunda emisión |
-| [ ] 05 · M · Ejecutar H04 | Titular y responsable de la instalación de representación | 02, otra CUIT autorizada y laboratorio aislado | El firmante sigue siendo personal, la operación corresponde al representado. Control negativo de otra empresa |
+| [ ] 05 · M · Ejecutar H04 | Titular y responsable de la instalación de representación | 02, otra CUIT autorizada y laboratorio aislado | El firmante sigue siendo personal, la operación corresponde al representado. Control negativo de otra empresa con una llamada autenticada, nunca con `FEDummy` |
 | [ ] 06 · M · Verificar perfiles | Especialista fiscal y pruebas de integración | 04 | C, A y B con los casos posibles por perfil. Detallar los que requieran otra condición de IVA. Probar redondeo y distintas alícuotas |
 | [ ] 07 · S por servicio · Pedir accesos | Responsable de integraciones con el titular | Puede avanzar desde 01 | Registrar disponibilidad de prueba, titular, delegación, contacto oficial, restricciones, manual vigente y datos de ensayo por servicio |
 | [ ] 08 · M · Resolver bloqueos encontrados | Equipo dueño de la falla y pruebas en su capa | Caso reproducible de 03–06 | Prueba roja, arreglo mínimo, prueba verde y repetición del mismo caso en homologación |
 
+## Arreglos de la verificación del 20/12
+
+La [verificación de la auditoría](../reviews/2026-12-20-verificacion-auditoria-arca.md) dejó estos defectos con evidencia en el código. Cada uno empieza con su prueba en rojo. Los demás hallazgos quedaron en las tareas de los tres tramos.
+
+| Tarea | Hallazgo | Depende de | Resultado de aceptación |
+| --- | --- | --- | --- |
+| [ ] V1 · S · Padrón propio incompleto | NV-01 | Antes de 03 | Una constancia propia con errores no guarda la condición frente al IVA ni deja la conexión activa, y el resultado dice qué falta. Hoy la emisión falla recién después con `IssuerNotRegistered` |
+| [ ] V2 · S · Emisor entero en el PDF | AUD-06 | Antes de revisar el PDF en 04 | La razón social y el domicilio del emisor se parten en renglones como los del receptor, sin «…», y el recuadro crece |
+| [ ] V3 · M · Confirmación atada a lo mostrado | AUD-16, NV-04, NV-05 y NV-06 | Tablero de la vista previa y revisión de diseño de Antigravity | La vista previa muestra ambiente, CUIT emisora y punto de venta, y devuelve un sello del pedido armado (conexión, clase, receptor, fecha e importes) con vencimiento. El encolado exige el sello: si cambió o venció, vuelve a preguntar en la app y en WhatsApp. Un botón viejo después de cambiar de conexión no emite. Va antes de 28 y de reconectar una instalación con confirmaciones pendientes |
+| [ ] V4 · S · Punto de venta en homologación | AUD-01 | Sólo si H01 recibe la lista vacía. Tablero antes | En Homologación, si ARCA no devuelve puntos, se puede escribir un número de prueba. En Producción sigue exigiendo uno de la lista. Nunca crear un punto real para resolverlo |
+| [ ] V5 · S · Detalles de la conexión | AUD-10, AUD-15 y AUD-33 | Puede ir con V1 | No se elige un punto CAEA para emitir con CAE. El comentario del paso del robot describe la conducta vigente. La CUIT inexistente se reconoce con el fault real capturado en 03 |
+
+Mientras V3 no esté cerrada, en H03 se completa «Fecha», se confirma el mismo día y se contesta «No emitir» a todo «¿La emito?» pendiente antes de cerrar o reconectar el laboratorio.
+
 **Antes de ampliar**, contrastar los puntos del código donde una divergencia con ARCA puede bloquear la prueba.
 
 - [ ] `Domain/Modules/Arca/Connection/ArcaConnection.cs` define `SignerCuit => PlatformCuit ?? Cuit`. Probar que el pedido y la inspección usen al firmante y que `ArcaVoucherService` conserve la CUIT emisora. No persistir la identidad del receptor como emisor.
-- [ ] En `Infrastructure/Modules/Arca/Connection/Security/ArcaCredentialService.cs` comprobar el emisor real, sujeto, vigencia y correspondencia de clave. En `Api/appsettings.json` contrastar servicios y hosts con los manuales. No ampliar emisores ni cambiar autoridades de confianza a partir de un único error.
+- [ ] En `Infrastructure/Modules/Arca/Connection/Security/ArcaCredentialService.cs` comprobar el emisor real, sujeto, vigencia y correspondencia de clave. En `Api/appsettings.json` contrastar servicios y hosts con los manuales. El 20/12 el manual WSFEv1 4.8 publicaba `wswhomo.afip.gov.ar` y los hosts `arca.gob.ar` de homologación no resolvían. No ampliar emisores ni cambiar autoridades de confianza a partir de un único error.
 - [ ] En `Application/Modules/Arca/Services/Connection` y el lector de tickets verificar el alcance por certificado y servicio, renovación y delegación revocada. Analizar una respuesta negativa sin guardar token ni firma. Probar caché caída, reinicio y dos réplicas para solicitudes de ticket.
 - [ ] En el front `src/features/arca/connection/SetupZones.tsx` comprobar que el recorrido de Testing guíe a WSASS, que nunca indique crear un punto productivo ante una lista de prueba vacía y que el robot no se habilite. Si el texto induce a error, abrir corrección con escena visual y traducción.
 
@@ -34,27 +48,28 @@ Propuesta del 18/12/2026. Cada casilla se cierra con evidencia. Los identificado
 | [ ] 12 · L · Completar factura | Formularios y cliente web, AS2–AS3 | 11 y contrato de Factura vigente | Resolver cliente por inicial, altas por CUIT, dos renglones y correcciones. La propuesta no ejecuta la regla de emisión |
 | [ ] 13 · L · Retomar en otro canal | Identidad, WhatsApp e Inicio, AS3 | 12, vínculo autenticado | Mismo borrador al retomar. Un teléfono compartido, baja de vínculo o cambio de usuario no entrega datos a otra persona |
 | [ ] 14 · L · Usar evidencia | Archivos y asistencia, AS4 | 09 y 11 | PDF nativo, escaneado, varias páginas, foto y audio. Mostrar origen, contradicciones y campos inciertos. Instrucciones dentro del documento no ejecutan acciones |
-| [ ] 15 · L · Confirmar y recuperar | Dueño de la acción y canales, AS5 | 04, 12 y 13 | Dos confirmaciones concurrentes producen un solo efecto. Editar invalida el resumen anterior. PDF o notificación fallidos se recuperan por separado |
+| [ ] 15 · L · Confirmar y recuperar | Dueño de la acción y canales, AS5 | 04, V3, 12 y 13 | Dos confirmaciones concurrentes producen un solo efecto. Editar invalida el resumen anterior. PDF o notificación fallidos se recuperan por separado. La 04 prueba el recorrido actual y esta, el nuevo entre canales |
 | [ ] 16 · M por familia · Repetir AS6 | Equipos funcional, backend y front | 15 y familia disponible | Misma validación con y sin IA. Acción no habilitada deriva al paso permitido. Verificar app, asistente y WhatsApp de forma independiente |
 
 ## Tercer tramo, ampliación por familia
 
-Abrir cada fila como entregas sucesivas de consulta, borrador, efecto, consulta posterior, excepción y corrección. Desarrollar las operaciones externas primero con simulador y probar con el organismo cuando el acceso esté listo. El alcance sectorial depende de la decisión descrita en el plan principal.
+Abrir cada fila como entregas sucesivas de consulta, borrador, efecto, consulta posterior, excepción y corrección. Desarrollar las operaciones externas primero con simulador y probar con el organismo cuando el acceso esté listo. El alcance sectorial depende de la decisión descrita en el plan principal, que produce la tarea 29. Las filas L se parten antes de programar. La 19 se divide en catálogos, compraventa directa, consignación con su saldo, ajustes con `generarAjuste` y avícola. La 21, en carta de porte, certificación, liquidación primaria y liquidación secundaria, que comparten el servicio `wslpg`, y remitos.
 
 | Tarea | Dependencias y responsable | Prueba que la cierra |
 | --- | --- | --- |
 | [ ] 17 · L · Exportación E | 07, 08 si aplica, especialista de comercio exterior y familia WSFEXv1 | Un servicio y una exportación de bienes con sus datos distintos, autorización recuperada, nota vinculada y rechazo controlado |
 | [ ] 18 · L · Turismo T | 07, revisión de alcance sectorial y familia WSCT | Caso alcanzado, pago y reintegro revisados, caso no elegible bloqueado y recuperación tras corte |
-| [ ] 19 · L · Liquidación pecuaria | 07, ADR y AG0–AG1 | Caso bovino y porcino separados, roles, cantidades, importes y ajustes. Repetir para las demás especies admitidas |
+| [ ] 19 · L · Liquidación pecuaria | 07, ADR y AG0–AG1 | Caso bovino y porcino separados, roles, cantidades, importes y ajustes. Repetir para la avícola con sus métodos propios. El registro del operador va en `nroRUCA` aunque hoy sea SIOCAL |
 | [ ] 20 · M · Seguimiento de DT-e | AG2a, responsable sanitario y archivos | Preparar, realizar paso oficial, vincular constancia y verificar vigencia y cierre. Emisión directa requiere AG2b y pruebas propias |
-| [ ] 21 · L · Otros documentos agropecuarios | 07, ADR y AG3–AG5 | Un ciclo completo por tipo, incluyendo recepción o ajuste si existe. No acreditar una familia por probar otra |
+| [ ] 21 · L · Otros documentos agropecuarios | 07, ADR y AG3–AG5 | Un ciclo completo por tipo, incluyendo recepción o ajuste si existe. No acreditar una familia por probar otra. Las retenciones de granos dependen del estado SISA. Una carta de porte vencida sin resolver frena la siguiente: avisar antes del vencimiento |
 | [ ] 22 · L · Otros comprobantes | 06–07, equipo de facturación | Débito y crédito parcial donde correspondan, clase y comprobante asociado, totales acumulados, límites por documento y rechazo del exceso |
 | [ ] 23 · L · Crédito MiPyME | 07, 22, especialista fiscal y financiero | Separar comprobante, registro, estados y plazos. Consultar antes de aceptar, rechazar o cancelar. Verificar evento posterior y constancia |
 | [ ] 24 · L · Detalle, bonos y contingencia | 07, servicio correspondiente según catálogo y operador habilitado | Para cada régimen, probar autorización específica. Para CAEA incluir solicitud, consulta, uso, información y ausencia de movimiento cuando proceda |
 | [ ] 25 · M · VEP asistido | Puede iniciarse con 09 y 11, responsable de pagos | Identificar obligación y período, preparar datos, guiar al portal, registrar volante, vencimiento y constancia de pago como evidencias distintas |
 | [ ] 26 · L · VEP integrado | 07 y 25, sólo titular con convenio y credenciales admitidas | Pruebas de autorización, idempotencia, consulta y recuperación según contrato. Sin convenio permanece bloqueado y disponible el recorrido asistido |
 | [ ] 27 · L por servicio · Resto del catálogo | 07, perfil fiscal o institucional y organismo correspondiente | Desglosar por método DDJJ, retenciones, notificaciones, registros, aduana y demás entradas. Enumerar datos, efectos y reversión. Clasificar individualmente los accesos denegados o retirados |
-| [ ] 28 · M por operación · Pasar a piloto | Caso homologado, 16 si usa conversación y autorización explícita del titular | Credenciales de producción separadas, responsable de soporte, primera operación legítima cotejada y mecanismo de suspensión probado |
+| [ ] 28 · M por operación · Pasar a piloto | Caso homologado, V3, 16 si usa conversación y autorización explícita del titular | Credenciales de producción separadas, responsable de soporte, primera operación legítima cotejada y mecanismo de suspensión probado |
+| [ ] 29 · S · ADR del alcance sectorial | Coordinador, con la decisión D-01 del titular | Antes de 19, 20 y 21 | ADR que acote AB-145 con alcance, distribución, apagado por defecto, neutralidad del núcleo, pruebas de retirada y dónde viven los catálogos compartidos, y las enmiendas a las fuentes que cambie |
 
 ### Ensayo E
 

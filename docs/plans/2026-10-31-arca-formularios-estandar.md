@@ -40,7 +40,7 @@ El orden recomendado permite probar un caso completo temprano y avanzar con las 
 
 | Orden | Trabajo | Condición para pasar |
 | --- | --- | --- |
-| 1 | Prueba personal H01–H03 y representación H04, en paralelo con inventario de accesos | Diferenciar certificado válido, servicio autorizado y operación comprobada |
+| 1 | Prueba personal H01–H03 y representación H04, con los [arreglos verificados](2026-12-18-arca-entregas.md#arreglos-de-la-verificación-del-2012) V1 a V5, en paralelo con inventario de accesos | Diferenciar certificado válido, servicio autorizado y operación comprobada |
 | 2 | Archivo de comprobantes recibidos, constatación WSCDC y primera venta conversacional | Un original recuperable sin duplicado y una única factura por pedido confirmado |
 | 3 | Factura E y T en recorridos distintos. En paralelo, iniciar prueba de liquidaciones y estudio de acceso a SENASA | Un caso propio de cada servicio, su recuperación y el rechazo esperado, aislados por perfil |
 | 4 | Notas y otros comprobantes, crédito MiPyME, remitos, granos, otros regímenes y trámites asistidos de pago | Matriz completa del servicio elegido y comprobación de los pasos posteriores |
