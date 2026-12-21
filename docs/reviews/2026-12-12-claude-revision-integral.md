@@ -555,7 +555,8 @@ toda la base con el lock global**
   sesión (la API usa bearer y cada instalación tiene su anillo de Data Protection).
 - **Arnés de pruebas:** el PostgreSQL de Testcontainers (`postgres:18.3`) corre con `jit = on` y el de Azure con
   `jit = off`: una sentencia compleja puede tardar segundos sólo en compilar (el detalle de catálogo, 3,1 s de JIT), y los
-  tiempos de las pruebas no representan producción.
+  tiempos de las pruebas no representan producción. **Arreglado el 21/12 (AB-430, `1a5d14cef`):** el PostgreSQL de las
+  pruebas corre con `jit = off`, como Azure.
 - **Tests sensibles al plan:** `AiAssistantRetentionPlanTests.The_purge_and_the_measurement_never_read_the_history_sequentially`
   exige un índice por nombre; con los datos de otras clases de su colección PostgreSQL eligió otro (sin `Seq Scan`) y
   falló, y aislado pasa. Conviene afirmar «sin `Seq Scan` en tablas grandes» sin exigir el nombre, o darle una base propia.
@@ -684,7 +685,8 @@ La tabla completa (87 recorridos, con p95 y todas las sentencias) está en `.art
 - **JIT de PostgreSQL:** el contenedor de pruebas (`postgres:18.3`) tiene `jit = on`, y Dev (Azure Flexible Server) tiene
   `jit = off` (leído con `az`). Con estadísticas frescas, el resumen del detalle de catálogo pasa el umbral de costo y
   compila 63 funciones: 3.063 ms de JIT sobre 3.249 ms. En producción ese costo no aparece, pero los tiempos de las
-  pruebas y de esta sonda con JIT no representan Azure; el arnés debería correr con `jit = off`.
+  pruebas y de esta sonda con JIT no representan Azure; el arnés debería correr con `jit = off`. Así corre desde el
+  21/12 (AB-430).
 - **EC-5 y EC-7, contra lo registrado:** los 20 y 60 SQL de la exportación se repiten exactamente. Las filas devueltas por
   página de opciones siguen por debajo de 50 (20 opciones), pero PostgreSQL recorre las 15.005 opciones de los tres
   catálogos para la búsqueda y la última página: la métrica de filas devueltas no mide ese trabajo.
