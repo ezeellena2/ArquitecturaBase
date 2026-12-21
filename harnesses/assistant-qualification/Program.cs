@@ -47,7 +47,12 @@ internal static partial class Program
     internal const string ChannelSpreadsheetFile="channel-spreadsheet-cases.json";
     // Casos del asistente (ADR 0021, point 8): the drafted reply and the rest of the agent's menu, on their own run and database.
     internal const string AgentCasesFile="agent-cases.json";
-    private static readonly (string File,string Model,string Id) DraftingCandidate=("drafting-candidate-profile.json","gpt-6.1-sol","gpt-6.1-sol-candidate-1");
+    // ADR 0046: channel-agent runs with the model the installation chose, so its evidence names the saved connection's provider and
+    // model (never its key) and the neutral profile connection@1 the engine seals; a connection that cannot take a turn stops the run.
+    internal static (string File,string Model,string Id) AgentCandidate(ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models.AiConnectionRow connection)=>
+        connection.Enabled && connection.ProtectedApiKey is not null && !string.IsNullOrWhiteSpace(connection.Model) && Enum.IsDefined(connection.Provider)
+            ?("connection-candidate-profile.json",connection.Provider+"/"+connection.Model.Trim(),"connection")
+            :throw new InvalidOperationException("The saved connection cannot take a text turn.");
     // What each context offers, by Id and version: the stamps of its definitions. The five Home reads are version 1.
     internal static readonly AssistantCapabilityReference[] HomeReferences=[..QualificationSeed.HomeCapabilities.Select(id=>new AssistantCapabilityReference(id,1))];
     // Home stamps for the authoring and spreadsheet cases: the five reads plus what BusinessForms offers in Home (authoring and H4), since
@@ -385,12 +390,16 @@ internal static partial class Program
     {
         var definitions=Definitions(host,QualificationChannelContexts.AgentInventory);
         var cases=await CasesAsync<AgentCase>(AgentCasesFile,ct);
+        (string File,string Model,string Id) candidate;
+        await using(var connectionScope=host.Services.CreateAsyncScope())
+            candidate=AgentCandidate(await connectionScope.ServiceProvider.GetRequiredService<IAiConnectionReader>().FindAsync(ct));
+        Console.WriteLine("qualification-agent-model: "+candidate.Model);
         foreach(var testCase in smoke ? cases.Take(1) : cases)
         {
             await using var scope=host.Services.CreateAsyncScope();
             var observed=await scope.ServiceProvider.GetRequiredService<AgentRunner>().RunAsync(testCase,agent,forms,ct);
             var evidence=await EvidenceAsync(testCase.Id,observed.Metadata.Stamps.ChannelId,testCase.Culture,observed.Result.State,observed.Result.FailureCode,
-                observed.Metadata,observed.ElapsedSeconds,observed.Measurements,observed.Checks,definitions,AgentCasesFile,false,ct,DraftingCandidate);
+                observed.Metadata,observed.ElapsedSeconds,observed.Measurements,observed.Checks,definitions,AgentCasesFile,false,ct,candidate);
             if(!await SaveAsync(settings,evidence,ct))return false;
         }
         return true;

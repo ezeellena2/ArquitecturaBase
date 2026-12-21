@@ -1,0 +1,12 @@
+{
+  "status": "isolated host only; not production configuration",
+  "id": "connection",
+  "version": 1,
+  "provider": "the saved connection's, named in each case's evidence",
+  "model": "the saved connection's, named in each case's evidence",
+  "notes": [
+    "ADR 0046: a text turn runs with the model the installation chose and seals the neutral profile connection@1; there is no listed or qualified profile.",
+    "channel-agent qualifies the saved connection as it is (OpenAI, OpenRouter or another supported provider); the evidence names provider and model, never the key.",
+    "No model substitution."
+  ]
+}

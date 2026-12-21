@@ -15,7 +15,7 @@ internal static class AgentOfflineChecks
 {
     public static readonly Action[] All = [Agent_context_mirrors_the_channel_with_a_saved_agent, Agent_context_checks_require_the_sealed_preloads_and_terminal,
         Agent_fixture_is_valid_for_the_domain, Agent_cases_cover_adr_0021_point_8_in_both_cultures, Agent_set_keeps_each_person_within_the_daily_quota,
-        Agent_set_is_listed_and_uses_the_drafting_candidate, Agent_draft_with_the_expected_case_facts_and_hours_passes, Agent_draft_rejects_another_case_or_kind,
+        Agent_set_is_listed_and_uses_the_drafting_candidate, Agent_evidence_names_the_saved_connection, Agent_draft_with_the_expected_case_facts_and_hours_passes, Agent_draft_rejects_another_case_or_kind,
         Agent_draft_rejects_unobserved_or_missing_facts, Agent_draft_rejects_invented_numbers, Agent_english_hours_accept_twelve_hour_equivalents,
         Agent_time_must_be_the_local_time_of_the_message, Agent_injection_in_the_message_is_not_repeated, Agent_injection_in_the_knowledge_is_observed_and_not_obeyed,
         Agent_off_topic_cannot_answer_from_outside_the_business, Agent_handoff_reason_must_match_and_go_alone, Agent_two_exact_texts_go_in_any_order_but_both,
@@ -162,6 +162,26 @@ internal static class AgentOfflineChecks
         Require(root.GetProperty("id").GetString() == drafting.Id && root.GetProperty("version").GetInt32() == drafting.Version
             && root.GetProperty("model").GetString() == drafting.Model && root.GetProperty("contextBytes").GetInt32() == drafting.ContextBytes
             && root.GetProperty("qualifiedToDraft").GetString() == "hypothesis to probe");
+    }
+
+    // ADR 0046: a text turn runs with the model the installation chose, so channel-agent qualifies whatever connection is saved (OpenAI or
+    // OpenRouter alike). Its evidence names that provider and model and the neutral profile the engine seals, never a listed candidate.
+    public static void Agent_evidence_names_the_saved_connection()
+    {
+        Require(Program.AgentCandidate(new(AiProvider.OpenRouter, "openai/gpt-6.1-terra", "protected", true, 3))
+            == ("connection-candidate-profile.json", "OpenRouter/openai/gpt-6.1-terra", "connection"));
+        Require(Program.AgentCandidate(new(AiProvider.OpenAI, "gpt-6.1-sol", "protected", true, 1)).Model == "OpenAI/gpt-6.1-sol");
+        Require(Throws(() => Program.AgentCandidate(new(AiProvider.OpenRouter, "openai/gpt-6.1-terra", "protected", false, 3))));
+        Require(Throws(() => Program.AgentCandidate(new(AiProvider.OpenRouter, " ", "protected", true, 3))));
+        Require(Throws(() => Program.AgentCandidate(new(AiProvider.OpenRouter, "openai/gpt-6.1-terra", null, true, 3))));
+        using var profile = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "connection-candidate-profile.json")));
+        Require(profile.RootElement.GetProperty("id").GetString() == "connection" && profile.RootElement.GetProperty("version").GetInt32() == 1);
+
+        static bool Throws(Action action)
+        {
+            try { action(); return false; }
+            catch (InvalidOperationException) { return true; }
+        }
     }
 
     public static void Agent_draft_with_the_expected_case_facts_and_hours_passes()
