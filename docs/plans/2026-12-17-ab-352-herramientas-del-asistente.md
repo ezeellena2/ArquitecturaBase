@@ -134,7 +134,14 @@ Conservar el [MCP de ArquitecturaBase](../features/mcp.md), el cliente por URL y
 
 ## 5 · Consultas armadas y consulta libre de respaldo (CA), 2026-12-21
 
-**Propuesta, para decidir.** Ticket AB-435. La fuente de lo que pasó es el comentario del 21/12 en AB-419.
+**Dirección aceptada el 21/12/2026.** Ticket AB-435. La fuente de lo que pasó es el comentario del 21/12 en AB-419.
+- Lo principal son las consultas armadas: herramientas tipadas.
+- La consulta libre queda de respaldo.
+- MCP sirve para publicar.
+- Code Mode queda para más adelante.
+
+CA1 a CA5 siguen con la opción recomendada salvo que el titular elija otra. Además, «Por qué respondió esto» muestra la
+consulta armada usada y sus datos, para que el operador vea el recorrido de cada respuesta.
 
 ### Por qué
 
