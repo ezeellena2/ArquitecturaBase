@@ -475,34 +475,14 @@ Imágenes para quien programa: `.artifacts/antigravity/etapa-{2,3,4}-*/tableros/
 
 ## 10. Salida de red restringida antes de la primera base externa
 
-Actualización del 17/12/2026. Para la instalación con túnel existente, AB-357 se sigue por separado según la enmienda al [ADR 0041](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md).
-
-Del 2026-12-13 ([AB-357](https://ezequielellena0003.atlassian.net/browse/AB-357)). Es lo que quedó del paso 8 de la
-[revisión integral](../reviews/2026-12-12-claude-revision-integral.md) después del certificado fijo: restringir la
-salida de red de la Api y probar un túnel real. Diseño:
-[salida de red restringida](../specs/2026-12-13-salida-de-red-restringida-design.md).
-
-**Decisión del titular (2026-12-13):** se hace antes de que una instalación de cliente conecte su primera base externa
-real, junto con la prueba del túnel real, y no ahora.
-- **Por qué no ahora:** no hay bases externas conectadas, y el código ya impide que la contraseña llegue a otro servidor.
-  Además, restringir la red obliga a crear un entorno nuevo por instalación, con otra dirección.
-- **Para no olvidarlo:** un recordatorio semanal en el calendario del titular lo mantiene a la vista hasta cerrarlo.
-
-**Decisiones abiertas**, que se toman al empezar:
-- **D1:** dominio propio del cliente en la misma mudanza, para que la dirección no vuelva a cambiar (recomendado).
-- **D2:** IP de salida fija con NAT Gateway, sólo si un cliente quiere abrir su firewall a esa IP.
-- **D3:** candado en la app: la Api no deja guardar ni probar una conexión externa si la instalación no declara la salida
-  restringida. Convierte el recordatorio en una regla, y lleva tablero primero.
-
-| Tarea | Qué | Estado |
-|---|---|---|
-| T1 | `provision-azure.sh`: red, subred, NSG y entorno con red; copia de los secretos de la Api anterior; prueba con `az` simulado | Pendiente |
-| T2 | Dev primero: mudanza y las comprobaciones de la sección 5 del diseño | Pendiente |
-| T3 | Prueba del túnel real: SQL Server real, DNS, TLS, certificado fijo y credencial de lectura | Pendiente |
-| T4 | La instalación del cliente que va a conectar su base, en una ventana acordada (con D1, si se decide) | Pendiente |
-| T5 | Al día: despliegue, receta del túnel, regla de Bases externas y enmienda de cierre del ADR 0041 | Pendiente |
-| T6 | Borrar el recordatorio semanal del calendario | Pendiente |
+**Cerrada sin hacerse el 2026-12-21** ([AB-357](https://ezequielellena0003.atlassian.net/browse/AB-357)). Era lo que
+quedó del paso 8 de la [revisión integral](../reviews/2026-12-12-claude-revision-integral.md) después del certificado
+fijo: restringir la salida de red de la Api y probar un túnel real. El titular decidió no hacerlo, con la base externa
+de un cliente ya conectada: el código ya impide que la contraseña llegue a otro servidor, y restringir la red obligaba a
+mudar cada instalación a un entorno nuevo, con otra dirección. El riesgo aceptado está en la enmienda del 21/12 del
+[ADR 0041](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md#enmiendas); el
+[diseño](../specs/2026-12-13-salida-de-red-restringida-design.md) queda como referencia.
 
 ## 11. Conexiones MCP personales y empresariales en Inicio y WhatsApp
 
-La ampliación del cliente, el ingreso por cuenta de la aplicación, el catálogo, la publicación y los cruces en ambos canales se siguen en [AB-352](2026-12-17-ab-352-herramientas-del-asistente.md). Esta sección conserva el enlace desde el plan de módulos. La sección 10 conserva el trabajo de red de AB-357.
+La ampliación del cliente, el ingreso por cuenta de la aplicación, el catálogo, la publicación y los cruces en ambos canales se siguen en [AB-352](2026-12-17-ab-352-herramientas-del-asistente.md). Esta sección conserva el enlace desde el plan de módulos. La sección 10 registra el cierre de AB-357.

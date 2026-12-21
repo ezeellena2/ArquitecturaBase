@@ -177,3 +177,10 @@ real. El diseño está en [salida de red restringida](../specs/2026-12-13-salida
 tareas, en la [sección 10 del plan](../plans/2026-12-07-modulos-por-empresa-tuneles-y-mcp.md#10-salida-de-red-restringida-antes-de-la-primera-base-externa).
 
 **Enmienda del 17/12/2026, AB-352.** El primer consumidor del punto 6 es el motor de IA. La capacidad de [consultas personales](../features/bases-externas.md#consultas-personales) usa el conector verificado y el túnel existente. La aplicación limita el SQL generado mediante ScriptDom y la cuenta de solo lectura. La migración de red AB-357 sigue pendiente por separado para la instalación con túnel existente. El riesgo de red del punto 5 subsiste.
+
+**Enmienda (2026-12-21, AB-357): la red no se restringe.** El titular decidió no mudar las instalaciones a entornos de
+Container Apps con red propia, con la base externa de un cliente ya conectada. El enrutamiento del punto 5 queda acotado
+por el certificado (`Mandatory`, `Strict` o el fijo) y por la conexión sin sólo lectura ni recuperación de sesión: la
+contraseña no llega a otro servidor, y quien controla el SQL Server de la empresa sólo conserva la posibilidad de desviar
+la Api hacia otra dirección. Ese riesgo se acepta. El [diseño](../specs/2026-12-13-salida-de-red-restringida-design.md)
+queda como referencia por si una instalación lo exige.

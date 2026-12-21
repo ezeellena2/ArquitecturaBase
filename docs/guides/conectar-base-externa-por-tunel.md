@@ -4,11 +4,6 @@ Estado: **receta operativa del módulo `ExternalDatabases`** ([plan maestro, Eta
 
 Cómo conectar una instalación en Azure (o tu máquina local de desarrollo) contra **uno o varios servidores SQL Server externos** —ya sea un servidor físico Windows en la red local de una oficina detrás de NAT/IP dinámica o un VPS Windows Server en cualquier proveedor— **sin abrir puertos entrantes en firewalls** y garantizando acceso exclusivo de solo lectura.
 
-> **Antes del primer túnel real de una instalación:** restringí la salida de red de su Api
-> ([diseño](../specs/2026-12-13-salida-de-red-restringida-design.md),
-> [AB-357](https://ezequielellena0003.atlassian.net/browse/AB-357)). Es lo que contiene la redirección del login que
-> describe el paso 1. Hasta entonces, el túnel sirve para probar con servidores propios.
-
 > **Regla de repositorios públicos:** jamás guardes nombres de clientes, dominios de túneles reales, IPs privadas o públicas, usuarios SQL, tokens de Cloudflare ni cadenas de conexión en archivos del repositorio. Todo valor real vive en Cloudflare Zero Trust, en los secretos de la Container App de esa instalación y cifrado con `ExternalDatabases:SecretProtection` en su base PostgreSQL.
 
 ---
@@ -216,7 +211,7 @@ La provisión de la API solo configura la plantilla de esa aplicación. No publi
 |---|---|---|
 | Revisión con tráfico y réplica lista | El contenedor de la API y el del túnel iniciaron. | Que el proceso escuche donde apunta el consumidor. |
 | Argumentos `access tcp`, escucha local y referencias de los dos secretos | El cliente usa la ruta y el puerto previstos. Revisá el inicio del proceso sin copiar destinos ni credenciales al informe. | La autorización de Access, el conector de la oficina y la llegada a SQL. |
-| **Probar conexión** desde Bases externas | Con la salida de red restringida, valida desde la API el destino de esa revisión, el certificado, el ingreso y los permisos efectivos de lectura. | La conectividad de otro consumidor, su identidad y la exactitud de una consulta de negocio. |
+| **Probar conexión** desde Bases externas | Valida desde la API el destino de esa revisión, el certificado, el ingreso y los permisos efectivos de lectura. | La conectividad de otro consumidor, su identidad y la exactitud de una consulta de negocio. |
 | Consulta del consumidor final | Una lectura permitida devuelve el mismo dato que el ERP con igual filtro, unidad y período. | Probar revocación y caída en laboratorio, sin interrumpir el servicio real. |
 
 Para un servidor MCP que consulta SQL, verificá también el resultado de la herramienta. El descubrimiento puede

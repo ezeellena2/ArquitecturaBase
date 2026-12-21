@@ -68,12 +68,12 @@ un resultado válido. Una lectura parcial permite refinar la consulta.
 
 ## Red
 
-**La red de la instalación.** Una instalación conecta su primera base externa real sólo con la salida de red de su Api
-restringida: sin redes privadas ni direcciones link-local. El servidor que tiene la clave del certificado fijo todavía
-puede desviar la conexión hacia otra dirección, y la red es la que lo contiene (ADR 0041, punto 5). Restringirla exige
-un entorno de Azure nuevo para la instalación, la migración de la instalación con túnel existente se sigue por separado
-([diseño](../specs/2026-12-13-salida-de-red-restringida-design.md),
-[AB-357](https://ezequielellena0003.atlassian.net/browse/AB-357)).
+**La red de la instalación.** La salida de red de la Api no se restringe: lo decidió el titular el 2026-12-21
+([AB-357](https://ezequielellena0003.atlassian.net/browse/AB-357)), con la base externa de un cliente ya conectada. El
+servidor que tiene la clave del certificado todavía puede desviar la conexión hacia otra dirección (ADR 0041, punto 5),
+pero la contraseña no llega a otro servidor y no se exponen datos de la app: ese riesgo se acepta. Restringirla exigiría
+un entorno de Azure nuevo por instalación; si un cliente lo pide, queda el
+[diseño](../specs/2026-12-13-salida-de-red-restringida-design.md).
 
 - [ADR 0041 y límites del módulo](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md).
 - [Receta para SQL Server, Cloudflare y Azure](../guides/conectar-base-externa-por-tunel.md).

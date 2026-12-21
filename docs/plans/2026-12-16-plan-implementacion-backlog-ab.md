@@ -74,7 +74,7 @@ El [ADR 0038](../decisions/0038-los-workers-esperan-un-aviso.md) fue sustituido 
 | Ticket | Alcance y aceptación |
 |---|---|
 | [AB-384](https://ezequielellena0003.atlassian.net/browse/AB-384) | AG-02, AG-06, AG-21.1 y AG-21.8 y Q05. FilesFit debe respetar visibilidad y archivos retenidos en app y conversación. Flows mantiene su rechazo de archivo condicional. Recuperar manifiesto ilegible sin 500 ni aceptación sin huella. Medir una lectura de cabecera por catálogo en PreviewAsync, conservando orden, filtros, idioma y grupos. Retención y PDF en cortes separados. |
-| [AB-385](https://ezequielellena0003.atlassian.net/browse/AB-385) | AG-03, AG-20.2, AG-21.4, AG-29.3 y Q07. La IP ya se fija. Verificar política del destino resuelto, túnel y TLS. Probar limpieza del certificado y redacción. No recortar permisos efectivos a tablas y vistas al optimizar. La salida de red en AB-357 puede diseñarse en paralelo. |
+| [AB-385](https://ezequielellena0003.atlassian.net/browse/AB-385) | AG-03, AG-20.2, AG-21.4, AG-29.3 y Q07. La IP ya se fija. Verificar política del destino resuelto, túnel y TLS. Probar limpieza del certificado y redacción. No recortar permisos efectivos a tablas y vistas al optimizar. |
 | [AB-386](https://ezequielellena0003.atlassian.net/browse/AB-386) | AG-05, AG-17.1, AG-20.4 y Q07. Reproducir el flujo Bearer completo antes de atribuir un 500 al constructor. El máximo técnico es 4. Mantener el [ADR 0042](../decisions/0042-conexiones-mcp-gobernadas-para-el-asistente.md) hasta decidir otra política. Probar descubrimiento, cambios de secreto, compatibilidad y destinos. Ambos lectores ya escapan ILIKE. Compartir LikePatterns con AB-385. |
 | [AB-387](https://ezequielellena0003.atlassian.net/browse/AB-387) | AG-07, AG-08, AG-16.2, AG-20.3, AG-23 y AG-29.1. AB-394 textos y zonas, AB-395 logs y códigos para cuentas borradas, AB-396 correo y contacto bajo concurrencia, AB-397 roles y claims preservados, AB-398 cultura del asistente. Probar locks reales de usuario y contacto antes de cambiarlos. |
 | [AB-389](https://ezequielellena0003.atlassian.net/browse/AB-389) | AG-12, AG-14, AG-15, AG-16.1 y AG-24. AB-404 grabaciones completas y pistas liberadas. AB-405 seis editores con borradores y conflictos recuperables. AB-406 adjuntos, audio y datos de sesión. AB-407 errores de ARCA, almacenamiento, zona, idiomas y mensajes de acción. |
@@ -126,7 +126,7 @@ Se puede adelantar el diseño de controles de red, aislamiento y privacidad. Cad
 
 | Tickets | Objetivo operativo |
 |---|---|
-| AB-357 | Restringir salida de red y acreditar el destino de AB-385 antes de la primera conexión SQL real. El diseño de red puede avanzar en paralelo. |
+| AB-357 | Cerrado el 2026-12-21 sin restringir la salida de red (decisión del titular). El destino lo acredita AB-385. |
 | AB-374, AB-273 y AB-140 | Casilla y número propios de cada instalación, retiro de credenciales compartidas y cierre del alta pendiente. |
 | AB-12, AB-17 y AB-22 | Lista previa al despliegue, borrado y anonimización probados, claves de IA y apagado ordenado. Antes de dos réplicas verificar AB-46, AB-70 y AB-411. |
 | AB-322, AB-323 y [AB-392](https://ezequielellena0003.atlassian.net/browse/AB-392) | Piloto de plantillas, verificación de proveedores y pedido desde el asistente de Inicio (SO4) cuando esté la primera etapa del motor del ADR 0034. Coordinar con AB-41. |

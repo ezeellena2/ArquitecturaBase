@@ -6,6 +6,9 @@ Esa restricción es la que contiene la redirección del login de SQL Server que 
 2026-12-12 (M9 y M10).
 - **Trabajo:** [AB-357](https://ezequielellena0003.atlassian.net/browse/AB-357).
 - **Decisiones y tareas:** [plan de módulos por instalación, sección 10](../plans/2026-12-07-modulos-por-empresa-tuneles-y-mcp.md#10-salida-de-red-restringida-antes-de-la-primera-base-externa).
+- **Estado:** descartado el 2026-12-21. El titular decidió no restringir la salida de red
+  ([ADR 0041, enmiendas](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md#enmiendas)). Queda como
+  referencia por si una instalación lo exige.
 
 ## 1. El riesgo que contiene
 
