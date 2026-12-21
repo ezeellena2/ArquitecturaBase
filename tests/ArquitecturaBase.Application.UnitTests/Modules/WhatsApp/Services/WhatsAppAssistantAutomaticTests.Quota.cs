@@ -74,7 +74,7 @@ public sealed partial class WhatsAppAssistantAutomaticTests
 
     private static WhatsAppAssistantAgentRow Agent(int dailyOffers) => new(1, "es",
         new WhatsAppAssistantProfile("Asistente", "", "", "", "", new("Te paso con una persona del equipo.", null)), [],
-        new WhatsAppAssistantAction(WhatsAppAssistantActionKind.NoReply), WhatsAppAssistantAgentLimits.DefaultLimits with { DailyOfferLimit = dailyOffers });
+        WhatsAppAssistantAgentLimits.DefaultLimits with { DailyOfferLimit = dailyOffers });
     [Fact]
     public async Task Exhausted_quota_also_blocks_a_new_interpreted_followup_after_capture()
     {

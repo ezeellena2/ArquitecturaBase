@@ -43,7 +43,6 @@ internal sealed class WhatsAppAssistantAgentReadPolicy(
             row?.OriginalCulture ?? culture,
             row?.Profile ?? defaults.Profile,
             row?.Cases ?? defaults.Cases,
-            row?.Fallback ?? defaults.Fallback,
             row?.Limits ?? defaults.Limits,
             [.. formRows.Select(form => new WhatsAppAssistantFormResponse(form.DefinitionId, form.Name, form.OfferWhen))],
             businessKnowledge,

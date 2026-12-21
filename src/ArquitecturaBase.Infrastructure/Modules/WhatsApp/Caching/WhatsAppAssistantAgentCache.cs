@@ -6,7 +6,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp.Caching;
 
 internal sealed class WhatsAppAssistantAgentCache(RedisCache cache, ILogger<WhatsAppAssistantAgentCache> logger) : IWhatsAppAssistantAgentCache
 {
-    internal static readonly RedisCacheKey Key = new("whatsapp:assistant-agent:main:v1");
+    internal static readonly RedisCacheKey Key = new("whatsapp:assistant-agent:main:v2");
 
     public async Task InvalidateAsync(CancellationToken _)
     {

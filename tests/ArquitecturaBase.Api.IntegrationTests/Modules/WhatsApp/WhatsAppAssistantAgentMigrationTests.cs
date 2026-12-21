@@ -100,7 +100,7 @@ public sealed class WhatsAppAssistantAgentMigrationTests(ApiFactory factory)
             Assert.True(migrated.SupportCaseActive);
 
             // Turning SupportCaseActive off blocks downgrade.
-            Assert.True(migrated.Update(migrated.Profile, [], migrated.Fallback, migrated.Limits, supportCaseActive: false).IsSuccess);
+            Assert.True(migrated.Update(migrated.Profile, [], migrated.Limits, supportCaseActive: false).IsSuccess);
             await db.SaveChangesAsync(Ct);
             db.ChangeTracker.Clear();
 
@@ -111,7 +111,7 @@ public sealed class WhatsAppAssistantAgentMigrationTests(ApiFactory factory)
             var reload = await db.Set<WhatsAppAssistantAgent>().SingleAsync(Ct);
             var supportActionCase = new WhatsAppAssistantCase(Guid.CreateVersion7(), "Pide soporte de la app.", WhatsAppAssistantInputType.Any, true,
                 new(WhatsAppAssistantActionKind.SupportRequest));
-            Assert.True(reload.Update(reload.Profile, [supportActionCase], reload.Fallback, reload.Limits, supportCaseActive: true).IsSuccess);
+            Assert.True(reload.Update(reload.Profile, [supportActionCase], reload.Limits, supportCaseActive: true).IsSuccess);
             await db.SaveChangesAsync(Ct);
             db.ChangeTracker.Clear();
 
@@ -120,7 +120,7 @@ public sealed class WhatsAppAssistantAgentMigrationTests(ApiFactory factory)
 
             // Restoring default state allows Down and Up cleanly.
             var clean = await db.Set<WhatsAppAssistantAgent>().SingleAsync(Ct);
-            Assert.True(clean.Update(clean.Profile, [], clean.Fallback, clean.Limits, supportCaseActive: true).IsSuccess);
+            Assert.True(clean.Update(clean.Profile, [], clean.Limits, supportCaseActive: true).IsSuccess);
             await db.SaveChangesAsync(Ct);
             db.ChangeTracker.Clear();
 

@@ -83,7 +83,7 @@ public sealed class WhatsAppAssistantClarificationTests
     {
         var(host,id)=await HostAsync();host.Reader.OfferCount=1;var service=Service(host);
         host.Agents.Agent=new WhatsAppAssistantAgentRow(1,"es",new WhatsAppAssistantProfile("Asistente","","","","",new("Te paso con una persona del equipo.",null)),[],
-            new WhatsAppAssistantAction(WhatsAppAssistantActionKind.NoReply),WhatsAppAssistantAgentLimits.DefaultLimits);
+            WhatsAppAssistantAgentLimits.DefaultLimits);
         await service.CompleteAsync(host.Context.Contact.Id,id,host.Assistant.Outcome,Ct);
         Assert.Single(host.Conversation.Outgoing);
         host.Reader.OfferCount=2;host.Reader.ExcludedOfferCount=2;

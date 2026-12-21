@@ -7,7 +7,7 @@ namespace ArquitecturaBase.Api.Modules.WhatsApp.Contracts;
 /// <summary>Casos del asistente (AS1-A): the four tabs in one save, with the revision read (0 before the first save).</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record UpdateWhatsAppAssistantAgentHttpRequest(long ExpectedRevision, string OriginalCulture, WhatsAppAssistantProfileHttpRequest Profile,
-    IReadOnlyList<WhatsAppAssistantCaseHttpRequest> Cases, WhatsAppAssistantActionHttpRequest Fallback, WhatsAppAssistantLimitsHttpRequest Limits,
+    IReadOnlyList<WhatsAppAssistantCaseHttpRequest> Cases, WhatsAppAssistantLimitsHttpRequest Limits,
     bool? SupportCaseActive = null)
 {
     public override string ToString() => "UpdateWhatsAppAssistantAgentHttpRequest { Content = [REDACTED] }";
@@ -78,7 +78,7 @@ public sealed record WhatsAppAssistantTestRecipientsQuery(string? Search = null)
 internal static class WhatsAppAssistantAgentRequestMapping
 {
     public static UpdateWhatsAppAssistantAgentRequest Map(UpdateWhatsAppAssistantAgentHttpRequest request) => new(request.ExpectedRevision,
-        request.OriginalCulture, Map(request.Profile)!, request.Cases?.Select(Map).ToArray()!, Map(request.Fallback)!, Map(request.Limits)!,
+        request.OriginalCulture, Map(request.Profile)!, request.Cases?.Select(Map).ToArray()!, Map(request.Limits)!,
         request.SupportCaseActive, request.Limits?.MaxLoadInterpreted);
 
     private static WhatsAppAssistantProfile? Map(WhatsAppAssistantProfileHttpRequest? profile) => profile is null ? null

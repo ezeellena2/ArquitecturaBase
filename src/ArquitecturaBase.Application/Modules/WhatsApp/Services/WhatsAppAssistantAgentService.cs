@@ -53,10 +53,10 @@ internal sealed class WhatsAppAssistantAgentService(
                 var supportCaseActive = request.SupportCaseActive ?? agent.SupportCaseActive;
                 // CC9-A: the cap of a load comes apart from the other limits, so that a save without it keeps the stored one.
                 var limits = request.Limits with { MaxLoadInterpreted = request.MaxLoadInterpreted ?? agent.Limits.MaxLoadInterpreted };
-                var updated = agent.Update(request.Profile, request.Cases, request.Fallback, limits, supportCaseActive);
+                var updated = agent.Update(request.Profile, request.Cases, limits, supportCaseActive);
                 if (updated.IsFailure) return Result.Failure<WhatsAppAssistantAgentRow>(updated.Error);
                 var row = new WhatsAppAssistantAgentRow(agent.Revision, agent.OriginalCulture, agent.Profile, agent.Cases,
-                    agent.Fallback, agent.Limits, agent.SupportCaseActive);
+                    agent.Limits, agent.SupportCaseActive);
                 // What the model reads of the agent has to fit one read of the engine: the save says so, never a conversation.
                 return WhatsAppAssistantAgentViewPolicy.Fits(row, supportInstalled)
                     ? Result.Success(row)

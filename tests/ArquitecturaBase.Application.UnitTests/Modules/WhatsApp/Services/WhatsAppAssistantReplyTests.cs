@@ -506,7 +506,6 @@ public sealed partial class WhatsAppAssistantReplyTests
         return agent with
         {
             Cases = [.. agent.Cases.Where(c => c.Id == Drafted)],
-            Fallback = new(WhatsAppAssistantActionKind.DraftedReply, Instructions: "Preguntá qué dato falta."),
             Limits = agent.Limits with { AllowedActions = [WhatsAppAssistantActionKind.DraftedReply] },
         };
     }
@@ -824,6 +823,5 @@ public sealed partial class WhatsAppAssistantReplyTests
             new(Drafted, "Consultas generales", WhatsAppAssistantInputType.Any, true,
                 new(WhatsAppAssistantActionKind.DraftedReply, Instructions: "Respondé breve con la información cargada.")),
         ],
-        new(WhatsAppAssistantActionKind.NoReply),
         WhatsAppAssistantAgentLimits.DefaultLimits);
 }

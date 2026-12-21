@@ -335,8 +335,7 @@ public sealed class WhatsAppReceivedDocumentDispatchServiceTests
         {
             Preparation = WhatsAppReceivedDocumentFixture.Prepared(StructuredDocumentKind.Pdf, WhatsAppReceivedDocumentFixture.Pdf, pages: 4),
         };
-        f.Host.Agents.Agent = new(1, "es", new("Asistente", "", "", "", "", new(null, null)), [], new(WhatsAppAssistantActionKind.NoReply),
-            WhatsAppAssistantAgentLimits.DefaultLimits with { MaxDocumentPages = 3 });
+        f.Host.Agents.Agent = new(1, "es", new("Asistente", "", "", "", "", new(null, null)), [], WhatsAppAssistantAgentLimits.DefaultLimits with { MaxDocumentPages = 3 });
 
         Assert.True((await f.Dispatch.PrepareAsync(f.Contact.Id, Ct)).IsSuccess);
 
@@ -355,8 +354,7 @@ public sealed class WhatsAppReceivedDocumentDispatchServiceTests
         {
             Preparation = WhatsAppReceivedDocumentFixture.Prepared(StructuredDocumentKind.Pdf, WhatsAppReceivedDocumentFixture.Pdf, pages: 3),
         };
-        f.Host.Agents.Agent = new(1, "es", new("Asistente", "", "", "", "", new(null, null)), [], new(WhatsAppAssistantActionKind.NoReply),
-            WhatsAppAssistantAgentLimits.DefaultLimits with { MaxDocumentPages = 3 });
+        f.Host.Agents.Agent = new(1, "es", new("Asistente", "", "", "", "", new(null, null)), [], WhatsAppAssistantAgentLimits.DefaultLimits with { MaxDocumentPages = 3 });
 
         Assert.True((await f.Dispatch.PrepareAsync(f.Contact.Id, Ct)).IsSuccess);
 

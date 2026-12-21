@@ -551,7 +551,6 @@ public sealed partial class WhatsAppAssistantSupportIntegrationTests(ApiFactory 
                 action = new { kind = "ExactText", text = new { es = "Abrimos de 9 a 18.", en = (string?)null } },
             },
         },
-        fallback = new { kind = "NoReply" },
         limits = new
         {
             blockedTopics = Array.Empty<string>(),

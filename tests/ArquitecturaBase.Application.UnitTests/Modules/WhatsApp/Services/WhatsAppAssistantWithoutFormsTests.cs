@@ -59,5 +59,5 @@ public sealed class WhatsAppAssistantWithoutFormsTests
         new("Asistente", "Soy el asistente del negocio.", "Cercano.", "Responde consultas.", "No da precios.", new("Te paso con una persona del equipo.", null)),
         [new(Guid.Parse("018f0000-0000-7000-8000-000000000302"), "Pregunta por el negocio", WhatsAppAssistantInputType.Any, true,
             new(WhatsAppAssistantActionKind.DraftedReply, Instructions: "Respondé con la información del negocio."))],
-        new(WhatsAppAssistantActionKind.NoReply), WhatsAppAssistantAgentLimits.DefaultLimits);
+        WhatsAppAssistantAgentLimits.DefaultLimits);
 }

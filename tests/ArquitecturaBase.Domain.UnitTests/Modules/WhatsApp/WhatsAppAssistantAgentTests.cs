@@ -25,7 +25,7 @@ public sealed class WhatsAppAssistantAgentTests
 
         var saved = agent.Update(Profile() with { Name = "  Asistente de Arquitectura Base  " },
             [Case(" Pide hablar con una persona. ", new(WhatsAppAssistantActionKind.Handoff, HandoffReason: " Pide hablar con una persona. "))],
-            new(WhatsAppAssistantActionKind.DraftedReply, Instructions: " Respondé breve. "), Limits() with { BlockedTopics = [" Precios ", "Reclamos"] });
+            Limits() with { BlockedTopics = [" Precios ", "Reclamos"] });
 
         Assert.True(saved.IsSuccess);
         Assert.True(saved.Value);
@@ -33,7 +33,6 @@ public sealed class WhatsAppAssistantAgentTests
         Assert.Equal("Asistente de Arquitectura Base", agent.Profile.Name);
         Assert.Equal("Pide hablar con una persona.", agent.Cases[0].When);
         Assert.Equal("Pide hablar con una persona.", agent.Cases[0].Action.HandoffReason);
-        Assert.Equal("Respondé breve.", agent.Fallback.Instructions);
         Assert.Equal(["Precios", "Reclamos"], agent.Limits.BlockedTopics);
     }
 
@@ -42,9 +41,9 @@ public sealed class WhatsAppAssistantAgentTests
     {
         var agent = WhatsAppAssistantAgent.Create("es");
         var hours = Case("Pregunta el horario.", ExactText());
-        Assert.True(agent.Update(Profile(), [hours], NoReply(), Limits()).IsSuccess);
+        Assert.True(agent.Update(Profile(), [hours], Limits()).IsSuccess);
 
-        var again = agent.Update(Profile() with { Name = " Asistente " }, [hours with { When = "Pregunta el horario. " }], NoReply(), Limits());
+        var again = agent.Update(Profile() with { Name = " Asistente " }, [hours with { When = "Pregunta el horario. " }], Limits());
 
         Assert.True(again.IsSuccess);
         Assert.False(again.Value);
@@ -56,9 +55,9 @@ public sealed class WhatsAppAssistantAgentTests
     {
         var agent = WhatsAppAssistantAgent.Create("es");
 
-        Assert.Equal(WhatsAppAssistantAgentErrors.Invalid, agent.Update(Profile() with { Name = " " }, [], NoReply(), Limits()).Error);
-        Assert.Equal(WhatsAppAssistantAgentErrors.Invalid, agent.Update(Profile() with { HandoffMessage = new(null, "I'll hand you over.") }, [], NoReply(), Limits()).Error);
-        Assert.True(WhatsAppAssistantAgent.Create("en").Update(Profile() with { HandoffMessage = new(null, "I'll hand you over.") }, [], NoReply(), Limits()).IsSuccess);
+        Assert.Equal(WhatsAppAssistantAgentErrors.Invalid, agent.Update(Profile() with { Name = " " }, [], Limits()).Error);
+        Assert.Equal(WhatsAppAssistantAgentErrors.Invalid, agent.Update(Profile() with { HandoffMessage = new(null, "I'll hand you over.") }, [], Limits()).Error);
+        Assert.True(WhatsAppAssistantAgent.Create("en").Update(Profile() with { HandoffMessage = new(null, "I'll hand you over.") }, [], Limits()).IsSuccess);
         Assert.Equal(0, agent.Revision);
     }
 
@@ -110,7 +109,7 @@ public sealed class WhatsAppAssistantAgentTests
             Buttons: [Button(firstEs, firstEn), Button(secondEs, secondEn)]);
         var profile = Profile() with { HandoffMessage = new("Te paso con una persona del equipo.", "I'll hand you over to someone on the team.") };
 
-        Assert.Equal(saves, WhatsAppAssistantAgent.Create(original).Update(profile, [Case("x", ask)], NoReply(), Limits()).IsSuccess);
+        Assert.Equal(saves, WhatsAppAssistantAgent.Create(original).Update(profile, [Case("x", ask)], Limits()).IsSuccess);
     }
 
     [Fact]
@@ -120,12 +119,11 @@ public sealed class WhatsAppAssistantAgentTests
         var handoffButton = new WhatsAppAssistantAction(WhatsAppAssistantActionKind.AskButtons, Question: new("¿Seguimos?", null),
             Buttons: [new(new("Persona", null), WhatsAppAssistantButtonDestination.Handoff, null, null)]);
 
-        Assert.True(WhatsAppAssistantAgent.Create("es").Update(Profile(), [Case("x", ExactText())], NoReply(), onlyTexts).IsSuccess);
-        Assert.False(WhatsAppAssistantAgent.Create("es").Update(Profile(), [Case("x", new(WhatsAppAssistantActionKind.DraftedReply))], NoReply(), onlyTexts).IsSuccess);
-        Assert.False(WhatsAppAssistantAgent.Create("es").Update(Profile(), [], new(WhatsAppAssistantActionKind.DraftedReply), onlyTexts).IsSuccess);
-        Assert.False(WhatsAppAssistantAgent.Create("es").Update(Profile(), [Case("x", handoffButton)], NoReply(),
+        Assert.True(WhatsAppAssistantAgent.Create("es").Update(Profile(), [Case("x", ExactText())], onlyTexts).IsSuccess);
+        Assert.False(WhatsAppAssistantAgent.Create("es").Update(Profile(), [Case("x", new(WhatsAppAssistantActionKind.DraftedReply))], onlyTexts).IsSuccess);
+        Assert.False(WhatsAppAssistantAgent.Create("es").Update(Profile(), [Case("x", handoffButton)],
             onlyTexts with { AllowedActions = [WhatsAppAssistantActionKind.AskButtons, WhatsAppAssistantActionKind.NoReply] }).IsSuccess);
-        Assert.False(WhatsAppAssistantAgent.Create("es").Update(Profile(), [], NoReply(), Limits() with { AllowedActions = [] }).IsSuccess);
+        Assert.False(WhatsAppAssistantAgent.Create("es").Update(Profile(), [], Limits() with { AllowedActions = [] }).IsSuccess);
     }
 
     [Fact]
@@ -134,16 +132,16 @@ public sealed class WhatsAppAssistantAgentTests
         var cases = Enumerable.Range(0, WhatsAppAssistantAgentLimits.Cases + 1).Select(index => Case($"Caso {index}", NoReply())).ToArray();
         var repeated = Case("Uno", NoReply());
 
-        Assert.False(WhatsAppAssistantAgent.Create("es").Update(Profile(), cases, NoReply(), Limits()).IsSuccess);
-        Assert.True(WhatsAppAssistantAgent.Create("es").Update(Profile(), cases[..^1], NoReply(), Limits()).IsSuccess);
-        Assert.False(WhatsAppAssistantAgent.Create("es").Update(Profile(), [repeated, repeated with { When = "Dos" }], NoReply(), Limits()).IsSuccess);
-        Assert.False(WhatsAppAssistantAgent.Create("es").Update(Profile(), [repeated with { Id = Guid.Empty }], NoReply(), Limits()).IsSuccess);
+        Assert.False(WhatsAppAssistantAgent.Create("es").Update(Profile(), cases, Limits()).IsSuccess);
+        Assert.True(WhatsAppAssistantAgent.Create("es").Update(Profile(), cases[..^1], Limits()).IsSuccess);
+        Assert.False(WhatsAppAssistantAgent.Create("es").Update(Profile(), [repeated, repeated with { When = "Dos" }], Limits()).IsSuccess);
+        Assert.False(WhatsAppAssistantAgent.Create("es").Update(Profile(), [repeated with { Id = Guid.Empty }], Limits()).IsSuccess);
     }
 
     [Fact]
     public void The_limits_have_their_ranges()
     {
-        bool Saves(WhatsAppAssistantLimits limits) => WhatsAppAssistantAgent.Create("es").Update(Profile(), [], NoReply(), limits).IsSuccess;
+        bool Saves(WhatsAppAssistantLimits limits) => WhatsAppAssistantAgent.Create("es").Update(Profile(), [], limits).IsSuccess;
 
         Assert.True(Saves(Limits() with { MaxReplyLength = WhatsAppAssistantAgentLimits.MinReplyLength, DailyReplyLimit = WhatsAppAssistantAgentLimits.MaxDailyReplies }));
         Assert.False(Saves(Limits() with { MaxReplyLength = WhatsAppAssistantAgentLimits.MinReplyLength - 1 }));
@@ -185,7 +183,8 @@ public sealed class WhatsAppAssistantAgentTests
     {
         var defaults = WhatsAppAssistantAgentLimits.DefaultLimits;
 
-        Assert.Equal(WhatsAppAssistantActionKind.NoReply, WhatsAppAssistantAgent.Create("es").Fallback.Kind);
+        // A message that matches no case gets no reply: «Cualquier otra cosa» left the product on 2026-12-21.
+        Assert.Equal(new WhatsAppAssistantAction(WhatsAppAssistantActionKind.NoReply), WhatsAppAssistantAgent.NoCase);
         Assert.True(WhatsAppAssistantAgent.Create("es").SupportCaseActive);
         Assert.Equal(400, defaults.MaxReplyLength);
         Assert.Equal(10, defaults.DailyReplyLimit);
@@ -202,22 +201,21 @@ public sealed class WhatsAppAssistantAgentTests
         var agent = WhatsAppAssistantAgent.Create("es");
         Assert.True(agent.SupportCaseActive);
 
-        // Own case accepts SupportRequest without extra fields even when Limits keeps the six configurable actions; Fallback does not.
+        // Own case accepts SupportRequest without extra fields even when Limits keeps the six configurable actions.
         Assert.True(Saves(Case("Reporta un problema con la app.", new(WhatsAppAssistantActionKind.SupportRequest))));
         Assert.False(Saves(Case("x", new(WhatsAppAssistantActionKind.SupportRequest, Instructions: "Extra"))));
         Assert.False(Saves(Case("x", new(WhatsAppAssistantActionKind.SupportRequest, FormDefinitionId: Form))));
-        Assert.False(WhatsAppAssistantAgent.Create("es").Update(Profile(), [], new(WhatsAppAssistantActionKind.SupportRequest), Limits()).IsSuccess);
 
-        var first = agent.Update(Profile(), [], NoReply(), Limits(), supportCaseActive: false);
+        var first = agent.Update(Profile(), [], Limits(), supportCaseActive: false);
         Assert.True(first.IsSuccess && first.Value);
         Assert.False(agent.SupportCaseActive);
         Assert.Equal(1, agent.Revision);
 
-        var unchanged = agent.Update(Profile(), [], NoReply(), Limits(), supportCaseActive: false);
+        var unchanged = agent.Update(Profile(), [], Limits(), supportCaseActive: false);
         Assert.True(unchanged.IsSuccess && !unchanged.Value);
         Assert.Equal(1, agent.Revision);
 
-        var reenabled = agent.Update(Profile(), [], NoReply(), Limits(), supportCaseActive: true);
+        var reenabled = agent.Update(Profile(), [], Limits(), supportCaseActive: true);
         Assert.True(reenabled.IsSuccess && reenabled.Value);
         Assert.True(agent.SupportCaseActive);
         Assert.Equal(2, agent.Revision);
@@ -266,7 +264,7 @@ public sealed class WhatsAppAssistantAgentTests
         Assert.Equal(nowUtc.AddDays(-7), (WhatsAppAssistantAgentLimits.DefaultLimits with { DeclinedReofferDays = 7 }).DeclinedSinceUtc(nowUtc));
     }
 
-    private static bool Saves(WhatsAppAssistantCase @case) => WhatsAppAssistantAgent.Create("es").Update(Profile(), [@case], NoReply(), Limits()).IsSuccess;
+    private static bool Saves(WhatsAppAssistantCase @case) => WhatsAppAssistantAgent.Create("es").Update(Profile(), [@case], Limits()).IsSuccess;
 
     private static WhatsAppAssistantProfile Profile() => new("Asistente", "Soy el asistente.", "Cercano y breve.", "Responde consultas.",
         "No da precios.", new("Te paso con una persona del equipo.", null));

@@ -126,7 +126,7 @@ public sealed class WhatsAppAssistantAgentCapabilitySourceTests
         Assert.Equal(["Yes", "Hablar con alguien"], agent.Cases[2].Buttons!.Select(button => button.Title));
         Assert.Equal(["sendForm", "handoff"], agent.Cases[2].Buttons!.Select(button => button.Destination));
         Assert.DoesNotContain("Abrimos de 9 a 18", JsonSerializer.Serialize(agent, Web), StringComparison.Ordinal);
-        Assert.Equal("noReply", agent.Fallback.Action);
+        Assert.DoesNotContain("fallback", JsonSerializer.Serialize(agent, Web), StringComparison.OrdinalIgnoreCase);
         Assert.Equal(["precios"], agent.BlockedTopics);
         Assert.Equal(400, agent.MaxReplyLength);
     }
@@ -478,7 +478,6 @@ public sealed class WhatsAppAssistantAgentCapabilitySourceTests
             new(Drafted, "Responde consultas generales", WhatsAppAssistantInputType.Any, true,
                 new(WhatsAppAssistantActionKind.DraftedReply, Instructions: "Respondé breve con la información cargada.")),
         ],
-        new(WhatsAppAssistantActionKind.NoReply),
         WhatsAppAssistantAgentLimits.DefaultLimits with { BlockedTopics = ["precios"] });
 
     private static BusinessKnowledge Knowledge() => new(BusinessKnowledgeAvailability.Available, 2,

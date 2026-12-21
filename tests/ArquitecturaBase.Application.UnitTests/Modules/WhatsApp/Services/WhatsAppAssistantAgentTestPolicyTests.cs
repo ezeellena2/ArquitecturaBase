@@ -18,7 +18,7 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
         new("Asistente", "Soy el asistente del negocio.", "Cercano.", "Responde consultas.", "No da precios.", new("Te paso con una persona del equipo.", null)),
         [new(Hours, "Pregunta por el horario", WhatsAppAssistantInputType.Any, true,
             new(WhatsAppAssistantActionKind.ExactText, Text: new("Abrimos de 9 a 18.", null)))],
-        new(WhatsAppAssistantActionKind.NoReply), WhatsAppAssistantAgentLimits.DefaultLimits);
+        WhatsAppAssistantAgentLimits.DefaultLimits);
 
     private static AssistantOperationResponse Operation(params (string Capability, AssistantCapabilityPayload Payload)[] selected)
     {

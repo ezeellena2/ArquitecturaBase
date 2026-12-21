@@ -59,12 +59,9 @@ internal sealed class UpdateWhatsAppAssistantAgentRequestValidator : AbstractVal
                 if (item.Id == Guid.Empty || !ids.Add(item.Id)) context.AddFailure(path + ".Id", Messages.Invalid);
                 Text(context, path + ".When", item.When, WhenLength, required: true);
                 if (!Enum.IsDefined(item.InputType)) context.AddFailure(path + ".InputType", Messages.Invalid);
-                Action(context, path + ".Action", item.Action, allowed, culture, ownCase: true);
+                Action(context, path + ".Action", item.Action, allowed, culture);
             }
         }
-
-        if (request.Fallback is null) context.AddFailure("Fallback", ValidationMessages.Required);
-        else Action(context, "Fallback", request.Fallback, allowed, culture, ownCase: false);
     }
 
     private static void Limits(ValidationContext<UpdateWhatsAppAssistantAgentRequest> context, WhatsAppAssistantLimits limits)
@@ -100,9 +97,9 @@ internal sealed class UpdateWhatsAppAssistantAgentRequestValidator : AbstractVal
     }
 
     private static void Action(ValidationContext<UpdateWhatsAppAssistantAgentRequest> context, string path, WhatsAppAssistantAction? action,
-        IReadOnlyList<WhatsAppAssistantActionKind> allowed, string culture, bool ownCase)
+        IReadOnlyList<WhatsAppAssistantActionKind> allowed, string culture)
     {
-        if (action is null || !Enum.IsDefined(action.Kind) || !ownCase && action.Kind == WhatsAppAssistantActionKind.SupportRequest)
+        if (action is null || !Enum.IsDefined(action.Kind))
         {
             context.AddFailure(path + ".Kind", Messages.Invalid);
             return;

@@ -86,8 +86,7 @@ public sealed class WhatsAppAssistantOfferHistoryTests(ApiFactory factory)
         {
             var db = services.GetRequiredService<ApplicationDbContext>();
             var agent = await db.Set<WhatsAppAssistantAgent>().SingleOrDefaultAsync(row => row.IsMain, Ct) ?? WhatsAppAssistantAgent.Create("es");
-            Assert.True(agent.Update(new("Asistente", "", "", "", "", new("Te paso con una persona del equipo.", null)), [], new(WhatsAppAssistantActionKind.NoReply),
-                WhatsAppAssistantAgentLimits.DefaultLimits with { DeclinedReofferDays = 7 }).IsSuccess);
+            Assert.True(agent.Update(new("Asistente", "", "", "", "", new("Te paso con una persona del equipo.", null)), [], WhatsAppAssistantAgentLimits.DefaultLimits with { DeclinedReofferDays = 7 }).IsSuccess);
             if (db.Entry(agent).State == EntityState.Detached) db.Add(agent);
             await db.SaveChangesAsync(Ct);
         });

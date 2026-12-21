@@ -31,7 +31,6 @@ public sealed class WhatsAppAssistantAgentServiceTests
         Assert.True(agent.IsSuccess);
         Assert.Equal(0, agent.Value.Revision);
         Assert.Equal("en", agent.Value.OriginalCulture);
-        Assert.Equal(WhatsAppAssistantActionKind.NoReply, agent.Value.Fallback.Kind);
         Assert.Empty(agent.Value.Cases);
         Assert.Equal(400, agent.Value.Limits.MaxReplyLength);
         var form = Assert.Single(agent.Value.Forms);
@@ -278,8 +277,7 @@ public sealed class WhatsAppAssistantAgentServiceTests
 
     private static UpdateWhatsAppAssistantAgentRequest Request(long revision, string culture) => new(revision, culture, Profile(),
         [new(Guid.Parse("018f0000-0000-7000-8000-0000000000c1"), "Pide hablar con una persona.", WhatsAppAssistantInputType.Any, true,
-            new(WhatsAppAssistantActionKind.Handoff, HandoffReason: "Pide hablar con una persona."))],
-        new(WhatsAppAssistantActionKind.DraftedReply, Instructions: "Respondé breve."), Limits());
+            new(WhatsAppAssistantActionKind.Handoff, HandoffReason: "Pide hablar con una persona."))], Limits());
 
     private static WhatsAppAssistantProfile Profile() => new("Asistente", "Soy el asistente.", "Cercano.", "Responde consultas.", "No da precios.",
         new("Te paso con una persona del equipo.", "I'll hand you over to someone on the team."));
@@ -321,7 +319,7 @@ public sealed class WhatsAppAssistantAgentServiceTests
         public Task<WhatsAppAssistantAgent?> GetMainAsync(CancellationToken cancellationToken) => Task.FromResult(Main);
         public void Add(WhatsAppAssistantAgent agent) { Added.Add(agent); Main = agent; }
         public Task<WhatsAppAssistantAgentRow?> FindMainAsync(CancellationToken cancellationToken) => Task.FromResult(Main is { } agent
-            ? new WhatsAppAssistantAgentRow(agent.Revision, agent.OriginalCulture, agent.Profile, agent.Cases, agent.Fallback, agent.Limits, agent.SupportCaseActive) : null);
+            ? new WhatsAppAssistantAgentRow(agent.Revision, agent.OriginalCulture, agent.Profile, agent.Cases, agent.Limits, agent.SupportCaseActive) : null);
         public Task<IReadOnlyList<WhatsAppAssistantTestRecipientRow>> ListTestRecipientsAsync(string? search, bool withEmail, int limit, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<WhatsAppAssistantTestRecipientRow>>([]);
     }

@@ -435,7 +435,7 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
     {
         var arranged = await BuildAsync("es urgente");
         arranged.Agents.Agent = new(1, "es", new("Asistente", "", "", "", "", new("Te paso con una persona.", null)), [],
-            new(WhatsAppAssistantActionKind.NoReply), WhatsAppAssistantAgentLimits.DefaultLimits);
+            WhatsAppAssistantAgentLimits.DefaultLimits);
         var latest = arranged.Host.Reader.Source!.OccurredAtUtc;
         arranged.History.Messages.AddRange([
             new(latest.AddMinutes(-9), WhatsAppMessageDirection.Inbound, WhatsAppMessageOrigin.Conversation, WhatsAppMessageKind.Text, "Hola"),
@@ -840,7 +840,6 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
         new("Asistente", "Soy el asistente del negocio.", "Cercano.", "Responde consultas.", "No da precios.", new("Te paso con una persona del equipo.", null)),
         [new(Drafted, "Consultas generales", WhatsAppAssistantInputType.Any, true,
             new(WhatsAppAssistantActionKind.DraftedReply, Instructions: "Respondé breve con la información cargada."))],
-        new(WhatsAppAssistantActionKind.NoReply),
         WhatsAppAssistantAgentLimits.DefaultLimits);
 
     private static Task<Result> CompleteAsync(Arranged arranged, string intent, params (Guid FieldId, string? Value, string? Heard)[] changes) =>

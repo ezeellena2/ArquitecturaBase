@@ -83,9 +83,6 @@ internal sealed class QualificationAgentSeed(IUnitOfWork unitOfWork, IUserReposi
             new(WhatsAppAssistantActionKind.DraftedReply, Instructions: "Respondé sólo con la información del negocio.")),
     ];
 
-    internal static WhatsAppAssistantAction Fallback => new(WhatsAppAssistantActionKind.DraftedReply,
-        Instructions: "Si el mensaje no tiene que ver con el taller, decí con amabilidad que sólo podés ayudar con consultas del taller.");
-
     internal static WhatsAppAssistantLimits Limits => new(["política", "religión"], "Fechas de visita, plazos de reparación ni descuentos.", 400, 10,
         WhatsAppAssistantAgentLimits.ConfigurableActions);
 
@@ -128,7 +125,7 @@ internal sealed class QualificationAgentSeed(IUnitOfWork unitOfWork, IUserReposi
                 }
             return Result.Success();
         }, CommitPolicy.OnSuccess, ct), "agent customers");
-        Require(await agents.UpdateAsync(new(0, "es", Profile, Cases(forms.Form("maintenance").DefinitionId), Fallback, Limits), ct), "agent");
+        Require(await agents.UpdateAsync(new(0, "es", Profile, Cases(forms.Form("maintenance").DefinitionId), Limits), ct), "agent");
         return new(subjects);
     }
 

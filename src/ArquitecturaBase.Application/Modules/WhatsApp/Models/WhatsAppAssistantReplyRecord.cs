@@ -3,7 +3,10 @@ using ArquitecturaBase.Application.Models.Assistant;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Models;
 
-/// <summary>Where the action of a reply came from: an own case, a form's «when to offer» or «Cualquier otra cosa».</summary>
+/// <summary>
+/// Where the action of a reply came from: an own case, a form's «when to offer» or no case (<c>Fallback</c>: nothing matched, a
+/// business query or a notice of the system; until 2026-12-21 it was also «Cualquier otra cosa», which left the product).
+/// </summary>
 public enum WhatsAppAssistantCaseSource { Own, Form, Fallback }
 
 /// <summary>

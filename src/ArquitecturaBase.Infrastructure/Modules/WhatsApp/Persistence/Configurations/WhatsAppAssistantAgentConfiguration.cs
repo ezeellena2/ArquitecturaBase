@@ -7,8 +7,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp.Persistence.Configurations;
 
 /// <summary>
-/// Casos del asistente: one row per agent, today only the main one (unique). The profile, the cases, «Cualquier otra cosa» and the
-/// limits are saved whole, so they go in JSONB, compared by their JSON to know whether a save changed anything.
+/// Casos del asistente: one row per agent, today only the main one (unique). The profile, the cases and the limits are saved whole, so they go in JSONB, compared by their JSON to know whether a save changed anything.
 /// </summary>
 internal sealed class WhatsAppAssistantAgentConfiguration : IEntityTypeConfiguration<WhatsAppAssistantAgent>
 {
@@ -23,7 +22,6 @@ internal sealed class WhatsAppAssistantAgentConfiguration : IEntityTypeConfigura
         builder.Property(agent => agent.SupportCaseActive).HasDefaultValue(true);
         Json(builder.Property(agent => agent.Profile));
         Json(builder.Property(agent => agent.Cases));
-        Json(builder.Property(agent => agent.Fallback));
         Json(builder.Property(agent => agent.Limits));
     }
 

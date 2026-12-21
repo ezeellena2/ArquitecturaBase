@@ -8,8 +8,8 @@ using ArquitecturaBase.Domain.Modules.WhatsApp;
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 /// <summary>
-/// What the model reads of the agent (Casos del asistente): the profile, the active own cases in their order, «Cualquier otra cosa»,
-/// the limits and the allowed actions, in the conversation's language. The fixed texts are not there: the server sends them.
+/// What the model reads of the agent (Casos del asistente): the profile, the active own cases in their order, the limits and the
+/// allowed actions, in the conversation's language. The fixed texts are not there: the server sends them.
 /// </summary>
 internal static class WhatsAppAssistantAgentViewPolicy
 {
@@ -28,7 +28,6 @@ internal static class WhatsAppAssistantAgentViewPolicy
             ? new WhatsAppAssistantSupportCaseView(AssistantTerminalTexts.Get("SupportCaseWhen", culture), "any", "supportRequest")
             : null;
         return new(agent.Profile.Name, agent.Profile.Introduction, agent.Profile.Tone, agent.Profile.Does, agent.Profile.DoesNot, cases,
-            new(Action(agent.Fallback.Kind), agent.Fallback.FormDefinitionId, agent.Fallback.Instructions, Buttons(agent.Fallback, culture, agent.OriginalCulture)),
             agent.Limits.BlockedTopics, agent.Limits.CannotPromise, agent.Limits.MaxReplyLength, [.. agent.Limits.AllowedActions.Select(Action)], supportCase);
     }
 

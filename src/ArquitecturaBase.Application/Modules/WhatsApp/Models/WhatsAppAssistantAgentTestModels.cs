@@ -24,7 +24,7 @@ public sealed record WhatsAppAssistantAgentTestResponse(Guid RequestId, string S
 }
 
 /// <summary>
-/// An action as a conversation would get it: the case («Cuándo», the form's name or «Cualquier otra cosa» with null), why, what it
+/// An action as a conversation would get it: the case («Cuándo», the form's name, or null with no case), why, what it
 /// used, the text that would go out, the buttons or the form with what it would fill, and the reason of a handoff.
 /// </summary>
 public sealed record WhatsAppAssistantAgentTestAction(WhatsAppAssistantActionKind Kind, WhatsAppAssistantCaseSource CaseSource, string? CaseTitle,

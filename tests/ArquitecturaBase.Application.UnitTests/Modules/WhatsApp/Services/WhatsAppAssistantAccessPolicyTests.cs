@@ -83,7 +83,7 @@ public sealed class WhatsAppAssistantAccessPolicyTests
     {
         var h=new WhatsAppAssistantContextFixture();h.Contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);
         if(agent) h.Agents.Agent=new(1,"es",new("Asistente","","","","",new("Te paso con una persona.",null)),[],
-            new(WhatsAppAssistantActionKind.NoReply),WhatsAppAssistantAgentLimits.DefaultLimits);
+            WhatsAppAssistantAgentLimits.DefaultLimits);
         var captured=(await h.Policy.CaptureAsync(h.Contact,null,Ct)).Value.Context;
         var context=WhatsAppAssistantAccessPolicy.WithDocument(captured);
         Assert.Equal([..captured.AllowedCapabilities,..WhatsAppAssistantAccessPolicy.DocumentCapabilities],context.AllowedCapabilities);
@@ -101,7 +101,7 @@ public sealed class WhatsAppAssistantAccessPolicyTests
     {
         var h=new WhatsAppAssistantContextFixture();h.Contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);
         if(agent) h.Agents.Agent=new(1,"es",new("Asistente","","","","",new("Te paso con una persona.",null)),[],
-            new(WhatsAppAssistantActionKind.NoReply),WhatsAppAssistantAgentLimits.DefaultLimits);
+            WhatsAppAssistantAgentLimits.DefaultLimits);
         var captured=(await h.Policy.CaptureAsync(h.Contact,null,Ct)).Value.Context;
         var context=WhatsAppAssistantAccessPolicy.ForDocument(captured);
         Assert.Equal(WhatsAppAssistantAccessPolicy.DocumentCapabilities,context.AllowedCapabilities);
@@ -121,7 +121,7 @@ public sealed class WhatsAppAssistantAccessPolicyTests
     {
         var h = new WhatsAppAssistantContextFixture();
         h.Agents.Agent = new(1, "es", new("Asistente", "", "", "", "", new("Te paso con una persona.", null)), [],
-            new(WhatsAppAssistantActionKind.NoReply), WhatsAppAssistantAgentLimits.DefaultLimits);
+            WhatsAppAssistantAgentLimits.DefaultLimits);
         if (automatic) h.Contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);
         var context = (await h.Policy.CaptureAsync(h.Contact, automatic ? null : h.Operator.Id, Ct)).Value.Context;
         Assert.Equal(new AssistantCapabilityReference[] { new("whatsapp.agent", 1), new("forms.assistant-candidates", 1), new("whatsapp.agent-history", 1) },
@@ -140,7 +140,7 @@ public sealed class WhatsAppAssistantAccessPolicyTests
     {
         var h = new WhatsAppAssistantContextFixture();
         h.Agents.Agent = new(1, "es", new("Asistente", "", "", "", "", new("Te paso con una persona.", null)), [],
-            new(WhatsAppAssistantActionKind.NoReply), WhatsAppAssistantAgentLimits.DefaultLimits);
+            WhatsAppAssistantAgentLimits.DefaultLimits);
         h.Contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);
         var c4 = WhatsAppAssistantAccessPolicy.ForCapturedRecord((await h.Policy.CaptureAsync(h.Contact, null, Ct)).Value.Context, Guid.NewGuid());
         Assert.Null(c4.PreloadedCapabilities);

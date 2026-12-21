@@ -245,8 +245,7 @@ public sealed class WhatsAppSpreadsheetLoadTests
     {
         var agents = new FakeWhatsAppAssistantAgentReader();
         if (saved is { } loads)
-            agents.Agent = new(1, "es", new("Asistente", "", "", "", "", new(null, null)), [], new(WhatsAppAssistantActionKind.NoReply),
-                WhatsAppAssistantAgentLimits.DefaultLimits with { MaxSpreadsheetLoads = loads });
+            agents.Agent = new(1, "es", new("Asistente", "", "", "", "", new(null, null)), [], WhatsAppAssistantAgentLimits.DefaultLimits with { MaxSpreadsheetLoads = loads });
         var (policy, rows, reader) = Spreadsheet(agents);
         var context = Continued();
         var reference = Continuation(context);

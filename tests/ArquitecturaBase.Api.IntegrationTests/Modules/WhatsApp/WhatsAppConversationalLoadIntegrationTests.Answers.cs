@@ -135,7 +135,7 @@ public sealed partial class WhatsAppConversationalLoadIntegrationTests
             var db = services.GetRequiredService<ApplicationDbContext>();
             var agent = WhatsAppAssistantAgent.Create("es");
             Assert.True(agent.Update(new("Asistente", "Soy el asistente.", "Claro.", "Ayuda.", "Nada.", new("Te paso con una persona.", null)),
-                [], new(WhatsAppAssistantActionKind.NoReply), WhatsAppAssistantAgentLimits.DefaultLimits).IsSuccess);
+                [], WhatsAppAssistantAgentLimits.DefaultLimits).IsSuccess);
             db.Set<WhatsAppAssistantAgent>().Add(agent);
             var row = await db.Set<WhatsAppContact>().SingleAsync(item => item.Id == contact.ContactId, Ct);
             var now = host.Clock.GetUtcNow().UtcDateTime;

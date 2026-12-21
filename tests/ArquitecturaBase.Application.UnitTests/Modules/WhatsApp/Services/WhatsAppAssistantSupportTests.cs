@@ -202,7 +202,7 @@ public sealed class WhatsAppAssistantSupportTests
     {
         var agentReader = new FakeWhatsAppAssistantAgentReader
         {
-            Agent = new(1, "es", AgentHost.Profile(), [], new(WhatsAppAssistantActionKind.NoReply), WhatsAppAssistantAgentLimits.DefaultLimits, SupportCaseActive: true),
+            Agent = new(1, "es", AgentHost.Profile(), [], WhatsAppAssistantAgentLimits.DefaultLimits, SupportCaseActive: true),
         };
         var supportReader = new FakeSupportAccessReader { Installed = true };
         var source = new WhatsAppAssistantAgentCapabilitySource(
@@ -246,7 +246,7 @@ public sealed class WhatsAppAssistantSupportTests
         Assert.DoesNotContain(SupportCapability, WhatsAppAssistantAccessPolicy.ForSpreadsheet(withoutAgent).AllowedCapabilities);
 
         // With saved agent: included when SupportCaseActive is true, omitted when false without own support case, included when an active own case uses SupportRequest.
-        fixture.Agents.Agent = new(1, "es", AgentHost.Profile(), [], new(WhatsAppAssistantActionKind.NoReply), WhatsAppAssistantAgentLimits.DefaultLimits, SupportCaseActive: false);
+        fixture.Agents.Agent = new(1, "es", AgentHost.Profile(), [], WhatsAppAssistantAgentLimits.DefaultLimits, SupportCaseActive: false);
         var inactive = (await fixture.Policy.CaptureAsync(fixture.Contact, null, Ct)).Value.Context;
         Assert.DoesNotContain(SupportCapability, inactive.AllowedCapabilities);
 
@@ -268,7 +268,7 @@ public sealed class WhatsAppAssistantSupportTests
     {
         var support = new NeutralSupportChannel { Availability = SupportRequestChannelAvailability.Available, CanRequest = true };
         var fixture = new WhatsAppAssistantContextFixture(support: support);
-        var agent = new WhatsAppAssistantAgentRow(1, "es", AgentHost.Profile(), [], new(WhatsAppAssistantActionKind.NoReply), WhatsAppAssistantAgentLimits.DefaultLimits, SupportCaseActive: true);
+        var agent = new WhatsAppAssistantAgentRow(1, "es", AgentHost.Profile(), [], WhatsAppAssistantAgentLimits.DefaultLimits, SupportCaseActive: true);
         fixture.Agents.Agent = agent;
         var policy = new WhatsAppAssistantAgentTestPolicy(
             fixture.Recipients, fixture.Settings, new FakeAssistantForms(), new WhatsAppAssistantPresentationFixture.RecordSource(), fixture.Capabilities, support);
@@ -331,7 +331,7 @@ public sealed class WhatsAppAssistantSupportTests
         Assert.Null(manualReply.Value!.Body);
 
         // Saved agent records «Por qué respondió esto» with SupportRequest action, or hands off when disabled.
-        agents.Agent = new(1, "es", AgentHost.Profile(), [], new(WhatsAppAssistantActionKind.NoReply), WhatsAppAssistantAgentLimits.DefaultLimits, SupportCaseActive: true);
+        agents.Agent = new(1, "es", AgentHost.Profile(), [], WhatsAppAssistantAgentLimits.DefaultLimits, SupportCaseActive: true);
         var prepared = (await policy.PrepareProposalAsync(reference, op, context, Ct)).Value!;
         var why = WhatsAppAssistantReplyRecordCodec.Parse(prepared.AssistantReplyJson)!;
         Assert.Equal((WhatsAppAssistantActionKind.SupportRequest, "Cuenta un problema con la app o pide una mejora."), (why.Kind, why.CaseTitle));
@@ -559,7 +559,6 @@ public sealed class WhatsAppAssistantSupportTests
             culture,
             Profile(),
             [],
-            new(WhatsAppAssistantActionKind.NoReply),
             WhatsAppAssistantAgentLimits.DefaultLimits);
 
         public static WhatsAppAssistantProfile Profile() => new(
@@ -584,7 +583,7 @@ public sealed class WhatsAppAssistantSupportTests
             public void Add(WhatsAppAssistantAgent agent) => Main = agent;
             public Task<WhatsAppAssistantAgentRow?> FindMainAsync(CancellationToken cancellationToken) =>
                 Task.FromResult(Main is { } agent
-                    ? new WhatsAppAssistantAgentRow(agent.Revision, agent.OriginalCulture, agent.Profile, agent.Cases, agent.Fallback, agent.Limits, agent.SupportCaseActive)
+                    ? new WhatsAppAssistantAgentRow(agent.Revision, agent.OriginalCulture, agent.Profile, agent.Cases, agent.Limits, agent.SupportCaseActive)
                     : null);
             public Task<IReadOnlyList<WhatsAppAssistantTestRecipientRow>> ListTestRecipientsAsync(string? search, bool withEmail, int limit, CancellationToken cancellationToken) =>
                 Task.FromResult<IReadOnlyList<WhatsAppAssistantTestRecipientRow>>([]);

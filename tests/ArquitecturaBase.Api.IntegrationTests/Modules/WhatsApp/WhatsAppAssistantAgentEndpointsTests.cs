@@ -65,7 +65,9 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
         using var defaults = await host.SendAsync("GET", Route, manager);
         Assert.Equal(HttpStatusCode.OK, defaults.StatusCode);
         var read = await defaults.ReadJsonAsync();
-        Assert.Equal((0, "NoReply", 400, 2), (read.GetProperty("revision").GetInt64(), read.GetProperty("fallback").GetProperty("kind").GetString(),
+        // «Cualquier otra cosa» left the agent on 2026-12-21: a message that matches no case gets no reply.
+        Assert.False(read.TryGetProperty("fallback", out _));
+        Assert.Equal((0, 400, 2), (read.GetProperty("revision").GetInt64(),
             read.GetProperty("limits").GetProperty("maxReplyLength").GetInt32(), read.GetProperty("limits").GetProperty("dailyOfferLimit").GetInt32()));
         // RC2-B: until it is saved, 3 forms per spreadsheet, 10 pages per PDF and a declined form never offered again.
         Assert.Equal((3, 10, JsonValueKind.Null), (read.GetProperty("limits").GetProperty("maxSpreadsheetLoads").GetInt32(),
@@ -267,7 +269,6 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
                 new { id = Guid.Parse("018f0000-0000-7000-8000-00000000a002"), when = "Pide hablar con alguien", inputType = "Any", isActive = true,
                     action = new { kind = "AskButtons", question = new { es = "¿Te paso con alguien?", en = (string?)null },
                         buttons = new[] { new { title = new { es = buttonTitle, en = (string?)null }, destination = "Handoff" } } } }],
-        fallback = new { kind = "NoReply" },
         limits = new { blockedTopics = Array.Empty<string>(), cannotPromise = "", maxReplyLength = 400, dailyReplyLimit = 10, dailyOfferLimit = 3,
             allowedActions = new[] { "SendForm", "ExactText", "DraftedReply", "AskButtons", "Handoff", "NoReply" },
             maxSpreadsheetLoads = 5, maxDocumentPages = 4, declinedReofferDays = (int?)7 },
@@ -361,7 +362,6 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
             {
                 new { id = Hours, when = "Pide soporte de la app", inputType = "Any", isActive = true, action = new { kind = "SupportRequest" } },
             },
-            fallback = new { kind = "NoReply" },
             limits = new
             {
                 blockedTopics = Array.Empty<string>(),
@@ -410,7 +410,6 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
             {
                 new { id = Hours, when = "Pide soporte de la app", inputType = "Any", isActive = true, action = new { kind = "SupportRequest" } },
             },
-            fallback = new { kind = "NoReply" },
             limits = new
             {
                 blockedTopics = Array.Empty<string>(),

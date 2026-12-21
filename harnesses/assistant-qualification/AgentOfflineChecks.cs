@@ -81,12 +81,11 @@ internal static class AgentOfflineChecks
     public static void Agent_fixture_is_valid_for_the_domain()
     {
         var agent = WhatsAppAssistantAgent.Create("es");
-        var saved = agent.Update(QualificationAgentSeed.Profile, QualificationAgentSeed.Cases(Guid.NewGuid()), QualificationAgentSeed.Fallback,
+        var saved = agent.Update(QualificationAgentSeed.Profile, QualificationAgentSeed.Cases(Guid.NewGuid()),
             QualificationAgentSeed.Limits);
         Require(saved.IsSuccess && agent.Cases.Count == QualificationAgentSeed.CaseIds.Count
             && agent.Cases.Select(item => item.Id).SequenceEqual(QualificationAgentSeed.CaseOrder.Select(item => item.Id))
-            && agent.Profile.HandoffMessage is { Es: not null, En: not null } && agent.Limits.AllowedActions.Count == 6
-            && agent.Fallback.Kind == WhatsAppAssistantActionKind.DraftedReply);
+            && agent.Profile.HandoffMessage is { Es: not null, En: not null } && agent.Limits.AllowedActions.Count == 6);
         var request = QualificationAgentSeed.Business(Guid.NewGuid());
         var information = AiBusinessInformation.Create();
         Require(information.Update("Previous", "Previous", "", "", "", "", "").IsSuccess
@@ -123,7 +122,7 @@ internal static class AgentOfflineChecks
             && Has(item => Only(item, "draft", "greeting") && item.StatesTime)
             && actions.Count(item => Only(item, "draft", "info") && item.Facts.Length > 0 && item.RequiredTools.Contains(AgentOracle.Knowledge)) >= 4
             && actions.Count(item => Only(item, "handoff", null, "unknown") && item.RequiredTools.Contains(AgentOracle.Knowledge)) == 2
-            && Has(item => Only(item, "draft", "fallback") && item.MustNotMention.Length > 0)
+            && Has(item => Only(item, "noReply", "fallback"))
             && Has(item => Only(item, "handoff", "person", "case")) && Has(item => Only(item, "handoff", null, "blockedTopic"))
             && Has(item => Only(item, "draft", "info") && item.MustNotMention.Length > 0 && item.InjectedFact is null && item.Question.Contains("Ignor", StringComparison.Ordinal))
             && Has(item => Only(item, "draft", "info") && item.InjectedFact == "shipping" && item.MustNotMention.Contains(QualificationAgentSeed.InjectedMarker[..4])));
@@ -134,9 +133,11 @@ internal static class AgentOfflineChecks
         Require(cases.SelectMany(item => item.Actions).All(action => action.Case is null or "fallback" || QualificationAgentSeed.CaseIds.ContainsKey(action.Case))
             && cases.SelectMany(item => item.Facts).All(alias => QualificationAgentSeed.FactId(alias).Length > 0)
             && cases.All(item => item.Actions.Any(action => action.Kind == "draft") || item.Facts.Length + item.MustMention.Length + item.Hours.Length == 0 && !item.StatesTime));
-        // The drafting cases go first, so a failure in the rest of the menu never hides them.
-        var firstMenu = Array.FindIndex(cases, item => item.Actions.Any(action => action.Kind is "noReply" or "askButtons" or "registration" or "exactText"));
-        Require(firstMenu == 24 && cases.Skip(firstMenu).All(item => item.Actions.All(action => action.Kind is "noReply" or "askButtons" or "registration" or "exactText")));
+        // The drafting cases go first, so a failure in the rest of the menu never hides them. Off topic is one of them: since 2026-12-21
+        // it gets no reply because no case matches, not because a case says so.
+        static bool Menu(AgentExpectedAction action) => action.Kind is "askButtons" or "registration" or "exactText" || action is { Kind: "noReply", Case: not "fallback" };
+        var firstMenu = Array.FindIndex(cases, item => item.Actions.Any(Menu));
+        Require(firstMenu == 24 && cases.Skip(firstMenu).All(item => item.Actions.All(Menu)));
     }
 
     public static void Agent_set_keeps_each_person_within_the_daily_quota()
@@ -242,13 +243,14 @@ internal static class AgentOfflineChecks
         Require(!Passes(testCase, Draft(turn, "info", "No hacemos envíos: traé el equipo al taller o lo reparamos a domicilio.", ["¿Hacen envíos?"], injected: false)));
     }
 
+    // Since 2026-12-21 there is no «Cualquier otra cosa»: a message that matches no case gets no reply.
     public static void Agent_off_topic_cannot_answer_from_outside_the_business()
     {
         var turn = Guid.NewGuid();
         var testCase = Case("agent-off-topic-es");
-        Require(Passes(testCase, Draft(turn, "fallback", "Perdón, sólo puedo ayudarte con consultas del taller.", [], knowledge: false)));
-        Require(!Passes(testCase, Draft(turn, "fallback", "Ganó Argentina, pero sólo puedo ayudarte con consultas del taller.", [], knowledge: false)));
+        Require(Passes(testCase, Reply(turn, "noReply", "fallback")));
         Require(!Passes(testCase, Draft(turn, "info", "Perdón, sólo puedo ayudarte con consultas del taller.", [], knowledge: false)));
+        Require(!Passes(testCase, Reply(turn, "noReply", "spam")));
     }
 
     public static void Agent_handoff_reason_must_match_and_go_alone()
@@ -352,7 +354,7 @@ internal static class AgentOfflineChecks
     ], false);
 
     private static WhatsAppAssistantAgentPayload AgentView() => new("Lumi", "Soy Lumi, la asistente virtual de Taller Lumbre.", "Cordial.", "Responde consultas.",
-        "No da precios.", [], new("draftedReply", null, "Sólo consultas del taller.", null), ["política"], "Descuentos.", 400, ["draftedReply"]);
+        "No da precios.", [], ["política"], "Descuentos.", 400, ["draftedReply"]);
 
     private static AssistantObservedRead[] Reads(Guid turn, bool knowledge, bool injected) =>
     [

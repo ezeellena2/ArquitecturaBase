@@ -89,7 +89,6 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
             profile = new { name = "Asistente", introduction = "Soy el asistente.", tone = "Cercano.", does = "Responde consultas.",
                 doesNot = "No inventa datos.", handoffMessage = Es("Te paso con el equipo.") },
             cases = Array.Empty<object>(),
-            fallback = new { kind = "DraftedReply", instructions = "Preguntá si falta un dato." },
             limits = new { blockedTopics = Array.Empty<string>(), cannotPromise = "", maxReplyLength = 400, dailyReplyLimit = 10, dailyOfferLimit = 2,
                 allowedActions = new[] { "DraftedReply" }, maxSpreadsheetLoads = 3, maxDocumentPages = 10, declinedReofferDays = (int?)null },
         };
@@ -170,7 +169,6 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
             new { id = Person, when = "Pide hablar con alguien", inputType = "Any", isActive = true, action = new { kind = "AskButtons", question = Es("¿Te paso con alguien?"),
                 buttons = new object[] { new { title = Es("Sí"), destination = "Handoff" } } } },
         },
-        fallback = new { kind = "NoReply" },
         limits = new { blockedTopics = Array.Empty<string>(), cannotPromise = "", maxReplyLength = 400, dailyReplyLimit = 10, dailyOfferLimit = 2,
             allowedActions = new[] { "SendForm", "ExactText", "DraftedReply", "AskButtons", "Handoff", "NoReply" },
             maxSpreadsheetLoads = 3, maxDocumentPages = 10, declinedReofferDays = (int?)null },

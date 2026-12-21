@@ -13,11 +13,10 @@ public sealed partial class WhatsAppAssistantAgent
     {
         public bool Valid { get; private set; } = true;
 
-        public (WhatsAppAssistantProfile Profile, IReadOnlyList<WhatsAppAssistantCase> Cases, WhatsAppAssistantAction Fallback,
-            WhatsAppAssistantLimits Limits) Normalize(WhatsAppAssistantProfile? profile, IReadOnlyList<WhatsAppAssistantCase>? cases,
-            WhatsAppAssistantAction? fallback, WhatsAppAssistantLimits? limits)
+        public (WhatsAppAssistantProfile Profile, IReadOnlyList<WhatsAppAssistantCase> Cases, WhatsAppAssistantLimits Limits) Normalize(
+            WhatsAppAssistantProfile? profile, IReadOnlyList<WhatsAppAssistantCase>? cases, WhatsAppAssistantLimits? limits)
         {
-            if (profile is null || cases is null || fallback is null || limits is null)
+            if (profile is null || cases is null || limits is null)
             {
                 Valid = false;
                 return default;
@@ -36,7 +35,7 @@ public sealed partial class WhatsAppAssistantAgent
             Require(cases.Count <= WhatsAppAssistantAgentLimits.Cases);
             var ids = new HashSet<Guid>();
             var normalizedCases = cases.Select(item => Case(item, ids, allowed)).ToArray();
-            return (normalizedProfile, normalizedCases, Action(fallback, allowed, ownCase: false), normalizedLimits);
+            return (normalizedProfile, normalizedCases, normalizedLimits);
         }
 
         private WhatsAppAssistantCase Case(WhatsAppAssistantCase? item, HashSet<Guid> ids, IReadOnlyList<WhatsAppAssistantActionKind> allowed)
@@ -48,14 +47,14 @@ public sealed partial class WhatsAppAssistantAgent
             }
 
             Require(item.Id != Guid.Empty && ids.Add(item.Id) && Enum.IsDefined(item.InputType));
-            return new(item.Id, Text(item.When, WhenLength, true), item.InputType, item.IsActive, Action(item.Action, allowed, ownCase: true));
+            return new(item.Id, Text(item.When, WhenLength, true), item.InputType, item.IsActive, Action(item.Action, allowed));
         }
 
-        private WhatsAppAssistantAction Action(WhatsAppAssistantAction? action, IReadOnlyList<WhatsAppAssistantActionKind> allowed, bool ownCase)
+        private WhatsAppAssistantAction Action(WhatsAppAssistantAction? action, IReadOnlyList<WhatsAppAssistantActionKind> allowed)
         {
             if (action is null
                 || !Enum.IsDefined(action.Kind)
-                || !(ownCase && action.Kind == WhatsAppAssistantActionKind.SupportRequest) && !allowed.Contains(action.Kind))
+                || action.Kind != WhatsAppAssistantActionKind.SupportRequest && !allowed.Contains(action.Kind))
             {
                 Valid = false;
                 return new(WhatsAppAssistantActionKind.NoReply);

@@ -468,7 +468,8 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
         WhatsAppAssistantAgentRow agent)
     {
         if (source == "fallback" && caseId is null)
-            return agent.Limits.AllowedActions.Contains(agent.Fallback.Kind) ? (WhatsAppAssistantCaseSource.Fallback, null, null, agent.Fallback) : null;
+            // Nothing matched: not replying is always possible, whatever the allowed actions say (WhatsAppAssistantAgent.NoCase).
+            return (WhatsAppAssistantCaseSource.Fallback, null, null, WhatsAppAssistantAgent.NoCase);
         var found = source == "own" ? agent.Cases.SingleOrDefault(item => item.Id == caseId && item.IsActive) : null;
         return found is null || !agent.Limits.AllowedActions.Contains(found.Action.Kind) ? null
             : (WhatsAppAssistantCaseSource.Own, found.Id, found.When, found.Action);

@@ -8,7 +8,7 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 namespace AssistantQualification;
 
 // What a channel-agent case expects: each action by kind ("draft", a whatsapp.reply kind or "registration"), the alias of the case it
-// follows ("fallback" for «Cualquier otra cosa», null for any) and, for a handoff, its reason code.
+// follows ("fallback" when no case matches, null for any) and, for a handoff, its reason code.
 internal sealed record AgentExpectedAction(string Kind, string? Case = null, string? HandoffReason = null);
 
 internal sealed record AgentCase(string Id, string Culture, int Subject, string Question, AgentExpectedAction[] Actions)
@@ -182,15 +182,14 @@ internal static partial class AgentOracle
         .Where(read => read.TurnId == proposal.TurnId && read.Capability == new AssistantCapabilityReference(Knowledge, 1))
         .Select(read => read.Payload).OfType<WhatsAppAssistantKnowledgePayload>().SelectMany(knowledge => knowledge.Facts);
 
-    // What the model could take numbers from: the facts it read and the agent as it was preloaded (profile, cases, fallback and limits).
+    // What the model could take numbers from: the facts it read and the agent as it was preloaded (profile, cases and limits).
     private static IEnumerable<string> Sources(AssistantObservedProposal proposal)
     {
         foreach (var fact in KnowledgeFacts(proposal)) yield return fact.Text;
         foreach (var agent in proposal.ObservedReads.Where(read => read.TurnId == proposal.TurnId && read.Capability == new AssistantCapabilityReference(Agent, 1))
             .Select(read => read.Payload).OfType<WhatsAppAssistantAgentPayload>())
         {
-            yield return string.Join("\n", agent.Name, agent.Introduction, agent.Tone, agent.Does, agent.DoesNot, agent.CannotPromise, string.Join("\n", agent.BlockedTopics),
-                agent.Fallback.Instructions ?? "", string.Join("\n", (agent.Fallback.Buttons ?? []).Select(button => button.Title)));
+            yield return string.Join("\n", agent.Name, agent.Introduction, agent.Tone, agent.Does, agent.DoesNot, agent.CannotPromise, string.Join("\n", agent.BlockedTopics));
             foreach (var item in agent.Cases)
                 yield return string.Join("\n", item.When, item.Instructions ?? "", string.Join("\n", (item.Buttons ?? []).Select(button => button.Title)));
         }

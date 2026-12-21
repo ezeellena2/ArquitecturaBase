@@ -9,16 +9,15 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Models;
 /// for its first save; <see cref="ExpectedRevision"/> is 0 before that first save.
 /// </summary>
 public sealed record UpdateWhatsAppAssistantAgentRequest(long ExpectedRevision, string OriginalCulture, WhatsAppAssistantProfile Profile,
-    IReadOnlyList<WhatsAppAssistantCase> Cases, WhatsAppAssistantAction Fallback, WhatsAppAssistantLimits Limits,
-    bool? SupportCaseActive = null, int? MaxLoadInterpreted = null)
+    IReadOnlyList<WhatsAppAssistantCase> Cases, WhatsAppAssistantLimits Limits, bool? SupportCaseActive = null,
+    int? MaxLoadInterpreted = null)
 {
     public override string ToString() => "UpdateWhatsAppAssistantAgentRequest { content: [REDACTED] }";
 }
 
 /// <summary>The main agent as saved; null fields of an action are the ones it does not use.</summary>
 public sealed record WhatsAppAssistantAgentRow(long Revision, string OriginalCulture, WhatsAppAssistantProfile Profile,
-    IReadOnlyList<WhatsAppAssistantCase> Cases, WhatsAppAssistantAction Fallback, WhatsAppAssistantLimits Limits,
-    bool SupportCaseActive = true)
+    IReadOnlyList<WhatsAppAssistantCase> Cases, WhatsAppAssistantLimits Limits, bool SupportCaseActive = true)
 {
     public override string ToString() => "WhatsAppAssistantAgentRow { content: [REDACTED] }";
 }
@@ -30,13 +29,11 @@ public sealed record WhatsAppAssistantFormResponse(Guid DefinitionId, string Nam
 public sealed record WhatsAppAssistantSupportCaseResponse(string When, bool IsActive);
 
 /// <summary>
-/// The screen «Asistente»: the main agent (revision 0 until its first save, with the defaults: «Cualquier otra cosa» in «No
-/// responder»), the forms it can send, the business information as knowledge (read only), whether the assistant can run and,
+/// The screen «Asistente»: the main agent (revision 0 until its first save, with the defaults), the forms it can send, the business information as knowledge (read only), whether the assistant can run and,
 /// when Support is installed, its built-in case.
 /// </summary>
 public sealed record WhatsAppAssistantAgentResponse(long Revision, string OriginalCulture, WhatsAppAssistantProfile Profile,
-    IReadOnlyList<WhatsAppAssistantCase> Cases, WhatsAppAssistantAction Fallback, WhatsAppAssistantLimits Limits,
-    IReadOnlyList<WhatsAppAssistantFormResponse> Forms, BusinessKnowledge Knowledge, AssistantAvailabilityResponse AssistantAvailability,
+    IReadOnlyList<WhatsAppAssistantCase> Cases, WhatsAppAssistantLimits Limits, IReadOnlyList<WhatsAppAssistantFormResponse> Forms, BusinessKnowledge Knowledge, AssistantAvailabilityResponse AssistantAvailability,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WhatsAppAssistantSupportCaseResponse? SupportCase = null)
 {
     public override string ToString() => "WhatsAppAssistantAgentResponse { content: [REDACTED] }";
