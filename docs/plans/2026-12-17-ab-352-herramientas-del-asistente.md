@@ -250,7 +250,8 @@ En la instalación del piloto, por WhatsApp y con datos reales:
 ## 6 · Un solo asistente que conoce el negocio (UA), 2026-12-21
 
 **UA1-A decidida el 21/12/2026 («Sí, unificar todo»): se unifica lo que sabe y lo que hace. UA2-A, el mismo día: cada
-caso dice dónde vale. UA3 a UA5, por decidir. Sin
+caso dice dónde vale. UA4-A («Sólo la consulta»). UA3-A y UA5-A, técnicas, quedan con la recomendada: se le avisó al
+titular y no eligió otra. Sin
 código.** Reúne dos pedidos del titular del 21/12: que Inicio y WhatsApp puedan hacer y
 responder lo mismo, y que las preguntas sobre la base de la empresa se contesten bien sin programar cada una.
 
@@ -320,16 +321,16 @@ datos. Lo que devuelve la base sigue siendo un dato no confiable.
   - **A:** el perfil y el conocimiento valen en los dos canales. Los casos tienen «dónde vale»: los dos, Inicio o WhatsApp.
     Derivar, los botones y los topes de respuestas diarias quedan en WhatsApp.
   - **B:** todo igual en los dos, sin distinguir. Es más simple, pero lleva a Inicio reglas pensadas para clientes.
-- **UA3 · Cómo llega el conocimiento al modelo.**
+- **UA3 · Cómo llega el conocimiento al modelo. Queda: A.**
   - **A:** el índice siempre y el detalle a pedido. Entra aunque crezca y gasta poco; suma un paso.
   - **B:** todo en cada pregunta. Es lo más directo mientras sea chico; con decenas de consultas encarece todos los turnos.
   - **C:** búsqueda por significado con vectores. Conviene con cientos de piezas; hoy suma un servicio sin necesidad.
-- **UA4 · Qué se recuerda en una repregunta sobre la base.**
+- **UA4 · Qué se recuerda en una repregunta sobre la base. Decidida: A.**
   - **A:** el último SELECT y sus filtros, cifrados y sólo para la misma persona. No las filas. Alcanza para «¿y en el otro
     depósito?».
   - **B:** también las filas. Contesta sin volver a consultar, pero reenvía datos comerciales al proveedor y pueden estar viejos.
   - **C:** como hoy.
-- **UA5 · Cómo entran más herramientas que las dieciséis de hoy** (`MaximumDefinitions`, un tope propio).
+- **UA5 · Cómo entran más herramientas que las dieciséis de hoy** (`MaximumDefinitions`, un tope propio). **Queda: A.**
   - **A:** las tres piezas comunes del [ADR 0034](../decisions/0034-acciones-del-asistente.md), que ya está aceptado: las
     herramientas dejan de crecer con las pantallas.
   - **B:** un primer paso elige el área y el segundo recibe sólo esas herramientas.
@@ -373,4 +374,5 @@ La corrección de la instrucción que culpa a la cuenta no espera a UA-E4: es un
 
 - Que la tabla vacía causara la respuesta sin filas es una deducción: el SELECT de ese turno no se pudo leer.
 - El modo en que otras herramientas arman sus agentes se comparó de memoria. Falta contrastarlo con un flujo real exportado.
-- Los tiempos de cada etapa se estiman después de decidir UA3 a UA5. El ADR se escribe con esas decisiones.
+- Los tiempos de cada etapa se estiman con el resultado de UA-E0. El ADR con estas decisiones se escribe antes de programar
+  UA-E1.
