@@ -22,7 +22,8 @@ namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 internal sealed partial class WhatsAppInboundProcessor(
     IServiceScopeFactory scopeFactory,
     TimeProvider timeProvider,
-    ILogger<WhatsAppInboundProcessor> logger)
+    ILogger<WhatsAppInboundProcessor> logger,
+    WhatsAppTypingIndicator typing)
     : IWhatsAppInboundProcessor
 {
     /// <summary>Cuántos contactos pide por consulta: después de una caída puede haber muchos esperando.</summary>
@@ -258,7 +259,13 @@ internal sealed partial class WhatsAppInboundProcessor(
                 .CompleteConfiguredAsync(contactId,work.RequestId,cancellationToken);
             return;
         }
+        // AB-437: «escribiendo…» on the person's message while the engine prepares the answer, at the same time as the submission; Meta
+        // takes it off with the answer. It never throws, so a failure does not hold the answer back.
+        var showing = work.TypingMessageId is { } waMessageId
+            ? typing.ShowAsync(contactId, work.RequestId, waMessageId, cancellationToken)
+            : Task.CompletedTask;
         var outcome = await RunOperationAsync(work, cancellationToken, recoverExisting: true);
+        await showing;
         await using var completeScope = scopeFactory.CreateAsyncScope();
         await completeScope.ServiceProvider.GetRequiredService<IWhatsAppAssistantDispatchService>()
             .CompleteAsync(contactId, work.RequestId, outcome, cancellationToken);

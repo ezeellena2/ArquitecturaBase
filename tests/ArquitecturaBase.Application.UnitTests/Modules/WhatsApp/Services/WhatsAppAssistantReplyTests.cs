@@ -13,7 +13,7 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 /// Casos del asistente (ADR 0021, point 5): an automatic reply goes out with the business's saved texts, checked again before it
 /// is queued; what does not pass, or the daily limit of replies, hands the conversation off to a person.
 /// </summary>
-public sealed class WhatsAppAssistantReplyTests
+public sealed partial class WhatsAppAssistantReplyTests
 {
     [Theory]
     [InlineData(false, "El artículo 10 es SOJA GRANEL.", true)]

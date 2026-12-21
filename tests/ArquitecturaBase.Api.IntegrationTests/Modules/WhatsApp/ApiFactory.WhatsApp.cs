@@ -86,6 +86,20 @@ public sealed partial class ApiFactory
         // los tests, sin salir a internet. WhatsAppConnectionEndpointsTests pone su propio Meta simulado.
         services.AddHttpClient(WhatsAppInfrastructureRegistration.ConnectionHttpClientName)
             .ConfigurePrimaryHttpMessageHandler(() => new RejectedTokenHandler());
+        // AB-437: «escribiendo…» goes out on every turn the saved agent answers; here Meta accepts it without leaving for the internet.
+        // A test that checks what it sends puts its own simulated Meta.
+        services.AddHttpClient(WhatsAppInfrastructureRegistration.TypingHttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new TypingAcceptedHandler());
+    }
+
+    private sealed class TypingAcceptedHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                RequestMessage = request,
+                Content = new StringContent("{\"success\":true}", Encoding.UTF8, "application/json"),
+            });
     }
 
     private sealed class RejectedTokenHandler : HttpMessageHandler

@@ -38,6 +38,7 @@ public static class WhatsAppInfrastructureRegistration
     public const string UsageHttpClientName = "WhatsAppUsage";
     public const string ConnectionHttpClientName = "WhatsAppConnection";
     public const string ChatTemplatesHttpClientName = "WhatsAppChatTemplates";
+    public const string TypingHttpClientName = "WhatsAppTyping";
 
     /// <summary>
     /// ADR 0039 (H7): cada contacto cae siempre en la misma de estas colas secuenciales, así sus avisos van de a uno y en orden; con
@@ -164,6 +165,19 @@ public static class WhatsAppInfrastructureRegistration
         // (ADR 0039). Se registra siempre: sin webhook no lo llama nadie.
         services.AddSingleton<WhatsAppInboundProcessor>();
         services.AddSingleton<IWhatsAppInboundProcessor>(serviceProvider => serviceProvider.GetRequiredService<WhatsAppInboundProcessor>());
+
+        // AB-437: «escribiendo…» while the assistant prepares the answer, with the processor. Losing it only costs the dots: a short
+        // deadline, no retries, a bounded body and its only renewal in memory (ADR 0018).
+        services.AddSingleton<WhatsAppTypingIndicator>();
+        services.AddHttpClient<IWhatsAppTypingClient, WhatsAppTypingClient>(TypingHttpClientName, client =>
+            {
+                client.BaseAddress = WhatsAppCloudClient.GraphApiAddress;
+                client.Timeout = TimeSpan.FromSeconds(5);
+                client.MaxResponseContentBufferSize = 64 * 1024;
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RemoveAllLoggers()
+            .RemoveAllResilienceHandlers();
 
         services.AddHttpClient<IWhatsAppMediaClient, WhatsAppMediaClient>("WhatsAppMedia", client => client.BaseAddress = WhatsAppCloudClient.GraphApiAddress)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })

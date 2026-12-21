@@ -9,6 +9,7 @@ using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 
 namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
@@ -55,6 +56,13 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
     public Error? AssistantReadFailure {get;set;}
     public Result<AssistantOperationResponse>? Completed {get;private set;}
     public WhatsAppAssistantWorkResponse Work {get;}
+    /// <summary>AB-437: the wamid the dispatch asks to show «escribiendo…» on; none unless the test gives one.</summary>
+    public string? TypingMessageId {get;set;}
+    /// <summary>The state of the turn's reference when the indicator is renewed: Pending while the engine works.</summary>
+    public WhatsAppAssistantRequestState ReferenceState {get;set;}=WhatsAppAssistantRequestState.Pending;
+    public CapturingWhatsAppTypingClient TypingClient {get;}=new();
+    public FakeLogger<WhatsAppTypingIndicator> TypingLogs {get;}=new();
+    public WhatsAppTypingIndicator Typing {get;}
     private readonly ServiceProvider _provider;
     public WhatsAppInboundProcessor Processor {get;}
     public WhatsAppAssistantInboundFixture()
@@ -93,11 +101,13 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
             .AddScoped<IWhatsAppFormActionReplyService>(_=>new ActionReplies())
             // W1-A: the processor also asks which contacts have a location to resolve; none here.
             .AddSingleton<IWhatsAppFlowSessionReader>(new Locations())
-            .AddScoped<IWhatsAppFlowLocationService>(_=>new Locations());
+            .AddScoped<IWhatsAppFlowLocationService>(_=>new Locations())
+            .AddSingleton<IWhatsAppTypingClient>(TypingClient);
         _provider=services.BuildServiceProvider();
-        Processor=new(_provider.GetRequiredService<IServiceScopeFactory>(),_clock,NullLogger<WhatsAppInboundProcessor>.Instance);
+        Typing=new(_provider.GetRequiredService<IServiceScopeFactory>(),_clock,TypingLogs);
+        Processor=new(_provider.GetRequiredService<IServiceScopeFactory>(),_clock,NullLogger<WhatsAppInboundProcessor>.Instance,Typing);
     }
-    public ValueTask DisposeAsync()=>_provider.DisposeAsync();
+    public ValueTask DisposeAsync(){Typing.Dispose();return _provider.DisposeAsync();}
     private sealed class ScopeIdentity {public Guid Id {get;}=Guid.NewGuid();}
     private sealed class InboundMessageReader(WhatsAppAssistantInboundFixture host) : IWhatsAppMessageReader
     {
@@ -172,7 +182,7 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
     private sealed class Dispatch(WhatsAppAssistantInboundFixture host,Guid scope) : IWhatsAppAssistantDispatchService
     {
         public Task<Result<WhatsAppAssistantWorkResponse?>> PrepareAsync(Guid id,CancellationToken ct)
-        {if(host.FailPrepare)throw new InvalidOperationException("Fictitious database failure.");host.Events.Add("prepare");host.Scopes.Add(scope);return Task.FromResult(Result.Success<WhatsAppAssistantWorkResponse?>(host.HasWork?host.Work with {Operation=host.ConfiguredWork?null:host.Work.Operation,RecoverOnly=host.RecoverOnly,ShouldSubmit=!host.ConfiguredWork&&!host.ReuseExistingOperation}:null));}
+        {if(host.FailPrepare)throw new InvalidOperationException("Fictitious database failure.");host.Events.Add("prepare");host.Scopes.Add(scope);return Task.FromResult(Result.Success<WhatsAppAssistantWorkResponse?>(host.HasWork?host.Work with {Operation=host.ConfiguredWork?null:host.Work.Operation,RecoverOnly=host.RecoverOnly,ShouldSubmit=!host.ConfiguredWork&&!host.ReuseExistingOperation,TypingMessageId=host.TypingMessageId}:null));}
         public Task<Result> CompleteConfiguredAsync(Guid contactId,Guid requestId,CancellationToken ct)
         {Assert.Equal(host.ContactId,contactId);Assert.Equal(host.Work.RequestId,requestId);host.Events.Add("configured-complete");host.Scopes.Add(scope);return Task.FromResult(Result.Success());}
         public Task<Result> CompleteAsync(Guid id,Guid requestId,Result<AssistantOperationResponse> outcome,CancellationToken ct)
@@ -241,7 +251,11 @@ internal sealed class WhatsAppAssistantInboundFixture : IAsyncDisposable
         public Task<bool> ExistsCurrentLinkAsync(WhatsAppAssistantReferenceRow reference,CancellationToken ct)=>throw new NotSupportedException();
         public Task<WhatsAppAssistantSuggestionPointerResponse?> FindCurrentAsync(Guid id,CancellationToken ct)=>throw new NotSupportedException();
         public Task<WhatsAppOutgoingMessageRow?> FindOutgoingAsync(Guid id,Guid requestId,CancellationToken ct)=>throw new NotSupportedException();
-        public Task<WhatsAppAssistantReferenceRow?> FindAsync(Guid id,Guid requestId,CancellationToken ct)=>throw new NotSupportedException();
+        // AB-437: the turn's reference, as the renewal of «escribiendo…» reads it.
+        public Task<WhatsAppAssistantReferenceRow?> FindAsync(Guid id,Guid requestId,CancellationToken ct)=>
+            Task.FromResult<WhatsAppAssistantReferenceRow?>(id==host.ContactId && requestId==host.Work.RequestId
+                ? new(requestId,id,Guid.NewGuid(),null,Guid.NewGuid(),WhatsAppAssistantRequestKind.Automatic,1,1,null,host.Clock.GetUtcNow().UtcDateTime.AddDays(90),
+                    host.ReferenceState,null,null,null) : null);
         public Task<WhatsAppAssistantSourceRow?> FindSourceAsync(Guid id,Guid source,CancellationToken ct)=>throw new NotSupportedException();
         public Task<WhatsAppAssistantChoiceRow?> FindLatestChoiceAsync(Guid contactId,CancellationToken ct)=>throw new NotSupportedException();
         // No tap on an authoring summary and no pending change: the processor goes on with the interpretation.

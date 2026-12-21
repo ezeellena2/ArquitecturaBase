@@ -13,6 +13,7 @@ using ArquitecturaBase.Domain.Authorization;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.ValueObjects;
+using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Seed;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -470,7 +471,8 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
         public WebApplicationFactory<Program> App { get; }
         public Operations Operations { get; } = new();
 
-        public static async Task<Host> CreateAsync(ApiFactory factory, CancellationToken ct, FakeMetaHandler? meta = null, ISupportRequestChannel? support = null)
+        public static async Task<Host> CreateAsync(ApiFactory factory, CancellationToken ct, FakeMetaHandler? meta = null, ISupportRequestChannel? support = null,
+            FakeMetaHandler? typing = null)
         {
             var connection = factory.NewDatabaseConnectionString("assistant_agent");
             await ApiFactory.CreateSchemaAsync(connection, ct);
@@ -481,6 +483,8 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
                     services.Replace(ServiceDescriptor.Singleton<IAssistantOperations>(_ => host!.Operations));
                     if (support is not null) services.Replace(ServiceDescriptor.Singleton<ISupportRequestChannel>(support));
                     if (meta is not null) Dispatching(services, meta);
+                    if (typing is not null)
+                        services.AddHttpClient(WhatsAppInfrastructureRegistration.TypingHttpClientName).ConfigurePrimaryHttpMessageHandler(() => typing);
                 }));
             host = new Host(app, connection);
             await app.Services.SeedDatabaseAsync(ct);

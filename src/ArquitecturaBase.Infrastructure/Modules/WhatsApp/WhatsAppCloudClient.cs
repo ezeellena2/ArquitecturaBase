@@ -111,7 +111,7 @@ internal sealed class WhatsAppCloudClient(HttpClient httpClient, IOptions<WhatsA
     };
 
     // Un cuerpo que no es JSON (una página de error de un proxy, por ejemplo) no es una excepción: decide el status.
-    private static async Task<JsonElement?> ReadJsonAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    internal static async Task<JsonElement?> ReadJsonAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         try
         {
@@ -140,7 +140,7 @@ internal sealed class WhatsAppCloudClient(HttpClient httpClient, IOptions<WhatsA
             : null;
 
     // { "error": { "code": 131047, ... } }. El mensaje y los detalles de Meta no se leen: pueden repetir lo que se mandó.
-    private static int? ErrorCodeOf(JsonElement? body) =>
+    internal static int? ErrorCodeOf(JsonElement? body) =>
         body is { ValueKind: JsonValueKind.Object } root
         && root.TryGetProperty("error", out var error)
         && error.ValueKind == JsonValueKind.Object

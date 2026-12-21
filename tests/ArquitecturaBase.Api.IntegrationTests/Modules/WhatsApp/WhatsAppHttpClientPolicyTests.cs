@@ -12,6 +12,7 @@ public sealed class WhatsAppHttpClientPolicyTests
     [InlineData("WhatsAppMedia")]
     [InlineData("WhatsAppMediaUpload")]
     [InlineData(WhatsAppInfrastructureRegistration.UsageHttpClientName)]
+    [InlineData(WhatsAppInfrastructureRegistration.TypingHttpClientName)]
     public void Graph_clients_do_not_follow_redirects(string clientName)
     {
         var configuration = new ConfigurationBuilder()

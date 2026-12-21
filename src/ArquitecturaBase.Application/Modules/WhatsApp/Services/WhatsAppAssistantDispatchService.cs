@@ -47,6 +47,8 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
         }
         var row=await requests.GetPendingAsync(contactId,ct);
         var recovering = row is not null;
+        // AB-437: «escribiendo…» on the person's message, only for a turn that starts now and that the saved agent answers.
+        string? typing = null;
         var latest=await reader.FindLatestSourceAsync(contactId,ct);
         if(row is null && latest?.CapturedRecordId is {} recordId)
             return await PrepareCapturedAsync(contact,latest,recordId,ct);
@@ -105,6 +107,7 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
             if(CarriedAttachment(latest) is {} attachment)
                 row.CarryAttachment(attachment);
             requests.Add(row);
+            if(WhatsAppAssistantAccessPolicy.WithSavedAgent(captured.Value.Context)) typing=latest.WaMessageId;
             // CC-D7: the load's messages count against its own cap, not the replies of the day; past it a person follows, with the load in view.
             // A tap on an option is no interpreted message: the server reads it; without formrecords.create, the server answers directly too.
             var loadCanCreate = !loading || await loadTurns!.CanCreateAsync(contact.UserId!.Value, ct);
@@ -139,6 +142,8 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
         if (recovering && row.Kind == WhatsAppAssistantRequestKind.Automatic && row.SourceRecordId.HasValue && !row.IsAlways
             && !await automatic.HasOfferCapacityAsync(contact.Id, WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(row)), ct))
             work = work with { RecoverOnly = true };
+        // Only while it goes to the engine: what the server answers by itself (a load's tap or file) answers at once.
+        if (typing is not null && work.ShouldSubmit && work.Operation is not null) work = work with { TypingMessageId = typing };
         return Result.Success<WhatsAppAssistantWorkResponse?>(work);
     }
 

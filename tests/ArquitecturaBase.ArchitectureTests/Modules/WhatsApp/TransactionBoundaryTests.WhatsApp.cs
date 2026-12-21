@@ -84,5 +84,7 @@ internal sealed class WhatsAppTransactionContribution : IModuleArchitectureContr
         {
             ["ArquitecturaBase.Infrastructure.Modules.WhatsApp.WhatsAppDispatchCoordinator"] =
                 "Espera corta acotada durante un despacho activo o en el drenaje de apagado del host, nunca en reposo.",
+            ["ArquitecturaBase.Infrastructure.Modules.WhatsApp.WhatsAppTypingIndicator"] =
+                "AB-437: una sola espera de 20 s por turno del asistente para renovar «escribiendo…» antes de los 25 s de Meta, con una lectura de la referencia; sin turno en curso no corre nada.",
         };
 }

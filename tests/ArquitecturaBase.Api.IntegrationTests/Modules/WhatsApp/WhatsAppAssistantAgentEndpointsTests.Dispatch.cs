@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
+using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
@@ -121,6 +122,32 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
         Assert.Equal(WhatsAppOutgoingMessageState.Accepted, Assert.Single(await host.OutgoingAsync(contactId)).State);
     }
 
+    // AB-437: a message the saved agent answers shows «escribiendo…» on it through the real processor and dispatch, with PostgreSQL,
+    // the engine controlled and Meta simulated, while the engine works; a conversation in Atención manual shows nothing.
+    [Fact]
+    public async Task The_saved_agent_shows_typing_on_the_persons_message_and_atencion_manual_does_not()
+    {
+        var typing = new FakeMetaHandler(_ => FakeMetaHandler.Json(HttpStatusCode.OK, """{"success":true}"""));
+        await using var host = await Host.CreateAsync(factory, Ct, typing: typing);
+        var manager = await host.OperatorAsync(WhatsAppPermissions.ConfigureAssistant);
+        using (var saved = await host.SendAsync("PUT", Route, manager, CasesAgent())) Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var manual = await host.AutomaticContactAsync("bruno.manual@example.com", "¿Me atiende alguien?", WhatsAppConversationMode.Manual);
+        var assistant = await host.AutomaticContactAsync("ana.escribiendo@example.com", "¿A qué hora abren?");
+        var processor = host.App.Services.GetRequiredService<WhatsAppInboundProcessor>();
+
+        await processor.RunContactAsync(manual, Ct);
+        Assert.Empty(typing.Requests);
+        await processor.RunContactAsync(assistant, Ct);
+
+        var request = Assert.Single(typing.Requests);
+        Assert.Equal("/v25.0/" + ApiFactory.WhatsAppPhoneNumberId + "/messages", request.Uri.AbsolutePath);
+        var body = JsonDocument.Parse(request.Body!).RootElement;
+        Assert.Equal(("whatsapp", "read", await host.LatestInboundWamidAsync(assistant), "text"),
+            (body.GetProperty("messaging_product").GetString(), body.GetProperty("status").GetString(), body.GetProperty("message_id").GetString(),
+                body.GetProperty("typing_indicator").GetProperty("type").GetString()));
+        Assert.Single(host.Operations.Submitted);
+    }
+
     private static AssistantObservedProposal Reply(string kind, Guid caseId, string title) => new(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 1),
         new WhatsAppAssistantReplyPayload(kind, "own", caseId, title, "Lo pidió la persona.", null, null, null, null));
 
@@ -159,8 +186,9 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
                 ActivatorUtilities.CreateInstance<WhatsAppDispatchCoordinator>(provider, TimeProvider.System)));
         }
 
-        // A linked account in Assistant mode whose last message, a minute ago and out of a burst, is the one the agent answers.
-        public async Task<Guid> AutomaticContactAsync(string email, string body)
+        // A linked account in Assistant mode whose last message, a minute ago and out of a burst, is the one the agent answers; or, in
+        // Atención manual, the one an operator answers.
+        public async Task<Guid> AutomaticContactAsync(string email, string body, WhatsAppConversationMode mode = WhatsAppConversationMode.Assistant)
         {
             var contactId = await LinkedContactAsync("Persona del asistente", email);
             await using var scope = App.Services.CreateAsyncScope();
@@ -169,7 +197,7 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
             var result = await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async token =>
             {
                 var contact = await db.Set<WhatsAppContact>().SingleAsync(item => item.Id == contactId, token);
-                contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);
+                contact.ChangeMode(mode, null, DateTime.UnixEpoch);
                 var message = WhatsAppMessage.Inbound(contact.Id, MetaWebhook.UniqueWaMessageId(), WhatsAppMessageKind.Text, body, null, atUtc);
                 message.Classify(WhatsAppMessagePurpose.Business);
                 message.SetInboundSequence(contact.RegisterInboundMessage());
@@ -218,6 +246,15 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
             while (meta.Calls < count && waited.Elapsed < TimeSpan.FromSeconds(30))
                 if (!await worker.ProcessNextAsync(Ct)) await Task.Delay(TimeSpan.FromMilliseconds(200), TimeProvider.System, Ct);
             return [.. meta.Requests.Select(request => JsonDocument.Parse(request.Body!).RootElement.Clone())];
+        }
+
+        // The wamid of the person's latest message.
+        public async Task<string> LatestInboundWamidAsync(Guid contactId)
+        {
+            await using var scope = App.Services.CreateAsyncScope();
+            return await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Set<WhatsAppMessage>().AsNoTracking()
+                .Where(item => item.ContactId == contactId && item.Direction == WhatsAppMessageDirection.Inbound)
+                .OrderByDescending(item => item.InboundSequence).Select(item => item.WaMessageId).FirstAsync(Ct);
         }
 
         // The chat's outgoing rows in the queue's order.
