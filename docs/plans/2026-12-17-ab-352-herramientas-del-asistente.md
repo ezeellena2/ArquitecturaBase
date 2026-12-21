@@ -131,3 +131,108 @@ Conservar el [MCP de ArquitecturaBase](../features/mcp.md), el cliente por URL y
   Reservar margen para redactar la respuesta. Probar dos proveedores con políticas de paralelismo distintas,
   instrucciones maliciosas en una respuesta, timeout, resultado parcial y cambio de esquema. Informar qué se pudo
   comprobar sin presentar un parcial como total.
+
+## 5 · Consultas armadas y consulta libre de respaldo (CA), 2026-12-21
+
+**Propuesta, para decidir.** Ticket AB-435. La fuente de lo que pasó es el comentario del 21/12 en AB-419.
+
+### Por qué
+
+El 21/12, en la instalación de un cliente con WhatsApp, la consulta libre contestó bien un conteo. En cambio, una
+pregunta de estructura («¿en qué tabla se registran las facturas de venta?») cortó en el 4.º paso por el tope de 128 KiB
+(AB-433). El turno arrastra todo lo anterior: el razonamiento cifrado, las llamadas y lo que devuelve el ERP
+(`store:false`). Con cinco pasos, 128 KiB y 90 s, explorar un ERP de cientos de tablas no entra, y cada pregunta vuelve a
+explorar desde cero.
+
+La referencia del titular es el bot de WhatsApp de otro producto (video del 21/12):
+- el modelo sólo entiende el pedido, elige una de unas pocas consultas programadas (por ejemplo, stock por depósito o
+  registros de un período) y completa sus datos;
+- la respuesta sale con formato fijo;
+- guarda un «lugar activo», el depósito o sitio sobre el que se pregunta, y no cruza varios en una consulta;
+- «Ver menú» abre formularios para cargar datos.
+
+Contesta rápido y sin fallas, pero no sabe nada fuera de esas consultas.
+
+El [ADR 0047](../decisions/0047-lecturas-definidas-sobre-bases-externas.md) ya diseñó las «lecturas definidas» con un uso
+asistente (puntos 6 y 7), pero desde el 17/12 rige sólo para catálogos y nunca se programó. CA lo retoma para el asistente y
+deja la consulta libre como respaldo.
+
+### Cómo se sentiría
+
+- «¿Cuánto hay del artículo A-100 en el depósito Norte?»: el asistente elige la consulta armada «Stock de un artículo por
+  depósito», completa artículo y depósito y contesta en unos segundos, siempre con el mismo formato.
+- «¿Y en todos los depósitos?»: si la consulta admite el depósito vacío como «todos», contesta igual; si no, va a la
+  consulta libre, que avisa «Estoy buscando…» y tarda más.
+- Una pregunta que ninguna consulta armada cubre pasa a la consulta libre (CA2). Si la respuesta sirve, el administrador la
+  guarda desde Inicio como consulta armada (CA1) y la próxima vez ya es rápida.
+
+### Piezas
+
+- **Consulta armada** (`ExternalDatabaseRead` del ADR 0047, *Query Object*). Lleva:
+  - la conexión y el SELECT de lectura, validado con ScriptDom como la consulta libre;
+  - un nombre y «cuándo usarla», de 10 a 300 caracteres, que es lo único que ve el modelo;
+  - sus datos tipados: texto, número, fecha o una elección de una lista;
+  - las columnas que devuelve, su tope de filas, su permiso y su revisión con 409.
+
+  Los datos son valores atados a parámetros del SELECT, nunca texto que se pega (punto 7 del ADR 0047).
+- **Una sola herramienta para todas** (*Registry* con despacho por Id, CA3). El catálogo de las consultas que la persona
+  puede usar llega como lectura precargada (nombre, cuándo usarla y sus datos) y el modelo llama a
+  `externaldb.read@1(consulta, datos)`. El servidor busca la consulta, valida los datos contra su esquema, revalida
+  permiso, conexión y revisión, y ejecuta. Así no rige el tope de cuatro ofertas externas por turno ni el de dieciséis
+  definiciones (`AiAssistantCapabilityCatalogPolicy`).
+- **Consulta libre de respaldo**, la de AB-352:
+  - con su propio perfil de topes (CA5) y el aviso de espera en WhatsApp después de unos segundos;
+  - al acercarse al tope, no falla: pide al modelo que conteste con lo que encontró, o compacta lo viejo;
+  - lee primero el diccionario de la base (CA4) en lugar de explorar todo.
+- **Diccionario de la base:** por conexión, las tablas y columnas que importan, con una línea de para qué sirve cada una.
+  Arranca con las que usan las consultas armadas.
+
+### Para decidir (la recomendada primero)
+
+- **CA1 · Cómo se arma una consulta.**
+  - **A:** desde una pregunta que salió bien en Inicio, con «Guardar como consulta armada». El administrador elige qué
+    valores pasan a ser datos que completa el asistente, y le pone nombre y «cuándo usarla». Reusa el SELECT que ya
+    funcionó, admite cruces entre tablas, como los que pide un ERP, y nadie escribe SQL. Es una enmienda del ADR 0047.
+  - **B:** eligiendo de listas una tabla o vista, columnas y filtros, como dice el ADR 0047. Sin cruces: hace falta una
+    vista en el ERP.
+  - **C:** escribiendo el SELECT con parámetros. Es lo más flexible, pero alguien tiene que saber SQL y enmienda el ADR 0019.
+- **CA2 · Una pregunta que ninguna consulta cubre.**
+  - **A:** consulta libre con aviso de espera.
+  - **B:** contesta qué consultas sabe hacer, como el producto de referencia.
+  - **C:** consulta libre sólo en Inicio, y en WhatsApp B.
+- **CA3 · Cómo llegan las consultas al modelo.**
+  - **A:** una herramienta con el catálogo precargado, sin tope de cantidad.
+  - **B:** una herramienta por consulta, como el punto 6 del ADR 0047: hasta cuatro por turno, compartidas con MCP.
+- **CA4 · El diccionario.**
+  - **A:** se arma solo con las tablas y columnas de las consultas guardadas, y el administrador suma notas.
+  - **B:** lo escribe el administrador, tabla por tabla.
+  - **C:** sin diccionario, sólo con más topes.
+- **CA5 · Los topes de la consulta libre.**
+  - **A:** un perfil propio para las consultas a la base, medido con AB-433 y sin tocar los demás turnos.
+  - **B:** subir los topes de todos los turnos.
+
+Quedan para después, si hacen falta: el dato por defecto de cada persona (como el «lugar activo») y un menú con lo frecuente,
+que puede usar los formularios de WhatsApp que ya existen.
+
+### Etapas
+
+Cada etapa va con su ticket en AB-5, encadenado con «Blocks».
+- **CA-E0:**
+  - publicar AB-432, AB-433 y AB-434 y medir una semana con el registro por paso;
+  - los tableros: la lista y el diálogo de consultas en Bases externas, y «Guardar como consulta» en Inicio, con las
+    opciones de CA1;
+  - el ADR 0047 enmendado en Propuesta.
+- **CA-E1:** la consulta armada. La entidad, su migración, la pantalla en Bases externas y «Guardar como consulta» en Inicio.
+- **CA-E2:** la herramienta en el motor, en Inicio y en WhatsApp. Se registra un despliegue antes de ofrecerse (I4).
+- **CA-E3:** la consulta libre de respaldo, con el perfil de topes, el aviso de espera y la respuesta con lo encontrado en
+  lugar de la falla.
+- **CA-E4:** el diccionario de la base.
+
+### Salida
+
+En la instalación del piloto, por WhatsApp y con datos reales:
+- «¿qué artículos de <rubro> hay en stock en <depósito>?» y «¿cuánto <artículo> hay en todos los depósitos?» contestan con una
+  consulta armada en menos de 10 s y coinciden con un SELECT directo;
+- «¿qué facturas de venta tuvo <cliente> este mes?» contesta con la consulta libre sin cortar, y se puede guardar como
+  consulta armada;
+- el registro por paso muestra menos de tres pasos en las consultas armadas.
