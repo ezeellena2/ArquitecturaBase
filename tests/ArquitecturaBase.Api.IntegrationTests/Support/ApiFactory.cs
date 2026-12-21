@@ -75,7 +75,14 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
     /// <summary>Raíz web de los tests: un SPA de mentira, para probar el fallback sin el build del front.</summary>
     private readonly string _webRoot = Directory.CreateTempSubdirectory("arquitecturabase-wwwroot").FullName;
 
-    public ApiFactory() : this(new PostgreSqlBuilder("postgres:18.3").Build()) { }
+    public ApiFactory() : this(CreatePostgreSqlBuilder().Build()) { }
+
+    /// <summary>
+    /// El PostgreSQL de todas las pruebas, con el JIT apagado como en Azure: con el JIT, una consulta grande tardaba segundos
+    /// sólo en compilarse y cortaba por timeout pruebas que en Azure tardan milisegundos. <c>WithCommand</c> suma este
+    /// argumento a los que ya pone el módulo de Testcontainers y a los que agregue quien lo use.
+    /// </summary>
+    internal static PostgreSqlBuilder CreatePostgreSqlBuilder() => new PostgreSqlBuilder("postgres:18.3").WithCommand("-c", "jit=off");
 
     internal ApiFactory(PostgreSqlContainer postgres)
     {

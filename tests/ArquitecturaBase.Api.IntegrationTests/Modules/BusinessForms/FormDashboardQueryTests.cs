@@ -102,7 +102,7 @@ public sealed class FormDashboardQueryTests(ApiFactory factory)
     // dashboard (with the period's range and without it, as the front asks by default) and of the sheet's text search reads only
     // this form's rows: no scan of the responses, their values or their references is sequential or reads, in one execution, more
     // rows than the form has there. With 10.000 beside it, joining without the form made PostgreSQL scan every form, as the review
-    // measured; with 20.000 it picked lookups by key on its own. Rows and plans, never times: the test PostgreSQL runs with JIT on.
+    // measured; with 20.000 it picked lookups by key on its own. Rows and plans, never times: those depend on the machine.
     [Fact]
     public async Task The_dashboard_and_the_text_search_read_only_the_rows_of_the_form_while_another_form_grows_to_twenty_thousand()
     {

@@ -11,7 +11,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures.Messaging;
 
@@ -161,7 +160,7 @@ internal static class IdleMessagingScenario
         return new Window(startedUtc, stopwatch.Elapsed.TotalSeconds, samples, [.. connections.Values], after.Since(before));
     }
 
-    internal static ApiFactory CreateFactory() => new(new PostgreSqlBuilder("postgres:18.3")
+    internal static ApiFactory CreateFactory() => new(ApiFactory.CreatePostgreSqlBuilder()
         .WithDatabase("idle")
         .WithPassword(Guid.NewGuid().ToString("N"))
         // Testcontainers apaga las tres por defecto. Conservar el costo de durabilidad en las mediciones.

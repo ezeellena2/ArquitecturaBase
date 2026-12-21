@@ -11,7 +11,6 @@ using ArquitecturaBase.Domain.Modules.BusinessForms;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
-using Testcontainers.PostgreSql;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 
@@ -193,7 +192,7 @@ public sealed partial class FormPublicationEndpointsTests
 
         const int currentResponses = 256;
         const string coveringIndex = "IX_BusinessFormRecords_Current_DefinitionId_Number";
-        await using var postgres = new PostgreSqlBuilder("postgres:18.3").Build();
+        await using var postgres = ApiFactory.CreatePostgreSqlBuilder().Build();
         await postgres.StartAsync(Ct);
         var options = new DbContextOptionsBuilder<ApplicationDbContext>();
         options.UseNpgsql(postgres.GetConnectionString());
