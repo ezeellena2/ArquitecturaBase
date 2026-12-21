@@ -24,6 +24,12 @@ public sealed class AiUsageController(IAiUsageService service) : ControllerBase
     public async Task<IActionResult> Get([FromQuery] AiUsageQuery query, CancellationToken cancellationToken) =>
         (await service.GetMonthAsync(new(query.Month), cancellationToken)).ToActionResult(this);
 
+    /// <summary>What the billing providers report for the month, apart from the table: their service may have to wake up first.</summary>
+    [HttpGet("costs")]
+    [ProducesResponseType<AiProviderCostsResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetProviderCosts([FromQuery] AiUsageQuery query, CancellationToken cancellationToken) =>
+        (await service.GetProviderCostsAsync(new(query.Month), cancellationToken)).ToActionResult(this);
+
     [HttpPut("prices")]
     [HasPermission(ArtificialIntelligencePermissions.Manage)]
     [EnableRateLimiting(ArtificialIntelligenceApiRegistration.WritePolicy)]

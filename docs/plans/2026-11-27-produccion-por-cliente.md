@@ -565,7 +565,7 @@ El resto es de cada corte:
 
 | Límite | Entrada | Salida y condición de aceptación |
 | --- | --- | --- |
-| Navegador → API | `GET /api/ai/usage?month=yyyy-MM`, sesión con `ai.read` | `providerCosts` por origen, filas estimadas actuales, acceso 401/403 intacto |
+| Navegador → API | `GET /api/ai/usage/costs?month=yyyy-MM`, sesión con `ai.read` (aparte de la tabla `GET /api/ai/usage` desde AB-441) | `providerCosts` por origen, acceso 401/403 intacto |
 | API → servicio | `GET /costs/yyyy-MM`, bearer de identidad administrada | `month`, `checkedAtUtc` y `reports` con `provider` y `amountUsd`. Mantener el campo anterior del servicio para OpenAI mientras haya consumidores |
 | Directorio central | `oid` validado por firma, vencimiento, emisor, audiencia y tenant | Un proyecto OpenAI y/o un workspace OpenRouter por instalación. Rechazar mapeos repetidos, identidades ajenas y parámetros de selección en la URL |
 | Adaptador | Configuración privada, mes y reloj común | USD informado sin redondear a centavos. Cero si la respuesta válida no trae cargos. Importe nulo ante falta de datos fiables. Ausencia del origen si no fue configurado |

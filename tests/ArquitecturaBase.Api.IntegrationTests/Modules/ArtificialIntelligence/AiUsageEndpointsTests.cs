@@ -43,24 +43,42 @@ public sealed class AiUsageEndpointsTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task The_project_report_is_separate_from_local_prices_and_the_caller_cannot_choose_a_project()
+    public async Task The_provider_spend_has_its_own_route_and_the_caller_cannot_choose_a_project()
     {
         await using var app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             services.AddSingleton<IAiProjectCosts>(new ProjectCosts())));
         using var reader = await OperatorAsync([ArtificialIntelligencePermissions.Read]);
         using var client = app.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, reader.DefaultRequestHeaders.GetValues(TestAuthHandler.UserIdHeader));
-        var response = await client.GetFromJsonAsync<JsonElement>("/api/ai/usage?month=2025-03&project=other", Ct);
-        Assert.Equal(0.0019475m, response.GetProperty("openAiProjectCost").GetProperty("amountUsd").GetDecimal());
+        var response = await client.GetFromJsonAsync<JsonElement>("/api/ai/usage/costs?month=2025-03&project=other", Ct);
+        Assert.Equal("2025-03", response.GetProperty("month").GetString());
         var costs = response.GetProperty("providerCosts");
         Assert.Equal(2, costs.GetArrayLength());
+        Assert.Equal(0.0019475m, costs[0].GetProperty("amountUsd").GetDecimal());
         Assert.Equal("OpenRouter", costs[1].GetProperty("provider").GetString());
         Assert.Equal(0m, costs[1].GetProperty("amountUsd").GetDecimal());
-        Assert.True(response.TryGetProperty("totalEstimatedCostUsd", out _));
-        var unavailable = await client.GetFromJsonAsync<JsonElement>("/api/ai/usage?month=2025-04", Ct);
-        Assert.Equal(JsonValueKind.Null, unavailable.GetProperty("openAiProjectCost").GetProperty("amountUsd").ValueKind);
+        var unavailable = await client.GetFromJsonAsync<JsonElement>("/api/ai/usage/costs?month=2025-04", Ct);
+        Assert.Equal(JsonValueKind.Null, unavailable.GetProperty("providerCosts")[0].GetProperty("amountUsd").ValueKind);
         Assert.Equal(0.0182m, unavailable.GetProperty("providerCosts")[1].GetProperty("amountUsd").GetDecimal());
-        Assert.True(unavailable.TryGetProperty("models", out _));
+    }
+
+    [Fact]
+    public async Task The_month_by_model_does_not_wait_for_the_billing_service()
+    {
+        // AB-441: the billing service sleeps with no replica and takes about 21 s to wake; the table comes from the base alone.
+        await using var app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton<IAiProjectCosts>(new SleepingCosts())));
+        using var reader = await OperatorAsync([ArtificialIntelligencePermissions.Read]);
+        using var client = app.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, reader.DefaultRequestHeaders.GetValues(TestAuthHandler.UserIdHeader));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+
+        var response = await client.GetFromJsonAsync<JsonElement>("/api/ai/usage?month=2025-03", timeout.Token);
+
+        Assert.True(response.TryGetProperty("models", out _));
+        Assert.False(response.TryGetProperty("providerCosts", out _));
+        Assert.False(response.TryGetProperty("openAiProjectCost", out _));
     }
 
     private sealed class ProjectCosts : IAiProjectCosts
@@ -72,9 +90,19 @@ public sealed class AiUsageEndpointsTests(ApiFactory factory)
             ]);
     }
 
+    private sealed class SleepingCosts : IAiProjectCosts
+    {
+        public async Task<IReadOnlyList<AiProjectCostResponse>?> ReadAsync(string month, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return null;
+        }
+    }
+
     [Theory]
     [InlineData("GET", "/api/ai/connection/workload")]
     [InlineData("GET", "/api/ai/usage?month=2025-03")]
+    [InlineData("GET", "/api/ai/usage/costs?month=2025-03")]
     [InlineData("PUT", "/api/ai/usage/prices")]
     public async Task Every_route_requires_a_session_and_the_module_permissions(string method, string path)
     {
@@ -99,13 +127,15 @@ public sealed class AiUsageEndpointsTests(ApiFactory factory)
     }
 
     [Theory]
-    [InlineData("03/2025")]
-    [InlineData("9999-12")]
-    [InlineData("")]
-    public async Task A_month_that_is_not_a_usable_year_dash_month_is_rejected(string month)
+    [InlineData("/api/ai/usage", "03/2025")]
+    [InlineData("/api/ai/usage", "9999-12")]
+    [InlineData("/api/ai/usage", "")]
+    [InlineData("/api/ai/usage/costs", "03/2025")]
+    [InlineData("/api/ai/usage/costs", "")]
+    public async Task A_month_that_is_not_a_usable_year_dash_month_is_rejected(string path, string month)
     {
         using var client = await OperatorAsync(ArtificialIntelligencePermissions.All);
-        using var response = await client.GetAsync($"/api/ai/usage?month={month}", Ct);
+        using var response = await client.GetAsync($"{path}?month={month}", Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.True((await response.ReadJsonAsync()).GetProperty("errors").TryGetProperty("month", out _));

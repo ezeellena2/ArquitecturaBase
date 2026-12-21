@@ -43,13 +43,16 @@ public sealed record AiUsageModelResponse(AiProvider Provider, string Model, lon
 
 /// <summary>
 /// The month the screen shows: one row per model, the estimated total of the priced ones, how many have no price and how many
-/// requests did not report their usage.
+/// requests did not report their usage. It comes from the base alone, without waiting for the billing service (AB-441).
 /// </summary>
 public sealed record AiUsageResponse(string Month, IReadOnlyList<AiUsageModelResponse> Models, decimal TotalEstimatedCostUsd,
-    int UnpricedModels, long UnknownUsageRequests, IReadOnlyList<AiProjectCostResponse>? ProviderCosts)
-{
-    public AiProjectCostResponse? OpenAiProjectCost => ProviderCosts?.FirstOrDefault(cost => cost.Provider == "OpenAI");
-}
+    int UnpricedModels, long UnknownUsageRequests);
+
+/// <summary>
+/// What the billing providers report for the month, read apart from the table (AB-441). Null when the integration is off, empty when
+/// the report did not arrive.
+/// </summary>
+public sealed record AiProviderCostsResponse(string Month, IReadOnlyList<AiProjectCostResponse>? ProviderCosts);
 
 /// <summary>Spend by billing provider for the UTC month, independent of local price estimates.</summary>
 public sealed record AiProjectCostResponse(string Provider, decimal? AmountUsd, DateTime? CheckedAtUtc);

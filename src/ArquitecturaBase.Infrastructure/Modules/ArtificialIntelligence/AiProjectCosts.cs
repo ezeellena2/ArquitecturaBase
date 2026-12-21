@@ -15,6 +15,12 @@ internal sealed class AiProjectCosts(HttpClient client, IConfiguration configura
     private static readonly Lazy<ManagedIdentityCredential> Identity = new(() => new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned));
     private static readonly AiProjectCostResponse[] Unavailable = [];
 
+    /// <summary>
+    /// AB-441: the billing service scales to zero replicas and took 21 s to answer when it woke up (measured on 2026-12-21), and then
+    /// gives each provider up to 9 s. A shorter wait reported «No disponible» on every first visit after five quiet minutes.
+    /// </summary>
+    private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(45);
+
     public async Task<IReadOnlyList<AiProjectCostResponse>?> ReadAsync(string month, CancellationToken cancellationToken)
     {
         var endpoint = configuration["ArtificialIntelligence:Costs:Endpoint"];
@@ -24,7 +30,7 @@ internal sealed class AiProjectCosts(HttpClient client, IConfiguration configura
             !Guid.TryParseExact(audience, "D", out var applicationId)) return Unavailable;
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        timeout.CancelAfter(Deadline);
         try
         {
             var token = await Identity.Value.GetTokenAsync(new TokenRequestContext([$"api://{applicationId}/.default"]), timeout.Token);

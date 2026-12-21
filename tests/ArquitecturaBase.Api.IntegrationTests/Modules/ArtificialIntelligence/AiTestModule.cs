@@ -13,7 +13,7 @@ internal sealed class AiTestModule : IApiTestModule
 {
     public IReadOnlyCollection<string> WholeTables => ["AiConnections", "AiBusinessInformation", "AiKeyRingControls"];
 
-    public IReadOnlyCollection<string> Routes => ["GET /api/ai/connection", "PUT /api/ai/connection", "GET /api/ai/connection/workload", "GET /api/ai/usage", "PUT /api/ai/usage/prices",
+    public IReadOnlyCollection<string> Routes => ["GET /api/ai/connection", "PUT /api/ai/connection", "GET /api/ai/connection/workload", "GET /api/ai/usage", "GET /api/ai/usage/costs", "PUT /api/ai/usage/prices",
         "GET /api/ai/connection/changes/{requestid:guid}", "POST /api/ai/connection/checks", "GET /api/ai/connection/checks/{requestid:guid}", "POST /api/ai/connection/models",
         "GET /api/ai/business-information", "PUT /api/ai/business-information", "GET /api/ai/business-information/changes/{requestid:guid}", "POST /api/ai/business-information/places/search",
         "GET /api/ai/assistant/bootstrap", "GET /api/ai/assistant/conversations", "GET /api/ai/assistant/conversations/{conversationid:guid}",

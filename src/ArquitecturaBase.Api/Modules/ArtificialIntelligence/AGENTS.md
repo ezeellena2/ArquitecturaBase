@@ -2,7 +2,7 @@
 
 Controller MVC y contratos redacted; mapeo manual a servicios propios. Conexión exige ai.read, y escritura/catálogo/prueba/comprobantes también ai.manage. La prueba voluntaria es POST /connection/checks y GET /connection/checks/{requestId} (ADR 0046), con el límite de pruebas; ya no hay /connection/test. Catálogo usa POST /connection/models para mantener claves fuera de URL y el rate limit de escritura; no persiste. Información del negocio exige ai.business.read, y escritura/comprobantes también ai.business.manage. Rate limit por operador después de autenticación, cuerpo acotado, inventario/OpenAPI y ProblemDetails.
 
-Consumo y carga histórica: GET /api/ai/usage?month= y GET /api/ai/connection/workload exigen ai.read; PUT /api/ai/usage/prices se conserva por compatibilidad con ai.manage.
+Consumo y carga histórica: GET /api/ai/usage?month=, GET /api/ai/usage/costs?month= y GET /api/ai/connection/workload exigen ai.read; PUT /api/ai/usage/prices se conserva por compatibilidad con ai.manage. La tabla por modelo sale de la base y el gasto de los proveedores va aparte, porque su servicio puede estar dormido (AB-441).
 
 El asistente vive bajo /api/ai/assistant y exige ai.assistant.use, independiente de administración. Submit acepta UUID/body/revisiones y devuelve 202; las lecturas no generan. Cultura del turno sale de la localización ya resuelta, nunca del body. Historial/estado/cancelación/eliminación son privados; respuestas con contenido no-store. ToString del contrato redacta pregunta; máximo 16 KiB. Herramientas, claves y protocolos quedan detrás de servicios Application.
 

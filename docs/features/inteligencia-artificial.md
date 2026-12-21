@@ -281,7 +281,8 @@ mensual de cada cliente ([plan, PR12 a PR16](../plans/2026-11-27-produccion-por-
 
 | Verbo/ruta | Permisos | Resultado |
 | --- | --- | --- |
-| GET `/api/ai/usage?month=yyyy-MM` | `ai.read` | una fila por proveedor y modelo: pedidos, tokens de entrada y de salida, segundos de audio, pedidos sin uso informado y `providerCosts` informados por los proveedores |
+| GET `/api/ai/usage?month=yyyy-MM` | `ai.read` | una fila por proveedor y modelo: pedidos, tokens de entrada y de salida, segundos de audio y pedidos sin uso informado, sólo desde la base |
+| GET `/api/ai/usage/costs?month=yyyy-MM` | `ai.read` | `month` y `providerCosts` informados por los proveedores (AB-441, aparte de la tabla) |
 | GET `/api/ai/connection/workload` | `ai.read` | promedios históricos por consulta de la instalación (consultas diarias, proyección a 30 días, tokens de entrada/salida/caché y llamadas al proveedor por consulta, indicando si la muestra es limitada) más las tarifas públicas vigentes cacheadas del catálogo de OpenRouter |
 | PUT `/api/ai/usage/prices` | `ai.read` + `ai.manage` | contrato histórico conservado por compatibilidad con `AiModelPrices` (la interfaz ya no solicita precios manuales) |
 
@@ -297,11 +298,15 @@ mensual de cada cliente ([plan, PR12 a PR16](../plans/2026-11-27-produccion-por-
 - **Gasto por proveedor en Consumo.** Con el [servicio de costos](../deploy/costos.md), `providerCosts` devuelve el mes UTC del
   proyecto directo de OpenAI y/o los créditos consumidos en el workspace de OpenRouter, con `provider`, `amountUsd` y
   `checkedAtUtc`. Un importe nulo indica una falla de ese origen (en pantalla se muestra «No disponible», nunca `USD 0`). Una
-  lista vacía indica un reporte no disponible y una lista nula, integración desactivada. `openAiProjectCost` conserva el dato del
-  proyecto directo. La identidad de la instalación determina los orígenes. El navegador elige sólo el mes. Las recargas, su
-  comisión y el saldo global quedan fuera. Consumo muestra únicamente estos gastos reales informados por los proveedores y la
-  tabla de utilización por modelo (pedidos, tokens de entrada, tokens de salida y audio), sin costos estimados ni edición manual
-  de precios.
+  lista vacía indica un reporte no disponible y una lista nula, integración desactivada. La identidad de la instalación determina
+  los orígenes. El navegador elige sólo el mes. Las recargas, su comisión y el saldo global quedan fuera. Consumo muestra
+  únicamente estos gastos reales informados por los proveedores y la tabla de utilización por modelo (pedidos, tokens de
+  entrada, tokens de salida y audio), sin costos estimados ni edición manual de precios.
+- **El gasto se lee aparte de la tabla (AB-441, 2026-12-21).** El servicio de costos escala a cero réplicas y, dormido, tardó 21 s
+  en contestar: cuando venía en la misma respuesta, la tabla quedaba en carga ese tiempo y la Api cortaba a los 20 s con la lista
+  vacía, así que la primera entrada después de cinco minutos sin uso mostraba «No disponible» y la recarga, los importes. Ahora
+  la tabla sale sólo de PostgreSQL por `/api/ai/usage`, las tarjetas de los proveedores llegan por `/api/ai/usage/costs` y la Api
+  espera al servicio hasta 45 s (su arranque más los 9 s que da a cada proveedor).
 - **Comparador automático de modelos en Configuración › Inteligencia artificial.** `AiWorkloadPolicy` selecciona preferentemente el
   último mes calendario completo con actividad reciente (dentro de los últimos tres meses completos, contando también los días sin
   consultas sobre el total de días del mes); si todavía no hay un mes completo con actividad y tokens conocidos, toma los días

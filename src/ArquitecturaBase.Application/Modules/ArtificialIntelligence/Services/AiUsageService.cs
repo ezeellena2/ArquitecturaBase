@@ -36,8 +36,20 @@ internal sealed class AiUsageService(IAiUsageReader reader, IAiUsageRepository r
                     AiUsagePolicy.EstimateCost(row, price)));
             }
             return new AiUsageResponse(BusinessMonth.Format(month), models, models.Sum(model => model.EstimatedCostUsd ?? 0),
-                models.Count(model => model.Price is null), models.Sum(model => model.UnknownUsageRequests),
-                await costs.ReadAsync(BusinessMonth.Format(month), cancellationToken));
+                models.Count(model => model.Price is null), models.Sum(model => model.UnknownUsageRequests));
+        });
+    }
+
+    public Task<Result<AiProviderCostsResponse>> GetProviderCostsAsync(AiUsageRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return OperationLog.RunAsync<Result<AiProviderCostsResponse>>(logger, "GetAiProviderCosts", async () =>
+        {
+            if (await validator.ValidateAsync(request, cancellationToken) is { } error) return error;
+            if (!BusinessMonth.TryParse(request.Month, out var month)) throw new InvalidOperationException("The validator lets only valid months through.");
+            // AB-441: apart from the month by model, because the billing service may have to wake up first.
+            var value = BusinessMonth.Format(month);
+            return new AiProviderCostsResponse(value, await costs.ReadAsync(value, cancellationToken));
         });
     }
 
