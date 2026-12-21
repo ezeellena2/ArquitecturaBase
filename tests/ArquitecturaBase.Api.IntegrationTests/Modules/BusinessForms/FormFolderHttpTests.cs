@@ -229,9 +229,12 @@ public sealed partial class FormFolderHttpTests(ApiFactory factory)
         using var stale = await manager.PutAsJsonAsync($"/api/forms/folders/{folder.Id}", new { expectedRevision = 1, name = "Otra", icon = "truck" }, Ct);
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
         Assert.Equal("Forms.Folder.RevisionConflict", (await stale.ReadJsonAsync()).GetProperty("code").GetString());
-        using var icon = await manager.PutAsJsonAsync($"/api/forms/folders/{folder.Id}", new { expectedRevision = 2, name = folder.Name + " B", icon = "truck" }, Ct);
+        // A new menu takes the first icon no other menu of the base shows, and other tests leave theirs: the change asks for
+        // another one, so it changes something whatever this folder got.
+        var otherIcon = BusinessFormFolder.MenuIcons.First(candidate => candidate != folder.Icon);
+        using var icon = await manager.PutAsJsonAsync($"/api/forms/folders/{folder.Id}", new { expectedRevision = 2, name = folder.Name + " B", icon = otherIcon }, Ct);
         var withIcon = await icon.ReadJsonAsync();
-        Assert.Equal(("truck", 3L), (withIcon.GetProperty("icon").GetString(), withIcon.GetProperty("revision").GetInt64()));
+        Assert.Equal((otherIcon, 3L), (withIcon.GetProperty("icon").GetString(), withIcon.GetProperty("revision").GetInt64()));
         using var unchanged = await manager.PutAsJsonAsync($"/api/forms/folders/{folder.Id}", new { expectedRevision = 3, name = folder.Name + " B" }, Ct);
         Assert.Equal(3L, (await unchanged.ReadJsonAsync()).GetProperty("revision").GetInt64());
         using var inside = await manager.PutAsJsonAsync($"/api/forms/folders/{folder.Id}",
