@@ -175,11 +175,13 @@ public sealed partial class WhatsAppConversationalLoadIntegrationTests
     }
 
     [Fact]
-    public async Task Without_a_registered_conversation_channel_the_default_host_does_not_start_a_conversational_load()
+    public async Task Without_a_registered_conversation_channel_the_host_does_not_start_a_conversational_load()
     {
         var formSource = new B1FormSource();
         await using var host = await WhatsAppAssistantScenario.CreateAsync(factory, Ct, builder => builder.ConfigureTestServices(services =>
         {
+            // WhatsApp registers its channel since E6: without it, as in an installation without the module.
+            services.RemoveAll<IStructuredConversationChannel>();
             services.Replace(ServiceDescriptor.Singleton<IStructuredFormSource>(formSource));
             services.Replace(ServiceDescriptor.Singleton<IStructuredConversationProposalSource>(new ChoiceOwner()));
         }));

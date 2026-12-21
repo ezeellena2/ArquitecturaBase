@@ -4,7 +4,7 @@ description: Completar un formulario conversando por WhatsApp, con la carga en c
 ---
 
 <Warning>
-**Registrada y sin ofrecer (I4).** E0 a E5 están hechas y la preparación offline de E6 está cerrada, pero WhatsApp todavía no registra el canal que carga conversando: eso pasa recién después de la calificación en vivo y del piloto con proveedores reales. Hasta entonces el servidor no declara `form-conversation`, la casilla del editor no aparece y sólo las pruebas y el arnés registran un canal y siembran versiones y cargas.
+**Encendida en el código, en piloto (E6).** E0 a E5 están hechas, la calificación en vivo dio 28/28 y desde el 21/12/2026 WhatsApp registra el canal que carga conversando (`WhatsAppConversationChannel`): donde está el módulo, el servidor declara `form-conversation` y aparece la casilla del editor. Cada instalación la tiene recién cuando se le publica esa versión; la primera es la del piloto con WhatsApp, IA y almacenamiento reales.
 </Warning>
 
 La carga conversacional (AB-338) deja que una persona complete un formulario conversando con el asistente automático de WhatsApp y lo guarde con **Confirmar** del último resumen. Cruza dos módulos opcionales, Formularios (`BusinessForms`) y WhatsApp, sin que uno nombre al otro: hablan por puertos neutrales del núcleo, en `Application/Interfaces/Channels`. El recorrido de la persona está en el [manual](/manual/formularios/conversando) y el porqué de cada decisión, en [decisiones](/decisiones/carga-conversacional).
@@ -48,16 +48,16 @@ E5 dejó tres pendientes conocidos, que [el plan](https://github.com/ezeellena2/
 
 ### E6: lo hecho y lo que falta
 
-La **preparación offline** se cerró el 15/12/2026 (AB-375), sin registrar el canal:
+La **preparación offline** se cerró el 15/12/2026 (AB-375), todavía sin registrar el canal:
 
 - **El arnés `channel-form-load`**, en `harnesses/assistant-qualification`: 28 casos (21 en español y 7 en inglés), con `FormLoadOracle`, `FormLoadRunner` y 11 controles en `--self-test` (extracciones múltiples, fechas relativas, correcciones, deducción con `heard`, ambigüedad, cancelar, cancelar y pedir otra cosa, «sí, guardalo» e inyecciones para confirmar). Califica la propuesta del modelo en el turno de una carga en curso, armado por el despacho real; el arnés nunca completa el turno.
 - **La composición de punta a punta** (`WhatsAppConversationalLoadCompositionTests`): un formulario sólo conversando creado y publicado por HTTP, el webhook firmado, los procesadores reales de entrada y salida, el motor controlado, Meta simulado y la captura real de Formularios. Cubre los faltantes de a uno, el resumen con sus tres botones aceptados por la guarda de salida, la corrección y el botón viejo, la confirmación única con el enlace público (`IPublicOrigin`) y el toque repetido, una foto adjuntada sin el modelo y guardada en la respuesta, y cancelar con el botón y con palabras.
 
-Falta la **guía del piloto vivo**, en este orden:
+La **guía del piloto vivo**:
 
-1. Correr el arnés en vivo (`run.ps1 -Live -CaseSet channel-form-load`) con la conexión OpenAI calificada y confirmar los 28 casos en verde.
-2. En `dev`, con un despliegue que ya tenga registradas `whatsapp.form-load@1` y `whatsapp.form-load.propose@1`, probar con WhatsApp, OpenAI y Azure Blob reales: texto y audio con obligatorias, una foto adjuntada, una corrección antes de confirmar, un botón de resumen viejo rechazado, cancelar sin guardar y la confirmación única con el enlace a la respuesta.
-3. Recién con 1 y 2 en verde, registrar `IStructuredConversationChannel` en `WhatsAppApplicationRegistration`, lo que prende `form-conversation` y la casilla.
+1. **Hecho el 20/12/2026:** el arnés en vivo (`run.ps1 -Live -CaseSet channel-form-load`) con la conexión OpenAI dio 28/28 casos y 369/369 controles.
+2. **Falta:** en una instalación con WhatsApp y la versión del paso 3, probar con WhatsApp, OpenAI y Azure Blob reales: texto y audio con obligatorias, una foto adjuntada, una corrección antes de confirmar, un botón de resumen viejo rechazado, cancelar sin guardar y la confirmación única con el enlace a la respuesta.
+3. **Hecho el 21/12/2026, antes del paso 2:** registrar `IStructuredConversationChannel` en `WhatsAppApplicationRegistration`, lo que prende `form-conversation` y la casilla. Va antes porque la imagen del piloto tiene que traerlo, y enciende la carga sólo donde se publica.
 
 ## Los modos y la guarda
 

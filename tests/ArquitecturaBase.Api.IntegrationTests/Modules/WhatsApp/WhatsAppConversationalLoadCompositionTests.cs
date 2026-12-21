@@ -6,7 +6,6 @@ using System.Text.Json.Nodes;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
-using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Files;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Interfaces.Persistence;
@@ -285,8 +284,6 @@ public sealed class WhatsAppConversationalLoadCompositionTests(ApiFactory factor
             "The optional structured form publisher must be installed for this composition test.");
         var host = await WhatsAppAssistantScenario.CreateAsync(factory, Ct, builder => builder.ConfigureTestServices(services =>
         {
-            // Until WhatsApp registers its own (E6), a form can only take the conversation with a channel that carries it.
-            services.AddScoped<IStructuredConversationChannel, WhatsAppConversationChannelDouble>();
             if (publicOrigin is not null)
                 services.Replace(ServiceDescriptor.Singleton<IPublicOrigin>(new FixedPublicOrigin(publicOrigin)));
             // The copies of the chat in a private store in memory: the tests' own is off.

@@ -643,7 +643,7 @@ Pruebas: `WhatsAppConversationalLoadTests` y `WhatsAppConversationalLoadConfirma
 
 ### La vista del operador (CC8-A, E4, AB-367)
 
-Programada sin ofrecer: hasta E6 nadie carga conversando.
+Se ofrece desde E6 (2026-12-21): WhatsApp registra el canal que carga conversando (`WhatsAppConversationChannel`), y cada instalación la tiene desde que se le publica esa versión.
 
 - **La franja** va con el hilo (`load`), entre el encabezado y los mensajes: formulario, «N de M obligatorias» (las visibles; un cálculo no cuenta, y sin obligatorias no se dice), «falta que confirme» si están todas y atiende el asistente, y «vence» con el plazo sellado. Confirmando no hay vencimiento; con el recibo incierto tampoco, y dice «la confirmación no terminó». Sale con `whatsapp.read` y sin valores; una carga vencida que la retención todavía no marcó no aparece, y las páginas de historial no la traen.
 - **«Ver la carga»** (`GET api/whatsapp/chats/{id}/load`) lee las preguntas visibles de la última revisión por los títulos de sección, con «(revisá)» en lo que marcó el último resumen y «(por defecto)» en lo que sigue con su valor inicial; una vacía como «—» y los archivos del chat por su nombre o, en una foto, por cuándo llegó (si el mensaje ya no está, por cuándo empezó la carga). Los valores salen sólo con `formrecords.read`, leído en cada pedido; sin él no hay botón.
@@ -657,7 +657,7 @@ Pruebas: `FormConversationViewTests` (obligatorias, ocultas, cálculos, seccione
 
 ### La conversación por texto (E4, AB-368)
 
-Programada sin ofrecer: hasta E6 nadie carga conversando. Audio, fotos y documentos son de E5, [abajo](#audio-fotos-y-documentos-e5-ab-376).
+Se ofrece desde E6 (2026-12-21): WhatsApp registra el canal que carga conversando (`WhatsAppConversationChannel`), y cada instalación la tiene desde que se le publica esa versión. Audio, fotos y documentos son de E5, [abajo](#audio-fotos-y-documentos-e5-ab-376).
 
 - **El turno de la carga.** Con una carga en curso, un texto va a un turno propio y chico en lugar del catálogo general (regla 7): lee la carga con su formulario (`whatsapp.form-load`, la lectura de E3, precargada) y propone qué hace el mensaje (`whatsapp.form-load.propose`): cambiar valores, pedir guardarla, cancelarla, cancelarla y pedir otra cosa, quizá cancelarla, otro formulario o una persona. Al volver de la atención manual sigue con su turno y su último resumen. Con agente, el turno lee todos los mensajes de texto que la persona escribió desde el último saliente encolado (`FindLastQueuedOutboundAtUtcAsync`, un renglón por mensaje, sin incluir toques `FORM_LOAD_ANSWER:`), y un toque de opción nunca tapa un texto anterior sin interpretar. Un mensaje con una foto o un documento va al mismo turno (E5); una planilla sigue por el turno de hoy. En cada inicio, turno o toque que cambia la carga se comprueba `formrecords.create` y se responde la salida de permiso si se revocó.
 - **Los valores** los toma Formularios por la pregunta, en el modo propuesta (`IStructuredConversationProposalSource`), en otra revisión con su vencimiento. Lo que no toma se dice con su motivo («No tomé lo que dijiste para *Prioridad*. Puede ser más de una de sus opciones.», el nombre exacto en un catálogo de más de 200 opciones sin coincidencia exacta y `NotStorable` si un texto no es guardable aunque no tenga `MaxLength`) y lo demás se conserva.
@@ -676,7 +676,7 @@ Pruebas: `WhatsAppConversationalLoadTurnTests` de dominio (el conteo y su reinic
 
 ### Audio, fotos y documentos (E5, AB-376)
 
-Programada sin ofrecer: hasta E6 nadie carga conversando ([tableros CC2, CC3 y CC5](../../../ArquitecturaBaseFront/docs/design/carga-conversacional.md)).
+Se ofrece desde E6 (2026-12-21): WhatsApp registra el canal que carga conversando (`WhatsAppConversationChannel`), y cada instalación la tiene desde que se le publica esa versión ([tableros CC2, CC3 y CC5](../../../ArquitecturaBaseFront/docs/design/carga-conversacional.md)).
 
 - **Audio.** Se transcribe como hoy y el turno de la carga lo toma como texto. Un audio antes o después de una foto se empareja como un texto: el turno lleva la foto y lo que dijo el audio.
 - **Bajar.** Con una carga en curso o en pausa del mismo actor y vínculo, una foto o un documento se bajan enseguida, sin esperar su pedido y aunque la persona no pueda cargar documentos ni armar formularios. Se leen sólo si sin la carga se leerían (un Word guardado sin leer no proyecta su lectura ni gasta turno): adjuntar nunca lee. Si una lectura pedida al motor falla o da el tope diario con la copia privada ya guardada, vuelve a `Stored` sin registrar en la bandeja ni contestar el rechazo de cupo, para que la carga igual adjunte la copia. Uno que no se abre (con contraseña, vacío, ilegible, pasado de tope o de páginas) se contesta una vez con su motivo, el texto de DOC4, y no entra en la carga.

@@ -41,6 +41,9 @@ public static class WhatsAppApplicationRegistration
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStructuredFormRetirementSignal, WhatsAppFormRetirementSignal>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStructuredRecordOriginSource, WhatsAppStructuredRecordOriginSource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStructuredRecordActionChannel, WhatsAppStructuredRecordActionChannel>());
+        // La carga conversacional (AB-338, E6): con la calificación en vivo en verde, WhatsApp lleva la conversación de los
+        // formularios (regla 8) y el servidor declara `form-conversation`.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IStructuredConversationChannel, WhatsAppConversationChannel>());
         services.AddScoped<IWhatsAppFormActionService, WhatsAppFormActionService>();
         services.AddScoped<WhatsAppFormActionPolicy>();
         services.AddScoped<WhatsAppFormActionReplyPolicy>();

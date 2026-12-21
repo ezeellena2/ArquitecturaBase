@@ -1701,8 +1701,8 @@ Están el backend (2026-11-09) y el front (2026-11-11). Los ejemplos HTTP de un 
 
 Con WhatsApp, «Dónde se completa» suma «Por WhatsApp, se completa» con «En el formulario de WhatsApp» y «Conversando con el
 asistente», con al menos una (`Forms.Draft.ChannelModesInvalid`). La elección y el diseño son los de la
-[carga conversacional](../plans/formularios/README.md#carga-conversacional-con-resumen--decidida-2026-12-13) (AB-338). Todavía
-no la ve nadie: hasta que WhatsApp registre el canal que carga conversando (E6) la casilla no aparece.
+[carga conversacional](../plans/formularios/README.md#carga-conversacional-con-resumen--decidida-2026-12-13) (AB-338). Desde E6
+(2026-12-21) WhatsApp registra el canal que carga conversando, así que la casilla aparece donde está el módulo; sin él, no.
 
 - **Contrato.** `draft.channelModes` es `["conversation"]` o `["channelForm", "conversation"]`; con sólo el formulario de
   WhatsApp, o sólo en la app, se omite, así los borradores de antes conservan sus bytes. Lo publicado antes queda con sólo el

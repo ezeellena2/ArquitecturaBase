@@ -21,9 +21,23 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 public sealed partial class FormPublicationEndpointsTests
 {
     [Fact]
+    public async Task With_the_whatsapp_module_the_installation_offers_the_conversation()
+    {
+        using var client = Factory.CreateClient();
+
+        using var presentation = await client.GetAsync("/api/settings/presentation", Ct);
+
+        var features = (await presentation.ReadJsonAsync()).GetProperty("installedFeatures").EnumerateArray().Select(value => value.GetString()).ToArray();
+        Assert.Contains("whatsapp", features);
+        Assert.Contains("form-conversation", features);
+    }
+
+    [Fact]
     public async Task Without_a_channel_that_carries_the_conversation_the_mode_is_refused_and_not_offered()
     {
-        using var client = await OperatorAsync([BusinessFormsPermissions.Read, BusinessFormsPermissions.Manage, BusinessFormsPermissions.Publish]);
+        using var credentials = await OperatorAsync([BusinessFormsPermissions.Read, BusinessFormsPermissions.Manage, BusinessFormsPermissions.Publish]);
+        await using var host = WithoutConversationHost();
+        using var client = InHost(host, credentials);
         client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("es");
         var form = Payload("No conversation " + Guid.NewGuid().ToString("N")[..10]); form["draft"]!["channelModes"] = new JsonArray("conversation");
 
@@ -168,7 +182,7 @@ public sealed partial class FormPublicationEndpointsTests
         using var updated = await client.PutAsJsonAsync($"/api/forms/definitions/{id}/draft", edit, Ct);
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
 
-        await using var without = PublicationHost();
+        await using var without = WithoutConversationHost();
         using var plain = InHost(without, credentials);
         using var replay = await plain.PutAsJsonAsync($"/api/forms/definitions/{id}/draft", edit, Ct);
         Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
@@ -189,7 +203,7 @@ public sealed partial class FormPublicationEndpointsTests
         var id = saved.GetProperty("definition").GetProperty("id").GetGuid();
         var attempt = await PublicationAttemptAsync(client, id, saved);
 
-        await using var without = PublicationHost();
+        await using var without = WithoutConversationHost();
         using var plain = InHost(without, credentials);
         using var check = await plain.PostAsJsonAsync($"/api/forms/definitions/{id}/publication-checks", CheckPayload(saved), Ct);
         var checkedResult = await check.ReadJsonAsync();
@@ -322,6 +336,11 @@ public sealed partial class FormPublicationEndpointsTests
         public int Count => _count;
         public void NotifyUnused() => Interlocked.Increment(ref _count);
     }
+
+    // WhatsApp carries the conversation (E6): without its channel, as in an installation without the module.
+    private Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> WithoutConversationHost() =>
+        PublicationHost().WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.RemoveAll<IStructuredConversationChannel>()));
 
     // The test form channel publishes, and a test channel carries the conversation.
     private Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> ConversationHost() =>
