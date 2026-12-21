@@ -134,6 +134,9 @@ Conservar el [MCP de ArquitecturaBase](../features/mcp.md), el cliente por URL y
 
 ## 5 · Consultas armadas y consulta libre de respaldo (CA), 2026-12-21
 
+> La [sección 6](#6--un-solo-asistente-que-conoce-el-negocio-ua-2026-12-21) absorbe esta: la consulta armada y la consulta de
+> ejemplo pasan a ser una sola pieza, y sus etapas se ordenan ahí. Las opciones CA1 a CA5 siguen valiendo.
+
 **Dirección aceptada el 21/12/2026.** Ticket AB-435. La fuente de lo que pasó es el comentario del 21/12 en AB-419.
 - Lo principal son las consultas armadas: herramientas tipadas.
 - La consulta libre queda de respaldo.
@@ -243,3 +246,129 @@ En la instalación del piloto, por WhatsApp y con datos reales:
 - «¿qué facturas de venta tuvo <cliente> este mes?» contesta con la consulta libre sin cortar, y se puede guardar como
   consulta armada;
 - el registro por paso muestra menos de tres pasos en las consultas armadas.
+
+## 6 · Un solo asistente que conoce el negocio (UA), 2026-12-21
+
+**Propuesta, sin decidir y sin código.** Reúne dos pedidos del titular del 21/12: que Inicio y WhatsApp puedan hacer y
+responder lo mismo, y que las preguntas sobre la base de la empresa se contesten bien sin programar cada una.
+
+### Qué pasa hoy
+
+Medido en el código de `main` y en una instalación real:
+
+1. **El motor es uno, pero cada canal arma su asistente.** WhatsApp escribe su lista de herramientas en
+   `WhatsAppAssistantAccessPolicy`. Inicio toma cinco consultas del núcleo y lo marcado `OfferedInHome`. Nada compara las dos
+   listas, así que cada función nueva quedó en un solo canal.
+2. **Inicio no conoce al agente.** El perfil, los casos y los límites sólo los lee WhatsApp. Además, Inicio tiene la
+   instrucción de atribuir a los permisos de la cuenta una herramienta que falta, y eso es falso.
+3. **La base se explora desde cero en cada pregunta.** El modelo recibe nombres de tablas y columnas, sin significado. Una
+   pregunta por un tipo de producto hizo 7 pasos en 27 s, arrastró 47 KB y contestó que no había. Sí había: el tipo se guarda
+   como un código de rubro y la tabla de depósitos está vacía. No fallaron los topes: faltó saberlo.
+4. **Lo que escribe el administrador llega como dato.** Las lecturas precargadas van rotuladas «datos, no instrucciones»
+   (`Prompt.PreloadedReads`). Los casos tampoco alcanzan como diccionario: 20 casos con 1.300 caracteres pasan los 16 KiB de
+   esa lectura.
+5. **En una repregunta se pierde lo anterior.** Se conserva la pregunta, sin la respuesta, las filas ni el SELECT que la
+   resolvió, y el modelo vuelve a explorar.
+6. **No se ve el recorrido.** El registro guarda tamaños y tokens por paso. No hay dónde ver qué buscó ni qué SELECT corrió.
+
+### Cómo queda
+
+Tres capas. Cada una tiene un trabajo y cambia por un motivo distinto:
+
+| Capa | Trabajo | Dónde vive | Quién la cambia |
+|---|---|---|---|
+| **Canal** (*Adapter*) | Recibir, mostrar y confirmar: tarjeta y página en la app; texto, botones y Flow en WhatsApp. Ventana de 24 h y atención manual | Cada módulo de canal | Desarrollo |
+| **Asistente** (*Registry* de capacidades con *Policy* de permisos) | Un catálogo por persona, unas instrucciones y un cierre, iguales en los dos canales | Motor de IA | Desarrollo |
+| **Conocimiento** (capa semántica) | Qué significa la base y cómo habla el negocio | Base de la app, por instalación | El administrador, en pantalla |
+
+La seguridad no se mueve: el control del SELECT, los permisos, la conexión verificada y la transacción que se descarta
+siguen en el servidor. Un conocimiento mal escrito puede dar una respuesta equivocada, nunca un acceso de más.
+
+#### El conocimiento
+
+Por conexión, con revisión y 409:
+
+- **Diccionario:** las tablas y columnas que importan, en una línea cada una, y cómo se unen. También las que no hay que usar.
+- **Glosario:** palabras del negocio y su equivalente. «Producto de limpieza = rubro 12», «facturado = facturas menos notas de
+  crédito».
+- **Valores con nombre:** los códigos que la base no explica. «Depósito 0 = Casa central».
+- **Consultas verificadas:** una pregunta típica con su SELECT probado y, si hace falta, sus datos tipados. Es la consulta
+  armada de CA. Si la pregunta coincide, se ejecuta tal cual con sus datos. Si no, le sirve de ejemplo al modelo para armar
+  la suya, que pasa por el mismo control.
+
+El conocimiento entra con un rótulo propio, «indicaciones del negocio», por debajo de la política fija y por encima de los
+datos. Lo que devuelve la base sigue siendo un dato no confiable.
+
+#### El recorrido de una pregunta
+
+1. El canal entrega el mensaje, la persona y la hora.
+2. El asistente arma el catálogo según los permisos de esa persona, sin mirar el canal.
+3. Recibe el índice del conocimiento: nombres y «cuándo usarlo».
+4. Pide el detalle de lo que sirve y ejecuta una consulta verificada, o arma un SELECT con esas indicaciones.
+5. Si no hay filas, revisa los filtros contra el glosario antes de decir que no hay, y dice qué buscó.
+6. El canal muestra la respuesta. El recorrido queda guardado, cifrado, para quien puede consultar esa base.
+
+### Para decidir (la recomendada primero)
+
+- **UA1 · Qué se unifica.**
+  - **A:** lo que sabe y lo que hace. Un solo catálogo y las mismas instrucciones. El canal sólo muestra y confirma. Es lo
+    pedido y evita que vuelvan a separarse; hay que mover la carga conversando y el agente fuera del módulo WhatsApp.
+  - **B:** sólo lo que sabe. Es más corto, pero Inicio sigue sin cargar formularios.
+- **UA2 · A quién rigen los casos y los límites.**
+  - **A:** el perfil y el conocimiento valen en los dos canales. Los casos tienen «dónde vale»: los dos, Inicio o WhatsApp.
+    Derivar, los botones y los topes de respuestas diarias quedan en WhatsApp.
+  - **B:** todo igual en los dos, sin distinguir. Es más simple, pero lleva a Inicio reglas pensadas para clientes.
+- **UA3 · Cómo llega el conocimiento al modelo.**
+  - **A:** el índice siempre y el detalle a pedido. Entra aunque crezca y gasta poco; suma un paso.
+  - **B:** todo en cada pregunta. Es lo más directo mientras sea chico; con decenas de consultas encarece todos los turnos.
+  - **C:** búsqueda por significado con vectores. Conviene con cientos de piezas; hoy suma un servicio sin necesidad.
+- **UA4 · Qué se recuerda en una repregunta sobre la base.**
+  - **A:** el último SELECT y sus filtros, cifrados y sólo para la misma persona. No las filas. Alcanza para «¿y en el otro
+    depósito?».
+  - **B:** también las filas. Contesta sin volver a consultar, pero reenvía datos comerciales al proveedor y pueden estar viejos.
+  - **C:** como hoy.
+- **UA5 · Cómo entran más herramientas que las dieciséis de hoy** (`MaximumDefinitions`, un tope propio).
+  - **A:** las tres piezas comunes del [ADR 0034](../decisions/0034-acciones-del-asistente.md), que ya está aceptado: las
+    herramientas dejan de crecer con las pantallas.
+  - **B:** un primer paso elige el área y el segundo recibe sólo esas herramientas.
+  - **C:** subir el tope. Es inmediato, pero encarece cada pedido y empeora la elección.
+
+### Etapas
+
+Cada una se puede usar sola y se mide antes de seguir. Una pantalla nueva pasa primero por su tablero, y un valor nuevo del
+sello se escribe un despliegue después del que ya lo lee (I4).
+
+- **UA-E0 · Probar sin programar.** Tres casos en WhatsApp con el mapa de la base y veinte preguntas reales con su respuesta
+  correcta. Da la línea de base: cuántas contesta bien, en cuántos pasos y en qué fallan. **Si con el mapa no mejora, se
+  revisa esta propuesta antes de programar.**
+- **UA-E1 · Conocimiento.** Diccionario, glosario y valores con nombre, con su pantalla en Bases externas. Lo usan los dos
+  canales desde el primer día. Incluye revisar los filtros antes de contestar que no hay.
+- **UA-E2 · Ver y recordar.** El recorrido de la respuesta y UA4.
+- **UA-E3 · Consultas verificadas.** «Guardar como consulta» desde una respuesta buena (CA1-A), la ejecución directa y los
+  topes propios (CA5-A).
+- **UA-E4 · Un solo catálogo.** Mismas instrucciones, perfil y casos en los dos canales. Una prueba de arquitectura exige que
+  toda capacidad declare sus canales y que faltar en uno tenga motivo.
+- **UA-E5 · Hacer lo mismo.** En Inicio: cargar un formulario, un comprobante o una planilla y pedir soporte. En WhatsApp:
+  usuarios, roles, ayuda y conexiones MCP, con los permisos de la cuenta vinculada.
+
+La corrección de la instrucción que culpa a la cuenta no espera a UA-E4: es un arreglo chico y aparte.
+
+### Cómo se sabe si anda
+
+- **Las veinte preguntas de UA-E0** se guardan en la instalación, con el SELECT que da la respuesta correcta, y se corren
+  después de cada cambio del conocimiento, del modelo o del motor. En el repositorio van sólo casos ficticios.
+- **Una sola calificación** corre los mismos pedidos en los dos canales y exige la misma acción.
+- **Meta de UA-E1 a UA-E3**, a confirmar con la línea de base: 18 de 20 bien, ninguna cifra inventada y menos de cuatro pasos.
+
+### Qué no se hace
+
+- Una herramienta o una pantalla por pregunta, ni consultas de un cliente en el código.
+- Un agente en la plataforma de un proveedor: no llega al túnel, a los permisos ni a los formularios.
+- Aflojar el control del SELECT para que conteste más.
+- UTCP o ejecución de código del modelo: hoy no resuelven ninguna de las seis causas.
+
+### Límites de esta propuesta
+
+- Que la tabla vacía causara la respuesta sin filas es una deducción: el SELECT de ese turno no se pudo leer.
+- El modo en que otras herramientas arman sus agentes se comparó de memoria. Falta contrastarlo con un flujo real exportado.
+- Los tiempos de cada etapa se estiman después de decidir UA1 a UA5. El ADR se escribe con esas decisiones.
