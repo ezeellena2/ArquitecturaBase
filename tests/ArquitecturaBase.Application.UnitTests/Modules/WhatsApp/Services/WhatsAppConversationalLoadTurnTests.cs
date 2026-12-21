@@ -272,21 +272,40 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
         Assert.Equal(WhatsAppAssistantRequestState.Blocked, Assert.Single(arranged.Host.Requests.Rows).State);
     }
 
+    // Without an agent nothing answers automatically, so a person still follows (H5).
     [Fact]
     public async Task When_the_engine_fails_a_person_follows_with_the_load_paused()
     {
         var arranged = await PendingAsync();
+        await FailEngineAsync(arranged);
+
+        Assert.Equal(WhatsAppConversationMode.Manual, arranged.Host.Context.Contact.Mode);
+        Assert.Equal(WhatsAppConversationalLoadState.Paused, arranged.Load.State);
+    }
+
+    // AB-432: with an agent, a failure of the engine keeps the conversation with the assistant and the load in course; the person
+    // is told to write again.
+    [Fact]
+    public async Task With_an_agent_a_failure_of_the_engine_keeps_the_load_in_course_and_offers_a_retry()
+    {
+        var arranged = await PendingAsync();
+        arranged.Agents.Agent = Agent();
+        await FailEngineAsync(arranged);
+
+        Assert.Equal((WhatsAppConversationMode.Assistant, false), (arranged.Host.Context.Contact.Mode, arranged.Host.Context.Contact.NeedsPerson));
+        Assert.Equal(WhatsAppConversationalLoadState.InProgress, arranged.Load.State);
+        Assert.Contains("volver a intentar", Assert.Single(arranged.Host.Conversation.Outgoing).Body, StringComparison.Ordinal);
+    }
+
+    private static Task<Result> FailEngineAsync(Arranged arranged)
+    {
         var outcome = arranged.Host.Assistant.Outcome.Value;
         arranged.Host.Assistant.Outcome = outcome with
         {
             RequestId = arranged.RequestId, State = "failed", Proposal = null, Proposals = [],
             Provenance = outcome.Provenance! with { ChannelId = "whatsapp-assistant" },
         };
-
-        await arranged.Dispatch.CompleteAsync(arranged.ContactId, arranged.RequestId, arranged.Host.Assistant.Outcome, Ct);
-
-        Assert.Equal(WhatsAppConversationMode.Manual, arranged.Host.Context.Contact.Mode);
-        Assert.Equal(WhatsAppConversationalLoadState.Paused, arranged.Load.State);
+        return arranged.Dispatch.CompleteAsync(arranged.ContactId, arranged.RequestId, arranged.Host.Assistant.Outcome, Ct);
     }
 
     [Fact]

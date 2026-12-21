@@ -102,6 +102,25 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
         Assert.Equal(WhatsAppOutgoingMessageState.Accepted, Assert.Single(await host.OutgoingAsync(contactId)).State);
     }
 
+    // AB-432: a turn over its limits keeps the conversation with the assistant even when the agent may hand off, and the person is
+    // asked, through the real queue and worker, for a narrower question.
+    [Fact]
+    public async Task A_turn_over_its_limits_asks_for_a_narrower_question_without_transferring_the_conversation_when_handoff_is_allowed()
+    {
+        var meta = new FakeMetaHandler(_ => FakeMetaHandler.Success(MetaWebhook.UniqueWaMessageId()));
+        await using var host = await Host.CreateAsync(factory, Ct, meta);
+        var manager = await host.OperatorAsync(WhatsAppPermissions.ConfigureAssistant);
+        using (var saved = await host.SendAsync("PUT", Route, manager, CasesAgent())) Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var contactId = await host.AutomaticContactAsync("ana.estructura@example.com", "¿En qué tabla se registran las facturas?");
+
+        await host.FailQueryAsync(contactId, AssistantOperationFailures.LimitExceeded);
+
+        var reply = Assert.Single(await host.DispatchAsync(meta, 1));
+        Assert.Equal("La consulta abarca demasiado para resolverla de una vez. Probá con una pregunta más concreta.",
+            reply.GetProperty("text").GetProperty("body").GetString());
+        Assert.Equal(WhatsAppOutgoingMessageState.Accepted, Assert.Single(await host.OutgoingAsync(contactId)).State);
+    }
+
     private static AssistantObservedProposal Reply(string kind, Guid caseId, string title) => new(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 1),
         new WhatsAppAssistantReplyPayload(kind, "own", caseId, title, "Lo pidió la persona.", null, null, null, null));
 
@@ -176,14 +195,14 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
             Assert.True((await dispatch.CompleteAsync(contactId, work.RequestId, await Operations.GetAsync(operation.Context, work.RequestId, Ct), Ct)).IsSuccess);
         }
 
-        public async Task FailQueryAsync(Guid contactId)
+        public async Task FailQueryAsync(Guid contactId, string failureCode = "ExternalDatabases.Connection.Unavailable")
         {
             await using var scope = App.Services.CreateAsyncScope();
             var dispatch = scope.ServiceProvider.GetRequiredService<IWhatsAppAssistantDispatchService>();
             var work = (await dispatch.PrepareAsync(contactId, Ct)).Value;
             Assert.NotNull(work);
             Assert.True((await Operations.SubmitAsync(Assert.IsType<AssistantOperationRequest>(work.Operation), Ct)).IsSuccess);
-            var failure = new AssistantOperationResponse(work.RequestId, "failed", null, null, "ExternalDatabases.Connection.Unavailable");
+            var failure = new AssistantOperationResponse(work.RequestId, "failed", null, null, failureCode);
             Assert.True((await dispatch.CompleteAsync(contactId, work.RequestId, failure, Ct)).IsSuccess);
             var contact = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Set<WhatsAppContact>().AsNoTracking()
                 .SingleAsync(item => item.Id == contactId, Ct);

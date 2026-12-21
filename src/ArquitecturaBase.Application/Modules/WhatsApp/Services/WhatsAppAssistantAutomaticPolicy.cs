@@ -39,6 +39,8 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
         replies.ApplyAsync(contact,row,plan,ct);
     public Task<bool> ApplyCaseTapAsync(WhatsAppContact contact,WhatsAppAssistantChoiceRow tap,CancellationToken ct)=>replies.ApplyTapAsync(contact,tap,ct);
     public Task HandOffFailureAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,CancellationToken ct)=>replies.HandOffFailureAsync(contact,row,ct);
+    public Task AnswerEngineFailureAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,string? failureCode,CancellationToken ct)=>
+        replies.AnswerEngineFailureAsync(contact,row,failureCode,ct);
     public Task HandOffOfferLimitAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,CancellationToken ct)=>replies.HandOffOfferLimitAsync(contact,row,ct);
     public Task HandOffLoadAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,string code,CancellationToken ct)=>replies.HandOffLoadAsync(contact,row,code,ct);
     public Task<bool> WaitsForBurstAsync(Guid contactId,DateTime latestUtc,CancellationToken ct)=>replies.WaitsForBurstAsync(contactId,latestUtc,ct);

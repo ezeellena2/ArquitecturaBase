@@ -437,10 +437,9 @@ public sealed class WhatsAppAssistantReplyTests
         Assert.Equal(outgoing.Id, Assert.Single(arranged.Host.Requests.Rows).OutgoingId);
     }
 
-    // A limit of the turn or of the provider is not a database failure, but with the handoff disabled it ends the same way: the
-    // conversation stays with the assistant, unmarked, and the person may ask again. Before 3adebb957 a limit moved it to Manual.
+    // A failure of the provider is not a database failure, but with the handoff disabled it ends the same way: the conversation stays
+    // with the assistant, unmarked, and the person may ask again. A turn over its limits asks for a narrower question (above).
     [Theory]
-    [InlineData("failed", "Ai.Assistant.LimitExceeded")]
     [InlineData("failed", "Ai.Assistant.ProviderCredentialRejected")]
     [InlineData("failed", "Ai.Assistant.ProviderLimited")]
     [InlineData("failed", "Ai.Assistant.ProviderModelRejected")]
@@ -512,63 +511,82 @@ public sealed class WhatsAppAssistantReplyTests
         };
     }
 
-    // H5: when the engine does not answer (it failed, could not tell, expired or refused the request for good), a person does: the
-    // conversation goes to Atención manual marked «Necesita una persona», with the profile's message while the person can be reached.
+    // H5 since AB-432 (2026-12-21): when the engine does not answer (it failed, could not tell, expired or refused the request for
+    // good), the conversation stays with the assistant even if the agent may hand off. The person gets the retry notice while the
+    // window is open and may ask again; a person takes the chat only if someone switches it.
     [Theory]
     [InlineData("failed")]
     [InlineData("expired")]
     [InlineData("uncertain")]
-    public async Task A_failure_of_the_engine_hands_off_with_the_profile_message(string state)
+    public async Task A_failure_of_the_engine_keeps_the_assistant_and_offers_a_retry_even_when_it_may_hand_off(string state)
     {
         var arranged = await PendingAsync();
 
         Assert.True((await FailAsync(arranged, state)).IsSuccess);
 
         var contact = arranged.Host.Context.Contact;
-        Assert.Equal((WhatsAppConversationMode.Manual, true, "assistantFailed", (string?)null),
-            (contact.Mode, contact.NeedsPerson, contact.HandoffReasonCode, contact.HandoffReason));
+        Assert.Equal((WhatsAppConversationMode.Assistant, false, (string?)null), (contact.Mode, contact.NeedsPerson, contact.HandoffReasonCode));
         var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
-        Assert.True(outgoing.IsAssistantHandoff);
-        Assert.Equal("Te paso con una persona del equipo.", outgoing.Body);
-        var record = WhatsAppAssistantReplyRecordCodec.Parse(outgoing.AssistantReplyJson)!;
-        Assert.Equal((WhatsAppAssistantActionKind.Handoff, "assistantFailed"), (record.Kind, record.HandoffReasonCode));
-        var row = Assert.Single(arranged.Host.Requests.Rows);
-        Assert.Equal((WhatsAppAssistantRequestState.Blocked, (string?)null), (row.State, row.OutcomeJson));
+        Assert.False(outgoing.IsAssistantHandoff);
+        Assert.Equal("No pude completar la consulta en este momento. Podés volver a intentarlo en este chat.", outgoing.Body);
+        Assert.Equal(outgoing.Id, Assert.Single(arranged.Host.Requests.Rows).OutgoingId);
     }
 
-    // H5 with I6: the engine now says what failed at the provider (the key, the account's limit, the model, a connection that never
-    // opened), and WhatsApp hands off on the failed state the same way, whatever its code.
+    // H5 with I6: the engine says what failed at the provider (the key, the account's limit, the model, a connection that never
+    // opened), and WhatsApp keeps the assistant on the failed state the same way, whatever its code.
     [Theory]
     [InlineData("Ai.Assistant.ProviderCredentialRejected")]
     [InlineData("Ai.Assistant.ProviderLimited")]
     [InlineData("Ai.Assistant.ProviderModelRejected")]
     [InlineData("Ai.Assistant.ProviderUnavailable")]
-    public async Task A_failure_with_any_provider_code_of_the_engine_hands_off_the_same(string code)
+    public async Task A_failure_with_any_provider_code_of_the_engine_keeps_the_assistant_the_same(string code)
     {
         var arranged = await PendingAsync();
 
         Assert.True((await FailAsync(arranged, "failed", code)).IsSuccess);
 
         var contact = arranged.Host.Context.Contact;
-        Assert.Equal((WhatsAppConversationMode.Manual, true, "assistantFailed"), (contact.Mode, contact.NeedsPerson, contact.HandoffReasonCode));
-        Assert.True(Assert.Single(arranged.Host.Conversation.Outgoing).IsAssistantHandoff);
-        Assert.Equal(WhatsAppAssistantRequestState.Blocked, Assert.Single(arranged.Host.Requests.Rows).State);
+        Assert.Equal((WhatsAppConversationMode.Assistant, false), (contact.Mode, contact.NeedsPerson));
+        var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
+        Assert.False(outgoing.IsAssistantHandoff);
+        Assert.Contains("volver a intentar", outgoing.Body, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task An_engine_error_that_is_not_retried_hands_off_too()
+    public async Task An_engine_error_that_is_not_retried_keeps_the_assistant_too()
     {
         var arranged = await PendingAsync();
 
         await arranged.Dispatch.CompleteAsync(arranged.Host.Context.Contact.Id, arranged.RequestId,
             Result.Failure<AssistantOperationResponse>(Error.Failure("Ai.Assistant.ProviderUnavailable", "Fictitious provider failure.")), Ct);
 
-        Assert.Equal("assistantFailed", arranged.Host.Context.Contact.HandoffReasonCode);
+        var contact = arranged.Host.Context.Contact;
+        Assert.Equal((WhatsAppConversationMode.Assistant, false), (contact.Mode, contact.NeedsPerson));
         var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
-        Assert.True(outgoing.IsAssistantHandoff);
-        Assert.Equal("assistantFailed", WhatsAppAssistantReplyRecordCodec.Parse(outgoing.AssistantReplyJson)!.HandoffReasonCode);
-        var row = Assert.Single(arranged.Host.Requests.Rows);
-        Assert.Equal((WhatsAppAssistantRequestState.Blocked, (string?)null), (row.State, row.OutcomeJson));
+        Assert.False(outgoing.IsAssistantHandoff);
+        Assert.Contains("volver a intentar", outgoing.Body, StringComparison.Ordinal);
+    }
+
+    // AB-432: a turn that went over its limits (the bytes of the turn, its steps or its time) does not fit that question, and
+    // retrying it the same way fails the same: the person is asked for a narrower one, with or without the handoff allowed.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task A_turn_over_its_limits_asks_for_a_narrower_question(bool mayHandOff, bool asError)
+    {
+        var arranged = await PendingAsync(mayHandOff ? null : WithoutHandoff());
+
+        if (asError)
+            await arranged.Dispatch.CompleteAsync(arranged.Host.Context.Contact.Id, arranged.RequestId,
+                Result.Failure<AssistantOperationResponse>(Error.Conflict("Ai.Assistant.LimitExceeded", "Fictitious turn over its limits.")), Ct);
+        else Assert.True((await FailAsync(arranged, "failed", "Ai.Assistant.LimitExceeded")).IsSuccess);
+
+        var contact = arranged.Host.Context.Contact;
+        Assert.Equal((WhatsAppConversationMode.Assistant, false), (contact.Mode, contact.NeedsPerson));
+        var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
+        Assert.False(outgoing.IsAssistantHandoff);
+        Assert.Equal("La consulta abarca demasiado para resolverla de una vez. Probá con una pregunta más concreta.", outgoing.Body);
     }
 
     // The engine still had not answered when the 24-hour window closed (its worker was down): the next round of the processor finds
@@ -640,9 +658,10 @@ public sealed class WhatsAppAssistantReplyTests
     }
 
     // H5 (left for the final report): a continuation the engine cannot continue (NotFound: the operation it continues is gone or of
-    // another conversation) would get the same answer in every round, so a person answers instead.
+    // another conversation) would get the same answer in every round, so it ends; since AB-432 the person is told to ask again and
+    // the conversation stays with the assistant, which does not continue a failed request.
     [Fact]
-    public async Task A_continuation_the_engine_cannot_continue_hands_off()
+    public async Task A_continuation_the_engine_cannot_continue_ends_with_a_retry_and_keeps_the_assistant()
     {
         var arranged = await PendingAsync();
         var row = Assert.Single(arranged.Host.Requests.Rows);
@@ -652,9 +671,11 @@ public sealed class WhatsAppAssistantReplyTests
         await arranged.Dispatch.CompleteAsync(arranged.Host.Context.Contact.Id, arranged.RequestId,
             Result.Failure<AssistantOperationResponse>(Error.NotFound("Ai.Assistant.NotFound", "Fictitious operation that cannot be continued.")), Ct);
 
-        Assert.Equal((WhatsAppConversationMode.Manual, "assistantFailed"), (arranged.Host.Context.Contact.Mode, arranged.Host.Context.Contact.HandoffReasonCode));
-        Assert.True(Assert.Single(arranged.Host.Conversation.Outgoing).IsAssistantHandoff);
-        Assert.Equal(WhatsAppAssistantRequestState.Blocked, row.State);
+        Assert.Equal((WhatsAppConversationMode.Assistant, false), (arranged.Host.Context.Contact.Mode, arranged.Host.Context.Contact.NeedsPerson));
+        var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
+        Assert.False(outgoing.IsAssistantHandoff);
+        Assert.Contains("volver a intentar", outgoing.Body, StringComparison.Ordinal);
+        Assert.NotEqual(WhatsAppAssistantRequestState.Pending, row.State);
     }
 
     [Theory]

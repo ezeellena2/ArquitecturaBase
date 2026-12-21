@@ -515,8 +515,9 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
             else if (failed && WhatsAppAssistantAccessPolicy.InSameConversation(contact, WhatsAppAssistantSuggestionPolicy.Reference(row))
                 && await reader.FindLatestSourceAsync(contactId, token) is {} unanswered && MakesRequest(row, unanswered))
             {
-                // H5: in the conversation it was made in and while it is still the last message, also past the window.
-                await automatic.HandOffFailureAsync(contact, row, token);
+                // H5: in the conversation it was made in and while it is still the last message. Since AB-432, with an agent the
+                // conversation stays with the assistant and the person is told to ask again; without one, a person answers.
+                await automatic.AnswerEngineFailureAsync(contact, row, outcome.IsFailure ? outcome.Error.Code : outcome.Value.FailureCode, token);
                 return Result.Success();
             }
             else if (await access.RevalidateAsync(contact, WhatsAppAssistantSuggestionPolicy.Reference(row), token,

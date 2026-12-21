@@ -10,6 +10,13 @@ public sealed class AiAssistantOperationsTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    // AB-432: a channel asks for a narrower question by the neutral code, so it has to be the one the engine fails with.
+    [Fact]
+    public void The_neutral_code_of_a_turn_over_its_limits_is_the_engine_one()
+    {
+        Assert.Equal(AssistantOperationFailures.LimitExceeded, AiAssistantErrors.LimitExceeded.Code);
+    }
+
     [Theory]
     [InlineData("notConfigured")]
     [InlineData("paused")]

@@ -115,7 +115,9 @@ Es el detalle de la guía [`src/ArquitecturaBase.Application/Modules/WhatsApp/Se
 
 ## Asistente
 
-Desde el 18/12/2026, toda derivación automática de un agente configurado requiere que sus acciones permitidas incluyan `Handoff`. Esto incluye las fallas técnicas, las cargas y los documentos. Sin esa acción, el chat sigue en Asistente. La pregunta de aclaración o el aviso de error se procesa por la cola del asistente con los controles de destino habituales.
+Desde el 18/12/2026, toda derivación automática de un agente configurado requiere que sus acciones permitidas incluyan `Handoff`. Esto incluye las cargas y los documentos. Sin esa acción, el chat sigue en Asistente. La pregunta de aclaración o el aviso de error se procesa por la cola del asistente con los controles de destino habituales.
+
+Desde el 21/12/2026 (AB-432), una falla técnica del motor (H5, `WhatsAppAssistantReplyPolicy.EngineFailed`) no deriva con un agente configurado, aunque permita `Handoff`: el despacho llama a `AnswerEngineFailureAsync`, que manda el aviso de reintento por la misma salida que con la derivación desactivada, o el de pregunta más concreta (`AssistantNarrower`) cuando el código es `AssistantOperationFailures.LimitExceeded`. Sin agente sigue derivando. El pedido que deja de valer mientras espera (`WaitedInVain`) y los de la carga conversacional siguen derivando por `HandOffFailureAsync`.
 
 
 `WhatsAppAssistantService`, `WhatsAppAssistantDispatchService`, `WhatsAppAssistantSuggestionPolicy`, `WhatsAppAssistantAcceptancePolicy`, `WhatsAppAssistantAccessPolicy`, `WhatsAppAssistantAutomaticPolicy`, `WhatsAppAssistantOfferCapacityPolicy`, `WhatsAppAssistantTerminalPolicy`, `WhatsAppAssistantPresentationPolicy`, `WhatsAppAssistantReplyCodec`. IA3-A suma `WhatsAppAssistantAuthoringService`, `WhatsAppAssistantAuthoringPolicy`, `WhatsAppAssistantAuthoringText` y `WhatsAppAssistantAuthoringReplyCodec`; las planillas (IA, Etapa 2), `WhatsAppAssistantSourcePolicy`; la fase 7 de Soporte suma `WhatsAppAssistantSupportService`, `WhatsAppAssistantSupportPolicy`, `WhatsAppAssistantSupportText`, `WhatsAppAssistantSupportReplyCodec` y `WhatsAppAssistantAgentReadPolicy`.

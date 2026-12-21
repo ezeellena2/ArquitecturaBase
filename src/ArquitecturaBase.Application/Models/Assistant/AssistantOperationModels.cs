@@ -45,6 +45,13 @@ public sealed record AssistantPersonalAnswer(string Text)
     public override string ToString() => "AssistantPersonalAnswer { Content = [REDACTED] }";
 }
 
+/// <summary>The stable failure codes of an operation that a channel may act on, without naming the module that answers it.</summary>
+public static class AssistantOperationFailures
+{
+    /// <summary>The turn went over its limits (its bytes, steps or time): the same question fails the same way.</summary>
+    public const string LimitExceeded = "Ai.Assistant.LimitExceeded";
+}
+
 public sealed record AssistantOperationResponse(Guid RequestId, string State, AssistantObservedProposal? Proposal,
     AssistantOperationProvenance? Provenance, string? FailureCode)
 {
