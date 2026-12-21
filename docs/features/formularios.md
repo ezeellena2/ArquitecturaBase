@@ -1015,7 +1015,7 @@ Las pantallas usan transporte y datos sintéticos; los PDF y XLSX reales corresp
 
 ## Carga desde la app — Etapa 1, 2026-10-30
 
-Quien tiene «Completar formularios» (`formrecords.create`) carga una respuesta desde la app, en su propia página o en un panel junto a la planilla, sobre la versión publicada activa. La respuesta queda a su nombre, igual que la que llega por WhatsApp, y sigue las reglas de su formulario. Pantallas y textos: [carga desde la app](../../../ArquitecturaBaseFront/docs/design/carga-desde-la-app.md); lo decidido para después, en el [índice de etapas](../plans/formularios/README.md#después-de-la-etapa-5).
+Quien tiene «Completar formularios» (`formrecords.create`) carga una respuesta desde la app, en su propia página o en un panel junto a la planilla, sobre la versión publicada activa. La respuesta queda a su nombre, igual que la que llega por WhatsApp, y sigue las reglas de su formulario. Pantallas y textos: [carga desde la app](../../../ArquitecturaBaseFront/docs/design/carga-desde-la-app.md); lo decidido para después, en el [índice de etapas](../plans/formularios/README.md#otros-pendientes).
 
 ### Rutas y permisos
 
@@ -1701,7 +1701,7 @@ Están el backend (2026-11-09) y el front (2026-11-11). Los ejemplos HTTP de un 
 
 Con WhatsApp, «Dónde se completa» suma «Por WhatsApp, se completa» con «En el formulario de WhatsApp» y «Conversando con el
 asistente», con al menos una (`Forms.Draft.ChannelModesInvalid`). La elección y el diseño son los de la
-[carga conversacional](../plans/formularios/README.md#carga-conversacional-con-resumen--decidida-2026-12-13) (AB-338). Desde E6
+[carga conversacional](whatsapp.md#carga-conversacional--ab-338-alcance-y-cierre-2026-12-21) (AB-338). Desde E6
 (2026-12-21) WhatsApp registra el canal que carga conversando, así que la casilla aparece donde está el módulo; sin él, no.
 
 - **Contrato.** `draft.channelModes` es `["conversation"]` o `["channelForm", "conversation"]`; con sólo el formulario de
@@ -1728,6 +1728,12 @@ asistente», con al menos una (`Forms.Draft.ChannelModesInvalid`). La elección 
   (`Converses`) y entonces el canal empieza la carga en lugar de mandar el formulario. La captura conversando devuelve el número
   con el prefijo, la ruta de la app y si una regla pidió aprobarla (`StructuredRecordPresentation`). Sólo conversación no es «sólo en la app»: no figura entre los formularios que
   faltan, y una sugerencia hacia ella queda no disponible como `ConversationOnly`. La vista oficial no está disponible.
+- **La captura conversando.** Entra por `IStructuredRecordSink.CaptureConversationAsync` con el recibo de la revisión que se
+  confirma, en un modo propio: como en la carga desde la app, Formularios arma la oferta de catálogos al confirmar y la deja
+  fuera de la huella, así un reintento con el mismo recibo devuelve el mismo número aunque un catálogo haya cambiado después de
+  guardar. Dentro de su límite comprueba el permiso y que la versión siga ofrecida para conversar
+  (`Forms.Record.ConversationUnavailable`), y un rechazo vuelve con su pregunta e ítem. La respuesta queda con `EnteredInApp` en
+  falso y su origen lo da WhatsApp. Numeración, archivos, auditoría, reglas, aprobación y acciones son los de siempre.
 - **Baja y eliminación.** `publishedOnlyInApp` significa que ninguna versión tuvo formulario de WhatsApp, y el diálogo de baja de
   una versión sin él no habla del chat, del asistente ni de las sugerencias.
 

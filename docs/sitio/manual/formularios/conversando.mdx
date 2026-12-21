@@ -3,9 +3,9 @@ title: Completar un formulario conversando por WhatsApp
 description: La persona cuenta lo que pasó, revisa un resumen y lo confirma, sin abrir el formulario de WhatsApp.
 ---
 
-<Warning>
-**Todavía no está disponible.** Se ofrece después del piloto de la etapa E6, con WhatsApp, IA y almacenamiento reales. Hasta entonces la casilla «Conversando con el asistente» no aparece en el editor, el campo del tope no aparece en «Límites» y nadie carga conversando. La carga ya está programada y probada de punta a punta con proveedores simulados: esta página describe cómo funciona.
-</Warning>
+<Note>
+**Disponible desde el 21/12/2026 en cada instalación con WhatsApp que tenga la versión publicada.** Ahí aparecen la casilla «Conversando con el asistente» en el editor y el tope en «Límites». Lo publicado antes no cambia: nadie carga conversando hasta que se marca la casilla en un formulario y se publica otra versión.
+</Note>
 
 ## Qué es y cuándo conviene
 
@@ -19,7 +19,7 @@ Cada formulario elige si se completa así. El formulario de WhatsApp y la conver
 
 ![Editor con las dos casillas de «Por WhatsApp, se completa» y el aviso de una pregunta que no entra](/imagenes/cc1-editor-es-1440.png)
 
-*Escena de prueba con un formulario ficticio. La casilla todavía no aparece en ninguna instalación.*
+*Escena de prueba con un formulario ficticio.*
 
 En el editor, **Dónde se completa** queda como hoy. Con **En la app y por WhatsApp** aparece el grupo **Por WhatsApp, se completa**, con dos casillas; marcá al menos una:
 
@@ -50,7 +50,7 @@ Con sólo la conversación, el botón dice **Publicar** y el diálogo muestra «
 
 ![«Tope de una carga conversando» en «Límites» del agente, debajo de los ofrecimientos de formularios](/imagenes/assistant-agent-limits-conversation-es-1440.png)
 
-*Escena de prueba con un agente ficticio. El campo todavía no aparece en ninguna instalación.*
+*Escena de prueba con un agente ficticio.*
 
 En **WhatsApp › Asistente › Límites**, debajo de «Tope de ofrecimientos de formularios», va **Tope de una carga conversando**, en mensajes por carga: cuántos mensajes de la persona interpreta el asistente mientras carga un formulario. Son 20 por defecto, de 1 a 100. Estos mensajes no cuentan en el tope de respuestas del día. El campo aparece con la carga conversacional, como las casillas del editor.
 
@@ -150,4 +150,4 @@ Si la persona pasa el tope de mensajes o pide hablar con alguien, y el agente pu
 
 Los permisos se leen en cada pedido. Si se revocan con el diálogo abierto, la próxima lectura vuelve sin valores y descartar da el «sin permiso» de siempre.
 
-Más información: [reglas de WhatsApp](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md#carga-conversacional--ab-338-e2-2026-12-13), [los modos en Formularios](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/formularios.md#los-modos-de-whatsapp-el-formulario-o-conversando--cc1-a-2026-12-13), [cómo está hecha](/desarrollo/carga-conversacional) y [por qué es así](/decisiones/carga-conversacional).
+Más información: [reglas de WhatsApp](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md#carga-conversacional--ab-338-alcance-y-cierre-2026-12-21), [los modos en Formularios](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/formularios.md#los-modos-de-whatsapp-el-formulario-o-conversando--cc1-a-2026-12-13), [cómo está hecha](/desarrollo/carga-conversacional) y [por qué es así](/decisiones/carga-conversacional).

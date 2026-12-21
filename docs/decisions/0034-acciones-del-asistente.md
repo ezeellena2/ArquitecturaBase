@@ -118,7 +118,7 @@ El resto de la regla 6 no cambia: crear, guardar o borrar otra cosa desde el cha
 ## Enmienda (2026-12-13): la carga conversacional de formularios
 
 Decidida por el titular sobre los tableros de la
-[carga conversacional](../plans/formularios/README.md#carga-conversacional-con-resumen--decidida-2026-12-13) (CC-D3).
+[carga conversacional](../features/whatsapp.md#carga-conversacional--ab-338-alcance-y-cierre-2026-12-21) (CC-D3).
 Decide, para la respuesta de un formulario, la excepción que la regla 6 dejaba para decidir aparte, y cierra C2 y PC3 de
 [procesos cargados a mano](../plans/2026-11-19-procesos-cargados-a-mano.md):
 

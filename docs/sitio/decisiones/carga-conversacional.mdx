@@ -4,16 +4,16 @@ description: El pedido, las decisiones del 13/12 y el 14/12/2026 con su porqué,
 ---
 
 <Note>
-La carga conversacional todavía no se ofrece: E0 a E5 están hechas y se ofrece después del piloto de E6. Esta página reúne por qué es como es. El recorrido está en el [manual](/manual/formularios/conversando) y la implementación, en [desarrollo](/desarrollo/carga-conversacional).
+Disponible desde el 21/12/2026 en cada instalación con WhatsApp que tenga la versión publicada, con E0 a E6 cerradas. Esta página reúne por qué es como es. El recorrido está en el [manual](/manual/formularios/conversando) y la implementación, en [desarrollo](/desarrollo/carga-conversacional).
 </Note>
 
-Las decisiones se tomaron sobre los tableros del lienzo «Carga conversacional por WhatsApp» (CC1 a CC9) y quedaron en [el plan](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/plans/formularios/README.md#carga-conversacional-con-resumen--decidida-2026-12-13), en la [enmienda del ADR 0034](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0034-acciones-del-asistente.md#enmienda-2026-12-13-la-carga-conversacional-de-formularios) y en el [diseño del front](https://github.com/ezeellena2/ArquitecturaBaseFront/blob/main/docs/design/carga-conversacional.md). No se vuelven a preguntar. El ejemplo de los tableros, «Reporte de incidencia», representa cualquier formulario configurable: no es de ningún rubro.
+Las decisiones se tomaron sobre los tableros del lienzo «Carga conversacional por WhatsApp» (CC1 a CC9) y quedaron en esta página, en la [enmienda del ADR 0034](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0034-acciones-del-asistente.md#enmienda-2026-12-13-la-carga-conversacional-de-formularios) y en el [diseño del front](https://github.com/ezeellena2/ArquitecturaBaseFront/blob/main/docs/design/carga-conversacional.md). Las reglas vigentes están en [WhatsApp](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md#carga-conversacional--ab-338-alcance-y-cierre-2026-12-21). No se vuelven a preguntar. El ejemplo de los tableros, «Reporte de incidencia», representa cualquier formulario configurable: no es de ningún rubro.
 
 ## El pedido (13/12/2026)
 
 Venía de dos pendientes de [procesos cargados a mano](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/plans/2026-11-19-procesos-cargados-a-mano.md): C2, confirmar y corregir en el chat sin abrir el formulario, y PC3, si eso valía sólo en los formularios marcados como cortos o siempre en el formulario de WhatsApp, como hasta entonces: toda respuesta se confirmaba ahí. Guardar desde el chat era una excepción a la regla 6 del ADR 0034, que la dejaba para decidir aparte.
 
-El 13/12/2026 el titular pidió revisar y diseñar la carga. El objetivo, como quedó en el plan:
+El 13/12/2026 el titular pidió revisar y diseñar la carga. El objetivo:
 
 - La persona elige o describe un formulario y completa sus preguntas conversando, sin abrir el formulario de WhatsApp.
 - El asistente dice qué falta y qué archivos admite, conserva lo que ya recibió, muestra un resumen y sólo registra la respuesta cuando la persona confirma el último.
@@ -167,12 +167,12 @@ La revisión sumó además la guarda `form-conversation` hasta E6 y el inventari
 - **E4, el turno** (AB-368): la revisión del segundo corte pidió, como alta, que con el recibo incierto el resumen no muestre cambios, y como medias y bajas, entre otras, «(revisá)» en todo valor que no esté tal cual, la ráfaga entera, el tope al volver de una persona y los catálogos de más de 200 opciones; se corrigieron en la parte 3. La revisión de las partes 3 y 4 juntas, cerrada el 15/12/2026, no tuvo hallazgos altos: la IA no guarda ni confirma, no hay bucles, se respeta I4 y la captura del formulario de WhatsApp no cambió. Se corrigieron sus diez medias, sus catorce bajas y los once casos de prueba que faltaban; entre ellos, que empezar una carga mire lo mismo que el automático (el formulario rechazado, una oferta sin resolver y el bucle de una sugerencia), que una sugerencia después de una captura siga mandando el formulario de WhatsApp, el permiso en cada cambio y que el toque de una opción lleve su pregunta, para que no caiga en otra.
 - **E5** (AB-376): su revisión adversaria se corrigió el 15/12/2026. Sumó, entre otros, el escape de las marcas del formato, las ráfagas de archivos en orden, la comprobación de las copias antes del resumen y al responder una pregunta pendiente, que una lectura que falla deje la copia para adjuntarla, el cierre de la carga si cambió el vínculo y la poda de archivos después de una mudanza de versión. Quedaron tres pendientes conocidos, que lista [desarrollo](/desarrollo/carga-conversacional#etapas).
 - **E6, la preparación offline** (AB-375): cerrada el 15/12/2026. El arnés `channel-form-load` califica la propuesta del modelo con 28 casos reales y adversos, y una prueba de punta a punta compone WhatsApp con la captura real de Formularios, con Meta y el motor simulados.
-
-Lo que falta verificar es de E6: la calificación del modelo en vivo y el piloto en `dev` con WhatsApp, IA y almacenamiento reales. Recién entonces WhatsApp registra el canal y se muestra la casilla.
+- **E6, el cierre** (AB-375): el 21/12/2026. La calificación en vivo dio 28/28 casos y 369/369 controles (`cc_form_load_20261220_08`), WhatsApp registra el canal que carga conversando desde `8921ae217`. Por decisión del titular, la etapa se cerró sin esperar el piloto real con WhatsApp, OpenAI y Azure Blob: queda como prueba manual en la instalación de un cliente con WhatsApp, porque `dev` está apagado desde el 20/12.
 
 ## Lo que queda para después
 
+Cada pendiente, con su criterio de cierre, está en los [pendientes de Formularios](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/plans/formularios/README.md#otros-pendientes).
+
 - Cargar en nombre de otra persona, que incluye que el operador guarde por la persona: decidido para después.
-- La calificación del perfil de IA, antes de ofrecerla.
 - La segunda entrega: elegir varias, la ubicación compartida en el chat y las listas que dependen de otra respuesta. Los renglones van con C1.
 - La retención de las respuestas, todavía sin decidir, que no frena la purga de la carga.

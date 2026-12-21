@@ -53,7 +53,7 @@ reglas vigentes están en [formularios](../features/formularios.md#la-ia-arma-fo
 WhatsApp muestra hasta 200 opciones por pregunta en el desplegable y hasta 20 en elegir varias. Para catálogos grandes:
 - **Filtrar por persona,** con los campos extra de filtro (implementado en E2).
 - **Elegir primero por un campo,** con hasta 200 opciones por valor ([LD1-A y LD2-A](../features/formularios.md#elegir-primero-por-un-campo--ld1-a-2026-11-07), implementado).
-- **Búsqueda en vivo:** la persona escribe y WhatsApp consulta nuestras opciones. Necesita el [intercambio cifrado con Meta](formularios/README.md#después-de-la-etapa-5), que está pendiente. **Con listas reales de miles de filas, sube de prioridad.**
+- **Búsqueda en vivo:** la persona escribe y WhatsApp consulta nuestras opciones. Necesita el [intercambio cifrado con Meta](formularios/README.md#otros-pendientes), que está pendiente. **Con listas reales de miles de filas, sube de prioridad.**
 
 ## Los orígenes
 
@@ -243,7 +243,7 @@ Lo que deja para el diseño:
 
 - El [ADR 0019](../decisions/0019-sql-de-configuracion-acotado-a-catalogos.md) sigue vigente para «Consulta» sobre nuestra base. La base del cliente se conecta con el [ADR 0041](../decisions/0041-bases-externas-de-solo-lectura-por-tunel.md) y se lee con el [0047](../decisions/0047-lecturas-definidas-sobre-bases-externas.md), en propuesta.
 - Las [consultas a la base de la empresa](2026-10-21-casos-del-asistente.md#consultas-a-la-base-de-la-empresa-cq-2026-12-13) usan la misma lectura definida en el asistente de Inicio.
-- El [intercambio cifrado con Meta](formularios/README.md#después-de-la-etapa-5) sube de prioridad por los catálogos grandes.
+- El [intercambio cifrado con Meta](formularios/README.md#otros-pendientes) sube de prioridad por los catálogos grandes.
 - Los [casos del asistente](2026-10-21-casos-del-asistente.md) comparten la idea de que la IA propone y el sistema ejecuta. MCP encaja en su etapa de agentes.
 - [Procesos cargados a mano](2026-11-19-procesos-cargados-a-mano.md) usa estos catálogos y las integraciones de C15.
 - En el multitenant, todo va por organización.

@@ -165,7 +165,7 @@ Todas son de la plataforma y de ningún rubro: lo propio de cada empresa queda e
 - **C2. Confirmar y corregir en el chat.** En un formulario corto, el asistente contesta con un resumen y «Guardar» o
   «Corregir», sin abrir el formulario, y entiende «fueron 25, no 22» sobre la última respuesta. Hoy toda respuesta se confirma
   en el formulario de WhatsApp. **Decidida el 2026-12-13** en la
-  [carga conversacional](formularios/README.md#carga-conversacional-con-resumen--decidida-2026-12-13), que la reemplaza: se
+  [carga conversacional](../features/whatsapp.md#carga-conversacional--ab-338-alcance-y-cierre-2026-12-21), que la reemplaza: se
   marca por formulario («Conversando con el asistente») y se corrige la carga en curso, antes de confirmar. Corregir una
   respuesta ya guardada sigue en la app («Corregir y anular»).
 - **C3. Personal en la calle y terceros.** Dar de alta a un empleado o a un contratista con su teléfono, su rol y sus datos (la
@@ -451,7 +451,7 @@ Recomendadas; se programan después de la prueba integral y cuando lo decida el 
 
 Fuera de alcance: varias cosas en una tarjeta, altas de muchas personas de una vez (un faltante: ninguna capacidad lo cubre),
 acciones sin pantalla, crear o guardar desde el chat de WhatsApp (AU8-B, que se decide aparte; C2 se decidió en la
-[carga conversacional](formularios/README.md#carga-conversacional-con-resumen--decidida-2026-12-13)) y lo de terceros sin cuenta
+[carga conversacional](../features/whatsapp.md#carga-conversacional--ab-338-alcance-y-cierre-2026-12-21)) y lo de terceros sin cuenta
 de C3. Una factura con el asistente espera a C1 (lleva renglones) y a la homologación de ARCA.
 
 ## C1: varios ítems de un solo mensaje
@@ -751,7 +751,7 @@ Recomendadas primero. Están tomadas una parte de PC2 y PC4.
   teléfono: un alta guiada por teléfono (recomendado); como hoy, con la invitación y el ingreso por la web; o formularios
   abiertos a números sin cuenta, que cambia el ADR 0011.
 - **PC3. Confirmar en el chat (C2).** Decidida el 2026-12-13 en la
-  [carga conversacional](formularios/README.md#carga-conversacional-con-resumen--decidida-2026-12-13): sólo en los formularios
+  [carga conversacional](../features/whatsapp.md#carga-conversacional--ab-338-alcance-y-cierre-2026-12-21): sólo en los formularios
   marcados «Conversando con el asistente», con la enmienda de la regla 6 del ADR 0034. Las opciones eran sólo en los
   formularios marcados como cortos o siempre en el formulario de WhatsApp, como hoy.
 - **PC4. Paquetes por rubro (C16).** Decidida el 2026-11-30 (AB-145): no hay paquetes por rubro; la biblioteca trae sólo

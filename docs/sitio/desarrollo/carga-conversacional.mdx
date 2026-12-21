@@ -3,16 +3,16 @@ title: Carga conversacional
 description: Completar un formulario conversando por WhatsApp, con la carga en curso, el turno de la IA y confirmar en pasos.
 ---
 
-<Warning>
-**Encendida en el código, en piloto (E6).** E0 a E5 están hechas, la calificación en vivo dio 28/28 y desde el 21/12/2026 WhatsApp registra el canal que carga conversando (`WhatsAppConversationChannel`): donde está el módulo, el servidor declara `form-conversation` y aparece la casilla del editor. Cada instalación la tiene recién cuando se le publica esa versión; la primera es la del piloto con WhatsApp, IA y almacenamiento reales.
-</Warning>
+<Note>
+**Disponible desde el 21/12/2026 en cada instalación con WhatsApp que tenga la versión publicada.** E0 a E6 están cerradas. Desde ese día WhatsApp registra el canal que carga conversando (`WhatsAppConversationChannel`): donde está el módulo, el servidor declara `form-conversation` y aparece la casilla del editor. Nada cambia hasta que alguien la marca en un formulario.
+</Note>
 
 La carga conversacional (AB-338) deja que una persona complete un formulario conversando con el asistente automático de WhatsApp y lo guarde con **Confirmar** del último resumen. Cruza dos módulos opcionales, Formularios (`BusinessForms`) y WhatsApp, sin que uno nombre al otro: hablan por puertos neutrales del núcleo, en `Application/Interfaces/Channels`. El recorrido de la persona está en el [manual](/manual/formularios/conversando) y el porqué de cada decisión, en [decisiones](/decisiones/carga-conversacional).
 
 Las fuentes vigentes, que esta página resume y no reemplaza:
 
-- [El plan y sus etapas](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/plans/formularios/README.md#carga-conversacional-con-resumen--decidida-2026-12-13): decisiones, las ocho reglas, el mapa de implementación, la guía del piloto y lo que falta.
-- [Reglas de WhatsApp](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md#carga-conversacional--ab-338-e2-2026-12-13), con [la conversación por texto](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md#la-conversación-por-texto-e4-ab-368) y [audio, fotos y documentos](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md#audio-fotos-y-documentos-e5-ab-376), y [sus servicios](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp-servicios.md#carga-conversacional).
+- [Reglas de WhatsApp](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md#carga-conversacional--ab-338-alcance-y-cierre-2026-12-21), con [cada etapa](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md#carga-conversacional--ab-338-e2-2026-12-13), [la conversación por texto](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md#la-conversación-por-texto-e4-ab-368) y [audio, fotos y documentos](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp.md#audio-fotos-y-documentos-e5-ab-376), y [sus servicios](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/whatsapp-servicios.md#carga-conversacional).
+- [Lo que falta](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/plans/formularios/README.md#otros-pendientes), con su criterio de cierre. El plan de las etapas se retiró el 21/12/2026 y se recupera desde el [historial](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/history/README.md#carga-conversacional-por-whatsapp-2026-12-21).
 - [Los modos en Formularios](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/formularios.md#los-modos-de-whatsapp-el-formulario-o-conversando--cc1-a-2026-12-13) y [sus servicios](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/features/formularios-servicios.md).
 - [La enmienda del ADR 0034](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/decisions/0034-acciones-del-asistente.md#enmienda-2026-12-13-la-carga-conversacional-de-formularios), el [diseño del front](https://github.com/ezeellena2/ArquitecturaBaseFront/blob/main/docs/design/carga-conversacional.md) (CC1-A a CC9-A) y el [arnés de calificación](https://github.com/ezeellena2/ArquitecturaBase/blob/main/harnesses/assistant-qualification/README.md).
 
@@ -28,7 +28,7 @@ flowchart LR
 
 ## Etapas
 
-Cada casilla sigue TDD donde hay lógica y cierra con el build, los tests rápidos del área, la revisión del diff y su resumen; entra sin ofrecer. Las etapas cerradas pasaron además su revisión, adversaria desde E2.
+Cada casilla siguió TDD donde hay lógica y cerró con el build, los tests rápidos del área, la revisión del diff y su resumen; entró sin ofrecer hasta E6. Las etapas cerradas pasaron además su revisión, adversaria desde E2.
 
 | Etapa | Qué hace | Estado |
 | --- | --- | --- |
@@ -38,15 +38,15 @@ Cada casilla sigue TDD donde hay lógica y cierra con el build, los tests rápid
 | E3 · Configurar y publicar | El contrato, la guarda `form-conversation`, la medida de la lectura, publicar sin Meta, los lectores de versiones y el editor del front | Aprobada en la revisión adversaria del 14/12/2026 (AB-366) |
 | E4 · Conversar por texto | El turno de la carga, faltantes y resumen, el toque de una opción, empezar desde la propuesta, otra versión, los textos al terminar, cancelar con palabras, el tope y la vista del operador | Cerrada el 15/12/2026 con su revisión adversaria (AB-367 y AB-368) |
 | E5 · Audio, fotos y documentos | Transcripción, bajar y ubicar archivos en sus preguntas, leer o sólo adjuntar, quitar y reemplazar, el tope de diez y el archivo ilegible | Cerrada el 15/12/2026 con su revisión adversaria (AB-376) |
-| E6 · Calificar, probar y ofrecer | Casos reales y adversos, integración con Meta y proveedor simulados, el piloto real y recién ahí el registro del canal | En curso: la preparación offline está cerrada (AB-375); falta la guía del piloto vivo |
+| E6 · Calificar, probar y ofrecer | Casos reales y adversos, integración con Meta y proveedor simulados, el registro del canal y el piloto real | Cerrada el 21/12/2026 (AB-375): calificación en vivo 28/28 y el canal registrado en `8921ae217`; el piloto real queda como prueba manual |
 
-E5 dejó tres pendientes conocidos, que [el plan](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/plans/formularios/README.md#carga-conversacional-con-resumen--decidida-2026-12-13) conserva:
+E5 dejó tres pendientes conocidos, que conservan los [pendientes de Formularios](https://github.com/ezeellena2/ArquitecturaBase/blob/main/docs/plans/formularios/README.md#otros-pendientes) con su criterio de cierre:
 
 - Con un archivo leído y una pregunta sobre dónde va (a cuál, reemplazar o hacer lugar), lo que el archivo trae no se ofrece en ese turno; se puede decir por escrito después.
 - Un video o un sticker siguen como un mensaje con archivo que no es fuente, así que la carga no dice que no los admite.
 - La lectura de la carga nombra las fotos por su archivo; la persona las nombra por su hora y el servidor la reconoce, pero el modelo no ve la hora.
 
-### E6: lo hecho y lo que falta
+### E6: el cierre
 
 La **preparación offline** se cerró el 15/12/2026 (AB-375), todavía sin registrar el canal:
 
@@ -55,8 +55,8 @@ La **preparación offline** se cerró el 15/12/2026 (AB-375), todavía sin regis
 
 La **guía del piloto vivo**:
 
-1. **Hecho el 20/12/2026:** el arnés en vivo (`run.ps1 -Live -CaseSet channel-form-load`) con la conexión OpenAI dio 28/28 casos y 369/369 controles.
-2. **Falta:** en una instalación con WhatsApp y la versión del paso 3, probar con WhatsApp, OpenAI y Azure Blob reales: texto y audio con obligatorias, una foto adjuntada, una corrección antes de confirmar, un botón de resumen viejo rechazado, cancelar sin guardar y la confirmación única con el enlace a la respuesta.
+1. **Hecho el 20/12/2026:** el arnés en vivo (`run.ps1 -Live -CaseSet channel-form-load`) con la conexión OpenAI dio 28/28 casos y 369/369 controles (`cc_form_load_20261220_08`).
+2. **Pendiente, como prueba manual:** el piloto real en la instalación de un cliente con WhatsApp, porque `dev` está apagado desde el 20/12. El titular cerró la etapa sin esperarlo. Va con la versión del paso 3 y WhatsApp, OpenAI y Azure Blob reales, texto y audio con obligatorias, una foto adjuntada, una corrección antes de confirmar, un botón de resumen viejo rechazado, cancelar sin guardar y la confirmación única con el enlace a la respuesta.
 3. **Hecho el 21/12/2026, antes del paso 2:** registrar `IStructuredConversationChannel` en `WhatsAppApplicationRegistration`, lo que prende `form-conversation` y la casilla. Va antes porque la imagen del piloto tiene que traerlo, y enciende la carga sólo donde se publica.
 
 ## Los modos y la guarda
@@ -81,7 +81,7 @@ Formularios es el dueño de las respuestas; WhatsApp, de la conversación. Cada 
 | `IStructuredConversationProposalSource` | Formularios (`FormConversationProposalPolicy`) | Aplica por `FieldId`, en el modo propuesta, lo que propone el asistente y devuelve la lectura, las respuestas por clave, las líneas del resumen y cada dato no tomado con su código. |
 | `IStructuredConversationSource` | Formularios | Sólo lee: nombres, valores y obligatorias para la franja del operador, «Ver la carga» y los textos que nombran el formulario. |
 | `IStructuredRecordOriginSource` | WhatsApp (`WhatsAppStructuredRecordOriginSource`) | Reconoce el recibo de una carga confirmada como origen: WhatsApp, enviada por el asistente, desde el chat de la persona. |
-| `IStructuredConversationChannel` | WhatsApp, después del piloto (E6) | Su registro prende `form-conversation`. Hoy lo registran sólo las pruebas y el arnés. |
+| `IStructuredConversationChannel` | WhatsApp (`WhatsAppConversationChannel`), desde el 21/12/2026 (E6) | Su registro prende `form-conversation`. Las pruebas que miran el modo sin canal lo sacan del host (`WithoutConversationHost`). |
 
 Una opción se toma por su id o por las palabras de su nombre (`FormNameWords`): el nombre entero o la única que tiene todas las palabras. En un catálogo de más de 200 opciones sin coincidencia exacta se pide el nombre exacto. Los motivos de lo no tomado son códigos estables de `FormRecordErrors`: `NotAnOption`, `AmbiguousOption`, `ExactOptionRequired`, `NotADate`, `NotANumber`, `NotYesOrNo`, `TooLong`, `NotStorable`, `NotAsked` y `AnswerRequired`.
 
