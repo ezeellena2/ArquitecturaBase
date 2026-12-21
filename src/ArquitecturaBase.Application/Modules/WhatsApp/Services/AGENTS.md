@@ -1,6 +1,6 @@
 # Services: casos de uso de WhatsApp
 
-Las respuestas personales se revalidan al encolar y al despachar. La bandeja y el historial del agente ocultan su contenido.
+Las respuestas personales se revalidan al encolar y al despachar. La bandeja las muestra sólo a quien puede consultar (AB-434); el historial del agente, nunca.
 
 Casos de uso del módulo (`*Service`, detrás de `Interfaces/Services`), sus helpers (`*Policy`, `*Guard`, `*Issuer`, `*Verifier`, `*Linker`, `*Recorder`) y tipos estáticos puros. Los servicios abren el límite; los helpers validan, deciden o traducen sin guardar. Los workers de Infrastructure reservan, marcan el efecto y completan: Meta, IA y almacenamiento quedan entre dos límites.
 

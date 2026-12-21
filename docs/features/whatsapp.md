@@ -1,6 +1,6 @@
 # WhatsApp: acceso explícito y atención del negocio
 
-Las [consultas personales](bases-externas.md#consultas-personales) requieren una cuenta vinculada. La respuesta se entrega al titular y se oculta de la bandeja.
+Las [consultas personales](bases-externas.md#consultas-personales) requieren una cuenta vinculada. La respuesta se entrega al titular, y en la bandeja la ve sólo quien también puede consultar la base (AB-434).
 
 Leelo antes de tocar el webhook, el envío a Meta, los códigos e invitaciones, el número de una cuenta, el chat o los formularios del canal. Las reglas generales están en [`AGENTS.md`](../../AGENTS.md) y [backend.md](../architecture/backend.md), los formularios en [formularios](formularios.md) y la UI del chat en `ArquitecturaBaseFront/src/features/whatsapp/AGENTS.md`. Una persona puede crear su cuenta y entrar solo con su WhatsApp ([diseño](../specs/2026-09-22-ingreso-whatsapp-design.md); [pendientes de producción](../plans/verificacion-y-produccion.md)).
 

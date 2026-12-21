@@ -22,7 +22,7 @@ internal sealed class WhatsAppAssistantPresentationFixture
         Reader.Reference=new(Guid.NewGuid(),Context.Contact.Id,Guid.NewGuid(),Context.Operator.Id,Context.Subject.Id,
             WhatsAppAssistantRequestKind.Manual,Context.Contact.ModeRevision,Context.Contact.LinkRevision,"{}",Row.ContentExpiresAtUtc,
             WhatsAppAssistantRequestState.Ready,Guid.NewGuid(),Guid.NewGuid(),null);
-        Policy=new(Protector,Reader,Records,Context.Permissions,Context.Clock,Forms);
+        Policy=new(Protector,Reader,Records,Context.Permissions,Context.Clock,Forms,Context.Capabilities);
     }
     internal sealed class RecordSource : IStructuredRecordSource
     {

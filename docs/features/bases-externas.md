@@ -60,7 +60,7 @@ completos. Un código puramente numérico se cita entre comillas para distinguir
 Si agrega una cifra sin respaldo, se le pide reformular sin ejecutar una consulta.
 Una vez elegida, el motor verifica la cuenta y la revisión de esa conexión. WhatsApp vuelve a comprobar
 los permisos y la lista de códigos o la revisión, según el recibo, al encolar y antes del envío.
-El cuerpo de esa respuesta queda fuera de la bandeja de operadores y del historial para la IA.
+El cuerpo de esa respuesta queda fuera del historial para la IA. En la bandeja de operadores lo ve sólo quien tiene todos los permisos que la consulta exige a quien pregunta (hoy `externaldatabases.query`), leídos del puerto neutral de la lectura personal: podría haber preguntado lo mismo (AB-434, 2026-12-21). Para los demás sale «Texto no disponible».
 
 Sólo se pide corregir SQL si hay una indicación segura y aplicable a esa consulta. Si falla la apertura
 o la lectura no se puede corregir, se informa indisponibilidad. Una lectura completa sin filas sigue siendo
