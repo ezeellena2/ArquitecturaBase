@@ -34,7 +34,8 @@ internal sealed class LlmConversationHttpTransport(AiAssistantLimits limits, Tim
             if (message.Content is null) return AiAssistantErrors.Invalid;
             var requestBody = await message.Content.ReadAsByteArrayAsync(linked.Token);
             ContextBytes.Record(requestBody.Length);
-            if (requestBody.Length > limits.ContextBytes) return AiAssistantErrors.LimitExceeded;
+            if (requestBody.Length > limits.ContextBytes)
+                return AiAssistantErrors.LimitExceededBy(nameof(AiAssistantLimits.ContextBytes), requestBody.Length, limits.ContextBytes);
             using var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, linked.Token);
             // A 4xx confirms rejection; a server failure cannot establish that generation never started (I6: by status, never the body).
             if (!response.IsSuccessStatusCode) return LlmProviderFailures.FromStatus(response.StatusCode);
@@ -42,21 +43,26 @@ internal sealed class LlmConversationHttpTransport(AiAssistantLimits limits, Tim
             if (mediaType is null || !(mediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase)
                 || mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase))) return AiAssistantErrors.InvalidOutput;
             var maximumBytes = Math.Min(request.MaxResponseBytes, limits.ProviderResponseBytes);
-            if (response.Content.Headers.ContentLength > maximumBytes) return AiAssistantErrors.LimitExceeded;
+            if (response.Content.Headers.ContentLength is { } declared && declared > maximumBytes)
+                return AiAssistantErrors.LimitExceededBy(nameof(AiAssistantLimits.ProviderResponseBytes), declared, maximumBytes);
             await using var stream = await response.Content.ReadAsStreamAsync(linked.Token);
             using var body = new MemoryStream();
             var buffer = new byte[4096];
             int read;
             while ((read = await stream.ReadAsync(buffer, linked.Token)) > 0)
             {
-                if (body.Length + read > maximumBytes) return AiAssistantErrors.LimitExceeded;
+                // The reading stops here: the size is as far as it got.
+                if (body.Length + read > maximumBytes)
+                    return AiAssistantErrors.LimitExceededBy(nameof(AiAssistantLimits.ProviderResponseBytes), body.Length + read, maximumBytes);
                 body.Write(buffer, 0, read);
             }
             using var document = JsonDocument.Parse(body.GetBuffer().AsMemory(0, checked((int)body.Length)),
                 new JsonDocumentOptions { MaxDepth = 32 });
             if (document.RootElement.ValueKind != JsonValueKind.Object || !HasUniqueProperties(document.RootElement))
                 return AiAssistantErrors.InvalidOutput;
-            return parse(document.RootElement);
+            var parsed = parse(document.RootElement);
+            // AB-433: what the step sent and received, for the turn's log.
+            return parsed.IsSuccess ? parsed.Value with { RequestBytes = requestBody.Length, ResponseBytes = checked((int)body.Length) } : parsed;
         }
         catch (Exception exception) when (exception is OperationCanceledException or HttpRequestException or IOException)
         { return LlmProviderFailures.FromTransport(exception, linked.Token); }
@@ -166,7 +172,7 @@ internal sealed class LlmConversationHttpTransport(AiAssistantLimits limits, Tim
         var json = JsonSerializer.Serialize(new { version = 1, provider = provider.ToString(), items });
         var bytes = Encoding.UTF8.GetByteCount(json);
         ContinuationBytes.Record(bytes);
-        return bytes > Math.Min(maximumBytes, limits.ContinuationBytes)
-            ? AiAssistantErrors.LimitExceeded : json;
+        var budget = Math.Min(maximumBytes, limits.ContinuationBytes);
+        return bytes > budget ? AiAssistantErrors.LimitExceededBy(nameof(AiAssistantLimits.ContinuationBytes), bytes, budget) : json;
     }
 }

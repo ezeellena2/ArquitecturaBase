@@ -2,6 +2,7 @@ using System.Threading.Channels;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Globalization;
+using System.Text;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Services;
@@ -69,6 +70,7 @@ internal sealed partial class AiAssistantCoordinator(
         using var monitoring = CancellationTokenSource.CreateLinkedTokenSource(execution.Token);
         var monitor = ObserveCancellationAsync(claim, execution, monitoring.Token);
         var anyStep = false;
+        var step = 0;
         var stepReserved = false;
         var providerMayHaveBeenSent = false;
         LlmConversationUsage? knownUsage = null;
@@ -99,6 +101,7 @@ internal sealed partial class AiAssistantCoordinator(
                 // The engine may have closed the turn itself (a step limit, lost access, a cancellation or a deadline found on reserving).
                 if (!reserved.Value) { await ObserveOutcomeAsync(claim, activity); return true; }
                 anyStep = true;
+                step++;
                 stepReserved = true;
                 providerMayHaveBeenSent = true;
                 knownUsage = null;
@@ -110,6 +113,7 @@ internal sealed partial class AiAssistantCoordinator(
                 {
                     // I6: the code and the HTTP status the provider answered, with the turn and the provider; never its body.
                     LogProviderFailed(logger, claim.TurnId, context.ProviderRequest.Provider, response.Error.Code, AiAssistantErrors.ProviderStatus(response.Error));
+                    LogBudget(claim.TurnId, step, response.Error);
                     // I12: the drain's end cut the step: the shutdown code, still uncertain if it may have been sent.
                     var uncertain = response.Error.Code == AiAssistantErrors.ProviderUncertain.Code;
                     await FailAsync(claim, activity, Cut(response.Error.Code), uncertain);
@@ -121,10 +125,19 @@ internal sealed partial class AiAssistantCoordinator(
                 if (response.Value.Usage?.InputTokens is null || response.Value.Usage.OutputTokens is null) UnknownUsage.Add(1);
                 if (knownUsage?.InputTokens is { } inputTokens) InputTokens.Add(inputTokens);
                 if (knownUsage?.OutputTokens is { } outputTokens) OutputTokens.Add(outputTokens);
+                // AB-433: what the step weighed, never its content. The continuation is what the next step carries back.
+                LogStep(logger, claim.TurnId, step, response.Value.RequestBytes, response.Value.ResponseBytes,
+                    response.Value.Continuation is { } carried ? Encoding.UTF8.GetByteCount(carried) : null,
+                    knownUsage?.InputTokens, knownUsage?.CachedInputTokens, knownUsage?.OutputTokens);
                 Result<AiAssistantAdvanceResponse> advanced;
                 await using (var scope = scopes.CreateAsyncScope())
                     advanced = await scope.ServiceProvider.GetRequiredService<IAiAssistantExecutionService>().AdvanceAsync(context, response.Value, execution.Token);
-                if (advanced.IsFailure) { await FailAsync(claim, activity, Cut(advanced.Error.Code), false, knownUsage); return true; }
+                if (advanced.IsFailure)
+                {
+                    LogBudget(claim.TurnId, step, advanced.Error);
+                    await FailAsync(claim, activity, Cut(advanced.Error.Code), false, knownUsage);
+                    return true;
+                }
                 var progress = advanced.Value;
                 if (progress.IsComplete)
                 {
@@ -285,4 +298,16 @@ internal sealed partial class AiAssistantCoordinator(
     private static partial void LogCompletionFailed(ILogger logger, string exceptionType);
     [LoggerMessage(Level = LogLevel.Warning, Message = "Assistant turn {TurnId} provider call to {Provider} failed with {Code} (HTTP status {ProviderStatus}).")]
     private static partial void LogProviderFailed(ILogger logger, Guid turnId, AiProvider provider, string code, int? providerStatus);
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Assistant turn {TurnId} step {Step}: sent {RequestBytes} bytes, received {ResponseBytes}, carries {ContinuationBytes}; tokens: input {InputTokens}, cached {CachedInputTokens}, output {OutputTokens}.")]
+    private static partial void LogStep(ILogger logger, Guid turnId, int step, int? requestBytes, int? responseBytes, int? continuationBytes,
+        long? inputTokens, long? cachedInputTokens, long? outputTokens);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Assistant turn {TurnId} went over {Limit} in step {Step}: {Size} bytes of {Maximum}.")]
+    private static partial void LogLimitExceeded(ILogger logger, Guid turnId, string limit, int step, long size, long maximum);
+
+    // AB-433: a cut over a byte budget says which, by how much and in which step; any other failure has nothing to add.
+    private void LogBudget(Guid turnId, int step, Error error)
+    {
+        if (AiAssistantErrors.LimitOf(error) is { } cut) LogLimitExceeded(logger, turnId, cut.Limit, step, cut.Size, cut.Maximum);
+    }
 }

@@ -11,6 +11,7 @@ La espera de una llamada al proveedor se suscribe antes de validar la reserva. R
 Cancelación y shutdown son cooperativos; una salida posible sin cierre queda durable para reconciliar.
 ProviderUnavailable sale sólo de la llamada al proveedor; una excepción fuera de ella es ExecutionFailed (I5).
 Una falla del proveedor se registra con su código, el estado HTTP, el turno y el proveedor; `LlmProviderFailures` la clasifica (I6).
+AB-433: cada paso registra sus bytes (pedido, respuesta y continuación) y los tokens informados; un corte por un presupuesto de bytes, cuál, el tamaño y el presupuesto (`AiAssistantErrors.LimitOf`). Nunca contenido.
 Un valor nuevo del sello o del proveedor se escribe un despliegue después del que ya lo lee ([despliegue](../../../../../docs/guides/despliegue.md), I4).
 I10: `AiAssistantTracing` abre una actividad por turno que continúa el `TraceParent` del claim (ilegible: se ignora) y envuelve
 capacidades y proveedor; la marca lo guardado: si el turno no terminó completo, error con su código, también si lo cerró el servicio

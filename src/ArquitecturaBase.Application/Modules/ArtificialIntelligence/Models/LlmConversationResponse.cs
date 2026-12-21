@@ -8,6 +8,9 @@ public sealed record LlmConversationResponse(string State, IReadOnlyList<LlmTool
 {
     public AssistantNormalizedAudio? NormalizedAudio { get; init; }
     public StructuredDocumentReading? DocumentReading { get; init; }
+    /// <summary>AB-433: the bytes of the serialized request and of the response body, for the turn's log; null when not measured.</summary>
+    public int? RequestBytes { get; init; }
+    public int? ResponseBytes { get; init; }
     public override string ToString() => "LlmConversationResponse { content: [REDACTED] }";
 }
 

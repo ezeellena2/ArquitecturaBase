@@ -45,6 +45,21 @@ public static class AiAssistantErrors
         error with { Metadata = new Dictionary<string, object?> { [ProviderStatusKey] = status } };
     public static int? ProviderStatus(Error error) =>
         error.Metadata is { } metadata && metadata.TryGetValue(ProviderStatusKey, out var value) && value is int status ? status : null;
+    /// <summary>
+    /// AB-433: <see cref="LimitExceeded"/> naming the byte budget it went over (the option's name), the size it reached and the
+    /// budget. It travels with the error only for the turn's log; the code stays the same for everyone else.
+    /// </summary>
+    public static Error LimitExceededBy(string limit, long size, long maximum) => LimitExceeded with
+    {
+        Metadata = new Dictionary<string, object?> { [LimitKey] = limit, [LimitSizeKey] = size, [LimitMaximumKey] = maximum },
+    };
+    public static (string Limit, long Size, long Maximum)? LimitOf(Error error) =>
+        error.Metadata is { } metadata && metadata.TryGetValue(LimitKey, out var limit) && limit is string name
+            && metadata.TryGetValue(LimitSizeKey, out var size) && size is long reached
+            && metadata.TryGetValue(LimitMaximumKey, out var maximum) && maximum is long budget ? (name, reached, budget) : null;
+    private const string LimitKey = "limit";
+    private const string LimitSizeKey = "limitSize";
+    private const string LimitMaximumKey = "limitMaximum";
     public static Error QuotaExceeded(int retryAfterSeconds) => Error.TooManyRequests("Ai.Assistant.QuotaExceeded", "The acceptance quota is exhausted.", new Dictionary<string, object?> { ["retryAfter"] = retryAfterSeconds });
     public static Error CapacityLimited(int retryAfterSeconds) => Error.TooManyRequests("Ai.Assistant.CapacityLimited", "The assistant capacity is exhausted.", new Dictionary<string, object?> { ["retryAfter"] = retryAfterSeconds, ["retryable"] = true });
     // Stage 2: who may attach a spreadsheet in Home, and why one was not read; each reason has its own code under the file.

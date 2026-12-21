@@ -34,6 +34,8 @@ Los escenarios del worker real aceptan por POST: el servicio sella el perfil Hom
 
 Los tests técnicos AudioTranscriptionProvider/AudioProviderDispatch/AudioOptions/AudioCoordinator no usan ApiFactory, Collection, Docker ni proveedores reales: HTTP en memoria, bytes ficticios para protocolo, private store doblado y reloj falso. Verifican multipart, límites, cancelación/incertidumbre, no retries, hash exacto y el mismo cierre independiente del coordinador. No califican OGG/Opus ni calidad de transcripción: eso se comprueba por el motor real al cierre.
 
+AB-433: `AiAssistantCoordinatorStepLogTests`, técnico como el de apagado, fija la línea de cada paso (bytes y tokens) y la del corte por un presupuesto de bytes; `AiAssistantProviderContractTests` comprueba que cada corte del transporte nombra su presupuesto y que un paso informa los bytes que mandó y recibió.
+
 Apagado (I12): `AiAssistantCoordinatorShutdownTests`, técnico con reloj falso, el paso que termina, el turno sin paso devuelto (sin Warning, y no contado si la devolución lo cerró), el claim que entra con el stop, el corte del vaciado (también con otro código) y el corredor que vacía según `HostOptions`; `AiAssistantShutdownTests`, con PostgreSQL, el turno que otra copia completa y el incierto con `Interrupted`.
 
 MW2c (ADR 0050): `AiAssistantTurnPendingTests` usa `AiAssistantExecutionScenario` con la cola prendida, su base y una sonda de `IAiAssistantTurnService`: el turno aceptado despierta la cola, la vuelta que pide otra la tiene, la copia que arranca avisa por el que espera y el cierre queda guardado en PostgreSQL para cuando deja de esperar (reloj una hora adelante).

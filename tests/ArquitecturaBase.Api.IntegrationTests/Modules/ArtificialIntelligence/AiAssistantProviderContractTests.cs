@@ -322,8 +322,29 @@ public sealed partial class AiAssistantProviderContractTests
             using var http = new HttpClient(handler);
             var result = await Client(provider, http).SendAsync(Request(provider) with { MaxResponseBytes = 32 }, Ct);
             Assert.Equal("Ai.Assistant.LimitExceeded", result.Error.Code);
+            // AB-433: the cut names its budget, which it reached past, never the body.
+            var cut = AiAssistantErrors.LimitOf(result.Error);
+            Assert.Equal(("ProviderResponseBytes", 32L), (cut?.Limit, cut?.Maximum));
+            Assert.True(cut?.Size > 32);
             Assert.Single(handler.Bodies);
         }
+    }
+
+    // AB-433: a step says how many bytes it sent and received, measured on the serialized bodies, so the coordinator can log them.
+    [Theory]
+    [InlineData(AiProvider.OpenAI)]
+    [InlineData(AiProvider.Anthropic)]
+    public async Task A_step_reports_the_bytes_it_sent_and_received(AiProvider provider)
+    {
+        var answer = provider == AiProvider.OpenAI ? OpenAiTool : AnthropicTool;
+        using var handler = new RecordingHandler(answer);
+        using var http = new HttpClient(handler);
+
+        var result = await Client(provider, http).SendAsync(Request(provider), Ct);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(Encoding.UTF8.GetByteCount(Assert.Single(handler.Bodies)), result.Value.RequestBytes);
+        Assert.Equal(Encoding.UTF8.GetByteCount(answer), result.Value.ResponseBytes);
     }
 
     [Theory]
@@ -338,10 +359,16 @@ public sealed partial class AiAssistantProviderContractTests
             Messages = [new("user", new string('é', 1000))]
         }, Ct);
         Assert.Equal("Ai.Assistant.LimitExceeded", context.Error.Code);
+        var contextCut = AiAssistantErrors.LimitOf(context.Error);
+        Assert.Equal(("ContextBytes", 2000L), (contextCut?.Limit, contextCut?.Maximum));
+        Assert.True(contextCut?.Size > 2000);
         Assert.Empty(handler.Bodies);
 
         var continuation = await Client(provider, http).SendAsync(Request(provider) with { MaxContinuationBytes = 16 }, Ct);
         Assert.Equal("Ai.Assistant.LimitExceeded", continuation.Error.Code);
+        var continuationCut = AiAssistantErrors.LimitOf(continuation.Error);
+        Assert.Equal(("ContinuationBytes", 16L), (continuationCut?.Limit, continuationCut?.Maximum));
+        Assert.True(continuationCut?.Size > 16);
         Assert.Single(handler.Bodies);
     }
 

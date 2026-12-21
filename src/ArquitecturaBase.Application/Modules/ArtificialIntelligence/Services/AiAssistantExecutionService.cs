@@ -39,7 +39,8 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
         {
             var remaining = context.Claim.DeadlineAtUtc - timeProvider.GetUtcNow().UtcDateTime;
             if (remaining <= TimeSpan.Zero) return AiAssistantErrors.Expired;
-            if (RequestBytes(context.ProviderRequest) > limits.ContextBytes) return AiAssistantErrors.LimitExceeded;
+            if (RequestBytes(context.ProviderRequest) is var requestBytes && requestBytes > limits.ContextBytes)
+                return AiAssistantErrors.LimitExceededBy(nameof(AiAssistantLimits.ContextBytes), requestBytes, limits.ContextBytes);
             // A reading has its own timeout, shorter than the turn's deadline; everything else takes a step of the conversation's.
             var step = TimeSpan.FromSeconds(context.ExecutionProfile?.Purpose == AiAssistantPurpose.ReadDocument ? limits.DocumentTimeoutSeconds : limits.ProviderTimeoutSeconds);
             using var timeout = new CancellationTokenSource(remaining < step ? remaining : step, timeProvider);
@@ -76,7 +77,9 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             if (response.State == "incomplete") return AiAssistantErrors.ProviderIncomplete;
             if (response.State == "refusal") return AiAssistantErrors.ProviderRejected;
             if (response.State != "tools" || response.ToolCalls.Count == 0) return AiAssistantErrors.InvalidOutput;
-            if (response.Continuation is { } continuation && Encoding.UTF8.GetByteCount(continuation) > limits.ContinuationBytes) return AiAssistantErrors.LimitExceeded;
+            if (response.Continuation is { } continuation && Encoding.UTF8.GetByteCount(continuation) is var continuationBytes
+                && continuationBytes > limits.ContinuationBytes)
+                return AiAssistantErrors.LimitExceededBy(nameof(AiAssistantLimits.ContinuationBytes), continuationBytes, limits.ContinuationBytes);
             var uniqueIds = response.ToolCalls.Select(t => t.CallId).ToHashSet(StringComparer.Ordinal);
             if (uniqueIds.Count != response.ToolCalls.Count || response.ToolCalls.Any(t => string.IsNullOrWhiteSpace(t.CallId) || t.CallId.Length > 200 ||
                 context.ObservedTools.Any(p => p.CallId == t.CallId) || context.SkippedCallIds.Contains(t.CallId, StringComparer.Ordinal)))

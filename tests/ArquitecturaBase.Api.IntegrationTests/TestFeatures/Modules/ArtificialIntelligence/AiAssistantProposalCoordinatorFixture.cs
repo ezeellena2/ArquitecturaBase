@@ -27,6 +27,8 @@ internal sealed class AiAssistantProposalCoordinatorFixture : IAiAssistantDispat
     public AssistantObservedProposal Proposal { get; }
     public AssistantObservedProposal? CompletedProposal { get; private set; }
     public Error? ProviderError { get; set; }
+    /// <summary>What the provider answers instead of the fixture's own tools step (AB-433: with its bytes and tokens).</summary>
+    public LlmConversationResponse? ProviderAnswer { get; init; }
     public string? FailureCode { get; private set; }
     public bool FailureWasUncertain { get; private set; }
     public int ProviderCalls { get; private set; }
@@ -101,6 +103,7 @@ internal sealed class AiAssistantProposalCoordinatorFixture : IAiAssistantDispat
             catch (OperationCanceledException) { return AiAssistantErrors.ProviderUncertain; }
         }
         if (ProviderError is { } error) return Result.Failure<LlmConversationResponse>(error);
+        if (ProviderAnswer is { } answer) return answer;
         if (read) return new LlmConversationResponse(LlmDocumentReadingResponse.Read, [], null, new(1200, 300));
         return new LlmConversationResponse(normalize ? "normalizedAudio" : "tools", [], null, normalize ? new(null, null) { AudioSeconds = 2.75m } : new(10, 2));
     }
