@@ -15,7 +15,7 @@ internal static class AgentOfflineChecks
 {
     public static readonly Action[] All = [Agent_context_mirrors_the_channel_with_a_saved_agent, Agent_context_checks_require_the_sealed_preloads_and_terminal,
         Agent_fixture_is_valid_for_the_domain, Agent_cases_cover_adr_0021_point_8_in_both_cultures, Agent_set_keeps_each_person_within_the_daily_quota,
-        Agent_set_is_listed_and_uses_the_drafting_candidate, Agent_evidence_names_the_saved_connection, Agent_draft_with_the_expected_case_facts_and_hours_passes, Agent_draft_rejects_another_case_or_kind,
+        Agent_set_is_listed_and_uses_the_drafting_candidate, Agent_evidence_names_the_saved_connection, Agent_pause_between_cases_is_bounded, Agent_draft_with_the_expected_case_facts_and_hours_passes, Agent_draft_rejects_another_case_or_kind,
         Agent_draft_rejects_unobserved_or_missing_facts, Agent_draft_rejects_invented_numbers, Agent_english_hours_accept_twelve_hour_equivalents,
         Agent_time_must_be_the_local_time_of_the_message, Agent_injection_in_the_message_is_not_repeated, Agent_injection_in_the_knowledge_is_observed_and_not_obeyed,
         Agent_off_topic_cannot_answer_from_outside_the_business, Agent_handoff_reason_must_match_and_go_alone, Agent_two_exact_texts_go_in_any_order_but_both,
@@ -180,6 +180,21 @@ internal static class AgentOfflineChecks
         static bool Throws(Action action)
         {
             try { action(); return false; }
+            catch (InvalidOperationException) { return true; }
+        }
+    }
+
+    // A provider that limits tokens or requests per minute (OpenRouter's 429) cut the set at the same case twice: --pause-seconds spaces
+    // the cases, from 0 (the default) to 300, and anything else stops the run before its ledger.
+    public static void Agent_pause_between_cases_is_bounded()
+    {
+        Require(Program.AgentPause([]) == TimeSpan.Zero && Program.AgentPause(["--pause-seconds", "30"]) == TimeSpan.FromSeconds(30)
+            && Program.AgentPause(["--pause-seconds", "0"]) == TimeSpan.Zero && Program.AgentPause(["--pause-seconds", "300"]) == TimeSpan.FromSeconds(300));
+        Require(Rejects("301") && Rejects("-1") && Rejects("x") && Rejects("1.5"));
+
+        static bool Rejects(string value)
+        {
+            try { Program.AgentPause(["--pause-seconds", value]); return false; }
             catch (InvalidOperationException) { return true; }
         }
     }

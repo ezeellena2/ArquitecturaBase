@@ -49,6 +49,10 @@ internal static partial class Program
     internal const string AgentCasesFile="agent-cases.json";
     // ADR 0046: channel-agent runs with the model the installation chose, so its evidence names the saved connection's provider and
     // model (never its key) and the neutral profile connection@1 the engine seals; a connection that cannot take a turn stops the run.
+    // --pause-seconds: the wait between channel-agent cases, from 0 (the default) to 300 whole seconds.
+    internal static TimeSpan AgentPause(string[] args)=>Option(args,"--pause-seconds") is not { } value?TimeSpan.Zero
+        :int.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out var seconds) && seconds<=300?TimeSpan.FromSeconds(seconds)
+        :throw new InvalidOperationException("Invalid pause between cases.");
     internal static (string File,string Model,string Id) AgentCandidate(ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models.AiConnectionRow connection)=>
         connection.Enabled && connection.ProtectedApiKey is not null && !string.IsNullOrWhiteSpace(connection.Model) && Enum.IsDefined(connection.Provider)
             ?("connection-candidate-profile.json",connection.Provider+"/"+connection.Model.Trim(),"connection")
@@ -96,6 +100,7 @@ internal static partial class Program
             // channel-agent: the base seed, the forms and the agent with its business information, on its own run and database.
             var agentSet=selected=="channel-agent";
             var agentSmoke=args.Contains("--agent-smoke",StringComparer.Ordinal);
+            var agentPause=AgentPause(args);
             if(agentSmoke && (!agentSet || !args.Contains("--live",StringComparer.Ordinal) || continuing || diagnose || args.Contains("--resume",StringComparer.Ordinal)))
                 throw new InvalidOperationException("Agent smoke requires a new live channel-agent run.");
             // Stage 3 in Home: a document in the turn, on its own run and database seeded like the authoring sets.
@@ -190,7 +195,7 @@ internal static partial class Program
                 if(channelSpreadsheets)if(!await RunChannelsAsync(host,settings,fixture,forms!,ChannelSpreadsheetFile,QualificationChannelContexts.References,ct))return 1;
                 if(documentSet is not null)if(!await RunDocumentsAsync(host,settings,fixture,documentSet,ct))return 1;
                 if(homeDocumentSet is not null)if(!await RunHomeAsync(host,settings,fixture,forms,QualificationHomeDocuments.CaseFile,HomeAuthoringCapabilities,ct,homeDocumentSet))return 1;
-                if(agentSet && agent is not null)if(!await RunAgentAsync(host,settings,agent,forms!,agentSmoke,ct))return 1;
+                if(agentSet && agent is not null)if(!await RunAgentAsync(host,settings,agent,forms!,agentSmoke,agentPause,ct))return 1;
                 if(channelDocumentSet is not null)if(!await RunChannelDocumentsAsync(host,settings,fixture,forms!,channelDocumentSet,ct))return 1;
                 if(formsDocumentSet is not null)if(!await RunFormsDocumentsAsync(host,settings,fixture,forms!,formsDocumentSet,ct))return 1;
                 if(supportSet is not null)if(!await RunSupportRequestsAsync(host,settings,support!,agent!,forms!,supportSet,ct))return 1;
@@ -386,7 +391,7 @@ internal static partial class Program
         return true;
     }
     // channel-agent: each case in its own scope, in the fixture's order (the drafting cases first); it stops at the first failed check.
-    private static async Task<bool> RunAgentAsync(IHost host,QualificationSettings settings,QualificationAgentFixture agent,QualificationChannelFixture forms,bool smoke,CancellationToken ct)
+    private static async Task<bool> RunAgentAsync(IHost host,QualificationSettings settings,QualificationAgentFixture agent,QualificationChannelFixture forms,bool smoke,TimeSpan pause,CancellationToken ct)
     {
         var definitions=Definitions(host,QualificationChannelContexts.AgentInventory);
         var cases=await CasesAsync<AgentCase>(AgentCasesFile,ct);
@@ -394,8 +399,12 @@ internal static partial class Program
         await using(var connectionScope=host.Services.CreateAsyncScope())
             candidate=AgentCandidate(await connectionScope.ServiceProvider.GetRequiredService<IAiConnectionReader>().FindAsync(ct));
         Console.WriteLine("qualification-agent-model: "+candidate.Model);
+        var first=true;
         foreach(var testCase in smoke ? cases.Take(1) : cases)
         {
+            // A provider that limits per minute (OpenRouter's 429, ProviderLimited) is given room between cases; never within one.
+            if(!first && pause>TimeSpan.Zero)await Task.Delay(pause,ct);
+            first=false;
             await using var scope=host.Services.CreateAsyncScope();
             var observed=await scope.ServiceProvider.GetRequiredService<AgentRunner>().RunAsync(testCase,agent,forms,ct);
             var evidence=await EvidenceAsync(testCase.Id,observed.Metadata.Stamps.ChannelId,testCase.Culture,observed.Result.State,observed.Result.FailureCode,
