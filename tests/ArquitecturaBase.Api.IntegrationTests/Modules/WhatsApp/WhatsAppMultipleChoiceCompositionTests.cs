@@ -27,7 +27,7 @@ using SkiaSharp;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
-public sealed partial class WhatsAppFormSendingTests
+public sealed partial class WhatsAppFormReplyCompositionTests
 {
     [Fact]
     public async Task Twenty_checkbox_choices_and_two_files_capture_once_after_the_current_catalog_grows_past_its_send_limit()
@@ -36,7 +36,7 @@ public sealed partial class WhatsAppFormSendingTests
             "The optional structured form publisher must be installed for this composition test.");
         await using var isolated = new ApiFactory();
         await isolated.InitializeAsync();
-        await new WhatsAppFormSendingTests(isolated).AssertTwentyCheckboxChoicesAndFilesAsync();
+        await new WhatsAppFormReplyCompositionTests(isolated).AssertTwentyCheckboxChoicesAndFilesAsync();
     }
 
     private async Task AssertTwentyCheckboxChoicesAndFilesAsync()

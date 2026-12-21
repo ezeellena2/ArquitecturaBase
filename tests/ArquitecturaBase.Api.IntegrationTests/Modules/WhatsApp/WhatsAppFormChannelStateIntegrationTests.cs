@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
-public sealed partial class WhatsAppFormSendingTests
+public sealed partial class WhatsAppFormFlowTests
 {
     [Fact]
     public async Task Channel_state_batches_all_versions_and_origins_without_exposing_other_definitions()

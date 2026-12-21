@@ -24,7 +24,7 @@ using Npgsql;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
-public sealed partial class WhatsAppFormSendingTests
+public sealed partial class WhatsAppFormFlowTests
 {
     [Fact]
     public Task Replaced_and_deactivated_versions_keep_open_sessions_and_timely_pending_replies_until_capture() =>
@@ -57,13 +57,13 @@ public sealed partial class WhatsAppFormSendingTests
     public Task An_unreadable_manifest_preserves_uncertainty_until_the_original_manifest_can_be_read() =>
         RunDeprecationCompositionAsync(tests => tests.AssertUnreadableDeprecationManifestAsync());
 
-    private async Task RunDeprecationCompositionAsync(Func<WhatsAppFormSendingTests, Task> run)
+    private async Task RunDeprecationCompositionAsync(Func<WhatsAppFormFlowTests, Task> run)
     {
         Assert.SkipUnless(factory.Services.GetService<IStructuredFormPublicationDriver>() is not null,
             "The optional structured form publisher must be installed for this composition test.");
         await using var isolated = new ApiFactory();
         await isolated.InitializeAsync();
-        await run(new WhatsAppFormSendingTests(isolated));
+        await run(new WhatsAppFormFlowTests(isolated));
     }
 
     private async Task AssertRetiredSessionCaptureAsync()

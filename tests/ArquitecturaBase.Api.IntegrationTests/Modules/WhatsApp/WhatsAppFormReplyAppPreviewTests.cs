@@ -20,7 +20,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
-public sealed partial class WhatsAppFormSendingTests
+public sealed partial class WhatsAppFormReplyCompositionTests
 {
     [Theory]
     [InlineData("es", false)]

@@ -10,7 +10,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
-public sealed partial class WhatsAppFormSendingTests
+public sealed partial class WhatsAppFormFlowTests
 {
     [Fact]
     public async Task Reply_failures_persist_their_own_terminal_rejection_across_scopes()

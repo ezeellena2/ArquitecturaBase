@@ -14,7 +14,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
-public sealed partial class WhatsAppFormSendingTests
+public sealed partial class WhatsAppFormFlowTests
 {
     [Fact]
     public async Task Queued_form_keeps_its_sealed_version_when_another_version_becomes_active()

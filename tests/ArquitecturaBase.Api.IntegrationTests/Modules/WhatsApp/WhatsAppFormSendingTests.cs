@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
@@ -20,10 +22,15 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
+/// <summary>
+/// El envío de un formulario por WhatsApp: selección, plantilla, catálogos, idiomas, rechazos y el contrato HTTP. Los Flows y su
+/// retiro están en <see cref="WhatsAppFormFlowTests"/> y las respuestas compuestas en <see cref="WhatsAppFormReplyCompositionTests"/>;
+/// la ayuda común, en <see cref="WhatsAppFormSendingTestBase"/>.
+/// </summary>
 [Collection(ApiTestGroup.Name)]
-public sealed partial class WhatsAppFormSendingTests(ApiFactory factory)
+public sealed partial class WhatsAppFormSendingTests(ApiFactory factory) : WhatsAppFormSendingTestBase
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+    private protected override ApiFactory Factory => factory;
 
     [Theory]
     [InlineData(false)]
@@ -206,8 +213,21 @@ public sealed partial class WhatsAppFormSendingTests(ApiFactory factory)
         using var outcome = await client.GetAsync(path, Ct);
         Assert.Equal("Failed", (await outcome.ReadJsonAsync()).GetProperty("state").GetString());
     }
+}
 
-    private static StructuredFormCheckRequest Snapshot(bool catalog = false)
+/// <summary>
+/// Ayuda común de las pruebas de formularios por WhatsApp, partidas en tres clases por tema (envío, Flows y respuestas) para que
+/// cada una vaya a su colección de <see cref="ApiTestCollectionFactory"/> y corran a la vez. Cada clase da la
+/// <see cref="ApiFactory"/> de su colección. Queda en este archivo porque los exportadores de ejemplos HTTP fijan su procedencia.
+/// </summary>
+public abstract class WhatsAppFormSendingTestBase
+{
+    private protected static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    /// <summary>La de la colección de cada clase: con ella arman hosts, actores y contactos las ayudas de acá.</summary>
+    private protected abstract ApiFactory Factory { get; }
+
+    private protected static StructuredFormCheckRequest Snapshot(bool catalog = false)
     {
         var fieldId = Guid.NewGuid();
         return new StructuredFormCheckRequest(1, "es",
@@ -218,10 +238,10 @@ public sealed partial class WhatsAppFormSendingTests(ApiFactory factory)
             ["es", "en"]);
     }
 
-    private Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> FormsHost(CapturingFlowProvider provider,
+    private protected Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> FormsHost(CapturingFlowProvider provider,
         CapturingWhatsAppCloudClient cloud, CapturingStructuredFormSource? source, FakeTimeProvider clock,
         int flowSessionLifetimeHours = 24, IWhatsAppChatTemplates? templates = null) =>
-        factory.WithWebHostBuilder(builder => builder.UseSetting("WhatsApp:WabaId", "222")
+        Factory.WithWebHostBuilder(builder => builder.UseSetting("WhatsApp:WabaId", "222")
             .ConfigureTestServices(services =>
         {
             // RC3-A: the time to answer a form is Configuración › WhatsApp, read on each send.
@@ -242,7 +262,7 @@ public sealed partial class WhatsAppFormSendingTests(ApiFactory factory)
             services.AddFakeLogging();
         }));
 
-    private Task<Guid> CreateLinkedContactAsync(Guid userId, TimeProvider clock) => factory.InTransactionAsync(services =>
+    private protected Task<Guid> CreateLinkedContactAsync(Guid userId, TimeProvider clock) => Factory.InTransactionAsync(services =>
     {
         var contact = WhatsAppContact.Create(TestPhones.Unique().Value.TrimStart('+'), null,
             "Form recipient", clock.GetUtcNow().UtcDateTime);
@@ -251,10 +271,10 @@ public sealed partial class WhatsAppFormSendingTests(ApiFactory factory)
         return Task.FromResult(contact.Id);
     });
 
-    private async Task<HttpClient> OperatorAsync(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> host,
+    private protected async Task<HttpClient> OperatorAsync(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> host,
         params string[] permissions)
     {
-        var userId = await factory.InTransactionAsync(async services =>
+        var userId = await Factory.InTransactionAsync(async services =>
         {
             var roleName = "form-send-" + Guid.NewGuid().ToString("N");
             await services.GetRequiredService<IRoleRepository>().CreateAsync(roleName, null, permissions, Ct);
@@ -266,5 +286,30 @@ public sealed partial class WhatsAppFormSendingTests(ApiFactory factory)
         var client = host.CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, userId.ToString());
         return client;
+    }
+
+    private protected Task<Guid> FixtureEmployeeAsync(string culture) => Factory.InTransactionAsync(async services =>
+    {
+        var roleName = "http-form-employee-" + Guid.NewGuid().ToString("N");
+        await services.GetRequiredService<IRoleRepository>().CreateAsync(roleName, null, ["formrecords.create"], Ct);
+        var users = services.GetRequiredService<IUserRepository>();
+        var user = await users.CreateAsync(Email.Create(roleName + "@example.com").Value, null, false, "Empleado de prueba", culture, Ct);
+        await users.SetRolesAsync(user.Id, [roleName], Ct); return user.Id;
+    });
+
+    private protected static JsonObject LanguageDraftAttempt(JsonElement saved)
+    {
+        var definition = saved.GetProperty("definition");
+        var attempt = JsonNode.Parse(definition.GetRawText())!.AsObject();
+        foreach (var key in new[] { "id", "prefixLocked", "revision", "offerWhen", "conversationProblems" }) attempt.Remove(key);
+        attempt["expectedRevision"] = definition.GetProperty("revision").GetInt64();
+        attempt["requestId"] = Guid.NewGuid().ToString();
+        var fields = attempt["draft"]!["fields"]!.AsArray();
+        for (var index = 0; index < fields.Count; index++)
+        {
+            fields[index]!["localId"] = "field-" + index;
+            fields[index]!.AsObject().Remove("key");
+        }
+        return attempt;
     }
 }

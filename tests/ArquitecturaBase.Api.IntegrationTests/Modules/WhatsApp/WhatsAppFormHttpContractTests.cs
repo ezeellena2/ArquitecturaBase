@@ -7,10 +7,8 @@ using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Application.Interfaces.Channels;
-using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
-using ArquitecturaBase.Domain.ValueObjects;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -258,12 +256,4 @@ public sealed partial class WhatsAppFormSendingTests
         }
     }
 
-    private Task<Guid> FixtureEmployeeAsync(string culture) => factory.InTransactionAsync(async services =>
-    {
-        var roleName = "http-form-employee-" + Guid.NewGuid().ToString("N");
-        await services.GetRequiredService<IRoleRepository>().CreateAsync(roleName, null, ["formrecords.create"], Ct);
-        var users = services.GetRequiredService<IUserRepository>();
-        var user = await users.CreateAsync(Email.Create(roleName + "@example.com").Value, null, false, "Empleado de prueba", culture, Ct);
-        await users.SetRolesAsync(user.Id, [roleName], Ct); return user.Id;
-    });
 }

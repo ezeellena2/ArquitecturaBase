@@ -274,19 +274,4 @@ public sealed partial class WhatsAppFormSendingTests
         }
     }
 
-    private static JsonObject LanguageDraftAttempt(JsonElement saved)
-    {
-        var definition = saved.GetProperty("definition");
-        var attempt = JsonNode.Parse(definition.GetRawText())!.AsObject();
-        foreach (var key in new[] { "id", "prefixLocked", "revision", "offerWhen", "conversationProblems" }) attempt.Remove(key);
-        attempt["expectedRevision"] = definition.GetProperty("revision").GetInt64();
-        attempt["requestId"] = Guid.NewGuid().ToString();
-        var fields = attempt["draft"]!["fields"]!.AsArray();
-        for (var index = 0; index < fields.Count; index++)
-        {
-            fields[index]!["localId"] = "field-" + index;
-            fields[index]!.AsObject().Remove("key");
-        }
-        return attempt;
-    }
 }

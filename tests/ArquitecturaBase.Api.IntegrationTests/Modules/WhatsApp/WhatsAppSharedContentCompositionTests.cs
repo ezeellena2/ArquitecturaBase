@@ -25,7 +25,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 // detail and the list, is the first Flow of the send. Task 24: the chat shows «Prellenado con» on each resend (queued and sent) and the
 // number of the kept response on the second one, and the detail tells what was shared and that the form went out again. With
 // WHATSAPP_FORMS_HTTP_CONTRACT_OUTPUT and FORM_RESPONSES_HTTP_OUTPUT it keeps those bodies for the front.
-public sealed partial class WhatsAppFormSendingTests
+public sealed partial class WhatsAppFormReplyCompositionTests
 {
     [Fact]
     public async Task A_shared_location_and_contact_go_to_the_oldest_open_send_and_its_resend_is_captured_with_them()

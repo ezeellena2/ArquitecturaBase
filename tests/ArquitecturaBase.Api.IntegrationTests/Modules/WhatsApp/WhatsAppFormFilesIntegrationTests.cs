@@ -23,7 +23,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using SkiaSharp;
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
-public sealed partial class WhatsAppFormSendingTests
+public sealed partial class WhatsAppFormReplyCompositionTests
 {
     [Fact]
     public async Task Real_files_flow_is_atomic_private_reloadable_and_independent_of_message_retention()

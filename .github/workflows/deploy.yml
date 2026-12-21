@@ -34,6 +34,8 @@ env:
   # Partes de las matrices del front (iguales a sus listas `shard`); el paquete exige el mismo commit en todas.
   BROWSER_SHARDS: 4
   FRONT_UNIT_SHARDS: 6
+  # Partes de la integración .NET (iguales a las «integración n/6» de la matriz `backend`).
+  BACKEND_PARTS: 6
 
 defaults:
   run:
@@ -134,35 +136,39 @@ jobs:
           path: tested-frontend-sha.txt
           if-no-files-found: error
 
-  # La integración (un Postgres y un Redis por colección, 2 hilos en el runner) se parte por módulo.
-  # Cada clase de WhatsApp y Formularios va a una de dos mitades. «resto» excluye ambos módulos.
+  # La integración (un Postgres, un Redis y un RabbitMQ por colección) se parte en BACKEND_PARTS partes parejas por lo que
+  # tardó cada clase en la última medición (Support/api-test-durations.json, AB-439): repartirla por módulo y por nombre
+  # dejaba una mitad de Formularios con el doble que la otra. Las unitarias y la arquitectura van en un trabajo propio.
   backend:
-    name: Probar .NET con PostgreSQL y Redis reales (${{ matrix.part }})
+    name: Probar .NET (${{ matrix.part }})
     # El runner conserva los alias de zonas de la etapa de ASP.NET de la imagen.
     runs-on: ubuntu-24.04
-    # WhatsApp ya demoraba 53 min. La integración también inicia RabbitMQ y prueba la recuperación.
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
-          - part: WhatsApp 1/2
-            namespace: ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp*
-            shard: 0
-          - part: WhatsApp 2/2
-            namespace: ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp*
-            shard: 1
-          - part: Formularios 1/2
-            namespace: ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms*
-            shard: 0
-          - part: Formularios 2/2
-            namespace: ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms*
-            shard: 1
-          - part: resto
-            tests: >-
-              --solution ArquitecturaBase.slnx --configuration Release --no-build
-              -- --filter-not-namespace 'ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp*'
-              --filter-not-namespace 'ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms*'
+          - part: unitarias y arquitectura
+          - part: integración 1/6
+            number: 1
+          - part: integración 2/6
+            number: 2
+          - part: integración 3/6
+            number: 3
+          - part: integración 4/6
+            number: 4
+          - part: integración 5/6
+            number: 5
+          - part: integración 6/6
+            number: 6
+    env:
+      PART: ${{ matrix.number }}
+      INTEGRATION_PROJECT: tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests
+      # Una parte de integración compila sólo su proyecto y lo que referencia; la de unitarias, la solución entera.
+      TARGET: ${{ matrix.number && 'tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests.csproj' || 'ArquitecturaBase.slnx' }}
+      # Si en 10 minutos no termina ningún test, la extensión HangDump de Microsoft Testing Platform nombra los que
+      # siguen corriendo y corta el proceso: un cuelgue falla enseguida, en lugar de agotar el plazo del trabajo.
+      HANG_OPTIONS: --hangdump --hangdump-timeout 10m --hangdump-type Mini
     steps:
       - name: Descargar backend
         uses: actions/checkout@v6
@@ -182,18 +188,18 @@ jobs:
 
       - name: Restaurar .NET
         working-directory: backend
-        run: dotnet restore ArquitecturaBase.slnx
+        run: dotnet restore "$TARGET"
 
       - name: Compilar .NET
         working-directory: backend
-        run: dotnet build ArquitecturaBase.slnx --configuration Release --no-restore
+        run: dotnet build "$TARGET" --configuration Release --no-restore
 
       # Corre bloques reales del provisionador con un az simulado: si alguien quita el control del ingress o cambia los
       # argumentos de Redis, si Redis deja de ir por su huella o un cliente puede escribir el registry, si dos
       # instalaciones pueden recibir la misma credencial de Meta, Jira o correo, o si una corrida sigue sobre una
-      # instalación que usa otro entorno u otro PostgreSQL, falla acá. Va una sola vez, con «resto».
+      # instalación que usa otro entorno u otro PostgreSQL, falla acá. Va una sola vez, con las unitarias.
       - name: Probar las simulaciones del provisionador
-        if: matrix.part == 'resto'
+        if: ${{ !matrix.number }}
         working-directory: backend
         run: |
           bash tests/ArquitecturaBase.ArchitectureTests/redis-deployment-script.test.sh
@@ -201,34 +207,43 @@ jobs:
           bash tests/ArquitecturaBase.ArchitectureTests/installation-credentials-script.test.sh
           bash tests/ArquitecturaBase.ArchitectureTests/installation-names-script.test.sh
 
+      - name: Probar unitarias y arquitectura
+        if: ${{ !matrix.number }}
+        working-directory: backend
+        run: |
+          for project in Domain.UnitTests Application.UnitTests ArchitectureTests; do
+            dotnet test --project "tests/ArquitecturaBase.$project/ArquitecturaBase.$project.csproj" --configuration Release --no-build -- $HANG_OPTIONS
+          done
+
+      # Todas las partes arman el mismo reparto, con el mismo ensamblado y la misma medición; el log muestra las seis.
+      - name: Elegir las clases de esta parte
+        id: classes
+        if: ${{ matrix.number }}
+        working-directory: backend
+        run: |
+          pwsh -NoProfile -File tests/ArquitecturaBase.Api.IntegrationTests/Support/select-ci-test-part.ps1 \
+            -Assembly "${INTEGRATION_PROJECT%/*}/bin/Release/net10.0/${INTEGRATION_PROJECT##*/}.dll" \
+            -Part "$PART" -Parts "$BACKEND_PARTS" > "$RUNNER_TEMP/classes.txt"
+          # Sólo las clases del robot de ARCA, con Robot en el nombre, abren Chromium.
+          if grep -q '^ArquitecturaBase\.Api\.IntegrationTests\.Modules\.Arca\..*Robot' "$RUNNER_TEMP/classes.txt"; then
+            echo "chromium=true" >> "$GITHUB_OUTPUT"
+          fi
+
       # Las pruebas del robot de ARCA (ADR 0026) recorren páginas simuladas con Chromium, en la versión que pide Playwright.
       - name: Instalar Chromium para el robot de ARCA
+        if: ${{ steps.classes.outputs.chromium == 'true' }}
         working-directory: backend
         run: pwsh tests/ArquitecturaBase.Api.IntegrationTests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
 
-      - name: Probar .NET
+      # xunit.runner.json usa la mitad de los procesadores, como en una PC donde también corre lo demás. En el runner
+      # (4 procesadores) la integración corre sola: un hilo por procesador.
+      - name: Probar la integración
+        if: ${{ matrix.number }}
         working-directory: backend
-        env:
-          TEST_NAMESPACE: ${{ matrix.namespace }}
-          CLASS_SHARD: ${{ matrix.shard }}
-          # Si en 10 minutos no termina ningún test, la extensión HangDump de Microsoft Testing Platform nombra los que
-          # siguen corriendo y corta el proceso: un cuelgue falla enseguida, en lugar de agotar el plazo del trabajo.
-          HANG_OPTIONS: --hangdump --hangdump-timeout 10m --hangdump-type Mini
         run: |
-          if [[ -z "$TEST_NAMESPACE" ]]; then
-            dotnet test ${{ matrix.tests }} $HANG_OPTIONS
-            exit
-          fi
-          project=tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests
-          assembly="${project%/*}/bin/Release/net10.0/${project##*/}.dll"
-          discovered=$(dotnet "$assembly" -namespace "$TEST_NAMESPACE" -noAutoReporters -noColor -list classes/json)
-          selected=$(jq -nRer --argjson shard "$CLASS_SHARD" '
-            [inputs | fromjson? | arrays]
-            | if length == 1 then .[0] else error("Se esperaba un listado JSON de clases de xUnit.") end
-            | sort | to_entries[] | select(.key % 2 == $shard) | .value
-          ' <<< "$discovered")
-          mapfile -t classes <<< "$selected"
-          dotnet test --project "$project.csproj" --configuration Release --no-build -- --filter-class "${classes[@]}" $HANG_OPTIONS
+          mapfile -t classes < "$RUNNER_TEMP/classes.txt"
+          dotnet test --project "$INTEGRATION_PROJECT.csproj" --configuration Release --no-build \
+            -- --max-threads 1x $HANG_OPTIONS --filter-class "${classes[@]}"
 
   build:
     name: Verificar y preparar el paquete

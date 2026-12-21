@@ -24,7 +24,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 // A calculation (CA1-A) and a condition (CO1-A) through the real WhatsApp channel (r13): the publication seals both in the
 // projection, the Flow leaves the calculations out and puts the question with a condition inside an If, and a reply whose
 // condition does not hold reaches the real sink without the hidden question, with the amount and the total computed by the owner.
-public sealed partial class WhatsAppFormSendingTests
+public sealed partial class WhatsAppFormReplyCompositionTests
 {
     private const string ServiceLocalId = "0196f2a0-0000-7000-8000-0000000000e1";
     private const string QuantityLocalId = "0196f2a0-0000-7000-8000-0000000000e2";

@@ -23,7 +23,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
-public sealed partial class WhatsAppFormSendingTests
+public sealed partial class WhatsAppFormFlowTests
 {
     [Theory]
     [InlineData("flow-static-7.3-r3")]

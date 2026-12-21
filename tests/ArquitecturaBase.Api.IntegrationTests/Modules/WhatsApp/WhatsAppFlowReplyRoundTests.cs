@@ -21,7 +21,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
-public sealed partial class WhatsAppFormSendingTests
+public sealed partial class WhatsAppFormFlowTests
 {
     /// <summary>
     /// A1 (MW2a): una respuesta que falla una vez no espera a que llegue otra. La vuelta, con el lector real, pide volver cuando vence

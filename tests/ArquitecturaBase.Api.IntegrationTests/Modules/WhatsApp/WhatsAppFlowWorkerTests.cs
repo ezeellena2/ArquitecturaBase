@@ -11,7 +11,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
-public sealed partial class WhatsAppFormSendingTests
+public sealed partial class WhatsAppFormFlowTests
 {
     [Fact]
     public async Task Temporary_account_lookup_failure_retries_the_same_flow_step_without_repeating_external_effects()

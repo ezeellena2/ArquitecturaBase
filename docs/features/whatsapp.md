@@ -527,7 +527,7 @@ la exportación, es el primer Flow del envío (`WhatsAppRecordOriginReader`): el
 primero vale, el envío que esperaba su ubicación, el modo del remitente, la cuenta, el vínculo y el número sellados, el corte y el
 contacto sin teléfono; `WhatsAppSharedContentGuardTests`, el operador inactivo o sin `whatsapp.send` y lo que no se puede leer,
 registrado por su tipo, y `WhatsAppProposedFlowDispatchTests`, lo compartido sobre el prellenado. Con PostgreSQL y Meta simulado, la
-composición de `WhatsAppFormSendingTests` lleva una ubicación y un contacto hasta la captura con dos envíos y lee por HTTP el
+composición de `WhatsAppFormReplyCompositionTests` lleva una ubicación y un contacto hasta la captura con dos envíos y lee por HTTP el
 detalle y la lista de esa respuesta, y `WhatsAppSharedContentIntegrationTests` prueba el envío del asistente con una toma antes y
 después, las ofertas que no cambian, la retención (lo escrito queda mientras lo último que tomó el envío es reciente), el remitente
 que ya no pasaría la reserva, el reenvío de un envío con su respuesta capturada o adjuntada, qué envío está abierto y los valores
@@ -558,7 +558,7 @@ W1-A sigue sin `questions`; la lista y la exportación no cambian.
 `WhatsAppChatQueryActionPrivacyTests.Shared`, sin Docker, prueba lo que dice cada reenvío y en qué orden, la privacidad, la retención,
 lo que no se lee y `savedNumber` sólo en un rechazo; `FormResponseHistoryPolicyTests`, los renglones nuevos, su orden, el remitente,
 W1-A sin preguntas y la pregunta que la versión no tiene, y `WhatsAppFlowSharedTests`, leer lo tomado desde su JSON. La composición de
-`WhatsAppFormSendingTests` lee por HTTP el hilo con los reenvíos en la salida y ya salidos (`thread-shared-pending` y
+`WhatsAppFormReplyCompositionTests` lee por HTTP el hilo con los reenvíos en la salida y ya salidos (`thread-shared-pending` y
 `thread-shared-resend`) y la segunda respuesta (`thread-shared-second-reply`), en la cohorte `whatsapp-forms-http`, y el detalle con su
 actividad (`detail-shared-whatsapp-es`), en `forms-responses-http`.
 
