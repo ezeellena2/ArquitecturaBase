@@ -3,7 +3,7 @@ using ArquitecturaBase.Domain.Modules.BusinessForms;
 namespace ArquitecturaBase.Domain.UnitTests.Modules.BusinessForms;
 
 // CP1-A, CP3-A and CM1 to CM6: a folder only orders. Its name is unique per parent without telling case apart, and a folder of the
-// first level is a menu with one of the twelve icons while a subfolder has none.
+// first level is a menu with one of the menu icons while a subfolder has none.
 public sealed class BusinessFormFolderTests
 {
     [Fact]
@@ -36,18 +36,33 @@ public sealed class BusinessFormFolderTests
     }
 
     [Fact]
-    public void A_folder_of_the_first_level_takes_one_of_the_twelve_icons_and_a_subfolder_none()
+    public void A_folder_of_the_first_level_takes_one_of_the_menu_icons_and_a_subfolder_none()
     {
         var parent = Guid.NewGuid();
 
         Assert.Equal("truck", BusinessFormFolder.Create(null, "Repartos", "truck").Value.MenuIcon);
+        Assert.Equal("tractor", BusinessFormFolder.Create(null, "Maquinaria", "tractor").Value.MenuIcon);
         Assert.Null(BusinessFormFolder.Create(parent, "Zona norte", null).Value.MenuIcon);
         Assert.Equal(FormFolderErrors.IconInvalid, BusinessFormFolder.Create(null, "Repartos", null).Error);
         Assert.Equal(FormFolderErrors.IconInvalid, BusinessFormFolder.Create(null, "Repartos", "rocket").Error);
+        Assert.Equal(FormFolderErrors.IconInvalid, BusinessFormFolder.Create(null, "Repartos", "Truck").Error);
         Assert.Equal(FormFolderErrors.IconInvalid, BusinessFormFolder.Create(parent, "Zona norte", "truck").Error);
-        Assert.Equal(12, BusinessFormFolder.MenuIcons.Count);
+    }
+
+    // IC2-A (2026-12-21): about two hundred icons by trade. The twelve of CM1 stay first and in their order, so the first free icon
+    // of a new menu is the same as before, and every name is stable, distinct and fits its column.
+    [Fact]
+    public void The_menu_icons_keep_the_first_twelve_and_every_name_is_distinct_lowercase_and_fits_its_column()
+    {
         Assert.Equal(["folder", "truck", "package", "receipt", "users", "calendar", "clipboard", "chart", "wrench", "store", "leaf", "file"],
-            BusinessFormFolder.MenuIcons);
+            BusinessFormFolder.MenuIcons.Take(12));
+        Assert.Equal(204, BusinessFormFolder.MenuIcons.Count);
+        Assert.Equal(BusinessFormFolder.MenuIcons.Count, BusinessFormFolder.MenuIcons.Distinct(StringComparer.Ordinal).Count());
+        Assert.All(BusinessFormFolder.MenuIcons, icon =>
+        {
+            Assert.InRange(icon.Length, 1, BusinessFormFolder.MenuIconMaxLength);
+            Assert.Matches("^[a-z][a-z0-9]*(-[a-z0-9]+)*$", icon);
+        });
     }
 
     [Fact]

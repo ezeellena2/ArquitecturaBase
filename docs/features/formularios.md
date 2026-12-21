@@ -1590,8 +1590,11 @@ Lo de abajo es lo programado.
 
 - **Tope (F47).** Hasta 500 carpetas: crear otra da `Forms.Folder.TooMany` (400).
 - **Sólo ordenan.** No dan ni quitan acceso, y no hay permisos nuevos. Dos niveles (CM1 a CM6): una carpeta del primer
-  nivel es un menú y lleva siempre uno de los doce íconos (`folder, truck, package, receipt, users, calendar, clipboard,
-  chart, wrench, store, leaf, file`); una subcarpeta es un grupo de su panel y no lleva ninguno (`Forms.Folder.IconInvalid`).
+  nivel es un menú y lleva siempre uno de los íconos de `BusinessFormFolder.MenuIcons`; una subcarpeta es un grupo de su
+  panel y no lleva ninguno (`Forms.Folder.IconInvalid`). Desde IC2-A (2026-12-21) son 204, por rubros, con nombres propios de
+  hasta 16 caracteres que el front dibuja con lucide (`shared/ui/menuIcons`, en el mismo orden). Los doce de CM1 (`folder,
+  truck, package, receipt, users, calendar, clipboard, chart, wrench, store, leaf, file`) van primero y en su orden, porque
+  una carpeta nueva toma el primero libre. Sumar uno es agregarlo a las dos listas, sin migración.
   No hay tercer nivel y una carpeta con subcarpetas no entra en otra (`Forms.Folder.TooDeep`). El nombre (hasta 80
   caracteres) no se repite en una misma carpeta sin distinguir mayúsculas. Niveles, ciclos, nombres e íconos se revisan
   contra el árbol entero bajo el lock `forms:folders`, en una transacción por operación. Las tablas son `FormFolders` y

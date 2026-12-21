@@ -20,9 +20,49 @@ public sealed class BusinessFormFolder : Entity, IAuditable
     public const int MenuIconMaxLength = 16;
     public const string DefaultMenuIcon = "folder";
 
-    /// <summary>The twelve generic icons of a menu, in the order they are offered: the first one no menu uses goes to a new one.</summary>
+    /// <summary>
+    /// The generic icons a menu can carry (IC2-A, 2026-12-21): about two hundred by trade, each a stable name of its own that the front
+    /// draws, and that the front keeps in the same order in <c>shared/ui/menuIcons</c>. The twelve of CM1 go first and in their order,
+    /// because the first one no menu uses goes to a new one.
+    /// </summary>
     public static IReadOnlyList<string> MenuIcons { get; } =
-        ["folder", "truck", "package", "receipt", "users", "calendar", "clipboard", "chart", "wrench", "store", "leaf", "file"];
+    [
+        // The twelve of CM1, in their order.
+        "folder", "truck", "package", "receipt", "users", "calendar", "clipboard", "chart", "wrench", "store", "leaf", "file",
+        // General.
+        "folder-open", "file-text", "files", "clipboard-list", "clipboard-check", "notebook-pen", "book", "book-open", "bookmark",
+        "archive", "inbox", "layers", "tag", "star", "flag", "bell", "heart", "pin", "paperclip", "sticky-note",
+        // People.
+        "user", "user-plus", "user-check", "contact", "id-card", "handshake", "briefcase", "graduation-cap", "person-standing",
+        "baby", "hand-helping", "smile",
+        // Logistics.
+        "boxes", "package-open", "package-check", "container", "warehouse", "forklift", "map-pin", "map", "route", "navigation",
+        "signpost", "fuel", "car", "bus", "bike", "ship", "plane", "train-front",
+        // Commerce.
+        "shopping-cart", "shopping-bag", "wallet", "banknote", "credit-card", "landmark", "calculator", "coins", "hand-coins",
+        "piggy-bank", "dollar", "percent", "scale", "ticket", "gift", "barcode", "qr-code",
+        // Farm.
+        "sprout", "wheat", "tractor", "trees", "tree-pine", "tree", "shrub", "flower", "leafy-green", "apple", "grape", "citrus",
+        "cherry", "carrot", "bean", "beef", "milk", "egg", "fish", "bird", "rabbit", "squirrel", "paw-print", "bug", "shovel",
+        "mountain", "waves", "cloud-rain", "cloud-sun", "storm", "snowflake", "wind", "sun", "droplet", "droplets", "thermometer",
+        // Time.
+        "calendar-days", "calendar-check", "calendar-clock", "calendar-range", "clock", "timer", "alarm-clock", "hourglass",
+        "history", "watch", "sunrise", "sunset", "moon",
+        // Workshop.
+        "hammer", "settings", "cog", "drill", "paint-roller", "paintbrush", "ruler", "scissors", "pickaxe", "axe", "plug", "cable",
+        "zap", "battery", "lightbulb", "factory", "hard-hat", "construction",
+        // Safety.
+        "heart-pulse", "stethoscope", "pill", "syringe", "bandage", "hospital", "ambulance", "shield", "shield-check",
+        "shield-alert", "lock", "key", "siren", "flame", "extinguisher", "alert",
+        // Data.
+        "chart-bar", "chart-pie", "chart-line", "trending-up", "trending-down", "activity", "target", "gauge", "table",
+        "spreadsheet", "database", "list-checks", "list-todo", "kanban", "sigma", "presentation",
+        // Communication.
+        "mail", "phone", "smartphone", "message-circle", "message-square", "megaphone", "send", "globe", "wifi", "radio", "camera",
+        "video", "mic", "printer", "newspaper",
+        // Places.
+        "house", "building", "building-2", "school", "hotel", "utensils", "chef-hat", "coffee", "bed", "door-open", "tent",
+    ];
 
     private BusinessFormFolder() { }
 
@@ -108,7 +148,7 @@ public sealed class BusinessFormFolder : Entity, IAuditable
     /// <summary>A name that is not blank once trimmed, fits <see cref="NameMaxLength"/> and can be stored.</summary>
     public static bool IsValidName(string? name) => Clean(name) is not null;
 
-    // A menu (no parent) carries one of the twelve icons; a group of its panel carries none.
+    // A menu (no parent) carries one of the menu icons; a group of its panel carries none.
     private static bool FitsLevel(Guid? parentId, string? icon) => parentId is null ? icon is not null && MenuIcons.Contains(icon) : icon is null;
 
     private static string? Clean(string? name)

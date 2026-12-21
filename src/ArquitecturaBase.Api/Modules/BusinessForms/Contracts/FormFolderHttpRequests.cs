@@ -5,7 +5,7 @@ namespace ArquitecturaBase.Api.Modules.BusinessForms.Contracts;
 
 // CP1-A, CP2-A, CP3-A and CM1 to CM6: the folders of forms and catalogs; a folder of the first level is a menu with an icon.
 
-/// <summary>A new folder: at the first level, a menu with one of the twelve icons (the first free one if none comes); below, without one.</summary>
+/// <summary>A new folder: at the first level, a menu with one of the menu icons (the first free one if none comes); below, without one.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CreateFormFolderHttpRequest(Guid? ParentId, string? Name, string? Icon)
 {
