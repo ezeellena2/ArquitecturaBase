@@ -249,7 +249,8 @@ En la instalación del piloto, por WhatsApp y con datos reales:
 
 ## 6 · Un solo asistente que conoce el negocio (UA), 2026-12-21
 
-**UA1-A decidida el 21/12/2026 («Sí, unificar todo»): se unifica lo que sabe y lo que hace. UA2 a UA5, por decidir. Sin
+**UA1-A decidida el 21/12/2026 («Sí, unificar todo»): se unifica lo que sabe y lo que hace. UA2-A, el mismo día: cada
+caso dice dónde vale. UA3 a UA5, por decidir. Sin
 código.** Reúne dos pedidos del titular del 21/12: que Inicio y WhatsApp puedan hacer y
 responder lo mismo, y que las preguntas sobre la base de la empresa se contesten bien sin programar cada una.
 
@@ -315,7 +316,7 @@ datos. Lo que devuelve la base sigue siendo un dato no confiable.
   - **A:** lo que sabe y lo que hace. Un solo catálogo y las mismas instrucciones. El canal sólo muestra y confirma. Es lo
     pedido y evita que vuelvan a separarse; hay que mover la carga conversando y el agente fuera del módulo WhatsApp.
   - **B:** sólo lo que sabe. Es más corto, pero Inicio sigue sin cargar formularios.
-- **UA2 · A quién rigen los casos y los límites.**
+- **UA2 · A quién rigen los casos y los límites. Decidida: A,** con «los dos» marcado al crear un caso.
   - **A:** el perfil y el conocimiento valen en los dos canales. Los casos tienen «dónde vale»: los dos, Inicio o WhatsApp.
     Derivar, los botones y los topes de respuestas diarias quedan en WhatsApp.
   - **B:** todo igual en los dos, sin distinguir. Es más simple, pero lleva a Inicio reglas pensadas para clientes.
@@ -372,4 +373,4 @@ La corrección de la instrucción que culpa a la cuenta no espera a UA-E4: es un
 
 - Que la tabla vacía causara la respuesta sin filas es una deducción: el SELECT de ese turno no se pudo leer.
 - El modo en que otras herramientas arman sus agentes se comparó de memoria. Falta contrastarlo con un flujo real exportado.
-- Los tiempos de cada etapa se estiman después de decidir UA2 a UA5. El ADR se escribe con esas decisiones.
+- Los tiempos de cada etapa se estiman después de decidir UA3 a UA5. El ADR se escribe con esas decisiones.
