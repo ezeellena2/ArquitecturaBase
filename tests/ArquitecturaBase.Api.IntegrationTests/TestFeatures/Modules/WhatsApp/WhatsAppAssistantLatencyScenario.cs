@@ -262,7 +262,7 @@ internal sealed class WhatsAppAssistantLatencyScenario : IAsyncDisposable
         DefinitionId = definition.GetProperty("id").GetGuid();
         FieldKey = definition.GetProperty("draft").GetProperty("fields")[0].GetProperty("key").GetString()!;
         var attempt = JsonNode.Parse(definition.GetRawText())!.AsObject();
-        foreach (var property in new[] { "id", "prefixLocked", "revision", "offerWhen" }) attempt.Remove(property);
+        foreach (var property in new[] { "id", "prefixLocked", "revision", "offerWhen", "conversationProblems" }) attempt.Remove(property);
         attempt["expectedRevision"] = definition.GetProperty("revision").GetInt64();
         var fields = attempt["draft"]!["fields"]!.AsArray();
         fields[0]!["localId"] = "location"; fields[0]!.AsObject().Remove("key");

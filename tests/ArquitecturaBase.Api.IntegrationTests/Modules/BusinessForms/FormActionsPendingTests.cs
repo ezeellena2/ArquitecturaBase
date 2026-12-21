@@ -496,7 +496,7 @@ public sealed class FormActionsPendingTests(ApiFactory factory)
 
         var checkBody = JsonNode.Parse(definition.GetRawText())!.AsObject();
         checkBody.Remove("id");
-        checkBody.Remove("prefixLocked");
+        checkBody.Remove("prefixLocked"); checkBody.Remove("conversationProblems");
         checkBody.Remove("revision");
         checkBody.Remove("offerWhen");
         checkBody["expectedRevision"] = definition.GetProperty("revision").GetInt64();

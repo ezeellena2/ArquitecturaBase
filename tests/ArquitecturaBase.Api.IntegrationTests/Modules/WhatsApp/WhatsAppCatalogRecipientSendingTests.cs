@@ -182,7 +182,7 @@ public sealed partial class WhatsAppFormSendingTests
     {
         var id = definition.GetProperty("id").GetGuid();
         var payload = JsonNode.Parse(definition.GetRawText())!.AsObject();
-        foreach (var property in new[] { "id", "prefixLocked", "revision", "offerWhen" }) payload.Remove(property);
+        foreach (var property in new[] { "id", "prefixLocked", "revision", "offerWhen", "conversationProblems" }) payload.Remove(property);
         payload["expectedRevision"] = definition.GetProperty("revision").GetInt64();
         var question = payload["draft"]!["fields"]![0]!.AsObject(); question["localId"] = "supplier"; question.Remove("key");
         using var check = await author.PostAsJsonAsync($"/api/forms/definitions/{id}/publication-checks", payload, Ct);

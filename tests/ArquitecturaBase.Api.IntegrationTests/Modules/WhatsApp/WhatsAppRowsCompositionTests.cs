@@ -54,7 +54,7 @@ public sealed partial class WhatsAppFormSendingTests
         var definition = (await created.ReadJsonAsync()).GetProperty("definition");
         var definitionId = definition.GetProperty("id").GetGuid();
         var checkBody = JsonNode.Parse(definition.GetRawText())!.AsObject();
-        foreach (var key in new[] { "id", "prefixLocked", "revision", "offerWhen" }) checkBody.Remove(key);
+        foreach (var key in new[] { "id", "prefixLocked", "revision", "offerWhen", "conversationProblems" }) checkBody.Remove(key);
         checkBody["expectedRevision"] = definition.GetProperty("revision").GetInt64();
         var checkFields = checkBody["draft"]!["fields"]!.AsArray();
         for (var index = 0; index < checkFields.Count; index++)
@@ -151,7 +151,7 @@ public sealed partial class WhatsAppFormSendingTests
         var keys = fields.Select(field => field.GetProperty("key").GetString()!).ToArray();
         var liter = fields[3].GetProperty("options")[0].GetProperty("choiceId").GetGuid();
         var checkBody = JsonNode.Parse(definition.GetRawText())!.AsObject();
-        foreach (var key in new[] { "id", "prefixLocked", "revision", "offerWhen" }) checkBody.Remove(key);
+        foreach (var key in new[] { "id", "prefixLocked", "revision", "offerWhen", "conversationProblems" }) checkBody.Remove(key);
         checkBody["expectedRevision"] = definition.GetProperty("revision").GetInt64();
         var checkFields = checkBody["draft"]!["fields"]!.AsArray();
         for (var index = 0; index < checkFields.Count; index++)

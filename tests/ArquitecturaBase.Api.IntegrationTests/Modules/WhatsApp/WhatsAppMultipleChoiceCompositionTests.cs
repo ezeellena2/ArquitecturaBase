@@ -129,7 +129,7 @@ public sealed partial class WhatsAppFormSendingTests
         var keys = fields.Select(field => field.GetProperty("key").GetString()!).ToArray();
         var multipleFieldId = fields[0].GetProperty("fieldId").GetGuid();
         var checkBody = JsonNode.Parse(definition.GetRawText())!.AsObject();
-        foreach (var key in new[] { "id", "prefixLocked", "revision", "offerWhen" }) checkBody.Remove(key);
+        foreach (var key in new[] { "id", "prefixLocked", "revision", "offerWhen", "conversationProblems" }) checkBody.Remove(key);
         checkBody["expectedRevision"] = definition.GetProperty("revision").GetInt64();
         for (var index = 0; index < fields.Length; index++)
         {

@@ -202,7 +202,7 @@ internal sealed class WhatsAppAssistantIsolationScenario:IAsyncDisposable
         var definition=(await created.ReadJsonAsync()).GetProperty("definition");
         DefinitionId=definition.GetProperty("id").GetGuid();
         var attempt=JsonNode.Parse(definition.GetRawText())!.AsObject();
-        foreach(var property in new[]{"id","prefixLocked","revision","offerWhen"})attempt.Remove(property);
+        foreach(var property in new[]{"id","prefixLocked","revision","offerWhen","conversationProblems"})attempt.Remove(property);
         attempt["expectedRevision"]=definition.GetProperty("revision").GetInt64();
         var field=attempt["draft"]!["fields"]![0]!.AsObject();
         field["localId"]="location";field.Remove("key");

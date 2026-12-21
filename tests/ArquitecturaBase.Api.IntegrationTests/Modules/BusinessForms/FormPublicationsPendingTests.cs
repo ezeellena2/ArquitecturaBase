@@ -270,7 +270,7 @@ public sealed class FormPublicationsPendingTests(ApiFactory factory)
     {
         var payload = JsonNode.Parse(definition.GetRawText())!.AsObject();
         payload.Remove("id");
-        payload.Remove("prefixLocked");
+        payload.Remove("prefixLocked"); payload.Remove("conversationProblems");
         payload.Remove("revision");
         payload.Remove("offerWhen");
         payload["expectedRevision"] = definition.GetProperty("revision").GetInt64();
