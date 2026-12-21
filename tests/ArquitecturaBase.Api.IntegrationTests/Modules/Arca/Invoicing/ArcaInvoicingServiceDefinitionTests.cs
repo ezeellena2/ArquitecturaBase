@@ -3,8 +3,11 @@ using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.Arca;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Channels.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Connection;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Persistence.Invoicing;
+using ArquitecturaBase.Application.Modules.Arca.Interfaces.Persistence.Registry;
 using ArquitecturaBase.Application.Modules.Arca.Models.Connection;
+using ArquitecturaBase.Domain.Modules.Arca;
 using ArquitecturaBase.Domain.Modules.Arca.Invoicing;
+using ArquitecturaBase.Domain.Modules.Arca.Registry;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.Arca.Invoicing;
@@ -62,6 +65,30 @@ public sealed class ArcaInvoicingServiceDefinitionTests(ApiFactory factory) : ID
             Assert.Equal(ArcaServiceCheckStatus.Blocked, check.Status);
             Assert.NotNull(check.RetryAfterUtc);
             Assert.Equal(0, arca.Calls("FEDummy", FakeArca.InvoicingService));
+        }
+        finally
+        {
+            await ArcaPersistenceScenario.RemoveConnectionAsync(factory);
+        }
+    }
+
+    [Fact]
+    public async Task The_check_fails_when_the_company_has_no_vat_condition_it_can_invoice_with()
+    {
+        Arca();
+        var certificate = await ArcaPersistenceScenario.AddActiveCertificateAsync(factory, authority);
+        try
+        {
+            await factory.InTransactionAsync(services =>
+            {
+                services.GetRequiredService<IArcaRegistryRepository>().Add(
+                    ArcaRegistryCompany.Create(certificate.ConnectionId, "Ejemplo SA", ArcaVatCondition.NotRegistered, "Ruta 9 km 400"));
+                return Task.CompletedTask;
+            });
+
+            var check = await CheckAsync(certificate);
+
+            Assert.Equal((ArcaServiceCheckStatus.Failed, ArcaInvoicingErrors.IssuerNotRegistered.Code), (check.Status, check.FailureCode));
         }
         finally
         {
