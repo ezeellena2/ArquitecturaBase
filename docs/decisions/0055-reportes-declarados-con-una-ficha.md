@@ -1,0 +1,40 @@
+# ADR 0055: Un reporte se declara con una ficha y el núcleo lo exporta y lo manda
+
+## Estado
+
+**Propuesta**, 2026-12-22. Sale del diseño de [filtrar, exportar y enviar](../specs/2026-12-22-filtrar-exportar-y-enviar-design.md#la-ficha-de-un-reporte).
+No se programa hasta que el titular la acepte.
+
+## Contexto
+
+Exportar a Excel existe en Formularios, con su permiso, sus topes y su diálogo. El PDF existe en Formularios y en ARCA. Una pantalla
+nueva que quiera exportar tiene que repetir todo eso, y un módulo no puede usar las piezas de otro. Mandar un reporte por correo o
+repetirlo cada semana no existe.
+
+Los reportes que vienen son de módulos distintos, también privados ([ADR 0048](0048-codigo-propio-de-cada-empresa.md)).
+
+## Decisión
+
+1. **El núcleo publica un puerto, `IReportSource`.** Cada módulo registra los suyos con `TryAddEnumerable`. El núcleo no nombra a ninguno.
+2. **La ficha es código con tipos:** columnas, filtros, medidas, detalle, resumen, permisos de ver y de exportar, y qué salidas ofrece.
+   Lo que no se prende no existe para esa pantalla.
+3. **Un solo cálculo.** La pantalla, el Excel, el PDF, el correo y el asistente leen de la misma fuente con los mismos filtros.
+4. **El núcleo pone lo común:** topes, plazo, nombre del archivo, control de permisos, registro, cola y envíos programados.
+5. **Los escritores de Excel y de PDF pasan al núcleo.** Formularios los sigue usando desde ahí, con su propio diálogo.
+6. **Un envío programado sale a su hora por `IMessageOutbox.Schedule`** ([ADR 0050](0050-rabbitmq-y-calendario-por-eventos.md)), sin
+   consultas en reposo ([ADR 0049](0049-cero-consultas-de-descubrimiento-en-reposo.md)). Antes de salir vuelve a comprobar el permiso de
+   quien lo programó.
+
+## Consecuencias
+
+- Un reporte nuevo es una clase en su módulo y una ficha en el front. Exportar y enviar no se programan de nuevo.
+- La ficha del front y la del servidor tienen que coincidir. Se comprueba con el contrato exportado, como el resto de los DTO.
+- Mover los escritores toca Formularios. Va primero y solo, sin cambiar lo que exporta.
+- Quien puede exportar un reporte puede mandarlo afuera. Por eso exportar es un permiso aparte de ver.
+
+## Alternativas descartadas
+
+- **Un botón de exportar en cada pantalla.** Es lo de hoy. Cada una repite el diálogo, los topes y el nombre.
+- **Armar el archivo en el navegador.** No sirve para un envío programado, y exporta sólo la página que se ve.
+- **Que la empresa arme sus reportes sin programar.** Es el [ADR 0033](0033-motores-configurables-para-procesos.md), en propuesta. Esta
+  ficha puede ser su base, pero no lo necesita.
