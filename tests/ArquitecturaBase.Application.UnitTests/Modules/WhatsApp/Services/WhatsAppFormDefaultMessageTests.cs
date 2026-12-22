@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
@@ -29,6 +30,23 @@ public sealed class WhatsAppFormDefaultMessageTests
         Assert.True(sent.IsSuccess);
         Assert.Equal(expectedBody, sent.Value.Body);
         Assert.Equal(expectedBody, Assert.Single(fixture.Conversation.Outgoing).Body);
+    }
+
+    // IW2-B: the emoji of the form goes in front of its name, in the message and in the name the session keeps for the reminders.
+    [Theory]
+    [InlineData("es", "Completá el formulario «🌧️ Prueba renglones 1».", "🌧️ Prueba renglones 1")]
+    [InlineData("en", "Complete the form “🌧️ Rows test 1”.", "🌧️ Rows test 1")]
+    public async Task A_form_with_an_emoji_is_named_with_it(string culture, string expectedBody, string expectedName)
+    {
+        var fixture = await RecipientAsync(culture);
+        var form = Form(true, culture, fixture) with { Icon = "🌧️" };
+        fixture.Forms.Prefill = fixture.Forms.Prefill.Value with { Form = form };
+
+        var sent = await SendAsync(fixture, form, null);
+
+        Assert.True(sent.IsSuccess);
+        Assert.Equal(expectedBody, Assert.Single(fixture.Conversation.Outgoing).Body);
+        Assert.Contains(JsonSerializer.Serialize(expectedName), Assert.Single(fixture.Sessions.Rows).NameJson, StringComparison.Ordinal);
     }
 
     [Fact]

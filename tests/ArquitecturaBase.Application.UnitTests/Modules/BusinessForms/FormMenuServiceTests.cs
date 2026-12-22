@@ -23,14 +23,14 @@ public sealed class FormMenuServiceTests
         Assert.False(menu.CanManage);
         Assert.Equal(["Facturación", "Repartos"], menu.Menus.Select(section => section.Name));
         var deliveries = menu.Menus[1];
-        Assert.Equal((fixture.Deliveries.Id, "truck", 1L, 0), (deliveries.FolderId, deliveries.Icon, deliveries.Revision, deliveries.CatalogCount));
+        Assert.Equal((fixture.Deliveries.Id, "🚚", 1L, 0), (deliveries.FolderId, deliveries.Icon, deliveries.Revision, deliveries.CatalogCount));
         Assert.Equal(["Hoja de ruta"], deliveries.Forms.Select(form => form.Name));
         Assert.Equal(["Norte", "Sur"], deliveries.Groups.Select(group => group.Name));
         Assert.Equal(["Carga en ruta", "Entrega"], deliveries.Groups[0].Forms.Select(form => form.Name));
         Assert.Equal(["Entrega"], deliveries.Groups[1].Forms.Select(form => form.Name));
         Assert.Equal((fixture.North.Id, 1L), (deliveries.Groups[0].FolderId, deliveries.Groups[0].Revision));
         var billing = menu.Menus[0];
-        Assert.Equal(("receipt", 0), (billing.Icon, billing.CatalogCount));
+        Assert.Equal(("🧾", 0), (billing.Icon, billing.CatalogCount));
         Assert.Empty(billing.Forms);
         Assert.Equal(["Notas"], billing.Groups.Select(group => group.Name));
         Assert.Equal(["Factura", "Nota de crédito"], billing.Groups[0].Forms.Select(form => form.Name));
@@ -47,7 +47,7 @@ public sealed class FormMenuServiceTests
         Assert.True(menu.CanManage);
         Assert.Equal(["Compras", "Facturación", "Repartos"], menu.Menus.Select(section => section.Name));
         var purchases = menu.Menus[0];
-        Assert.Equal(("package", 0), (purchases.Icon, purchases.CatalogCount));
+        Assert.Equal(("📦", 0), (purchases.Icon, purchases.CatalogCount));
         Assert.Empty(purchases.Forms);
         Assert.Empty(purchases.Groups);
         var billing = menu.Menus[1];
@@ -91,13 +91,13 @@ public sealed class FormMenuServiceTests
         public FormMenuArrangement(params string[] permissions)
         {
             Fixture = new FormFolderFixture(permissions);
-            Deliveries = Fixture.Arrange("Repartos", icon: "truck");
+            Deliveries = Fixture.Arrange("Repartos", icon: "🚚");
             North = Fixture.Arrange("Norte", Deliveries);
             var south = Fixture.Arrange("Sur", Deliveries);
             var empty = Fixture.Arrange("Vacío", Deliveries);
-            var billing = Fixture.Arrange("Facturación", icon: "receipt");
+            var billing = Fixture.Arrange("Facturación", icon: "🧾");
             var notes = Fixture.Arrange("Notas", billing);
-            Fixture.Arrange("Compras", icon: "package");
+            Fixture.Arrange("Compras", icon: "📦");
             var delivery = Form("Entrega");
             var invoice = Form("Factura");
             var shared = Guid.NewGuid();

@@ -58,7 +58,7 @@ internal sealed partial class WhatsAppFormSendService(
         // The approved template supplies its own body. Otherwise the operator's message or the form's default applies.
         var culture = context.Binding.Culture;
         var body = template?.Body ?? (string.IsNullOrWhiteSpace(request.Message)
-            ? DisplayNumbers.Format(culture, FlowTexts.Get("CompleteForm", culture), context.Form.Name[culture])
+            ? DisplayNumbers.Format(culture, FlowTexts.Get("CompleteForm", culture), context.Form.Title(culture))
             : request.Message.Trim());
 
         return await unitOfWork.ExecuteInTransactionAsync(async ct =>
@@ -88,7 +88,7 @@ internal sealed partial class WhatsAppFormSendService(
             sessions.Add(session);
             // W1-A: a form with a location question opens with the location request, and its Flow waits for the location.
             var opened = template is null
-                ? WhatsAppFlowLocationPolicy.Open(context.Projection, session, Actor, request.RequestId, body, context.Form.Name[culture], issue.CreatedAtUtc)
+                ? WhatsAppFlowLocationPolicy.Open(context.Projection, session, Actor, request.RequestId, body, context.Form.Title(culture), issue.CreatedAtUtc)
                 : WhatsAppFlowLocationPolicy.OpenTemplate(session, Actor, request.RequestId, body, issue.CreatedAtUtc);
             foreach (var outgoing in opened) conversations.Add(outgoing);
             return Result.Success(WhatsAppOutgoingPresentationPolicy.Map(opened[0], session));

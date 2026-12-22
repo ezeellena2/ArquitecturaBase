@@ -72,7 +72,7 @@ internal sealed class WhatsAppAssistantLoadAcceptancePolicy(WhatsAppFormSendPoli
                 Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)), content, row.ContentExpiresAtUtc, prefill.Catalogs, send.ExpiresAtUtc);
             // After the notice and in the order of the spreadsheet: one microsecond apart, the precision of the database.
             var opened = WhatsAppFlowLocationPolicy.OpenAssistant(send.Context.Projection, issue.Session, reference.RequestId, loads[index].Body,
-                prefill.Form.Name[prefill.Culture], nowUtc.AddTicks(10 * (index + 1)), contact.LinkRevision, waId, row.ModeRevision);
+                send.Context.Form.Title(prefill.Culture), nowUtc.AddTicks(10 * (index + 1)), contact.LinkRevision, waId, row.ModeRevision);
             // After the checks above these cannot fail; if one did, it is a bug and the whole unit of work rolls back.
             if (opened.Where(message => message.Kind == WhatsAppOutgoingMessageKind.Flow).Any(message => !message.AttachFooter(loads[index].Footer))
                 || !reference.Ready(terminal.ProposalId, prefill.Form.DefinitionId, nowUtc) || !reference.Accept(opened[0].Id, fingerprint, null, nowUtc))

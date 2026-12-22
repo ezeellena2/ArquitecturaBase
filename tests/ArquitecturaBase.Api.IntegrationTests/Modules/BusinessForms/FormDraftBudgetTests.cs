@@ -62,8 +62,9 @@ public sealed partial class FormDraftEndpointsTests
         // of the side menu (CM1 to CM6) leave one more, and Configuración › Formularios (RC4-A) adds two: reading and saving it.
         // BC1-A adds catalog deletion. EC-4 adds paginated form choices for folders and filter options without counts.
         // EC-7 adds per-question condition choice pages and the separate total of missing person data. AB-362 adds the sample
-        // people of a Filters catalog, a page at a time and apart from its columns.
-        Assert.Equal(133, paths.EnumerateObject().Where(path => path.Name.StartsWith("/api/forms/", StringComparison.Ordinal))
+        // people of a Filters catalog, a page at a time and apart from its columns. The emojis (IW1-B) add two: the one of a form
+        // and the one of a catalog.
+        Assert.Equal(135, paths.EnumerateObject().Where(path => path.Name.StartsWith("/api/forms/", StringComparison.Ordinal))
             .Sum(path => path.Value.EnumerateObject().Count(operation => operation.Name is "get" or "post" or "put" or "delete")));
         foreach (var (path, method) in new[] { ("/api/forms/folders/form-choices", "get"), ("/api/forms/catalog-filter-samples", "get"),
             ("/api/forms/definitions/{id}/records/filter-options/search", "post"),

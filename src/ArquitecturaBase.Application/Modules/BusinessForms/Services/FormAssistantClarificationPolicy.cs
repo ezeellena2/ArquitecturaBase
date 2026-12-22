@@ -42,7 +42,8 @@ internal sealed class FormAssistantClarificationPolicy(FormAssistantCandidatePol
                     forSending: request.ForSending || request.RequiresChannelForm);
             if (current.IsFailure) return current.Error;
             choices.Add(new(row.DefinitionId, row.VersionId,
-                FormAssistantCandidatePolicy.Text(current.Value.Form.Name, current.Value.Culture, current.Value.OriginalCulture), row.DefinitionRevision));
+                StructuredFormTitle.With(row.Icon, FormAssistantCandidatePolicy.Text(current.Value.Form.Name, current.Value.Culture, current.Value.OriginalCulture)),
+                row.DefinitionRevision));
             if (request.SelectedDefinitionId == row.DefinitionId)
             {
                 var culture = current.Value.Culture;

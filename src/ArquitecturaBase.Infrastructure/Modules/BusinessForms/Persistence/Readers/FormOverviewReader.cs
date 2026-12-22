@@ -29,7 +29,7 @@ internal sealed class FormOverviewReader(ApplicationDbContext db) : IFormOvervie
         return new(new(page.Items.Select(row => new FormOverviewFormResponse(row.Id, row.Name, row.Prefix,
             row.DeactivatedAtUtc, row.PendingApprovalCount, row.ResponseCount,
             row.LastRecordId is { } id ? new(id, row.Prefix + "-" + row.LastNumber!.Value.ToString("D6", CultureInfo.InvariantCulture),
-                row.LastSubmittedAtUtc!.Value, row.LastState!.Value.ToString()) : null)).ToArray(), page.Page, page.PageSize, page.TotalCount), counts);
+                row.LastSubmittedAtUtc!.Value, row.LastState!.Value.ToString()) : null, row.Icon)).ToArray(), page.Page, page.PageSize, page.TotalCount), counts);
     }
 
     private IQueryable<OverviewRow> Query(Guid actorUserId, ListFormOverviewRequest request, string culture,
@@ -58,6 +58,7 @@ internal sealed class FormOverviewReader(ApplicationDbContext db) : IFormOvervie
                   Id = form.Id,
                   Name = form.Name,
                   Prefix = form.Prefix,
+                  Icon = form.Icon,
                   DeactivatedAtUtc = form.DeactivatedAtUtc,
                   PendingApprovalCount = canDecide ? awaiting.Count(task => task.DefinitionId == form.Id) : null,
                   ResponseCount = visible.LongCount(record => record.DefinitionId == form.Id),
@@ -72,6 +73,7 @@ internal sealed class FormOverviewReader(ApplicationDbContext db) : IFormOvervie
                   Id = form.Id,
                   Name = form.Name,
                   Prefix = form.Prefix,
+                  Icon = form.Icon,
                   DeactivatedAtUtc = form.DeactivatedAtUtc,
                   PendingApprovalCount = canDecide ? awaiting.Count(task => task.DefinitionId == form.Id) : null,
                   ResponseCount = null,
@@ -108,6 +110,7 @@ internal sealed class FormOverviewReader(ApplicationDbContext db) : IFormOvervie
         public Guid Id { get; init; }
         public string Name { get; init; } = "";
         public string Prefix { get; init; } = "";
+        public string? Icon { get; init; }
         public DateTime? DeactivatedAtUtc { get; init; }
         public int? PendingApprovalCount { get; init; }
         public long? ResponseCount { get; init; }

@@ -140,11 +140,11 @@ internal sealed partial class FormReceivedDocumentReplyPolicy(IFormReceivedDocum
             var forms = new List<StructuredDocumentFormChoice>();
             foreach (var candidate in prepared.Candidates)
                 if (await reader.FindActiveFormAsync(candidate.DefinitionId, ct) is { } form)
-                    forms.Add(new(form.DefinitionId, form.VersionId, FormDocumentFormPolicy.Name(form, culture)));
+                    forms.Add(new(form.DefinitionId, form.VersionId, FormDocumentFormPolicy.Title(form, culture)));
             return new(FormReceivedDocumentState.Proposed, null, prepared, false, new(null, StructuredDocumentReplyKind.Doubt) { Forms = forms });
         }
         var sendable = (await options.PrepareAsync(sender, culture, schema, row.Culture, ct, inspectOnly: true)).CanSend;
-        var choice = new StructuredDocumentFormChoice(row.DefinitionId, row.VersionId, FormDocumentFormPolicy.Name(row, culture));
+        var choice = new StructuredDocumentFormChoice(row.DefinitionId, row.VersionId, FormDocumentFormPolicy.Title(row, culture));
         return new(FormReceivedDocumentState.Proposed, null, prepared, !sendable,
             new(null, sendable ? StructuredDocumentReplyKind.Sure : StructuredDocumentReplyKind.NotSendable)
             {
@@ -164,8 +164,8 @@ internal sealed partial class FormReceivedDocumentReplyPolicy(IFormReceivedDocum
     // The forms with reading on the person can complete, by name: the list of «no lo reconoce».
     public async Task<IReadOnlyList<StructuredDocumentFormChoice>> FormsAsync(string culture, CancellationToken ct) =>
         (await reader.ListReadingFormsAsync(ct)).Where(row => row.ChannelForm && FormDocumentFormPolicy.Reading(row) is { Enabled: true })
-            .Select(row => new StructuredDocumentFormChoice(row.DefinitionId, row.VersionId, FormDocumentFormPolicy.Name(row, culture)))
-            .OrderBy(choice => choice.Name, StringComparer.Create(CultureInfo.GetCultureInfo(culture), true)).Take(MaxForms).ToArray();
+            .OrderBy(row => FormDocumentFormPolicy.Name(row, culture), StringComparer.Create(CultureInfo.GetCultureInfo(culture), true)).Take(MaxForms)
+            .Select(row => new StructuredDocumentFormChoice(row.DefinitionId, row.VersionId, FormDocumentFormPolicy.Title(row, culture))).ToArray();
 
     private static string? MissingRequired(FormDocumentPreparedCandidate candidate, FormVersionSchema schema, string culture) =>
         candidate.Values.Where(value => value.Value is null).Select(value => schema.Questions.SingleOrDefault(question => question.FieldId == value.FieldId))

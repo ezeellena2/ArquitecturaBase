@@ -83,6 +83,8 @@ AddBusinessFormCatalogResponseCounts (A5) crea en SQL (`FormCatalogResponseCount
 
 AddApplicationUserListingIndexes (EC-2) agrega los dos índices parciales filtrados por `NOT "IsDeleted"` en `AspNetUsers` (`IX_AspNetUsers_NotDeleted_CreatedAtUtc_Id` e `IX_AspNetUsers_NotDeleted_IsActive_CreatedAtUtc_Id`); 100 % aditiva, `Down` sólo los quita.
 
+AddFormIcons (IW1-B) suma `Icon` (nullable) a carpetas, formularios y catálogos, y pasa el dibujo de cada carpeta (`MenuIcon`) al emoji más parecido, con la tabla bajo lock. Es el primero de dos despliegues: `MenuIcon` queda hasta el siguiente ([pendiente](../../../../docs/plans/verificacion-y-produccion.md)). `Down` sólo quita las tres columnas. Lo prueba FormFolderMenuMigrationTests.
+
 ## Referencias
 
 - [Comandos y revisión obligatoria](../../../../docs/guides/migracion.md).

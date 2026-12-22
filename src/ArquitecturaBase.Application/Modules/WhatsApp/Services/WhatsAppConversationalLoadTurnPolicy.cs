@@ -97,7 +97,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         {
             if (payload.Intent == WhatsAppConversationalLoadIntents.RemoveFile)
             {
-                step = WhatsAppConversationalLoadFileStepPolicy.Remove(payload.File, made.Reading.Form, questions, visibleFiles, described,
+                step = WhatsAppConversationalLoadFileStepPolicy.Remove(payload.File, made.FormTitle, questions, visibleFiles, described,
                     load.Culture, zone);
                 if (step.Pending is null
                     && load.Pending is { Kind: WhatsAppConversationalLoadPendingKind.Room or WhatsAppConversationalLoadPendingKind.Replace,
@@ -131,7 +131,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
                 }
                 else
                 {
-                    step = WhatsAppConversationalLoadFileStepPolicy.Arrive(described[file.MessageId], made.Reading.Form, questions, visibleFiles,
+                    step = WhatsAppConversationalLoadFileStepPolicy.Arrive(described[file.MessageId], made.FormTitle, questions, visibleFiles,
                         described, load.Culture, zone);
                 }
             }
@@ -157,7 +157,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         // CC-D4 (decision of 2026-12-14): the words are repeated only when they are, as written, in what the person said.
         var literal = heard.Where(pair => said is not null && said.Contains(pair.Value, StringComparison.Ordinal)).Select(pair => pair.Key).ToHashSet();
         return new WhatsAppConversationalLoadTurnPlan(proposal.Id, payload, made, heard, literal, said)
-            { Form = made.Reading.Form, FileStep = step, Described = described, Gone = gone, TimeZoneId = zone };
+            { Form = made.FormTitle, FileStep = step, Described = described, Gone = gone, TimeZoneId = zone };
     }
 
     /// <summary>
@@ -187,13 +187,13 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             }
             else
             {
-                step = WhatsAppConversationalLoadFileStepPolicy.Arrive(described[file.MessageId], made.Reading.Form, questions, visibleFiles,
+                step = WhatsAppConversationalLoadFileStepPolicy.Arrive(described[file.MessageId], made.FormTitle, questions, visibleFiles,
                     described, load.Culture, zone);
             }
         }
         return new WhatsAppConversationalLoadTurnPlan(reference.RequestId, new(load.LoadId, load.Revision, WhatsAppConversationalLoadIntents.Change, []),
             made, new Dictionary<Guid, string>(), new HashSet<Guid>())
-            { Form = made.Reading.Form, FileStep = step, Described = described, Gone = gone, TimeZoneId = zone };
+            { Form = made.FormTitle, FileStep = step, Described = described, Gone = gone, TimeZoneId = zone };
     }
 
     // How the load's files, and the one that came, are named: by their messages, outside any unit of work.
@@ -268,7 +268,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         // What the person chose is what was written: the value goes without «(revisá)».
         return new WhatsAppConversationalLoadTurnPlan(reference.RequestId, new(load.LoadId, load.Revision, WhatsAppConversationalLoadIntents.Change, []),
             made, new Dictionary<Guid, string>(), new HashSet<Guid>(), made.Lines.FirstOrDefault(shown => shown.FieldId == line.FieldId)?.Display)
-            { Form = made.Reading.Form, FileStep = step, Described = described, Gone = gone, TimeZoneId = zone };
+            { Form = made.FormTitle, FileStep = step, Described = described, Gone = gone, TimeZoneId = zone };
     }
 
     /// <summary>Outside the unit of work, prepares what an outdated or changed <c>FORM_LOAD_ANSWER:</c> tap needs to answer accurately.</summary>
@@ -287,7 +287,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             var plan = made is null ? null : new WhatsAppConversationalLoadTurnPlan(reference.RequestId,
                 new(active.LoadId, active.Revision, WhatsAppConversationalLoadIntents.Confirm, []),
                 made, new Dictionary<Guid, string>(), new HashSet<Guid>())
-                { Form = made.Reading.Form, Described = described, TimeZoneId = zone };
+                { Form = made.FormTitle, Described = described, TimeZoneId = zone };
             return new(parsed ? tappedLoadId : null, tappedRevision, fieldHash, plan);
         }
         if (parsed && active.LoadId == tappedLoadId && active.Revision == tappedRevision && active.Pending is null
@@ -303,7 +303,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
                 var plan = new WhatsAppConversationalLoadTurnPlan(reference.RequestId,
                     new(active.LoadId, active.Revision, WhatsAppConversationalLoadIntents.Change, []),
                     made, new Dictionary<Guid, string>(), new HashSet<Guid>())
-                    { Form = made.Reading.Form, FileStep = step, Described = described, Gone = gone, TimeZoneId = zone };
+                    { Form = made.FormTitle, FileStep = step, Described = described, Gone = gone, TimeZoneId = zone };
                 return new(tappedLoadId, tappedRevision, fieldHash, plan);
             }
         }
@@ -327,7 +327,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         return new WhatsAppConversationalLoadTurnPlan(proposalId,
             new(active.LoadId, active.Revision, WhatsAppConversationalLoadIntents.OtherForm, []),
             made, new Dictionary<Guid, string>(), new HashSet<Guid>())
-            { Form = made.Reading.Form, FileStep = step, Described = described, Gone = gone, TimeZoneId = zone };
+            { Form = made.FormTitle, FileStep = step, Described = described, Gone = gone, TimeZoneId = zone };
     }
 
     // E5: what the tap on an option of what the revision asked about a file does; using what a file said takes its values as written.
@@ -350,7 +350,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             var visible = NormalizeFiles(keptFiles, WhatsAppConversationalLoadFileStepPolicy.Questions(refreshed));
             return new WhatsAppConversationalLoadTurnPlan(reference.RequestId, new(load.LoadId, load.Revision, WhatsAppConversationalLoadIntents.Change, []),
                 refreshed, new Dictionary<Guid, string>(), new HashSet<Guid>())
-                { Form = refreshed.Reading.Form, FileStep = new(visible, null, null, null), Described = described, Gone = gone, TimeZoneId = zone };
+                { Form = refreshed.FormTitle, FileStep = new(visible, null, null, null), Described = described, Gone = gone, TimeZoneId = zone };
         }
         if (pending.Kind == WhatsAppConversationalLoadPendingKind.Remove && !retained.Contains(pending.Choices[place]))
         {
@@ -359,9 +359,9 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             var visible = NormalizeFiles(keptFiles, WhatsAppConversationalLoadFileStepPolicy.Questions(refreshed));
             return new WhatsAppConversationalLoadTurnPlan(reference.RequestId, new(load.LoadId, load.Revision, WhatsAppConversationalLoadIntents.Change, []),
                 refreshed, new Dictionary<Guid, string>(), new HashSet<Guid>())
-                { Form = refreshed.Reading.Form, FileStep = new(visible, null, null, null), Described = described, Gone = gone, TimeZoneId = zone };
+                { Form = refreshed.FormTitle, FileStep = new(visible, null, null, null), Described = described, Gone = gone, TimeZoneId = zone };
         }
-        var step = WhatsAppConversationalLoadFileStepPolicy.Answer(pending, place, title, asked.Reading.Form, askedQuestions,
+        var step = WhatsAppConversationalLoadFileStepPolicy.Answer(pending, place, title, asked.FormTitle, askedQuestions,
             load.Files, described, load.Culture, zone);
         if (step is null) return WhatsAppAssistantErrors.StateConflict;
         var keptAfterStep = Reindex(step.Files.Where(file => retained.Contains(file.MessageId)));
@@ -372,7 +372,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         var normalizedFiles = NormalizeFiles(keptAfterStep, WhatsAppConversationalLoadFileStepPolicy.Questions(made));
         return new WhatsAppConversationalLoadTurnPlan(reference.RequestId, new(load.LoadId, load.Revision, WhatsAppConversationalLoadIntents.Change, []),
             made, new Dictionary<Guid, string>(), new HashSet<Guid>(), string.Join('\n', made.Lines.Select(line => line.Display)))
-            { Form = made.Reading.Form, FileStep = step with { Files = normalizedFiles, Use = null }, Described = described, Gone = gone, TimeZoneId = zone };
+            { Form = made.FormTitle, FileStep = step with { Files = normalizedFiles, Use = null }, Described = described, Gone = gone, TimeZoneId = zone };
     }
 
     /// <summary>An old button of a load's missing question: current question when option title changed, uncertain summary, finished text, or replaced.</summary>
@@ -466,8 +466,8 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         var load = WhatsAppConversationalLoad.Start(contact.Id, start.DefinitionId, start.VersionId, actor, contact.LinkRevision, start.Culture,
             nowUtc, (await outcomes.FindSettingsAsync(ct)).FlowSessionLifetimeHours);
         var plan = new WhatsAppConversationalLoadTurnPlan(start.ProposalId, new(load.Id, load.Revision, WhatsAppConversationalLoadIntents.Change, []),
-            start.Made, new Dictionary<Guid, string>(), new HashSet<Guid>(), start.Said) { Form = start.Made.Reading.Form };
-        var answered = await ProposeAsync(contact, row, load, plan, Text("LoadStart", load.Culture, start.Made.Reading.Form), start.DefinitionId, ct);
+            start.Made, new Dictionary<Guid, string>(), new HashSet<Guid>(), start.Said) { Form = start.Made.FormTitle };
+        var answered = await ProposeAsync(contact, row, load, plan, Text("LoadStart", load.Culture, start.Made.FormTitle), start.DefinitionId, ct);
         // Only a load whose answer goes starts: one that does not fit leaves nothing behind for the person who answers.
         if (answered == WhatsAppConversationalLoadTurnResult.Answered) conversations.Add(load);
         return answered;
@@ -486,7 +486,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             : await DescribeAsync(WhatsAppConversationalLoadRow.From(load), null, ct));
         var result = await ProposeAsync(contact, row, load, new WhatsAppConversationalLoadTurnPlan(proposalId,
             new(load.Id, load.Revision, WhatsAppConversationalLoadIntents.Change, []), made, new Dictionary<Guid, string>(), new HashSet<Guid>())
-            { Form = made.Reading.Form, Described = filesDescribed, TimeZoneId = timeZoneId }, Text("LoadVersionMoved", load.Culture), null, ct);
+            { Form = made.FormTitle, Described = filesDescribed, TimeZoneId = timeZoneId }, Text("LoadVersionMoved", load.Culture), null, ct);
         if (result == WhatsAppConversationalLoadTurnResult.Answered) load.ClearUnavailableReason();
         return result;
     }
@@ -570,7 +570,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         var missing = Missing(made, files);
         // «Confirmar» only when nothing required is missing, files included: what is missing is asked first.
         var summary = step?.Question is null && (missing.Count == 0 || load.ReceiptUncertain);
-        var form = made.Reading.Form;
+        var form = made.FormTitle;
         var lead = plan.Payload.Intent switch
         {
             WhatsAppConversationalLoadIntents.Unsure => Text(summary ? "LoadAskCancel" : "LoadAskCancelMissing", culture, form),

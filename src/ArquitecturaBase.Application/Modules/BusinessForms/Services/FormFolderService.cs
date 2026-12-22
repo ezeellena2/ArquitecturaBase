@@ -69,8 +69,7 @@ internal sealed class FormFolderService(ICurrentUser currentUser, IPermissionSer
                 await repository.LockAsync(inner);
                 if (!await CanManageAsync(actor, inner)) return FormDefinitionErrors.Forbidden;
                 var folders = await TreeAsync(inner);
-                var icon = request.ParentId is null ? request.Icon ?? BusinessFormFolder.FirstFreeIcon(folders) : request.Icon;
-                var created = BusinessFormFolder.Create(request.ParentId, request.Name, icon);
+                var created = BusinessFormFolder.Create(request.ParentId, request.Name, request.Icon);
                 if (created.IsFailure) return Field(created.Error);
                 var placement = FormFolderTree.CheckPlacement(null, request.ParentId, created.Value.NormalizedName, Nodes(folders));
                 if (placement.IsFailure) return Placement(placement.Error);
@@ -95,9 +94,7 @@ internal sealed class FormFolderService(ICurrentUser currentUser, IPermissionSer
                 if (folder.CheckRevision(request.ExpectedRevision!.Value) is { IsFailure: true } stale) return stale.Error;
                 var placement = FormFolderTree.CheckPlacement(id, request.ParentId, BusinessFormFolder.NormalizeName(request.Name!.Trim()), Nodes(folders));
                 if (placement.IsFailure) return Placement(placement.Error);
-                // A menu keeps the icon it shows unless another comes; a subfolder that goes up takes the first free one, not one it hid.
-                var icon = request.ParentId is null ? request.Icon ?? folder.ShownIcon ?? BusinessFormFolder.FirstFreeIcon(folders) : request.Icon;
-                var updated = folder.Update(request.ExpectedRevision.Value, request.Name, request.ParentId, icon);
+                var updated = folder.Update(request.ExpectedRevision.Value, request.Name, request.ParentId, request.Icon ?? folder.Icon);
                 return updated.IsFailure ? Field(updated.Error) : Response(folder);
             }, CommitPolicy.OnSuccess, cancellationToken);
         });
@@ -215,9 +212,9 @@ internal sealed class FormFolderService(ICurrentUser currentUser, IPermissionSer
 
     private static FormFolderResponse Response(BusinessFormFolder folder) => new(folder.Id, folder.ParentId, folder.Name, folder.Revision, folder.ShownIcon);
 
-    private static FormFolderResponse Response(FormFolderRow folder) => new(folder.Id, folder.ParentId, folder.Name, folder.Revision, folder.MenuIcon);
+    private static FormFolderResponse Response(FormFolderRow folder) => new(folder.Id, folder.ParentId, folder.Name, folder.Revision, folder.Icon);
 
-    // The writes see the tree the reader shows: two levels, with the icons they show, whatever the previous version left below.
+    // The writes see the tree the reader shows: two levels, whatever the previous version left below.
     private async Task<IReadOnlyList<BusinessFormFolder>> TreeAsync(CancellationToken cancellationToken) =>
         BusinessFormFolder.TwoLevels(await repository.ListAsync(cancellationToken));
 

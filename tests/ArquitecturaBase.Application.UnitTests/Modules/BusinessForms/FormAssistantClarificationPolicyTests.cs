@@ -22,6 +22,15 @@ public sealed partial class FormAssistantClarificationPolicyTests
         Assert.Equal(f.Inner.Rows.Select(row => row.VersionId), result.Value.Choices.Select(choice => choice.VersionId));
         Assert.Empty(f.Inner.Catalog.Locks);
     }
+    [Fact]
+    public async Task A_form_with_an_emoji_is_offered_with_it_in_front_of_its_name()
+    {
+        var f = new FormAssistantClarificationFixture();
+        f.Inner.Rows[0] = f.Inner.Rows[0] with { Icon = "🌧️" };
+        var result = await f.Policy.ValidateAsync(new(f.Inner.UserId, "es", f.Proposal()), Ct);
+        Assert.Equal("🌧️ Personas", result.Value.Choices[0].Label);
+        Assert.DoesNotContain("🌧️", result.Value.Choices[1].Label, StringComparison.Ordinal);
+    }
     [Theory]
     [InlineData("id")]
     [InlineData("turn")]

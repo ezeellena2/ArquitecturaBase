@@ -60,6 +60,7 @@ internal sealed class FormCatalogImportRecorder(IFormCatalogRepository repositor
             catalog.OriginalCulture, catalog.Kind.ToString(), catalog.Revision, catalog.IsActive, recorded.Value.Items.Count, null, null,
             ValueType: catalog.ValueType.ToString())
         {
+            Icon = catalog.Icon,
             Deletion = FormCatalogDeletionPolicy.Describe(catalog.Kind.ToString(), catalog.ProposalState, catalog.Revision,
                 recorded.Value.Items.Count, uses, Culture(), canReadForms, canReadRecords, canReadPersonAttributes),
         };

@@ -1590,38 +1590,45 @@ Lo de abajo es lo programado.
 
 - **Tope (F47).** Hasta 500 carpetas: crear otra da `Forms.Folder.TooMany` (400).
 - **Sólo ordenan.** No dan ni quitan acceso, y no hay permisos nuevos. Dos niveles (CM1 a CM6): una carpeta del primer
-  nivel es un menú y lleva siempre uno de los íconos de `BusinessFormFolder.MenuIcons`; una subcarpeta es un grupo de su
-  panel y no lleva ninguno (`Forms.Folder.IconInvalid`). Desde IC2-A (2026-12-21) son 204, por rubros, con nombres propios de
-  hasta 16 caracteres que el front dibuja con lucide (`shared/ui/menuIcons`, en el mismo orden). Los doce de CM1 (`folder,
-  truck, package, receipt, users, calendar, clipboard, chart, wrench, store, leaf, file`) van primero y en su orden, porque
-  una carpeta nueva toma el primero libre. Sumar uno es agregarlo a las dos listas, sin migración.
+  nivel es un menú y una subcarpeta es un grupo de su panel.
+- **Íconos (IW1-B a IW3-A, 2026-12-22).** Carpetas, subcarpetas, formularios y catálogos llevan un emoji, el mismo en la app
+  y en WhatsApp. Reemplaza los 204 dibujos de IC2-A.
+  - **La regla** es `FormIcon`: un solo emoji, de hasta 32 caracteres. Otra cosa da `Forms.Folder.IconInvalid` o
+    `Forms.Icon.Invalid` (400 en `icon`). El selector del front ofrece una lista; el back acepta cualquier emoji.
+  - **Sin emoji**, una carpeta muestra 📁 y un formulario o un catálogo, ninguno: su contrato omite `icon`.
+  - **Formularios y catálogos** lo guardan aparte, con `PUT api/forms/definitions/{id}/icon` y
+    `PUT api/forms/catalogs/{id}/icon` (`{ expectedIcon, icon }`, y nulo lo saca). Piden los permisos de guardar cada uno. Si
+    el que se leyó ya no está, 409 `Forms.Icon.Changed`. Rige al guardarse: no toca el borrador ni la revisión y no hay que
+    publicar.
+  - **En WhatsApp** va delante del nombre del formulario (`StructuredFormTitle`): el mensaje que lo acompaña, los botones y
+    la lista para elegirlo, la carga conversando, los documentos y las planillas. Los mensajes ya enviados conservan el que
+    tenían. El de un catálogo se ve sólo en la app, porque ningún mensaje nombra un catálogo.
+  - **`AddFormIcons`** le da a cada menú el emoji más parecido a su dibujo. `MenuIcon` queda para la versión anterior, sin
+    leerse ni escribirse, y se borra en el segundo despliegue.
+- **Reglas del árbol.**
   No hay tercer nivel y una carpeta con subcarpetas no entra en otra (`Forms.Folder.TooDeep`). El nombre (hasta 80
   caracteres) no se repite en una misma carpeta sin distinguir mayúsculas. Niveles, ciclos, nombres e íconos se revisan
   contra el árbol entero bajo el lock `forms:folders`, en una transacción por operación. Las tablas son `FormFolders` y
   `FormFolderMemberships` (migraciones `AddFormFolders` y `FoldersAsMenus`, que pasó lo de más abajo a la antecesora del
-  segundo nivel y le dio un ícono a cada carpeta del primero).
+  segundo nivel).
 - **Dos despliegues.** `FoldersAsMenus` es el primero: la versión anterior todavía lee y escribe `MenuPlacement`, así que la
   columna y su CHECK siguen, con sus valores y el default `None` para ésta, que ya no la escribe, y sólo se va el CHECK que
-  ataba el ícono al menú propio. Antes que nada toma el lock `forms:folders`, así lo que guarde la anterior mientras corre
-  el bundle espera al commit. Las subcarpetas conservan su ícono, que la anterior sigue mostrando como menú propio, y el Down
-  devuelve los menús según `MenuPlacement`, que el Up no toca. Hasta el segundo, lo que escriba la anterior se lee y se
-  escribe como dos niveles (`BusinessFormFolder.TwoLevels`): un menú sin ícono sale con `folder`, una subcarpeta con ícono
-  sale sin él (cambiarla se lo borra) y lo de más abajo del segundo nivel no sale en el árbol ni en el menú, ni lo que tiene
-  adentro, y responde 404 en todas las rutas. Guardar lo que se muestra no cambia nada, la que sube al primer nivel toma el
-  primero libre, y la altura y el tope no cuentan lo escondido; sólo la cuenta de borrar lo suma debajo de una carpeta,
-  porque el `DELETE` se lo lleva. El segundo, otra migración, vuelve a pasar lo de más abajo, recién ahí anula el ícono de
-  las subcarpetas, agrega el CHECK «primer nivel si y sólo si tiene ícono» y borra la columna con su CHECK; después se saca
+  ataba el dibujo al menú propio. Antes que nada toma el lock `forms:folders`, así lo que guarde la anterior mientras corre
+  el bundle espera al commit. El Down devuelve los menús según `MenuPlacement`, que el Up no toca. Hasta el segundo, lo que
+  escriba la anterior se lee y se escribe como dos niveles (`BusinessFormFolder.TwoLevels`): lo de más abajo del segundo
+  nivel no sale en el árbol ni en el menú, ni lo que tiene adentro, y responde 404 en todas las rutas. La altura y el tope
+  no cuentan lo escondido; sólo la cuenta de borrar lo suma debajo de una carpeta, porque el `DELETE` se lo lleva. El
+  segundo, otra migración, vuelve a pasar lo de más abajo y borra `MenuIcon` y `MenuPlacement` con su CHECK; después se saca
   esa tolerancia ([pendiente](../plans/verificacion-y-produccion.md)). Una clave del sistema puede perderse al plegar, si la
   antecesora del segundo nivel ya tenía una; después `FormSystemFolderLinker` crea o adopta por nombre una carpeta del primer
   nivel. Es raro: hacen falta carpetas del sistema anidadas a mano.
 - **El árbol.** `GET api/forms/folders?kind=forms|designs|catalogs` lee el árbol de un listado con el permiso de ese
   listado. Quien administra formularios o catálogos ve todas las carpetas, también las vacías (un catálogo se pone en
   cualquier carpeta que exista); los demás, sólo las que tienen algo visible para ellos, con sus madres. `canManage` es
-  `true` sólo con `formtemplates.manage`. Cada carpeta trae `icon`, que no es nulo sólo en el primer nivel.
-- **Administrar** (`formtemplates.manage`): `POST api/forms/folders` crea (en el primer nivel, con el `icon` que venga o el
-  primero de la lista que ningún menú usa; si se usaron todos, `folder`), `PUT api/forms/folders/{id}` renombra, mueve o
-  cambia el ícono (la que sube al primer nivel toma el que venga o el primero libre, la que queda arriba conserva el suyo si
-  no viene otro y la que entra en otra lo pierde), `GET api/forms/folders/{id}/deletion` cuenta subcarpetas, formularios y
+  `true` sólo con `formtemplates.manage`. Cada carpeta trae `icon`, el emoji que muestra.
+- **Administrar** (`formtemplates.manage`): `POST api/forms/folders` crea, con el `icon` que venga o 📁,
+  `PUT api/forms/folders/{id}` renombra, mueve o cambia el ícono (si no viene otro, conserva el suyo),
+  `GET api/forms/folders/{id}/deletion` cuenta subcarpetas, formularios y
   catálogos antes de borrar y `DELETE api/forms/folders/{id}` borra la carpeta con sus subcarpetas y sus membresías, nunca
   un formulario ni un catálogo. Renombrar, mover, cambiar el ícono y borrar llevan la revisión de la carpeta y responden
   409 `Forms.Folder.RevisionConflict`; guardar sin cambios no la sube.
@@ -1649,14 +1656,15 @@ Lo de abajo es lo programado.
   SQL antes de contar, ordenar y paginar, y un elemento aparece una sola vez. Un elemento borrado oculta sus membresías.
   Formularios (`api/forms/overview`) ya no recibe ninguno de los dos (CM3), y si llegan no filtra por ellos.
 - **El menú** (CM1 a CM6). `GET api/forms/menu` devuelve `{ canManage, menus }`: un menú por carpeta del primer nivel, con
-  su ícono, su revisión, los formularios activos que están directamente en ella y un grupo por subcarpeta (con su revisión)
+  su ícono, su revisión, los formularios activos que están directamente en ella (con su ícono, si tienen) y un grupo por
+  subcarpeta (con su ícono y su revisión)
   con los suyos, todo en orden alfabético. Lo lee cualquier cuenta activa: quien administra formularios ve todas las
   carpetas, también las vacías, todos los formularios activos y `catalogCount` (los catálogos de la carpeta y sus
   subcarpetas, sin repetir); quien puede abrir formularios (ver, aprobar o cargar respuestas) ve sólo los que puede abrir,
   sin grupos ni menús vacíos y con `catalogCount` en 0; a cualquier otra le llega vacío.
 - **Las carpetas del sistema.** `FormSystemFolderLinker` archiva lo que crea el sistema (los catálogos de ARCA, la copia de
   un estándar) en la carpeta que recuerda por su clave, aunque la hayan renombrado o movido; si la borraron, la crea otra
-  vez en el primer nivel, como un menú con el primer ícono libre, y adopta una del primer nivel con el mismo nombre y sin
+  vez en el primer nivel, como un menú con 📁, y adopta una del primer nivel con el mismo nombre y sin
   clave. Corre dentro de la
   transacción de quien lo llama y no tiene ruta propia.
 - **Fuera del alcance:** las carpetas no viajan a WhatsApp, al asistente ni a «Formularios que faltan».

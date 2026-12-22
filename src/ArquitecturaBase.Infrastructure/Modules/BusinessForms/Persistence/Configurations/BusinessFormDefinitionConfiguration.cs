@@ -15,6 +15,7 @@ internal sealed class BusinessFormDefinitionConfiguration : IEntityTypeConfigura
             table.HasCheckConstraint("CK_FormDefinitions_ChannelModes", "\"ChannelModes\" IS NULL OR \"ChannelModes\" BETWEEN 2 AND 3");
         });
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.Icon).HasMaxLength(FormIcon.MaxLength);
         builder.Property(x => x.DeactivatedAtUtc).IsRequired(false);
         builder.Property(x => x.DeactivatedBy).IsRequired(false);
         builder.Property(x => x.Name).HasMaxLength(120); builder.Property(x => x.Prefix).HasMaxLength(12);

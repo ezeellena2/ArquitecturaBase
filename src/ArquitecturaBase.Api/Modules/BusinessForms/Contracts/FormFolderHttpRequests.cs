@@ -3,9 +3,9 @@ using ArquitecturaBase.Application.Common.Pagination;
 
 namespace ArquitecturaBase.Api.Modules.BusinessForms.Contracts;
 
-// CP1-A, CP2-A, CP3-A and CM1 to CM6: the folders of forms and catalogs; a folder of the first level is a menu with an icon.
+// CP1-A, CP2-A, CP3-A and CM1 to CM6: the folders of forms and catalogs, each with its emoji (IW1-B).
 
-/// <summary>A new folder: at the first level, a menu with one of the menu icons (the first free one if none comes); below, without one.</summary>
+/// <summary>A new folder with its emoji or, if none comes, the default folder.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CreateFormFolderHttpRequest(Guid? ParentId, string? Name, string? Icon)
 {
@@ -13,8 +13,7 @@ public sealed record CreateFormFolderHttpRequest(Guid? ParentId, string? Name, s
 }
 
 /// <summary>
-/// Renames, moves and changes the icon of a folder. At the first level it keeps its icon if none comes (or takes the first free one if
-/// it was a subfolder); below, the icon comes empty.
+/// Renames, moves and changes the emoji of a folder, which keeps the one it had if none comes.
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record UpdateFormFolderHttpRequest(long? ExpectedRevision, string? Name, Guid? ParentId, string? Icon)

@@ -282,6 +282,7 @@ internal sealed class FormReceivedDocumentReader(ApplicationDbContext dbContext)
                 || (version.SealedChannelModes & FormChannelModes.ChannelForm) == FormChannelModes.ChannelForm))
         {
             VersionNumber = version.Number, SubmitLabelJson = version.SubmitLabelJson!, QuestionCount = version.QuestionCount!.Value,
+            Icon = definition.Icon,
         };
 
     private IQueryable<FormReceivedDocumentStoredRow> Rows(IQueryable<FormReceivedDocument> documents) => FormReceivedDocumentQuery.DetailRows(dbContext, documents);

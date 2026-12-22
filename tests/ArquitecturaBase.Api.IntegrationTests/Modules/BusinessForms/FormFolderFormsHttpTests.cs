@@ -17,7 +17,7 @@ public sealed partial class FormFolderHttpTests
     public async Task The_forms_of_a_folder_are_read_and_replaced_against_the_set_that_was_read()
     {
         using var manager = await OperatorAsync(P.Read, P.Manage, P.CatalogsRead, P.CatalogsManage);
-        var folder = await CreateAsync(manager, null, Unique("Compras"), "package");
+        var folder = await CreateAsync(manager, null, Unique("Compras"), "📦");
         var group = await CreateAsync(manager, folder.Id, "Insumos");
         var other = await CreateAsync(manager, null, Unique("Otra"));
         var actor = Actor(manager);

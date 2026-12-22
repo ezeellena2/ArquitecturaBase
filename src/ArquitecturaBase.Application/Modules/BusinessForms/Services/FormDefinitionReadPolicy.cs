@@ -40,7 +40,7 @@ internal sealed class FormDefinitionReadPolicy(IFormDefinitionReader reader, IFo
                 && FormChannelModePolicy.Requested(false, active.ChannelModes).HasFlag(FormChannelModes.ChannelForm)),
             new(row.CreatedAtUtc, row.ModifiedAtUtc, row.LastChangedAtUtc, row.Author), publication,
             FormDefinitionLifecyclePolicy.View(facts, state, nowUtc, canSave, canPublish, canReadRecords))
-        { CatalogNames = catalogNames is { Count: > 0 } ? catalogNames : null };
+        { CatalogNames = catalogNames is { Count: > 0 } ? catalogNames : null, Icon = row.Icon };
     }
     public async Task<Result<FormDefinitionsPageResponse>> ListAsync(ListFormDefinitionsRequest request, Guid actor, CancellationToken ct)
     {
@@ -69,7 +69,7 @@ internal sealed class FormDefinitionReadPolicy(IFormDefinitionReader reader, IFo
         return new FormDefinitionsPageResponse(page.Items.Where(row => facts.ContainsKey(row.Id)).Select(row => new FormDefinitionListResponse(row.Id, row.Name, row.Prefix,
             row.QuestionCount, row.ActiveVersionNumber, row.DisplayState, row.LastChangedAtUtc, row.LastChangedBy, canSave,
             FormDefinitionLifecyclePolicy.View(facts[row.Id], states.GetValueOrDefault(row.Id), nowUtc, canSave, canPublish, canReadRecords),
-            row.AppOnly ? true : null, decides ? row.PendingDecisionCount : null)).ToArray(), page.Page, page.PageSize, page.TotalCount,
+            row.AppOnly ? true : null, decides ? row.PendingDecisionCount : null, row.Icon)).ToArray(), page.Page, page.PageSize, page.TotalCount,
             decides ? deactivatedPending : null);
     }
     // The list sorts in SQL by what each column shows. Three columns show no datum it can sort by, and keep the usual order:

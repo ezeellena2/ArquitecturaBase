@@ -64,10 +64,10 @@ internal sealed class FormFolderFixture : IFormFolderRepository, IFormFolderRead
     public IFormMenuService Menu => _provider.GetRequiredService<IFormMenuService>();
     public FormSystemFolderLinker Linker => _provider.GetRequiredService<FormSystemFolderLinker>();
 
-    /// <summary>A folder of the menu with the icon asked or the first free one, or a subfolder of <paramref name="parent"/>.</summary>
+    /// <summary>A folder with the emoji asked, of the first level or inside <paramref name="parent"/>.</summary>
     public BusinessFormFolder Arrange(string name, BusinessFormFolder? parent = null, string? icon = null)
     {
-        var folder = BusinessFormFolder.Create(parent?.Id, name, parent is null ? icon ?? BusinessFormFolder.FirstFreeIcon(Folders) : null).Value;
+        var folder = BusinessFormFolder.Create(parent?.Id, name, icon).Value;
         Folders.Add(folder);
         return folder;
     }

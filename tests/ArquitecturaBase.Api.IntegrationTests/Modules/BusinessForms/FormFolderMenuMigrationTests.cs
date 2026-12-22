@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Authorization;
@@ -71,6 +70,8 @@ public sealed class FormFolderMenuMigrationTests(ApiFactory factory)
             var folders = await db.Set<BusinessFormFolder>().AsNoTracking().OrderBy(folder => folder.Id).ToListAsync(Ct);
             Assert.Equal([Archive, Deliveries, Old, North], folders.Select(folder => folder.Id));
             Assert.Equal(["folder", "truck", "leaf", null], folders.Select(folder => folder.MenuIcon));
+            // AddFormIcons gives every menu its emoji: «folder» is the default one, and a subfolder starts with it too.
+            Assert.Equal([null, "🚚", null, null], folders.Select(folder => folder.Icon));
             Assert.Equal([null, null, "test.keep", "test.own"], folders.Select(folder => folder.SystemKey));
             var memberships = await db.Set<BusinessFormFolderMembership>().AsNoTracking().ToListAsync(Ct);
             Assert.Equal(new[] { (Archive, Invoice), (Old, Invoice), (Old, Receipt), (Old, Taxes), (North, Route) }.Order(),
@@ -147,31 +148,30 @@ public sealed class FormFolderMenuMigrationTests(ApiFactory factory)
             Assert.Equal(HttpStatusCode.OK, treeResponse.StatusCode);
             var tree = (await treeResponse.ReadJsonAsync()).GetProperty("folders").EnumerateArray().ToDictionary(folder => folder.GetProperty("id").GetGuid());
             Assert.Equal(new[] { Archive, Deliveries, Old, North }.Order(), tree.Keys.Order());
-            Assert.Equal(("folder", "folder"), (tree[Archive].GetProperty("icon").GetString(), tree[Deliveries].GetProperty("icon").GetString()));
-            Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (tree[Old].GetProperty("icon").ValueKind, tree[North].GetProperty("icon").ValueKind));
+            Assert.Equal((FormIcon.Folder, FormIcon.Folder), (tree[Archive].GetProperty("icon").GetString(), tree[Deliveries].GetProperty("icon").GetString()));
+            Assert.Equal((FormIcon.Folder, FormIcon.Folder), (tree[Old].GetProperty("icon").GetString(), tree[North].GetProperty("icon").GetString()));
 
             using var menuResponse = await client.GetAsync("/api/forms/menu", Ct);
             Assert.Equal(HttpStatusCode.OK, menuResponse.StatusCode);
             var menus = (await menuResponse.ReadJsonAsync()).GetProperty("menus").EnumerateArray().ToArray();
             Assert.Equal([Archive, Deliveries], menus.Select(menu => menu.GetProperty("folderId").GetGuid()));
-            Assert.All(menus, menu => Assert.Equal("folder", menu.GetProperty("icon").GetString()));
+            Assert.All(menus, menu => Assert.Equal(FormIcon.Folder, menu.GetProperty("icon").GetString()));
             Assert.Equal([Old, North], menus.Select(menu => Assert.Single(menu.GetProperty("groups").EnumerateArray()).GetProperty("folderId").GetGuid()));
-            Assert.All(menus, menu => Assert.False(menu.GetProperty("groups")[0].TryGetProperty("icon", out _)));
+            Assert.All(menus, menu => Assert.Equal(FormIcon.Folder, menu.GetProperty("groups")[0].GetProperty("icon").GetString()));
             Assert.Equal([0, 0], menus.Select(menu => menu.GetProperty("catalogCount").GetInt32()));
 
-            // The writes see the same two levels. A new menu takes the first icon no menu shows, and the icon the subfolder hides does not
-            // count. Saving what a folder shows changes nothing, not even the revision.
+            // The writes see the same two levels. Saving what a folder shows changes nothing, not even the revision.
             using var created = await client.PostAsJsonAsync("/api/forms/folders", new { name = "Compras" }, Ct);
-            Assert.Equal("truck", (await created.ReadJsonAsync()).GetProperty("icon").GetString());
-            Assert.Equal(("folder", 1L), await SaveAsync(client, Archive, new { expectedRevision = 1, name = "Archivo" }));
-            Assert.Equal((null, 1L), await SaveAsync(client, Old, new { expectedRevision = 1, name = "Viejos", parentId = Archive }));
+            Assert.Equal(FormIcon.Folder, (await created.ReadJsonAsync()).GetProperty("icon").GetString());
+            Assert.Equal((FormIcon.Folder, 1L), await SaveAsync(client, Archive, new { expectedRevision = 1, name = "Archivo" }));
+            Assert.Equal((FormIcon.Folder, 1L), await SaveAsync(client, Old, new { expectedRevision = 1, name = "Viejos", parentId = Archive }));
             Assert.Equal([null, "truck"], await IconsAsync(db.Set<BusinessFormFolder>().Where(folder => folder.Id == Archive || folder.Id == Old)));
-            // The subfolder that goes up takes the first free icon, not the one it hid.
-            Assert.Equal(("package", 2L), await SaveAsync(client, Old, new { expectedRevision = 1, name = "Viejos" }));
+            // The subfolder that goes up keeps the emoji it shows.
+            Assert.Equal((FormIcon.Folder, 2L), await SaveAsync(client, Old, new { expectedRevision = 1, name = "Viejos" }));
 
             // A menu and a group with a hidden third level below are renamed and change their icon as any other folder.
-            Assert.Equal((null, 2L), await SaveAsync(client, North, new { expectedRevision = 1, name = "Zona norte", parentId = Deliveries }));
-            Assert.Equal(("chart", 2L), await SaveAsync(client, Deliveries, new { expectedRevision = 1, name = "Entregas", icon = "chart" }));
+            Assert.Equal((FormIcon.Folder, 2L), await SaveAsync(client, North, new { expectedRevision = 1, name = "Zona norte", parentId = Deliveries }));
+            Assert.Equal(("📊", 2L), await SaveAsync(client, Deliveries, new { expectedRevision = 1, name = "Entregas", icon = "📊" }));
 
             // The hidden folder is not found; counting what a delete takes counts it, with what it holds, since the delete takes it too.
             using var hiddenSave = await client.PutAsJsonAsync($"/api/forms/folders/{VeryOld}", new { expectedRevision = 1, name = "Muy viejos", parentId = North }, Ct);

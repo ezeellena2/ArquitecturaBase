@@ -38,7 +38,8 @@ internal sealed class FormMissingRequestReader(ApplicationDbContext dbContext) :
     public async Task<IReadOnlyList<FormAppOnlyRow>> ListAppOnlyFormsAsync(CancellationToken ct) =>
         await FormOfferableVersionQuery.Versions(dbContext).Where(version => version.AppOnly)
             .OrderBy(version => version.DefinitionId).Take(AppOnlyLimit)
-            .Select(version => new FormAppOnlyRow(version.DefinitionId,version.NameJson!,version.Culture!)).ToArrayAsync(ct);
+            .Select(version => new FormAppOnlyRow(version.DefinitionId,version.NameJson!,version.Culture!,
+                dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Icon).Single())).ToArrayAsync(ct);
 
     public async Task<MissingFormTopicsPageResponse> FindPageAsync(ListMissingFormTopicsRequest request,CancellationToken ct)
     {

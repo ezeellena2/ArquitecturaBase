@@ -58,7 +58,7 @@ internal sealed class FormReceivedDocumentSendPolicy(IFormReceivedDocumentReader
             ?? (image ? schema.Questions.FirstOrDefault(question => question.Files is { MaxFiles: >= 1 } && question.Repeated != true && question.Type == "document") : null);
         var selection = new StructuredFormSelectionRow(form.DefinitionId, form.VersionId, form.VersionNumber, form.Prefix,
             FormDraftPolicy.Read<Dictionary<string, string>>(form.NameJson), form.QuestionCount, FormDraftPolicy.Read<Dictionary<string, string>>(form.SubmitLabelJson),
-            schema.Questions.Any(question => question.Source?.Catalog is not null)) { DefinitionRevision = form.DefinitionRevision };
+            schema.Questions.Any(question => question.Source?.Catalog is not null)) { DefinitionRevision = form.DefinitionRevision, Icon = form.Icon };
         return new StructuredDocumentSendPreparation(StructuredDocumentSendState.Ready)
         {
             Prefill = new(selection, form.DefinitionRevision, fields, prepared.Catalogs, row.DocumentType ?? "", prepared.Culture ?? request.Culture),

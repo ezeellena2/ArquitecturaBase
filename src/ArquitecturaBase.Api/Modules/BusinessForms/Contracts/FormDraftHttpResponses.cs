@@ -17,4 +17,6 @@ public sealed record FormDefinitionDetailHttpResponse(FormDefinitionResponse Def
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>>? CatalogNames { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Icon { get; init; }
 }

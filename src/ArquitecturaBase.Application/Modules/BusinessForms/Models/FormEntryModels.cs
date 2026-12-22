@@ -170,6 +170,7 @@ public sealed record FormEntrySubmitResponse(Guid RecordId, string Number, strin
 public sealed record FormEntryDefinitionRow(Guid DefinitionId, string Prefix, Guid? ActiveVersionId, bool Deactivated, FormEntryVersionRow? Version)
 {
     public string OriginalCulture { get; init; } = "";
+    public string? Icon { get; init; }
     public string? StandardKey { get; init; }
     public string? StandardBindingsJson { get; init; }
     public override string ToString() => "FormEntryDefinitionRow { Content = [REDACTED] }";

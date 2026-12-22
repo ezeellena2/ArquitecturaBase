@@ -24,9 +24,9 @@ public sealed class FormSystemFolderLinkerTests
         }, CommitPolicy.OnSuccess, Ct);
         var folder = Assert.Single(fixture.Folders);
         Assert.Equal(("ARCA", "arca", (Guid?)null), (folder.Name, folder.SystemKey, folder.ParentId));
-        Assert.Equal("folder", folder.MenuIcon);
+        Assert.Null(folder.Icon);
         Assert.Single(fixture.Memberships);
-        Assert.True(folder.Update(1, "Impuestos", null, folder.MenuIcon).IsSuccess);
+        Assert.True(folder.Update(1, "Impuestos", null, folder.Icon).IsSuccess);
 
         await fixture.UnitOfWork.ExecuteInTransactionAsync(ct => fixture.Linker.FileAsync(FormFolderItemKind.Catalog, second, "arca", "ARCA", ct),
             CommitPolicy.OnSuccess, Ct);
@@ -61,17 +61,15 @@ public sealed class FormSystemFolderLinkerTests
     }
 
     [Fact]
-    public async Task A_new_system_folder_is_a_menu_with_the_first_free_icon()
+    public async Task A_new_system_folder_is_a_menu_with_the_default_folder()
     {
         using var fixture = new FormFolderFixture();
-        fixture.Arrange("Archivo", icon: "folder");
-        fixture.Arrange("Camiones", icon: "package");
 
         await fixture.UnitOfWork.ExecuteInTransactionAsync(ct => fixture.Linker.FileAsync(FormFolderItemKind.Catalog, Guid.NewGuid(), "arca", "ARCA", ct),
             CommitPolicy.OnSuccess, Ct);
 
         var folder = Assert.Single(fixture.Folders, value => value.SystemKey == "arca");
-        Assert.Equal(((Guid?)null, "truck"), (folder.ParentId, folder.MenuIcon));
+        Assert.Equal(((Guid?)null, FormIcon.Folder), (folder.ParentId, folder.ShownIcon));
     }
 
     [Fact]

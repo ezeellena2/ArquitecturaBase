@@ -35,7 +35,7 @@ internal sealed class WhatsAppConversationalLoadReadingPolicy(IStructuredConvers
 
     /// <summary>B3: the name of a load's form in its language, as Formularios reads the load; null when it cannot read it.</summary>
     public async Task<string?> NameAsync(WhatsAppConversationalLoadRow load, CancellationToken cancellationToken) =>
-        (await ProposeAsync(load, [], cancellationToken))?.Reading.Form;
+        (await ProposeAsync(load, [], cancellationToken))?.FormTitle;
 
     /// <summary>
     /// E5: how the load's files, and the one that came, are named, by message (a photo by its time, a document by its name), as the

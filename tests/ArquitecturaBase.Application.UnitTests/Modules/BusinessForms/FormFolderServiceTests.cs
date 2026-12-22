@@ -21,7 +21,7 @@ public sealed partial class FormFolderServiceTests
         var result = await fixture.Folder.CreateAsync(new(parent.Id, "  Notas de crédito ", null), Ct);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal((parent.Id, "Notas de crédito", 1L, (string?)null),
+        Assert.Equal((parent.Id, "Notas de crédito", 1L, FormIcon.Folder),
             (result.Value.ParentId, result.Value.Name, result.Value.Revision, result.Value.Icon));
         Assert.Equal((1, 1, 1), (fixture.UnitOfWork.Transactions, fixture.UnitOfWork.Commits, fixture.Locks));
         Assert.Contains(fixture.Folders, folder => folder.Id == result.Value.Id);
@@ -43,24 +43,21 @@ public sealed partial class FormFolderServiceTests
     }
 
     [Fact]
-    public async Task A_menu_takes_the_icon_it_asks_for_or_the_first_free_one_and_a_subfolder_none()
+    public async Task A_folder_of_any_level_takes_the_emoji_it_asks_for_or_the_default_folder()
     {
         using var fixture = new FormFolderFixture(P.Manage);
-        fixture.Arrange("Archivo", icon: "folder");
-        fixture.Arrange("Camiones", icon: "truck");
 
-        var first = await fixture.Folder.CreateAsync(new(null, "Compras", null), Ct);
-        var chosen = await fixture.Folder.CreateAsync(new(null, "Campo", "leaf"), Ct);
-        var next = await fixture.Folder.CreateAsync(new(null, "Facturación", null), Ct);
-        var group = await fixture.Folder.CreateAsync(new(first.Value.Id, "Insumos", null), Ct);
+        var plain = await fixture.Folder.CreateAsync(new(null, "Compras", null), Ct);
+        var chosen = await fixture.Folder.CreateAsync(new(null, "Campo", "🌾"), Ct);
+        var group = await fixture.Folder.CreateAsync(new(plain.Value.Id, "Insumos", "📦"), Ct);
 
-        Assert.Equal(("package", "leaf", "receipt", (string?)null), (first.Value.Icon, chosen.Value.Icon, next.Value.Icon, group.Value.Icon));
-        foreach (var (parentId, icon) in new[] { ((Guid?)null, "rocket"), (first.Value.Id, "truck") })
+        Assert.Equal((FormIcon.Folder, "🌾", "📦"), (plain.Value.Icon, chosen.Value.Icon, group.Value.Icon));
+        foreach (var parentId in new[] { (Guid?)null, plain.Value.Id })
         {
-            var invalid = Assert.IsType<ValidationError>((await fixture.Folder.CreateAsync(new(parentId, "Otra", icon), Ct)).Error);
+            var invalid = Assert.IsType<ValidationError>((await fixture.Folder.CreateAsync(new(parentId, "Otra", "truck"), Ct)).Error);
             Assert.Equal((FormFolderErrors.IconInvalid.Code, true), (invalid.Code, invalid.Errors.ContainsKey("icon")));
         }
-        Assert.Equal(4, fixture.UnitOfWork.Commits);
+        Assert.Equal(3, fixture.UnitOfWork.Commits);
     }
 
     [Fact]
@@ -113,42 +110,26 @@ public sealed partial class FormFolderServiceTests
     }
 
     [Fact]
-    public async Task A_folder_that_goes_up_takes_the_icon_asked_or_the_first_free_and_one_that_goes_down_loses_it()
+    public async Task A_folder_keeps_its_emoji_when_it_moves_or_none_comes_and_an_unchanged_save_keeps_the_revision()
     {
         using var fixture = new FormFolderFixture(P.Manage);
-        var deliveries = fixture.Arrange("Repartos", icon: "folder");
-        var north = fixture.Arrange("Norte", deliveries);
-        var south = fixture.Arrange("Sur", deliveries);
-        var billing = fixture.Arrange("Facturación", icon: "receipt");
+        var deliveries = fixture.Arrange("Repartos", icon: "🚚");
+        var north = fixture.Arrange("Norte", deliveries, "🧭");
 
         var up = await fixture.Folder.UpdateAsync(north.Id, new(1, "Norte", null, null), Ct);
-        var chosen = await fixture.Folder.UpdateAsync(south.Id, new(1, "Sur", null, "leaf"), Ct);
-        var down = await fixture.Folder.UpdateAsync(billing.Id, new(1, "Facturación", deliveries.Id, null), Ct);
+        Assert.Equal(((Guid?)null, "🧭", 2L), (up.Value.ParentId, up.Value.Icon, up.Value.Revision));
+        var down = await fixture.Folder.UpdateAsync(north.Id, new(2, "Norte", deliveries.Id, "📍"), Ct);
+        Assert.Equal((deliveries.Id, "📍", 3L), (down.Value.ParentId, down.Value.Icon, down.Value.Revision));
 
-        Assert.Equal(((Guid?)null, "truck", 2L), (up.Value.ParentId, up.Value.Icon, up.Value.Revision));
-        Assert.Equal("leaf", chosen.Value.Icon);
-        Assert.Equal((deliveries.Id, (string?)null), (down.Value.ParentId, down.Value.Icon));
-        var invalid = Assert.IsType<ValidationError>((await fixture.Folder.UpdateAsync(north.Id, new(2, "Norte", deliveries.Id, "truck"), Ct)).Error);
+        var unchanged = await fixture.Folder.UpdateAsync(deliveries.Id, new(1, "Repartos", null, null), Ct);
+        var same = await fixture.Folder.UpdateAsync(deliveries.Id, new(1, "Repartos", null, "🚚"), Ct);
+        Assert.Equal(("🚚", 1L, 1L), (unchanged.Value.Icon, unchanged.Value.Revision, same.Value.Revision));
+        var invalid = Assert.IsType<ValidationError>((await fixture.Folder.UpdateAsync(deliveries.Id, new(1, "Repartos", null, "truck"), Ct)).Error);
         Assert.Equal((FormFolderErrors.IconInvalid.Code, true), (invalid.Code, invalid.Errors.ContainsKey("icon")));
-        Assert.Equal(("truck", (Guid?)null, 2L), (north.MenuIcon, north.ParentId, north.Revision));
-        Assert.Equal(3, fixture.UnitOfWork.Commits);
-    }
 
-    [Fact]
-    public async Task A_menu_keeps_its_icon_when_none_comes_and_an_unchanged_save_keeps_the_revision()
-    {
-        using var fixture = new FormFolderFixture(P.Manage);
-        var folder = fixture.Arrange("Repartos", icon: "truck");
-
-        var unchanged = await fixture.Folder.UpdateAsync(folder.Id, new(1, "Repartos", null, null), Ct);
-        var same = await fixture.Folder.UpdateAsync(folder.Id, new(1, "Repartos", null, "truck"), Ct);
-        Assert.Equal(("truck", 1L), (unchanged.Value.Icon, unchanged.Value.Revision));
-        Assert.Equal(1L, same.Value.Revision);
-
-        var icon = await fixture.Folder.UpdateAsync(folder.Id, new(1, "Repartos", null, "package"), Ct);
-
-        Assert.Equal(("package", 2L), (icon.Value.Icon, icon.Value.Revision));
-        Assert.Equal(FormFolderErrors.RevisionConflict, (await fixture.Folder.UpdateAsync(folder.Id, new(1, "Repartos", null, "chart"), Ct)).Error);
+        var icon = await fixture.Folder.UpdateAsync(deliveries.Id, new(1, "Repartos", null, "📦"), Ct);
+        Assert.Equal(("📦", 2L), (icon.Value.Icon, icon.Value.Revision));
+        Assert.Equal(FormFolderErrors.RevisionConflict, (await fixture.Folder.UpdateAsync(deliveries.Id, new(1, "Repartos", null, "📊"), Ct)).Error);
     }
 
     // Until the second deployment of FoldersAsMenus the previous version may still write below the second level: the writes see the two
@@ -157,15 +138,15 @@ public sealed partial class FormFolderServiceTests
     public async Task A_menu_and_a_group_with_a_hidden_third_level_change_as_any_other_and_the_hidden_folder_is_not_found()
     {
         using var fixture = new FormFolderFixture(P.Manage);
-        var menu = fixture.Arrange("Repartos", icon: "truck");
+        var menu = fixture.Arrange("Repartos", icon: "🚚");
         var group = fixture.Arrange("Norte", menu);
         var hidden = fixture.Arrange("Nivel 3", group);
 
-        var renamedMenu = await fixture.Folder.UpdateAsync(menu.Id, new(1, "Entregas", null, "package"), Ct);
+        var renamedMenu = await fixture.Folder.UpdateAsync(menu.Id, new(1, "Entregas", null, "📦"), Ct);
         var renamedGroup = await fixture.Folder.UpdateAsync(group.Id, new(1, "Zona norte", menu.Id, null), Ct);
 
-        Assert.Equal(("Entregas", "package", 2L), (renamedMenu.Value.Name, renamedMenu.Value.Icon, renamedMenu.Value.Revision));
-        Assert.Equal(("Zona norte", (string?)null, 2L), (renamedGroup.Value.Name, renamedGroup.Value.Icon, renamedGroup.Value.Revision));
+        Assert.Equal(("Entregas", "📦", 2L), (renamedMenu.Value.Name, renamedMenu.Value.Icon, renamedMenu.Value.Revision));
+        Assert.Equal(("Zona norte", FormIcon.Folder, 2L), (renamedGroup.Value.Name, renamedGroup.Value.Icon, renamedGroup.Value.Revision));
         Assert.Equal(FormFolderErrors.NotFound, (await fixture.Folder.UpdateAsync(hidden.Id, new(1, "Nivel 3", group.Id, null), Ct)).Error);
         Assert.Equal(FormFolderErrors.NotFound, (await fixture.Folder.DeleteAsync(hidden.Id, new(1), Ct)).Error);
         Assert.Equal(FormFolderErrors.NotFound, (await fixture.Folder.CreateAsync(new(hidden.Id, "Nivel 4", null), Ct)).Error);
@@ -216,8 +197,8 @@ public sealed partial class FormFolderServiceTests
         var reader = (await fixture.Folder.ListAsync(new("designs"), Ct)).Value;
         Assert.False(reader.CanManage);
         Assert.Equal(["facturación", "Notas"], reader.Folders.Select(folder => folder.Name));
-        Assert.Equal((billing.Id, (string?)null), (reader.Folders[1].ParentId, reader.Folders[1].Icon));
-        Assert.Equal(billing.MenuIcon, reader.Folders[0].Icon);
+        Assert.Equal((billing.Id, FormIcon.Folder), (reader.Folders[1].ParentId, reader.Folders[1].Icon));
+        Assert.Equal(billing.ShownIcon, reader.Folders[0].Icon);
 
         fixture.Permissions.Permissions[fixture.Actor] = [P.Read, P.Manage];
         var manager = (await fixture.Folder.ListAsync(new("designs"), Ct)).Value;

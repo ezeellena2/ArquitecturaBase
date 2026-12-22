@@ -63,6 +63,7 @@ internal sealed class FormSelectionReader(ApplicationDbContext dbContext) : IFor
         select new FormAssistantCandidateRow(definition.Id, version.Id, version.Number, definition.Prefix, version.NameJson!,
             version.SubmitLabelJson!, version.Culture!, version.QuestionCount!.Value, definition.Revision, definition.OfferWhen ?? "", version.SchemaJson)
         {
+            Icon = definition.Icon,
             Converses = (version.SealedChannelModes & FormChannelModes.Conversation) == FormChannelModes.Conversation,
             SendsChannelForm = !version.AppOnly && (version.SealedChannelModes == null
                 || (version.SealedChannelModes & FormChannelModes.ChannelForm) == FormChannelModes.ChannelForm),
@@ -72,7 +73,7 @@ internal sealed class FormSelectionReader(ApplicationDbContext dbContext) : IFor
         Sendable().Where(version => version.DefinitionId == definitionId && version.Id == versionId)
             .Select(version => new StructuredFormSelectionRow(version.DefinitionId, version.Id, version.Number,
                 dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Prefix).Single(),
-                ReadTexts(version.NameJson!), version.QuestionCount!.Value, ReadTexts(version.SubmitLabelJson!), HasCatalogs(version.SchemaJson), DependentQuestion(version.SchemaJson)) { DefinitionRevision = dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Revision).Single() })
+                ReadTexts(version.NameJson!), version.QuestionCount!.Value, ReadTexts(version.SubmitLabelJson!), HasCatalogs(version.SchemaJson), DependentQuestion(version.SchemaJson)) { Icon = dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Icon).Single(), DefinitionRevision = dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Revision).Single() })
             .SingleOrDefaultAsync(cancellationToken);
     public Task<StructuredFormSelectionRow?> FindPublishedAsync(Guid definitionId, Guid versionId, CancellationToken cancellationToken) =>
         Published().Where(version => !version.AppOnly && version.DefinitionId == definitionId && version.Id == versionId)
@@ -80,7 +81,7 @@ internal sealed class FormSelectionReader(ApplicationDbContext dbContext) : IFor
                 dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Prefix).Single(),
                 ReadTexts(version.NameJson!), version.QuestionCount!.Value, ReadTexts(version.SubmitLabelJson!), HasCatalogs(version.SchemaJson), DependentQuestion(version.SchemaJson))
             {
-                DefinitionRevision = dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Revision).Single(),
+                Icon = dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Icon).Single(), DefinitionRevision = dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Revision).Single(),
                 Converses = (version.SealedChannelModes & FormChannelModes.Conversation) == FormChannelModes.Conversation,
                 SendsChannelForm = !version.AppOnly && (version.SealedChannelModes == null
                     || (version.SealedChannelModes & FormChannelModes.ChannelForm) == FormChannelModes.ChannelForm),
@@ -106,7 +107,7 @@ internal sealed class FormSelectionReader(ApplicationDbContext dbContext) : IFor
         return query.ApplySort(SortDescriptor.Parse(request.Sort), sortable, new("name", false), version => version.Id)
             .Select(version => new StructuredFormSelectionRow(version.DefinitionId, version.Id, version.Number,
                 dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Prefix).Single(),
-                ReadTexts(version.NameJson!), version.QuestionCount!.Value, ReadTexts(version.SubmitLabelJson!), HasCatalogs(version.SchemaJson), DependentQuestion(version.SchemaJson)) { DefinitionRevision = dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Revision).Single() })
+                ReadTexts(version.NameJson!), version.QuestionCount!.Value, ReadTexts(version.SubmitLabelJson!), HasCatalogs(version.SchemaJson), DependentQuestion(version.SchemaJson)) { Icon = dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Icon).Single(), DefinitionRevision = dbContext.Set<BusinessFormDefinition>().Where(definition => definition.Id == version.DefinitionId).Select(definition => definition.Revision).Single() })
             .ToPagedResultAsync(request, cancellationToken);
     }
     private IQueryable<BusinessFormVersion> Active() => FormOfferableVersionQuery.ChannelVersions(dbContext);

@@ -48,7 +48,7 @@ internal sealed class WhatsAppAssistantAcceptancePolicy(WhatsAppFormSendPolicy s
         var fingerprint = DocumentFingerprint(row.RequestId, terminal.ProposalId, send.DocumentId);
         var issue = issuer.CreateProposed(send.Context, row.RequestId, row.ModeRevision, null, fingerprint,
             Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)), content, row.ContentExpiresAtUtc, prefill.Catalogs, send.ExpiresAtUtc);
-        var formName = prefill.Form.Name[prefill.Culture];
+        var formName = send.Context.Form.Title(prefill.Culture);
         var opened = WhatsAppFlowLocationPolicy.OpenAssistant(send.Context.Projection, issue.Session, row.RequestId, body, formName, issue.CreatedAtUtc,
             contact.LinkRevision, contact.WaId!, row.ModeRevision);
         if (!row.Accept(opened[0].Id, fingerprint, null, nowUtc)) return WhatsAppAssistantErrors.StateConflict;
@@ -146,10 +146,10 @@ internal sealed class WhatsAppAssistantAcceptancePolicy(WhatsAppFormSendPolicy s
         var fingerprint = Fingerprint(request,actor,proposal?.Id);
         var issue = issuer.CreateProposed(context,request.RequestId,row.ModeRevision,actor,fingerprint,
             Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)),content,row.ContentExpiresAtUtc,prefill.Catalogs);
-        var body = DisplayNumbers.Format(prefill.Culture,AssistantTexts.Get("CompleteForm",prefill.Culture),prefill.Form.Name[prefill.Culture]);
+        var body = DisplayNumbers.Format(prefill.Culture,AssistantTexts.Get("CompleteForm",prefill.Culture),context.Form.Title(prefill.Culture));
         // W1-A: a form with a location opens with its request, the operator's or the assistant's, and its Flow goes out with the
         // location; the reference keeps the first message of the send.
-        var formName = prefill.Form.Name[prefill.Culture];
+        var formName = context.Form.Title(prefill.Culture);
         var opened = actor is {} operatorId
             ? WhatsAppFlowLocationPolicy.Open(context.Projection,issue.Session,operatorId,request.RequestId,body,formName,issue.CreatedAtUtc)
             : WhatsAppFlowLocationPolicy.OpenAssistant(context.Projection,issue.Session,request.RequestId,body,formName,issue.CreatedAtUtc,

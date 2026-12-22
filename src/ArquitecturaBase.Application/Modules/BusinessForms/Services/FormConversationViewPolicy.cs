@@ -14,7 +14,7 @@ internal sealed class FormConversationViewPolicy(IFormEntryReader reader, FormEn
 {
     public async Task<StructuredConversationView?> ViewAsync(StructuredConversationViewRequest request, CancellationToken ct)
     {
-        if ((await reader.FindDefinitionAsync(request.DefinitionId, request.VersionId, ct))?.Version is not { } version) return null;
+        if (await reader.FindDefinitionAsync(request.DefinitionId, request.VersionId, ct) is not { Version: { } version } definition) return null;
         var schema = FormDraftPolicy.Read<FormVersionSchema>(version.SchemaJson);
         // A strip only counts: the chosen options are taken as they are, without reading their catalogs.
         var offers = request.WithValues ? await OffersAsync(request, schema, ct) : Chosen(request, schema);
@@ -45,7 +45,7 @@ internal sealed class FormConversationViewPolicy(IFormEntryReader reader, FormEn
                     && (request.DefaultFieldIds is null || request.DefaultFieldIds.Contains(question.FieldId))));
         }
         var name = FormDraftPolicy.Read<Dictionary<string, string>>(version.NameJson);
-        return new(FormRecordPresentationPolicy.Text(name, request.Culture), filled, required, questions);
+        return new(StructuredFormTitle.With(definition.Icon, FormRecordPresentationPolicy.Text(name, request.Culture)), filled, required, questions);
     }
 
     // The section a question is in: the last title that starts at or before it.

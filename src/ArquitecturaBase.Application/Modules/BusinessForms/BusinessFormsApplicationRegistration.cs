@@ -164,6 +164,7 @@ public static class BusinessFormsApplicationRegistration
         services.TryAddScoped<FormDocumentProposalRecorder>();
         services.TryAddScoped<IFormFolderService, FormFolderService>();
         services.TryAddScoped<IFormFolderItemService, FormFolderItemService>();
+        services.TryAddScoped<IFormItemIconService, FormItemIconService>();
         services.TryAddScoped<IFormMenuService, FormMenuService>();
         services.TryAddScoped<FormSystemFolderLinker>();
         services.TryAddScoped<FormStandardRuleRecorder>();

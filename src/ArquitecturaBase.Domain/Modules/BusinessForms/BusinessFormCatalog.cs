@@ -27,6 +27,14 @@ public sealed partial class BusinessFormCatalog : Entity, IAuditable
     public Guid? ModifiedBy { get; private set; }
     // F24: the id of the request that created it, so a repeated creation finds it again (unique with its creator).
     public Guid? CreationRequestId { get; private set; }
+    /// <summary>Its emoji (IW1-B), outside the revision of its options: it applies as soon as it is saved. Null shows none.</summary>
+    public string? Icon { get; private set; }
+    public Result ChangeIcon(string? expectedIcon, string? icon)
+    {
+        var check = FormIcon.CheckChange(Icon, expectedIcon, icon);
+        if (check.IsSuccess) Icon = icon;
+        return check;
+    }
 
     public void AssignCreationRequest(Guid requestId) => CreationRequestId = requestId;
 

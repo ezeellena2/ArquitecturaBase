@@ -28,6 +28,7 @@ internal sealed class BusinessFormCatalogConfiguration : IEntityTypeConfiguratio
                 + " OR (\"ProposalState\" = 'Discarded' AND NOT \"IsActive\" AND \"ProposalDecidedByUserId\" IS NOT NULL AND \"ProposalDecidedAtUtc\" IS NOT NULL)))");
         });
         builder.HasKey(value => value.Id);
+        builder.Property(value => value.Icon).HasMaxLength(FormIcon.MaxLength);
         builder.Property(value => value.Key).HasMaxLength(32);
         builder.HasIndex(value => value.Key).IsUnique();
         builder.Property(value => value.NameJson).HasColumnType("jsonb");

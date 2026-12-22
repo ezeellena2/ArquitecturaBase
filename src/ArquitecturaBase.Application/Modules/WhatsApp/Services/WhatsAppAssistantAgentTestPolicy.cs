@@ -1,6 +1,7 @@
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
+using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Channels;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
@@ -126,6 +127,7 @@ internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientRea
             var prefill = await forms.ValidatePrefillAsync(new(subject, context.Culture, proposal) { RequiresChannelForm = true }, ct);
             if (prefill.IsFailure) return null;
             var name = prefill.Value.Form.Name.GetValueOrDefault(prefill.Value.Culture) ?? prefill.Value.Form.Name.Values.FirstOrDefault() ?? "";
+            name = StructuredFormTitle.With(prefill.Value.Form.Icon, name);
             return new(WhatsAppAssistantActionKind.SendForm, WhatsAppAssistantCaseSource.Form, name, prefill.Value.Reason, [], null, null,
                 new(name, [.. prefill.Value.Fields.Select(field => new WhatsAppAssistantAgentTestField(field.Label, field.DisplayValue))]), null, null);
         }

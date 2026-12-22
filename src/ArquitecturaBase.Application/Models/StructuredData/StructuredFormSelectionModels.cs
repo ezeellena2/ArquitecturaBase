@@ -28,5 +28,10 @@ public sealed record StructuredFormSelectionRow(Guid DefinitionId, Guid VersionI
     /// <summary>AB-338, E4: whether the version has a form of the channel (not conversation-only). Ignored in JSON to preserve sealed hashes.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool SendsChannelForm { get; init; } = true;
+    /// <summary>The emoji of the form, current and not of the version. Omitted without one, so what was sealed before keeps its bytes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Icon { get; init; }
+    /// <summary>The name in that language as the channel writes it, with its emoji.</summary>
+    public string Title(string culture) => StructuredFormTitle.With(Icon, Name[culture]);
     public override string ToString() => "StructuredFormSelectionRow { Presentation = [REDACTED] }";
 }

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ArquitecturaBase.Application.Common.Pagination;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Models;
@@ -15,5 +16,6 @@ public sealed record ListFormOverviewRequest : PagedRequest
 public sealed record FormOverviewResponse(PagedResult<FormOverviewFormResponse> Forms, FormOverviewCounts FilterCounts);
 public sealed record FormOverviewCounts(int Active, int Deactivated, int? DeactivatedPending);
 public sealed record FormOverviewFormResponse(Guid Id, string Name, string Prefix, DateTime? DeactivatedAtUtc,
-    int? PendingApprovalCount, long? ResponseCount, FormOverviewLastResponse? LastResponse);
+    int? PendingApprovalCount, long? ResponseCount, FormOverviewLastResponse? LastResponse,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Icon = null);
 public sealed record FormOverviewLastResponse(Guid Id, string Number, DateTime SubmittedAtUtc, string State);

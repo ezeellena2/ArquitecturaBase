@@ -512,7 +512,7 @@ public sealed class FormCatalogDeletionIntegrationTests(ApiFactory factory)
         using var readOnly = await ReadOnlyCatalogOperatorAsync(scenario);
 
         // Create a folder and put an unused Manual catalog (3 options + 1 extra field) and an unused Filters catalog in it
-        using var folderResp = await manager.PostAsJsonAsync("/api/forms/folders", new { name = "Comercial", parentId = (Guid?)null, icon = "folder" }, Ct);
+        using var folderResp = await manager.PostAsJsonAsync("/api/forms/folders", new { name = "Comercial", parentId = (Guid?)null, icon = "📁" }, Ct);
         Assert.Equal(HttpStatusCode.OK, folderResp.StatusCode);
         var folderId = (await folderResp.ReadJsonAsync()).GetProperty("id").GetGuid();
 

@@ -159,6 +159,9 @@ public sealed record FormDefinitionDetailResponse(FormDefinitionResponse Definit
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>>? CatalogNames { get; init; }
+    /// <summary>The emoji of the form (IW1-B), outside its draft; omitted without one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Icon { get; init; }
 }
 public sealed record FormConversationProblemResponse(Guid FieldId, string Code);
 // DocumentReading: true when the active version reads documents (DOC1); omitted otherwise, like AppOnly. ChannelModes: how a
@@ -176,9 +179,10 @@ public sealed record FormPublicationOverviewResponse(FormActiveVersionResponse? 
 public sealed record FormDefinitionListResponse(Guid Id, IReadOnlyDictionary<string, string> Name, string Prefix, int QuestionCount, long? ActiveVersionNumber,
     string DisplayState, DateTime LastChangedAtUtc, FormAuthorResponse? LastChangedBy, bool CanEdit, FormDefinitionLifecycleResponse Lifecycle,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AppOnly = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PendingDecisionCount = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PendingDecisionCount = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Icon = null);
 public sealed record FormDefinitionListStoredRow(Guid Id, IReadOnlyDictionary<string, string> Name, string Prefix, int QuestionCount, long? ActiveVersionNumber,
-    string DisplayState, DateTime LastChangedAtUtc, FormAuthorResponse? LastChangedBy, bool AppOnly = false, int? PendingDecisionCount = null);
+    string DisplayState, DateTime LastChangedAtUtc, FormAuthorResponse? LastChangedBy, bool AppOnly = false, int? PendingDecisionCount = null, string? Icon = null);
 public sealed record FormDefinitionsPageResponse(IReadOnlyList<FormDefinitionListResponse> Items, int Page, int PageSize, int TotalCount,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DeactivatedPendingCount)
 {
@@ -215,6 +219,7 @@ public sealed record FormDefinitionStoredRow(Guid Id, string NameJson, string Pr
     public string? StandardBindingsJson { get; init; }
     // DOC1: the reading of documents of the draft, null without one.
     public string? DocumentReadingJson { get; init; }
+    public string? Icon { get; init; }
     // EC-3: embedded lifecycle facts read in the same projection to avoid a second FormDefinitions query.
     public FormLifecycleStoredRow? Lifecycle { get; init; }
 }

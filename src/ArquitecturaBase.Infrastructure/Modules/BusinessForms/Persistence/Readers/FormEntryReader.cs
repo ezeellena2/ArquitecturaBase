@@ -20,6 +20,7 @@ internal sealed class FormEntryReader(ApplicationDbContext dbContext) : IFormEnt
                     .Select(version => new FormEntryVersionRow(version.Id, version.Number, version.NameJson!, version.SubmitLabelJson!,
                         version.Culture!, version.SchemaJson)).FirstOrDefault())
             {
+                Icon = definition.Icon,
                 OriginalCulture = definition.Culture,
                 StandardKey = definition.StandardKey,
                 StandardBindingsJson = definition.StandardBindingsJson,

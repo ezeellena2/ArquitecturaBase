@@ -85,6 +85,7 @@ internal sealed partial class FormCatalogReader(
                     ? dbContext.Set<BusinessFormCatalogItem>().Count(item => item.CatalogId == value.Catalog.Id && item.IsActive) : (int?)null,
                 canReadForms ? value.UsageCount : null, value.Catalog.IsActive ? "Active" : "Inactive", null, canEdit, value.Catalog.ValueType.ToString())
             {
+                Icon = value.Catalog.Icon,
                 Deletion = value.Catalog.Kind == BusinessFormCatalogKind.External
                     || value.Catalog.ProposalState == BusinessFormCatalogProposalState.Pending
                     || value.Catalog.ProposalState == BusinessFormCatalogProposalState.Discarded
@@ -182,7 +183,7 @@ internal sealed partial class FormCatalogReader(
                     UsageCount = dbContext.Set<BusinessFormCatalogReference>()
                         .Where(reference => reference.CatalogId == value.Id && reference.CountsAsActiveUsage)
                         .Select(reference => reference.SubTargetId ?? reference.TargetId).Distinct().Count(),
-                    FeedRefreshedAtUtc = value.FeedRefreshedAtUtc, FeedFailedAtUtc = value.FeedFailedAtUtc, FeedFailureCode = value.FeedFailureCode })
+                    FeedRefreshedAtUtc = value.FeedRefreshedAtUtc, FeedFailedAtUtc = value.FeedFailedAtUtc, FeedFailureCode = value.FeedFailureCode, Icon = value.Icon })
             .SingleOrDefaultAsync(cancellationToken);
 
     // AB-358: only the catalog's own row, so validating a source does not grow with its options.

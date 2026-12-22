@@ -92,7 +92,7 @@ internal sealed class WhatsAppFlowSessionIssuer(IWhatsAppFlowSessionProtector pr
         string tokenHash;
         try { tokenHash = Convert.ToHexStringLower(SHA256.HashData(tokenBytes)); }
         finally { CryptographicOperations.ZeroMemory(tokenBytes); }
-        var nameJson = JsonSerializer.Serialize(context.Form.Name);
+        var nameJson = JsonSerializer.Serialize(context.Form.Name.ToDictionary(name => name.Key, name => StructuredFormTitle.With(context.Form.Icon, name.Value)));
         var session = actor is {} sender
             ? WhatsAppFlowSession.Create(request.ContactId, recipient.LinkRevision, userId, sender, request.DefinitionId,
                 request.VersionId, checked((int)context.Form.VersionNumber), context.Binding.BindingId, culture, nameJson,

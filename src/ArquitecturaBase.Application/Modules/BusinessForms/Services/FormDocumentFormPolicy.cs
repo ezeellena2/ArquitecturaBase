@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.BusinessForms.Services.AnswerProposals;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 
@@ -34,6 +35,9 @@ internal static class FormDocumentFormPolicy
 
     public static string Name(FormDocumentFormRow row, string culture) =>
         FormAssistantCandidatePolicy.Text(FormDraftPolicy.Read<Dictionary<string, string>>(row.NameJson), culture, row.Culture);
+
+    /// <summary>The name as the channel writes it, with the emoji of the form.</summary>
+    public static string Title(FormDocumentFormRow row, string culture) => StructuredFormTitle.With(row.Icon, Name(row, culture));
 
     // A catalog that cannot be named (deleted, or without a name in either language) is still a catalog: its question stays empty.
     private static string CatalogName(IReadOnlyList<FormDocumentCatalogNameRow> catalogs, Guid catalogId, string culture)

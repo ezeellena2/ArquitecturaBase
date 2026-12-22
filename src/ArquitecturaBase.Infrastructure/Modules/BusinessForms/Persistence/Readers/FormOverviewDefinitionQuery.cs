@@ -30,6 +30,7 @@ internal static class FormOverviewDefinitionQuery
                             Name = version.PublishedCultures!.Contains(culture) ? EF.Property<string>(version, nameColumn)
                                 : version.Culture == "en" ? EF.Property<string>(version, "DisplayNameEn") : EF.Property<string>(version, "DisplayNameEs"),
                             Prefix = definition.Prefix,
+                            Icon = definition.Icon,
                             DeactivatedAtUtc = definition.DeactivatedAtUtc,
                         };
         if (string.IsNullOrWhiteSpace(search)) return published;
@@ -43,6 +44,7 @@ internal static class FormOverviewDefinitionQuery
         public Guid Id { get; init; }
         public string Name { get; init; } = "";
         public string Prefix { get; init; } = "";
+        public string? Icon { get; init; }
         public DateTime? DeactivatedAtUtc { get; init; }
     }
 

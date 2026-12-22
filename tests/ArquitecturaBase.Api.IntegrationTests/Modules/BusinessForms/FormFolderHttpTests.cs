@@ -109,9 +109,7 @@ public sealed partial class FormFolderHttpTests(ApiFactory factory)
             var json = await response.ReadJsonAsync();
             Assert.Equal(client == manager, json.GetProperty("canManage").GetBoolean());
             var folders = json.GetProperty("folders").EnumerateArray().Where(folder => mine.Contains(folder.GetProperty("id").GetGuid())).ToArray();
-            // A menu carries its icon and a subfolder none.
-            Assert.All(folders, folder => Assert.Equal(folder.GetProperty("parentId").ValueKind == JsonValueKind.Null,
-                folder.GetProperty("icon").ValueKind == JsonValueKind.String));
+            Assert.All(folders, folder => Assert.Equal(FormIcon.Folder, folder.GetProperty("icon").GetString()));
             return folders.Select(folder => folder.GetProperty("id").GetGuid()).ToArray();
         }
 
@@ -176,9 +174,9 @@ public sealed partial class FormFolderHttpTests(ApiFactory factory)
         Assert.Equal("Forms.Folder.Cycle", refused.GetProperty("code").GetString());
         Assert.True(refused.GetProperty("errors").TryGetProperty("parentId", out _));
         var folders = await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormFolder>().Where(folder => folder.Id == first.Id || folder.Id == second.Id)
-            .ToDictionaryAsync(folder => folder.Id, folder => (folder.ParentId, folder.MenuIcon), Ct));
-        Assert.Single(folders.Values, folder => folder.ParentId is null && folder.MenuIcon is not null);
-        Assert.Single(folders.Values, folder => folder.ParentId is not null && folder.MenuIcon is null);
+            .ToDictionaryAsync(folder => folder.Id, folder => folder.ParentId, Ct));
+        Assert.Single(folders.Values, parentId => parentId is null);
+        Assert.Single(folders.Values, parentId => parentId is not null);
         foreach (var move in moves) move.Dispose();
     }
 
@@ -187,20 +185,20 @@ public sealed partial class FormFolderHttpTests(ApiFactory factory)
     {
         using var manager = await OperatorAsync(P.Manage);
         var name = Unique("Compras");
-        var top = await CreateAsync(manager, null, name, "package");
+        var top = await CreateAsync(manager, null, name, "📦");
 
         using var repeated = await manager.PostAsJsonAsync("/api/forms/folders", new { name = " " + name.ToUpperInvariant() + " " }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, repeated.StatusCode);
         var error = await repeated.ReadJsonAsync();
         Assert.Equal("Forms.Folder.NameTaken", error.GetProperty("code").GetString());
         Assert.True(error.GetProperty("errors").TryGetProperty("name", out _));
-        Assert.Equal("package", top.Icon);
+        Assert.Equal("📦", top.Icon);
         var group = await CreateAsync(manager, top.Id, name);
-        Assert.Equal((top.Id, (string?)null), (group.ParentId, group.Icon));
+        Assert.Equal((top.Id, FormIcon.Folder), (group.ParentId, group.Icon));
         using var tooDeep = await manager.PostAsJsonAsync("/api/forms/folders", new { parentId = group.Id, name = "Nivel 3" }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, tooDeep.StatusCode);
         Assert.Equal("Forms.Folder.TooDeep", (await tooDeep.ReadJsonAsync()).GetProperty("code").GetString());
-        foreach (var body in new object[] { new { name = Unique("Cohete"), icon = "rocket" }, new { parentId = top.Id, name = "Con ícono", icon = "truck" } })
+        foreach (var body in new object[] { new { name = Unique("Cohete"), icon = "truck" }, new { parentId = top.Id, name = "Con ícono", icon = "🚚🚚" } })
         {
             using var icon = await manager.PostAsJsonAsync("/api/forms/folders", body, Ct);
             Assert.Equal(HttpStatusCode.BadRequest, icon.StatusCode);
@@ -226,24 +224,18 @@ public sealed partial class FormFolderHttpTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
         var afterRename = await renamed.ReadJsonAsync();
         Assert.Equal((2L, folder.Icon), (afterRename.GetProperty("revision").GetInt64(), afterRename.GetProperty("icon").GetString()));
-        using var stale = await manager.PutAsJsonAsync($"/api/forms/folders/{folder.Id}", new { expectedRevision = 1, name = "Otra", icon = "truck" }, Ct);
+        using var stale = await manager.PutAsJsonAsync($"/api/forms/folders/{folder.Id}", new { expectedRevision = 1, name = "Otra", icon = "🚚" }, Ct);
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
         Assert.Equal("Forms.Folder.RevisionConflict", (await stale.ReadJsonAsync()).GetProperty("code").GetString());
-        // A new menu takes the first icon no other menu of the base shows, and other tests leave theirs: the change asks for
-        // another one, so it changes something whatever this folder got.
-        var otherIcon = BusinessFormFolder.MenuIcons.First(candidate => candidate != folder.Icon);
+        const string otherIcon = "🕒";
         using var icon = await manager.PutAsJsonAsync($"/api/forms/folders/{folder.Id}", new { expectedRevision = 2, name = folder.Name + " B", icon = otherIcon }, Ct);
         var withIcon = await icon.ReadJsonAsync();
         Assert.Equal((otherIcon, 3L), (withIcon.GetProperty("icon").GetString(), withIcon.GetProperty("revision").GetInt64()));
         using var unchanged = await manager.PutAsJsonAsync($"/api/forms/folders/{folder.Id}", new { expectedRevision = 3, name = folder.Name + " B" }, Ct);
         Assert.Equal(3L, (await unchanged.ReadJsonAsync()).GetProperty("revision").GetInt64());
-        using var inside = await manager.PutAsJsonAsync($"/api/forms/folders/{folder.Id}",
-            new { expectedRevision = 3, name = folder.Name, parentId = other.Id, icon = "truck" }, Ct);
-        Assert.Equal(HttpStatusCode.BadRequest, inside.StatusCode);
-        Assert.Equal("Forms.Folder.IconInvalid", (await inside.ReadJsonAsync()).GetProperty("code").GetString());
         using var moved = await manager.PutAsJsonAsync($"/api/forms/folders/{folder.Id}", new { expectedRevision = 3, name = folder.Name, parentId = other.Id }, Ct);
         var group = await moved.ReadJsonAsync();
-        Assert.Equal((other.Id, JsonValueKind.Null), (group.GetProperty("parentId").GetGuid(), group.GetProperty("icon").ValueKind));
+        Assert.Equal((other.Id, otherIcon), (group.GetProperty("parentId").GetGuid(), group.GetProperty("icon").GetString()));
 
         await FileAsync(manager, "definitions", form, folder.Id);
         using var changed = await manager.PutAsJsonAsync($"/api/forms/definitions/{form}/folders",
@@ -266,7 +258,7 @@ public sealed partial class FormFolderHttpTests(ApiFactory factory)
         var folder = await SystemFileAsync(first, key, name);
         var row = await factory.ExecuteDbContextAsync(db => db.Set<BusinessFormFolder>().SingleAsync(value => value.Id == folder, Ct));
         Assert.Equal((name, key, (Guid?)null), (row.Name, row.SystemKey, row.ParentId));
-        Assert.Contains(row.MenuIcon, BusinessFormFolder.MenuIcons);
+        Assert.Equal(FormIcon.Folder, row.ShownIcon);
         Assert.True((await manager.PutAsJsonAsync($"/api/forms/folders/{folder}", new { expectedRevision = 1, name = name + " propia" }, Ct)).IsSuccessStatusCode);
 
         Assert.Equal(folder, await SystemFileAsync(second, key, name));
@@ -287,7 +279,7 @@ public sealed partial class FormFolderHttpTests(ApiFactory factory)
         using var designer = await OperatorAsync(P.Read, P.Manage);
         loader.DefaultRequestHeaders.AcceptLanguage.ParseAdd("es");
         designer.DefaultRequestHeaders.AcceptLanguage.ParseAdd("es");
-        var own = await CreateAsync(manager, null, Unique("Repartos"), "truck");
+        var own = await CreateAsync(manager, null, Unique("Repartos"), "🚚");
         var north = await CreateAsync(manager, own.Id, "Norte");
         var empty = await CreateAsync(manager, own.Id, "Vacía");
         var admin = await CreateAsync(manager, null, Unique("Facturación"));
@@ -316,7 +308,7 @@ public sealed partial class FormFolderHttpTests(ApiFactory factory)
 
         Assert.False(menu.GetProperty("canManage").GetBoolean());
         var section = Menu(menu, own.Id);
-        Assert.Equal((own.Name, "truck", 1L, 0), (section.GetProperty("name").GetString(), section.GetProperty("icon").GetString(),
+        Assert.Equal((own.Name, "🚚", 1L, 0), (section.GetProperty("name").GetString(), section.GetProperty("icon").GetString(),
             section.GetProperty("revision").GetInt64(), section.GetProperty("catalogCount").GetInt32()));
         Assert.Equal([route], Ids(section.GetProperty("forms")));
         var group = Assert.Single(section.GetProperty("groups").EnumerateArray());

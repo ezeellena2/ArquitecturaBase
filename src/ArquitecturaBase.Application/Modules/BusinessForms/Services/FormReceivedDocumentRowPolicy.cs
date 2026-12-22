@@ -205,7 +205,7 @@ internal sealed class FormReceivedDocumentRowPolicy(IFormReceivedDocumentReader 
                 plan.DocumentType, classified.Steps));
             replied.Add(new(id, sheet, prepared.Number, kind)
             {
-                Form = prepared.Candidate is not null && form is not null ? new(form.DefinitionId, form.VersionId, FormDocumentFormPolicy.Name(form, culture)) : null,
+                Form = prepared.Candidate is not null && form is not null ? new(form.DefinitionId, form.VersionId, FormDocumentFormPolicy.Title(form, culture)) : null,
                 Position = load,
                 Summary = prepared.Candidate is { } summarized ? Summary(summarized, culture) : [],
                 Duplicate = prepared.SameAs is null && prepared.Repetition is { } found ? new(found.AtUtc, found.RecordNumber) : null,

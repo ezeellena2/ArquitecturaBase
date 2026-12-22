@@ -53,6 +53,7 @@ public sealed record FormDocumentFormRow(Guid DefinitionId, Guid VersionId, long
     public long VersionNumber { get; init; }
     public string SubmitLabelJson { get; init; } = "{}";
     public int QuestionCount { get; init; }
+    public string? Icon { get; init; }
     public override string ToString() => "FormDocumentFormRow { Content = [REDACTED] }";
 }
 public sealed record FormDocumentCatalogNameRow(Guid CatalogId, string NameJson, string OriginalCulture);

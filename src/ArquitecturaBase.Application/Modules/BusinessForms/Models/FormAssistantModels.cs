@@ -9,6 +9,8 @@ public sealed record FormAssistantCandidateRow(Guid DefinitionId, Guid VersionId
 {
     public FormAssistantPresentationRow? Presentation { get; init; }
 
+    public string? Icon { get; init; }
+
     /// <summary>AB-338, E4: the version is loaded conversing, so the assistant starts a load instead of sending the form.</summary>
     public bool Converses { get; init; }
 
@@ -24,7 +26,7 @@ public sealed record FormAssistantPresentationRow(string? RulesJson, string? Pdf
 }
 
 /// <summary>O55: an active form completed only in the app, with the sealed name of its active version and the version's culture.</summary>
-public sealed record FormAppOnlyRow(Guid DefinitionId, string NameJson, string Culture)
+public sealed record FormAppOnlyRow(Guid DefinitionId, string NameJson, string Culture, string? Icon = null)
 {
     public override string ToString() => "FormAppOnlyRow { Content = [REDACTED] }";
 }

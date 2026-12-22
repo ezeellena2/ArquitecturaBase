@@ -40,6 +40,14 @@ public sealed class BusinessFormDefinition : Entity, IAuditable, ISoftDeletable
     public string? StandardKey { get; private set; }
     public int? StandardVersion { get; private set; }
     public string? StandardBindingsJson { get; private set; }
+    /// <summary>Its emoji (IW1-B), outside the draft and its revision: it applies as soon as it is saved. Null shows none.</summary>
+    public string? Icon { get; private set; }
+    public Result ChangeIcon(string? expectedIcon, string? icon)
+    {
+        var check = FormIcon.CheckChange(Icon, expectedIcon, icon);
+        if (check.IsSuccess) Icon = icon;
+        return check;
+    }
     public const int MaxStandardKeyLength = 64;
     public static BusinessFormDefinition Create() => new();
     // A draft created from an assistant proposal keeps which one and where it came from, once.

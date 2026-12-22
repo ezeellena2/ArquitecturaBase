@@ -355,12 +355,13 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
         ReadTexts(row.DescriptionJson), row.OriginalCulture, row.Kind, row.Revision, row.IsActive, row.ItemsCount, usageCount, unavailableReasonCode,
         row.FiltersJson is null ? null : JsonSerializer.Deserialize<FormCatalogFilterDefinition>(row.FiltersJson, JsonSerializerOptions.Web), ValueType: row.ValueType)
     {
+        Icon = row.Icon,
         Feed = row.Kind == FormCatalogKindPolicy.External ? new FormCatalogFeedResponse(row.FeedRefreshedAtUtc, row.FeedFailedAtUtc, row.FeedFailureCode) : null,
     };
 
     private static FormCatalogDetailResponse Map(BusinessFormCatalog catalog, int itemCount) => new(catalog.Id, catalog.Key,
         ReadTexts(catalog.NameJson), ReadTexts(catalog.DescriptionJson), catalog.OriginalCulture, catalog.Kind.ToString(), catalog.Revision, catalog.IsActive,
-        itemCount, null, null, ValueType: catalog.ValueType.ToString());
+        itemCount, null, null, ValueType: catalog.ValueType.ToString()) { Icon = catalog.Icon };
 
     private static Dictionary<string, string> ReadTexts(string json) =>
         JsonSerializer.Deserialize<Dictionary<string, string>>(json, JsonSerializerOptions.Web)

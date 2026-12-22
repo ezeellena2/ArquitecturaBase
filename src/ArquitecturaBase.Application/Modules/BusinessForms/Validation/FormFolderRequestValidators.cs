@@ -31,7 +31,7 @@ internal sealed class ListFormFoldersRequestValidator : AbstractValidator<ListFo
 internal sealed class ListFormFolderChoicesRequestValidator()
     : PagedRequestValidator<ListFormFolderChoicesRequest>(ListFormFolderChoicesRequest.SortableFields);
 
-// The icon is checked by the folder itself against its level, so its error keeps its own code (Forms.Folder.IconInvalid) on «icon».
+// The icon is checked by the folder itself so its error keeps its own code (Forms.Folder.IconInvalid) on «icon».
 internal sealed class CreateFormFolderRequestValidator : AbstractValidator<CreateFormFolderRequest>
 {
     public CreateFormFolderRequestValidator()

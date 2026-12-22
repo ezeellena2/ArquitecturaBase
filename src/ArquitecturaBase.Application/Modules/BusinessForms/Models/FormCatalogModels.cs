@@ -109,6 +109,10 @@ public sealed record FormCatalogListItemResponse(
     string? StateReason,
     bool CanEdit, string ValueType = "Text")
 {
+    /// <summary>The emoji of the catalog (IW1-B); omitted without one.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Icon { get; init; }
+
     /// <summary>Whether the catalog can be deleted, its revision and total options, and what uses it; absent in External and unapproved proposals.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public FormCatalogDeletionResponse? Deletion { get; init; }
@@ -157,6 +161,10 @@ public sealed record FormCatalogDetailResponse(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public FormCatalogFeedResponse? Feed { get; init; }
 
+    /// <summary>The emoji of the catalog (IW1-B); omitted without one.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Icon { get; init; }
+
     /// <summary>Whether the catalog can be deleted, its revision and total options, and what uses it; absent in External and unapproved proposals.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public FormCatalogDeletionResponse? Deletion { get; init; }
@@ -199,6 +207,7 @@ public sealed record FormCatalogStoredRow(
     Guid? ProposalId = null)
 {
     public int UsageCount { get; init; }
+    public string? Icon { get; init; }
     public DateTime? FeedRefreshedAtUtc { get; init; }
     public DateTime? FeedFailedAtUtc { get; init; }
     public string? FeedFailureCode { get; init; }

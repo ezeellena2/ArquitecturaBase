@@ -11,8 +11,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Persistence.Read
 internal sealed class FormFolderReader(ApplicationDbContext dbContext) : IFormFolderReader
 {
     // Two levels, also over what the previous version may still write until the next migration folds it again (FoldersAsMenus), as the
-    // writes see them (BusinessFormFolder.TwoLevels): a menu without an icon reads as the folder, a subfolder with one reads without it,
-    // and nothing below the second level is read, neither the folder nor, since the tree and the menu start here, what it holds.
+    // writes see them (BusinessFormFolder.TwoLevels): nothing below the second level is read, neither the folder nor, since the tree and the menu start here, what it holds.
     public async Task<IReadOnlyList<FormFolderRow>> ListAsync(CancellationToken cancellationToken) =>
         BusinessFormFolder.TwoLevels(await dbContext.Set<BusinessFormFolder>().AsNoTracking().ToListAsync(cancellationToken))
             .Select(folder => new FormFolderRow(folder.Id, folder.ParentId, folder.Name, folder.NormalizedName, folder.SystemKey,
@@ -133,7 +132,7 @@ internal sealed class FormFolderReader(ApplicationDbContext dbContext) : IFormFo
                           on definition.ActiveVersionId equals version.Id
                       select new FormFolderMenuFormRow(membership.FolderId, definition.Id,
                           version.PublishedCultures!.Contains(culture) ? EF.Property<string>(version, nameColumn)
-                          : version.Culture == "en" ? EF.Property<string>(version, "DisplayNameEn") : EF.Property<string>(version, "DisplayNameEs")))
+                          : version.Culture == "en" ? EF.Property<string>(version, "DisplayNameEn") : EF.Property<string>(version, "DisplayNameEs"), definition.Icon))
             .ToListAsync(cancellationToken);
     }
 

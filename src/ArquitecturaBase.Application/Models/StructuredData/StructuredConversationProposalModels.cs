@@ -29,6 +29,10 @@ public sealed record StructuredConversationChange(Guid FieldId, string? Value)
 public sealed record StructuredConversationProposal(StructuredConversationReading Reading, IReadOnlyDictionary<string, string> Answers,
     IReadOnlyList<StructuredConversationLine> Lines, IReadOnlyList<StructuredConversationProblem> Problems)
 {
+    /// <summary>The emoji of the form: only for the messages, so the reading the assistant gets keeps its measured size.</summary>
+    public string? FormIcon { get; init; }
+    /// <summary>The name of the form as the channel writes it, with its emoji.</summary>
+    public string FormTitle => StructuredFormTitle.With(FormIcon, Reading.Form);
     public override string ToString() => "StructuredConversationProposal { Content = [REDACTED] }";
 }
 

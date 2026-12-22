@@ -1998,6 +1998,10 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.Property<string>("FiltersJson")
                         .HasColumnType("jsonb");
 
+                    b.Property<string>("Icon")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
@@ -2286,6 +2290,10 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                     b.Property<string>("DocumentReadingJson")
                         .HasColumnType("jsonb");
 
+                    b.Property<string>("Icon")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
@@ -2543,6 +2551,10 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid?>("CreatedBy")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Icon")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<string>("MenuIcon")
                         .HasMaxLength(16)

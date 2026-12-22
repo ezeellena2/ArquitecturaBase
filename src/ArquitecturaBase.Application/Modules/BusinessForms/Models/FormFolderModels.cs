@@ -9,13 +9,12 @@ public enum FormFolderListing { Forms, Designs, Catalogs }
 /// <summary>The tree of a listing: <c>forms</c>, <c>designs</c> or <c>catalogs</c>.</summary>
 public sealed record ListFormFoldersRequest(string? Kind);
 
-/// <summary>A new folder: at the first level a menu with the icon asked or the first free one; below, a group without an icon.</summary>
+/// <summary>A new folder with the emoji asked or, without one, the default folder.</summary>
 public sealed record CreateFormFolderRequest(Guid? ParentId, string? Name, string? Icon)
 { public override string ToString() => "CreateFormFolderRequest { Content = [REDACTED] }"; }
 
 /// <summary>
-/// Renames, moves and changes the icon of a folder. At the first level it takes the icon asked, else the one it had, else (coming from
-/// being a subfolder) the first free one; below, the icon has to come empty and the one it had goes away.
+/// Renames, moves and changes the emoji of a folder, which keeps the one it had if none comes.
 /// </summary>
 public sealed record UpdateFormFolderRequest(long? ExpectedRevision, string? Name, Guid? ParentId, string? Icon)
 { public override string ToString() => "UpdateFormFolderRequest { Content = [REDACTED] }"; }
@@ -25,8 +24,8 @@ public sealed record DeleteFormFolderRequest(long? ExpectedRevision);
 /// <summary>The whole set of folders of a form or a catalog, saved against the one that was read (CP2-A).</summary>
 public sealed record SetFormItemFoldersRequest(IReadOnlyList<Guid>? ExpectedFolderIds, IReadOnlyList<Guid>? FolderIds);
 
-/// <summary>A folder: <see cref="Icon"/> is not null exactly when it is a menu (no parent).</summary>
-public sealed record FormFolderResponse(Guid Id, Guid? ParentId, string Name, long Revision, string? Icon);
+/// <summary>A folder with the emoji it shows.</summary>
+public sealed record FormFolderResponse(Guid Id, Guid? ParentId, string Name, long Revision, string Icon);
 
 /// <summary>The folders a person sees in a listing, in alphabetical order, and whether they administer folders.</summary>
 public sealed record FormFolderTreeResponse(IReadOnlyList<FormFolderResponse> Folders, bool CanManage);
@@ -75,14 +74,15 @@ public sealed record FormMenuSectionResponse(Guid FolderId, string Name, string 
     IReadOnlyList<FormMenuFormResponse> Forms, IReadOnlyList<FormMenuGroupResponse> Groups);
 
 /// <summary>A group of a menu: a subfolder with the active forms directly inside it.</summary>
-public sealed record FormMenuGroupResponse(Guid FolderId, string Name, long Revision, IReadOnlyList<FormMenuFormResponse> Forms);
+public sealed record FormMenuGroupResponse(Guid FolderId, string Name, string Icon, long Revision, IReadOnlyList<FormMenuFormResponse> Forms);
 
-public sealed record FormMenuFormResponse(Guid Id, string Name);
+public sealed record FormMenuFormResponse(Guid Id, string Name,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Icon = null);
 
-public sealed record FormFolderRow(Guid Id, Guid? ParentId, string Name, string NormalizedName, string? SystemKey, string? MenuIcon, long Revision);
+public sealed record FormFolderRow(Guid Id, Guid? ParentId, string Name, string NormalizedName, string? SystemKey, string Icon, long Revision);
 
 /// <summary>An active form directly in one of the folders, with its published name in the display culture.</summary>
-public sealed record FormFolderMenuFormRow(Guid FolderId, Guid DefinitionId, string Name);
+public sealed record FormFolderMenuFormRow(Guid FolderId, Guid DefinitionId, string Name, string? Icon = null);
 
 /// <summary>What deleting a folder takes: the folders below it and the different forms (not deleted) and catalogs they hold with it.</summary>
 public sealed record FormFolderDeletionCounts(int Subfolders, int Forms, int Catalogs);

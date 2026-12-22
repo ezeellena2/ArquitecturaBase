@@ -31,7 +31,7 @@ internal sealed class FormConversationProposalPolicy(IFormEntryReader reader, Fo
 
     public async Task<StructuredConversationProposal?> ProposeAsync(StructuredConversationProposalRequest request, CancellationToken ct)
     {
-        if ((await reader.FindDefinitionAsync(request.DefinitionId, request.VersionId, ct))?.Version is not { } version) return null;
+        if (await reader.FindDefinitionAsync(request.DefinitionId, request.VersionId, ct) is not { Version: { } version } definition) return null;
         var schema = FormDraftPolicy.Read<FormVersionSchema>(version.SchemaJson);
         var loose = schema.Questions.Where(question => question.Type != "group" && question.Repeated != true).ToArray();
         var context = new Context(request, version.Culture);
@@ -97,7 +97,7 @@ internal sealed class FormConversationProposalPolicy(IFormEntryReader reader, Fo
         IReadOnlyList<CanonicalFormField> visible = [.. schema.Questions.Where(question =>
             question.ShowWhen is not { } showWhen || FormRecordAnswerPolicy.Shown(showWhen, check.Answers))];
         return new(FormConversationReadingPolicy.Build(name, visible, version.Culture, request.Culture, reading), answers, lines,
-            problems.Select(problem => new StructuredConversationProblem(problem.Key, problem.Value)).ToArray());
+            problems.Select(problem => new StructuredConversationProblem(problem.Key, problem.Value)).ToArray()) { FormIcon = definition.Icon };
     }
 
     private sealed record Context(StructuredConversationProposalRequest Request, string OriginalCulture)

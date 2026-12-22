@@ -25,7 +25,7 @@ internal static class FormAppOnlyMatchPolicy
         var matches = forms.Select(form => (Form: form, Names: FormDraftPolicy.Read<Dictionary<string, string>>(form.NameJson)))
             .Where(item => item.Names.Values.Any(name => Matches(words, FormNameWords.Of(name, Ignored)))).Take(2).ToArray();
         return matches is [var match]
-            ? new(match.Form.DefinitionId, FormAssistantCandidatePolicy.Text(match.Names, culture, match.Form.Culture),
+            ? new(match.Form.DefinitionId, StructuredFormTitle.With(match.Form.Icon, FormAssistantCandidatePolicy.Text(match.Names, culture, match.Form.Culture)),
                 "/formularios/" + match.Form.DefinitionId.ToString("D") + "/cargar")
             : null;
     }

@@ -35,6 +35,7 @@ internal sealed class FormDefinitionReader(ApplicationDbContext dbContext) : IFo
              row.Definition.OfferWhen, row.Definition.AppOnly)
          {
              ChannelModes = row.Definition.ChannelModes,
+             Icon = row.Definition.Icon,
              StandardKey = row.Definition.StandardKey,
              StandardVersion = row.Definition.StandardVersion,
              StandardBindingsJson = row.Definition.StandardBindingsJson,
@@ -152,7 +153,7 @@ internal sealed class FormDefinitionReader(ApplicationDbContext dbContext) : IFo
                         dbContext.Users.Where(user => user.Id == row.LastChangedByUserId).Select(user => user.DisplayName).FirstOrDefault()),
                     // Where the active version is completed; a form never published, where its draft will be (SA3-A).
                     (bool?)activeVersion.AppOnly ?? row.Definition.AppOnly,
-                    decides ? (int?)awaiting.Count(task => task.DefinitionId == row.Definition.Id) : null));
+                    decides ? (int?)awaiting.Count(task => task.DefinitionId == row.Definition.Id) : null, row.Definition.Icon));
     }
 
     public async Task<FormDefinitionCounts> CountFacetsAsync(ListFormDefinitionsRequest request, CancellationToken cancellationToken)

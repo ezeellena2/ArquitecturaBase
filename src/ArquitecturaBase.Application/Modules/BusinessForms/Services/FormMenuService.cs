@@ -47,13 +47,12 @@ internal sealed class FormMenuService(ICurrentUser currentUser, IPermissionServi
             var byFolder = rows.ToLookup(row => row.FolderId);
             var subfolders = folders.Where(folder => folder.ParentId is not null).ToLookup(folder => folder.ParentId!.Value);
             IReadOnlyList<FormMenuFormResponse> Forms(Guid folderId) => FormFolderService.Alphabetical(
-                byFolder[folderId].Select(row => new FormMenuFormResponse(row.DefinitionId, row.Name)), form => form.Name, form => form.Id).ToArray();
+                byFolder[folderId].Select(row => new FormMenuFormResponse(row.DefinitionId, row.Name, row.Icon)), form => form.Name, form => form.Id).ToArray();
             IEnumerable<FormFolderRow> InOrder(IEnumerable<FormFolderRow> items) => FormFolderService.Alphabetical(items, folder => folder.Name, folder => folder.Id);
-            // The reader gives every folder of the first level its icon.
             var menus = InOrder(folders.Where(folder => folder.ParentId is null))
-                .Select(folder => new FormMenuSectionResponse(folder.Id, folder.Name, folder.MenuIcon!,
+                .Select(folder => new FormMenuSectionResponse(folder.Id, folder.Name, folder.Icon,
                     folder.Revision, catalogs.GetValueOrDefault(folder.Id), Forms(folder.Id),
-                    InOrder(subfolders[folder.Id]).Select(group => new FormMenuGroupResponse(group.Id, group.Name, group.Revision, Forms(group.Id)))
+                    InOrder(subfolders[folder.Id]).Select(group => new FormMenuGroupResponse(group.Id, group.Name, group.Icon, group.Revision, Forms(group.Id)))
                         .Where(group => canManage || group.Forms.Count > 0).ToArray()))
                 .Where(menu => canManage || menu.Forms.Count > 0 || menu.Groups.Count > 0).ToArray();
             return new FormMenuResponse(canManage, menus);
