@@ -27,6 +27,8 @@
     <PackageVersion Include="Aspire.Hosting.RabbitMQ" Version="13.6.5" />
     <PackageVersion Include="Aspire.Hosting.Redis" Version="13.6.5" />
     <PackageVersion Include="Aspire.StackExchange.Redis" Version="13.6.5" />
+    <!-- Pin de seguridad (GHSA-r5w3-c3gf-w53h) para la dependencia transitiva 18.1.0 de Aspire.Hosting. -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <ItemGroup Label="Tests">
