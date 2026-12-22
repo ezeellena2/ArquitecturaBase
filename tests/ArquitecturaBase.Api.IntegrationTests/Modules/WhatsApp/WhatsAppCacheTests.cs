@@ -217,7 +217,6 @@ public sealed class WhatsAppCacheTests(ApiFactory factory)
             profile = new { name = "Asistente", introduction = "Asistente del negocio.", tone = "Cercano.", does = "Responde consultas.",
                 doesNot = "No da precios.", handoffMessage = new { es = "Te paso con el equipo.", en = (string?)null } },
             cases = Array.Empty<object>(),
-            fallback = new { kind = "NoReply" },
             limits = new { blockedTopics = Array.Empty<string>(), cannotPromise = "", maxReplyLength = 400, dailyReplyLimit = 10, dailyOfferLimit = 3,
                 allowedActions = new[] { "ExactText", "Handoff", "NoReply" }, maxSpreadsheetLoads = 5, maxDocumentPages = 4,
                 declinedReofferDays = (int?)7 },
