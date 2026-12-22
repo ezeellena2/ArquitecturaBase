@@ -1,8 +1,9 @@
 # Filtrar, exportar y enviar desde cualquier pantalla
 
-**Propuesta del 22/12/2026. No hay nada programado.** El titular pidió que un filtro pueda aceptar varias opciones donde
+**Aprobado por el titular el 22/12/2026. Todavía no hay nada programado.** Pidió que un filtro pueda aceptar varias opciones donde
 haga falta, que exportar y enviar sean capacidades que cualquier pantalla pueda prender, y que el correo de cada empresa se
-configure desde la aplicación. Este diseño dice cómo. Faltan su aprobación y el tablero de cada pantalla. Las dos decisiones de
+configure desde la aplicación. Al aprobarlo sumó el [MCP](#el-asistente-y-el-mcp). Cada etapa empieza por su tablero, y el de los
+filtros está en el lienzo [Filtros con varias opciones](https://claude.ai/artifact/Xr6G3iF8vojQEoHQh5s4PE). Las dos decisiones de
 arquitectura están en el [ADR 0054](../decisions/0054-casilla-de-correo-de-cada-empresa.md) y el
 [ADR 0055](../decisions/0055-reportes-declarados-con-una-ficha.md).
 
@@ -28,7 +29,7 @@ escribiendo sólo su ficha.
 | --- | --- | --- |
 | [`Picker`](../../../ArquitecturaBaseFront/src/shared/ui/Picker.tsx) | Ya elige varias, y en el celular las aplica con «Listo» | Nada |
 | [`useFilters`](../../../ArquitecturaBaseFront/src/shared/hooks/useFilters.ts) | Los filtros viven en la dirección y vuelven a la página 1 | Guarda un valor por filtro |
-| Consultas de la Api | El servidor filtra, ordena y pagina | Reciben un valor por filtro |
+| Consultas de la Api | El servidor filtra, ordena y pagina. En Respuestas, las preguntas con opciones, quién cargó y la versión ya reciben varios valores | El resto recibe uno por filtro, también el estado de Respuestas |
 | [Exportar respuestas](../../src/ArquitecturaBase.Application/Modules/BusinessForms/Services/FormExportService.cs) | Permiso aparte, tope de registros, plazo y una sola hoja | Los escritores de Excel y de PDF viven adentro de Formularios |
 | [Correo](../../src/ArquitecturaBase.Application/Interfaces/Integrations/Emails/IEmailSender.cs) | Cola cifrada, adjuntos, reintentos, resultado clasificado y plantillas | La cuenta está en variables del despliegue: cambiar su contraseña pide entrar a Azure y reiniciar |
 | [Entrega a su hora](../../src/ArquitecturaBase.Application/Interfaces/Integrations/Messaging/IMessageOutbox.cs) | Un mensaje sale en una fecha exacta sin consultar la base mientras tanto ([ADR 0050](../decisions/0050-rabbitmq-y-calendario-por-eventos.md)) | Nada |
@@ -42,16 +43,25 @@ y rechazadas». Acepta una cuando las opciones se excluyen, cuando son sólo dos
 
 - Adentro de un filtro alcanza con una de las elegidas. Entre filtros se tienen que cumplir todos.
 - Sin nada elegido, el combo dice «Todos». Una lista de varias no lleva la opción «Todos»: alcanza con destildar.
-- Hay un recuadrito por filtro, con sus valores en el mismo orden que el combo. Desde cuatro valores dice «4 elegidos».
+- Hay un recuadrito por filtro, con sus valores en el mismo orden que el combo. Con más de tres dice «Compras, Consulta y 3 más», como
+  el combo.
+- El «y N más» no se corta nunca. `ChoiceSummary` ya mide cuántos nombres entran, pero hoy sólo lo usan los campos: el botón de la barra
+  recorta el texto y con nombres largos se lo come. Pasa a usar la misma pieza.
 - Tocar una barra, un total o un dato de la tabla deja sólo ese valor, y tocarlo de nuevo lo quita. Para sumar está el combo.
 
 **Contrato.** El parámetro se repite: `?state=Approved&state=Rejected`. Un enlace guardado con un solo valor sigue valiendo, así que
-no rompe a quien ya consume la Api. El validador acepta hasta 50 valores por filtro y no admite repetidos.
+no rompe a quien ya consume la Api. El validador acepta hasta 50 valores por filtro y no admite repetidos. En Respuestas y en Documentos
+recibidos los filtros siguen en memoria y no en la dirección, porque pueden tener datos personales.
 
 **Cuidado con los clics rápidos.** Medido en la maqueta: con la pantalla ocupada, elegir dos opciones seguidas perdía la primera,
 porque el segundo clic se apoyaba en lo que todavía no se había redibujado. `useQueryUpdate` ya avisa que dos llamadas seguidas no
-se acumulan. La lista tiene que recordar lo marcado mientras está abierta y dejar que la pantalla se acomode atrás. Su prueba elige
-dos opciones con el procesador frenado.
+se acumulan. Pasa también entre dos filtros distintos: al elegir «Activos» y enseguida un rol, se perdía «Activos». La barra tiene que
+guardar todo lo elegido y dejar que la dirección y la pantalla la sigan. Su prueba elige dos opciones, y dos filtros, con el
+procesador frenado.
+
+**En el celular los combos no se apilan.** El titular lo rechazó el 22/12/2026: con cuatro filtros la lista empieza a mitad de la
+pantalla. Cambia para toda la app lo que se había aprobado el 07/12 con dos filtros. Hay tres propuestas en el lienzo, a elegir: un botón
+al lado del buscador, una fila que se desliza, o dos botones con su nombre. En las tres, la barra ocupa siempre lo mismo.
 
 ### Dónde conviene prenderlo
 
@@ -96,6 +106,8 @@ El núcleo publica el puerto `IReportSource` y cada módulo registra los suyos c
   pide filtrar. No corta en silencio.
 - **Excel.** Una sola hoja, con números y fechas de verdad. Si el dato viene de otro sistema, cada fila dice cuándo se leyó.
 - **PDF.** Los totales, los mismos gráficos que la persona eligió en la pantalla y la tabla, con el logo de la empresa.
+- **Los filtros van completos.** El «y 3 más» es sólo de la pantalla. El PDF, el correo y la lista de programados nombran todos los valores,
+  porque quien los lee no puede abrir el combo.
 - **Exportar respuestas no se migra.** Tiene lo suyo: bloques, fotos y campos de catálogo. Comparte los escritores y sigue con su
   diálogo.
 - **Armar un reporte sin programar** es otro tema ([ADR 0033](../decisions/0033-motores-configurables-para-procesos.md), propuesta).
@@ -167,8 +179,26 @@ Cada persona ve y corta los suyos. Con `settings.manage` se ven y se cortan todo
 **Registro.** Guarda quién mandó qué, a quién, con qué filtros, qué archivos y cómo terminó. No guarda los archivos. Las direcciones no
 van a los logs.
 
-**El asistente** puede preparar un envío, y lo confirma una persona en su pantalla ([ADR 0034](../decisions/0034-acciones-del-asistente.md)).
 Los avisos por correo del [centro de avisos](2026-12-15-notificaciones-design.md) usan esta misma casilla, sin un segundo transporte.
+
+## El asistente y el MCP
+
+Hay tres piezas parecidas que conviene no mezclar. Dos usan los reportes.
+
+| Pieza | Quién pregunta | ¿Usa los reportes? |
+| --- | --- | --- |
+| [Capacidades del asistente](../decisions/0020-motor-unico-de-ia-con-capacidades.md) | Nuestro asistente, en Inicio y en WhatsApp. No salen de la aplicación | Sí |
+| [MCP de ArquitecturaBase](../features/mcp.md#servidor-de-arquitecturabase-para-claude) | Claude, desde afuera, con la cuenta de cada persona | Sí |
+| [Conexiones MCP](../features/mcp.md#conexiones-y-herramientas) | Nuestro asistente de Inicio, a otros sistemas | No. Traen datos de afuera |
+
+- **Una sola lectura para todos los reportes**, no una por reporte: el motor ofrece hasta dieciséis a la vez. Recibe qué reporte y qué
+  filtros. Devuelve los totales, las agrupaciones y las primeras filas, y dice cuántas faltan.
+- **El mismo permiso y el mismo cálculo que la pantalla.** La IA no arma la consulta: pide el reporte.
+- **La ficha dice si se ofrece al asistente y si se ofrece por MCP.** Las dos empiezan apagadas, y el MCP se habilita por instalación, como
+  hoy.
+- **Para mandar un correo no hace falta MCP.** La aplicación ya sabe hacerlo. El asistente puede preparar el envío y lo confirma una persona
+  en su pantalla ([ADR 0034](../decisions/0034-acciones-del-asistente.md)). Las conexiones MCP son sólo de lectura
+  ([ADR 0042](../decisions/0042-conexiones-mcp-gobernadas-para-el-asistente.md)).
 
 ## Etapas
 
@@ -181,8 +211,9 @@ Cada una se puede usar sin esperar a la siguiente. Todas empiezan por su tablero
 | 3 | Configuración › Correo con Google y otro servidor, enviar una vez y abrirlo en el correo propio | [AB-448](https://ezequielellena0003.atlassian.net/browse/AB-448) y [AB-446](https://ezequielellena0003.atlassian.net/browse/AB-446) |
 | 4 | Envíos programados | [AB-446](https://ezequielellena0003.atlassian.net/browse/AB-446) |
 | 5 | Microsoft 365 | [AB-449](https://ezequielellena0003.atlassian.net/browse/AB-449) |
+| 6 | El asistente y el MCP consultan los reportes | [AB-451](https://ezequielellena0003.atlassian.net/browse/AB-451) |
 
-La 5 se adelanta si la primera empresa que lo pida usa Microsoft 365. Antes de la 4 se pasa la
+La 5 se adelanta si la primera empresa que lo pida usa Microsoft 365. La 6 puede ir después de la 2. Antes de la 4 se pasa la
 [guía para evaluar un aviso](../guides/evaluar-un-aviso.md).
 
 ## Fuera de este diseño
@@ -193,14 +224,15 @@ La 5 se adelanta si la primera empresa que lo pida usa Microsoft 365. Antes de l
 - **Leer la casilla:** respuestas y rebotes.
 - **Limitar a qué dominios se manda.** Se suma si una empresa lo pide.
 
-## Qué falta decidir
+## Decisiones
 
-| Decisión | Propuesta |
+| Decisión | Cómo quedó |
 | --- | --- |
-| ¿La casilla de la empresa va separada de la cuenta de la instalación? | Sí, por lo de los códigos para entrar |
-| ¿Quién puede programar envíos? | Quien puede exportar ese reporte |
-| ¿Cuánto se guarda el registro de envíos? | 12 meses, configurable |
-| ¿Una aplicación registrada en Microsoft por instalación o una para todas? | Una por instalación, como las demás [credenciales](../deploy/produccion-por-cliente.md#credenciales-propias-de-cada-instalación) |
+| ¿La casilla de la empresa va separada de la cuenta de la instalación? | Sí. Elegida por el titular el 22/12/2026 |
+| ¿Cómo se ven los filtros en el celular? | A elegir entre las tres del lienzo |
+| ¿Quién puede programar envíos? | Quien puede exportar ese reporte. Se confirma con su tablero |
+| ¿Cuánto se guarda el registro de envíos? | 12 meses, configurable. Se confirma con su tablero |
+| ¿Una aplicación registrada en Microsoft por instalación o una para todas? | Una por instalación, como las demás [credenciales](../deploy/produccion-por-cliente.md#credenciales-propias-de-cada-instalación). Se confirma al empezar esa etapa |
 
 ## Alternativas descartadas
 

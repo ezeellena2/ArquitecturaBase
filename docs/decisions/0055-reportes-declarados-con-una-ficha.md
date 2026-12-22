@@ -2,8 +2,7 @@
 
 ## Estado
 
-**Propuesta**, 2026-12-22. Sale del diseño de [filtrar, exportar y enviar](../specs/2026-12-22-filtrar-exportar-y-enviar-design.md#la-ficha-de-un-reporte).
-No se programa hasta que el titular la acepte.
+**Aceptada**, 2026-12-22, por el titular, con el punto 7 que pidió al aprobarla. Sin programar. Sale del diseño de [filtrar, exportar y enviar](../specs/2026-12-22-filtrar-exportar-y-enviar-design.md#la-ficha-de-un-reporte).
 
 ## Contexto
 
@@ -24,6 +23,9 @@ Los reportes que vienen son de módulos distintos, también privados ([ADR 0048]
 6. **Un envío programado sale a su hora por `IMessageOutbox.Schedule`** ([ADR 0050](0050-rabbitmq-y-calendario-por-eventos.md)), sin
    consultas en reposo ([ADR 0049](0049-cero-consultas-de-descubrimiento-en-reposo.md)). Antes de salir vuelve a comprobar el permiso de
    quien lo programó.
+
+7. **La misma ficha alimenta al asistente y al [MCP de ArquitecturaBase](../features/mcp.md).** Es una sola lectura para todos los
+   reportes, con el permiso de ver de cada uno. La ficha dice en cuál se ofrece, y las dos empiezan apagadas.
 
 ## Consecuencias
 

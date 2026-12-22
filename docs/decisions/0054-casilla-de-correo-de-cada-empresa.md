@@ -2,8 +2,7 @@
 
 ## Estado
 
-**Propuesta**, 2026-12-22. Sale del diseño de [filtrar, exportar y enviar](../specs/2026-12-22-filtrar-exportar-y-enviar-design.md#el-correo-de-cada-empresa).
-No se programa hasta que el titular la acepte.
+**Aceptada**, 2026-12-22, por el titular. Sin programar. Sale del diseño de [filtrar, exportar y enviar](../specs/2026-12-22-filtrar-exportar-y-enviar-design.md#el-correo-de-cada-empresa).
 
 ## Contexto
 
