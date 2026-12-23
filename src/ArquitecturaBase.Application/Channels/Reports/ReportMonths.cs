@@ -1,0 +1,28 @@
+using System.Globalization;
+using ArquitecturaBase.Application.Common.Formatting;
+using ArquitecturaBase.Application.Models.Reports;
+
+namespace ArquitecturaBase.Application.Channels.Reports;
+
+/// <summary>A month as an option of a filter: «2026-12» travels and «12/2026» is read.</summary>
+internal static class ReportMonths
+{
+    private const string Format = "yyyy-MM";
+
+    public static ReportOption Option(DateOnly day) => new(day.ToString(Format, CultureInfo.InvariantCulture), DisplayDates.Month(day));
+
+    /// <summary>Every month from the first to the last one, at most the latest <paramref name="maximum"/>.</summary>
+    public static IReadOnlyList<ReportOption> Between(IEnumerable<string> months, int maximum)
+    {
+        var ordered = months.Order(StringComparer.Ordinal).ToArray();
+        if (ordered.Length == 0) return [];
+        var (first, last) = (Parse(ordered[0]), Parse(ordered[^1]));
+        var start = last.AddMonths(1 - maximum);
+        if (start < first) start = first;
+        var options = new List<ReportOption>();
+        for (var month = start; month <= last; month = month.AddMonths(1)) options.Add(Option(month));
+        return options;
+    }
+
+    private static DateOnly Parse(string month) => DateOnly.ParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture);
+}

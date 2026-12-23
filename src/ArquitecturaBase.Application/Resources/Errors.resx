@@ -826,4 +826,11 @@
   <data name="WhatsApp.ConversationalLoad.ConfirmFailed" xml:space="preserve"><value>La respuesta no se pudo guardar después de varios intentos y la sigue una persona.</value></data>
   <data name="WhatsApp.ConversationalLoad.OwnerUnavailable" xml:space="preserve"><value>Los formularios no pudieron guardar la respuesta ahora.</value></data>
   <data name="WhatsApp.ConversationalLoad.ReceiptInUse" xml:space="preserve"><value>El resumen sigue vigente con su recibo: se confirma como está.</value></data>
+  <data name="Reports.Report.NotFound" xml:space="preserve"><value>Este reporte no existe en esta instalación.</value></data>
+  <data name="Reports.Report.Forbidden" xml:space="preserve"><value>No tenés permiso para ver o exportar este reporte.</value></data>
+  <data name="Reports.Report.RequestInvalid" xml:space="preserve"><value>Los filtros, el orden o las columnas no son de este reporte. Volvé a abrirlo.</value></data>
+  <data name="Reports.Report.TooManyRecords" xml:space="preserve"><value>Son demasiados registros. Acotá los filtros para continuar.</value></data>
+  <data name="Reports.Report.TooManyRows" xml:space="preserve"><value>El Excel tendría más de 100.000 filas. Acotá los filtros o elegí una fila por registro.</value></data>
+  <data name="Reports.Report.Empty" xml:space="preserve"><value>No hay nada para exportar con estos filtros.</value></data>
+  <data name="Reports.Report.BudgetExceeded" xml:space="preserve"><value>El reporte demoró demasiado. Acotá los filtros y volvé a intentar.</value></data>
 </root>

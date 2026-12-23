@@ -4,6 +4,8 @@ Implementa el canal de invitaciones por correo, con su fuente de estado (lo da l
 
 SystemQueries aporta usuarios agregados, roles y ayuda curada versionada; son fuentes neutrales autorizadas, sin escrituras ni llamadas LLM. Consultar lectores materializados, no una página parcial como total. Las fuentes de módulos se agregan con TryAddEnumerable.
 
+[`Reports`](Reports/AGENTS.md) tiene la clase de la que hereda un reporte y su cálculo.
+
 ## Al modificar
 
 - `PermissionCatalog` compone el catálogo estático y fuentes opcionales; no conoce nombres de módulos. Sus textos siguen la cultura actual y falla por códigos duplicados o por una inclusión que no es de su fuente, no está en el catálogo o no tiene el mismo prefijo, todo lo que va antes del último punto (`ai.business.manage` sólo incluye `ai.business.*`). Junta lo que incluye cada permiso (`Includes`, también a través de otro) y calcula lo que permiten unos códigos (`Effective`). [ADR 0010](../../../docs/decisions/0010-catalogo-de-permisos-extensible.md).

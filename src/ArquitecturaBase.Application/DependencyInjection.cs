@@ -10,6 +10,7 @@ using ArquitecturaBase.Application.Interfaces.Services;
 using ArquitecturaBase.Application.Services.Auth;
 using ArquitecturaBase.Application.Services.Delivery;
 using ArquitecturaBase.Application.Services.Notifications;
+using ArquitecturaBase.Application.Services.Reports;
 using ArquitecturaBase.Application.Services.Roles;
 using ArquitecturaBase.Application.Services.Settings;
 using ArquitecturaBase.Application.Services.Users;
@@ -111,6 +112,13 @@ public static class DependencyInjection
         services.AddScoped<IProfileService, ProfileService>();
         services.AddScoped<IProfilePhoneService, ProfilePhoneService>();
         services.AddScoped<ILiveNoticeService, LiveNoticeService>();
+
+        // ADR 0055: each area or module adds its reports with TryAddEnumerable; without any, the routes answer that they do not exist.
+        services.AddScoped<ReportAccessGuard>();
+        services.AddScoped<ReportQueryPolicy>();
+        services.AddScoped<ReportPdfPolicy>();
+        services.AddScoped<IReportService, ReportService>();
+        services.AddScoped<IReportExportService, ReportExportService>();
 
         // Los validadores del núcleo: los de un módulo opcional los registra el módulo, con su propio registro.
         services.AddValidatorsFromAssembly(

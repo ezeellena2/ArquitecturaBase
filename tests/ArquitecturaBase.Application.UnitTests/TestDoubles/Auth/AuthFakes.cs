@@ -331,9 +331,12 @@ internal sealed class FakeSystemSettingsReader : ISystemSettingsReader
     public Task<ArquitecturaBase.Application.Models.Settings.SystemBrandingResponse> FindBrandingAsync(CancellationToken cancellationToken) =>
         Task.FromResult(Branding);
 
+    /// <summary>The logo of the installation; without one, the name goes in its place.</summary>
+    public ArquitecturaBase.Application.Models.Settings.BrandImageMetadataRow? Logo { get; set; }
+
     public Task<ArquitecturaBase.Application.Models.Settings.BrandImageMetadataRow?> FindBrandImageAsync(
         BrandImageKind kind, CancellationToken cancellationToken) =>
-        Task.FromResult<ArquitecturaBase.Application.Models.Settings.BrandImageMetadataRow?>(null);
+        Task.FromResult(kind == BrandImageKind.Logo ? Logo : null);
 
     public ArquitecturaBase.Application.Models.Settings.IdentityRetentionResponse Retention { get; set; } =
         ArquitecturaBase.Application.Models.Settings.IdentityRetentionResponse.Defaults;

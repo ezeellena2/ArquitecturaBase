@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="Search" xml:space="preserve"><value>Search</value></data>
+  <data name="DataFrom" xml:space="preserve"><value>Data from {0}</value></data>
+  <data name="ReadAt" xml:space="preserve"><value>Data from</value></data>
+  <data name="Page" xml:space="preserve"><value>Page {0} of {1}</value></data>
+  <data name="OtherOptions" xml:space="preserve"><value>{0} other options</value></data>
+  <data name="More" xml:space="preserve"><value>and {0} more</value></data>
+</root>

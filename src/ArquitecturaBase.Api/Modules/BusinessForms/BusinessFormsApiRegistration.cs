@@ -18,10 +18,12 @@ public static class BusinessFormsApiRegistration
         services.Configure<RateLimiterOptions>(options =>
         {
             // Chained with the endpoint policy by the middleware: the per-person slot stays, and the whole copy shares a small cap.
-            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+            // The core already has the one of its reports: both stay.
+            var exports = PartitionedRateLimiter.Create<HttpContext, string>(context =>
                 context.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == ExportPolicy
                     ? RateLimitPartition.GetConcurrencyLimiter(ExportPolicy, _ => new ConcurrencyLimiterOptions { PermitLimit = GlobalExportLimit, QueueLimit = 0 })
                     : RateLimitPartition.GetNoLimiter(string.Empty));
+            options.GlobalLimiter = options.GlobalLimiter is { } others ? PartitionedRateLimiter.CreateChained(others, exports) : exports;
             options.AddPolicy(ExportPolicy, context => RateLimitPartition.GetConcurrencyLimiter(
                 context.RequestServices.GetRequiredService<ICurrentUser>().UserId?.ToString() ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
                 _ => new ConcurrencyLimiterOptions { PermitLimit = 1, QueueLimit = 0 }));

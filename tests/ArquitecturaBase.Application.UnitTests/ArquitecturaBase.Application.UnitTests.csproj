@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup><Compile Include="../Shared/ModuleApplicationRegistration.cs" Link="Support/ModuleApplicationRegistration.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/ModuleApplicationRegistration.cs" Link="Support/ModuleApplicationRegistration.cs" /><Compile Include="../Shared/Reports/*.cs" LinkBase="TestFeatures/Reports" /></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\ArquitecturaBase.Application\ArquitecturaBase.Application.csproj" />
   </ItemGroup>

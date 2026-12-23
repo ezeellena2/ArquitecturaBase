@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Threading.RateLimiting;
 using ArquitecturaBase.Api.ErrorHandling;
 using ArquitecturaBase.Application.Common.RateLimiting;
+using ArquitecturaBase.Application.Interfaces.Integrations.Request;
 using ArquitecturaBase.Application.Resources;
 using ArquitecturaBase.Domain.Authentication;
 using ArquitecturaBase.Domain.Results;
@@ -14,6 +15,12 @@ internal static class RateLimitingExtensions
 {
     public const string LoginCodePolicy = "login-code";
     public const string LoginVerifyPolicy = "login-verify";
+
+    /// <summary>The files of a report and their preview, which hold memory and a core while they are made.</summary>
+    public const string ReportFilesPolicy = "report-files";
+
+    private const int ReportFilesAtOnce = 3;
+    private const int ReportFilesWaiting = 10;
 
     public static IServiceCollection AddRateLimitingPolicies(this IServiceCollection services)
     {
@@ -39,10 +46,25 @@ internal static class RateLimitingExtensions
                 var settings = SettingsOf(context);
                 return FixedWindowByIp(context, settings.LoginVerifyPermitLimit, settings.LoginVerifyWindowMinutes);
             });
+
+            // One at a time per person: whoever goes over the sheets of a preview leaves the last one waiting and the one before it goes. Then
+            // the ones of the whole copy. In this order and here, because a policy of its own runs after the global limiter: the one that
+            // waits for its own turn would take the place of another person.
+            options.AddPolicy(ReportFilesPolicy, _ => RateLimitPartition.GetNoLimiter(string.Empty));
+            options.GlobalLimiter = PartitionedRateLimiter.CreateChained(
+                OfReportFiles(PersonOf, new() { PermitLimit = 1, QueueLimit = 1, QueueProcessingOrder = QueueProcessingOrder.NewestFirst }),
+                OfReportFiles(_ => ReportFilesPolicy, new() { PermitLimit = ReportFilesAtOnce, QueueLimit = ReportFilesWaiting }));
         });
 
         return services;
     }
+
+    private static PartitionedRateLimiter<HttpContext> OfReportFiles(Func<HttpContext, string> partition, ConcurrencyLimiterOptions limits) =>
+        PartitionedRateLimiter.Create<HttpContext, string>(context =>
+            context.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == ReportFilesPolicy
+                ? RateLimitPartition.GetConcurrencyLimiter(partition(context), _ => limits) : RateLimitPartition.GetNoLimiter(string.Empty));
+
+    private static string PersonOf(HttpContext context) => context.RequestServices.GetRequiredService<ICurrentUser>().UserId?.ToString() ?? "anonymous";
 
     private static RateLimitingOptions SettingsOf(HttpContext context) =>
         context.RequestServices.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
