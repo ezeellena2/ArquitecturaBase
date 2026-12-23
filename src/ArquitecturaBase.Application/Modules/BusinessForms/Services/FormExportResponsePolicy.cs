@@ -1,4 +1,5 @@
 using ArquitecturaBase.Application.Interfaces.Persistence;
+using ArquitecturaBase.Application.Models.Documents;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Application.Modules.BusinessForms.Resources;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
@@ -33,9 +34,9 @@ internal sealed class FormExportResponsePolicy(FormRecordOriginPolicy origins, I
         return rows.ToDictionary(row => row.Record.SourceReceiptId, row => found.GetValueOrDefault(row.OriginReceiptId)?.ChannelId ?? "");
     }
 
-    public static List<FormWorkbookCell> Cells(FormResponseStoredRow row, string number, string channel, TimeZoneInfo zone, bool voided, string culture)
+    public static List<WorkbookCell> Cells(FormResponseStoredRow row, string number, string channel, TimeZoneInfo zone, bool voided, string culture)
     {
-        var cells = new List<FormWorkbookCell> { new("text", number),
+        var cells = new List<WorkbookCell> { new("text", number),
             new("dateTime", TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(row.SubmittedAtUtc, DateTimeKind.Utc), zone)),
             new("text", row.Actor.DisplayName ?? FormResponseTexts.Get("unknown", culture)),
             new("text", FormResponseTexts.Get(channel.Length == 0 ? "unknown" : channel, culture)),

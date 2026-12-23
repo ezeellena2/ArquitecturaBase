@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Models.Documents;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Users;
 using System.Globalization;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
@@ -83,7 +84,7 @@ public sealed class FormCatalogExportServiceTests
 
         Assert.True(result.IsSuccess);
         var workbook = fixture.Writer.Request!.Sheets[0];
-        Assert.Equal(new FormWorkbookCell("text", value), workbook.Rows[0][^1]);
+        Assert.Equal(new WorkbookCell("text", value), workbook.Rows[0][^1]);
         // Fifteen digits still fit.
         Assert.Equal(type == "Integer" ? 123456789012345L : (object)123456789012345m, workbook.Rows[1][^1].Value);
         var imported = FormCatalogImportPolicy.Build(new(id, 1, Enum.Parse<BusinessFormCatalogValueType>(type), "es", fixture.Reader.Items),
@@ -110,7 +111,7 @@ public sealed class FormCatalogExportServiceTests
 
         Assert.True(result.IsSuccess);
         var workbook = fixture.Writer.Request!.Sheets[0];
-        Assert.Equal(new FormWorkbookCell("text", "1899-12-31"), workbook.Rows[0][^1]);
+        Assert.Equal(new WorkbookCell("text", "1899-12-31"), workbook.Rows[0][^1]);
         Assert.Equal(new DateTime(1900, 1, 1), workbook.Rows[1][^1].Value);
         var imported = FormCatalogImportPolicy.Build(new(id, 1, BusinessFormCatalogValueType.Date, "es", fixture.Reader.Items),
             FormCatalogExportSheet.Read(workbook), FormCatalogImportMode.Replace, culture);

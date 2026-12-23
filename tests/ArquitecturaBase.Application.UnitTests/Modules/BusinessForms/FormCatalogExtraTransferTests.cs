@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Models.Documents;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Users;
 using System.Globalization;
 using System.Text.Json;
@@ -39,10 +40,10 @@ public sealed class FormCatalogExtraTransferTests
             Assert.Equal(["stock", "price", "since", "flag", "note"], workbook.Headers.Skip(fixedColumns));
             Assert.Equal([new("integer", 1500L, "#,##0"), new("decimal", 1234.5m, "#,##0.0"),
                 new("date", new DateTime(2026, 10, 22), culture == "es" ? "dd/mm/yyyy" : "mm/dd/yyyy"),
-                new("text", culture == "es" ? "Sí" : "Yes"), new FormWorkbookCell("text", "=2+2")], workbook.Rows[0].Skip(fixedColumns));
+                new("text", culture == "es" ? "Sí" : "Yes"), new WorkbookCell("text", "=2+2")], workbook.Rows[0].Skip(fixedColumns));
             // Beyond 15 digits, or before 1900, Excel cannot hold the value: it goes as its exact text.
             Assert.Equal([new("text", "123456789012345678"), new("text", "12345678.123456789"), new("text", "1850-05-01"),
-                new("text", "No"), new FormWorkbookCell("text", null)], workbook.Rows[1].Skip(fixedColumns));
+                new("text", "No"), new WorkbookCell("text", null)], workbook.Rows[1].Skip(fixedColumns));
             var imported = FormCatalogImportPolicy.Build(new(id, reader.Catalog.Revision, BusinessFormCatalogValueType.Text, reader.Catalog.OriginalCulture,
                 reader.Items, Fields: fields), FormCatalogExportSheet.Read(workbook), FormCatalogImportMode.Replace, culture);
             Assert.True(imported.IsSuccess);

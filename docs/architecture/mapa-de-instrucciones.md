@@ -65,6 +65,7 @@ Cada desarrollo sigue además la [rutina compartida de revisión y validación](
 | [`src/ArquitecturaBase.Domain/Users/`](../../src/ArquitecturaBase.Domain/Users/AGENTS.md) | Contiene reglas puras de cuenta, invitaciones y sus errores. |
 | [`src/ArquitecturaBase.Infrastructure/`](../../src/ArquitecturaBase.Infrastructure/AGENTS.md) | Implementa los puertos de Application. |
 | [`src/ArquitecturaBase.Infrastructure/Caching/`](../../src/ArquitecturaBase.Infrastructure/Caching/AGENTS.md) | `RedisCache` es el único adaptador de datos cacheados; `RedisCacheKey`, scripts y opciones definen claves, leases y límites. |
+| [`src/ArquitecturaBase.Infrastructure/Documents/`](../../src/ArquitecturaBase.Infrastructure/Documents/AGENTS.md) | Los motores de Excel y de PDF para cualquier área o módulo, con las fuentes incrustadas (ADR 0055). |
 | [`src/ArquitecturaBase.Infrastructure/Emails/`](../../src/ArquitecturaBase.Infrastructure/Emails/AGENTS.md) | Implementa templates localizados, cola cifrada, avisos de correo y adaptadores de entrega. |
 | [`src/ArquitecturaBase.Infrastructure/Identity/`](../../src/ArquitecturaBase.Infrastructure/Identity/AGENTS.md) | Implementa con ASP.NET Identity la sesión, la consulta de permisos (sin caché), Google, el administrador inicial y Data Protection, y aloja el job de la retención de los datos del ingreso. |
 | [`src/ArquitecturaBase.Infrastructure/Identity/OpenIddict/`](../../src/ArquitecturaBase.Infrastructure/Identity/OpenIddict/AGENTS.md) | Configura protocolo, cliente web, credenciales y revocación. |

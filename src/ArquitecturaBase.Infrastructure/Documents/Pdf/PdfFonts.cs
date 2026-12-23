@@ -1,8 +1,9 @@
 using SkiaSharp;
 
-namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Pdf;
+namespace ArquitecturaBase.Infrastructure.Documents.Pdf;
 
-internal static class FormPdfFonts
+/// <summary>The embedded fonts of every PDF of the application: a host needs none installed.</summary>
+internal static class PdfFonts
 {
     public static SKTypeface Load(bool bold) => Load(bold ? "PublicSans-Bold.ttf" : "PublicSans-Regular.ttf");
 
@@ -10,7 +11,7 @@ internal static class FormPdfFonts
 
     private static SKTypeface Load(string name)
     {
-        using var stream = typeof(FormPdfFonts).Assembly.GetManifestResourceStream("BusinessForms.Pdf.Fonts." + name)
+        using var stream = typeof(PdfFonts).Assembly.GetManifestResourceStream("Documents.Pdf.Fonts." + name)
             ?? throw new InvalidOperationException("An embedded PDF font is missing.");
         return SKTypeface.FromStream(stream) ?? throw new InvalidOperationException("An embedded PDF font is invalid.");
     }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using ArquitecturaBase.Application.Models.Documents;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
@@ -14,14 +15,14 @@ internal static class FormExportPolicy
     public static string DateTimeFormat(string culture) => culture == "en" ? "mm/dd/yyyy\", \"h:mm AM/PM" : "dd/mm/yyyy\", \"h:mm";
 
     /// <summary>A datum of a result (RE1-A) as an Excel cell of its kind; empty without a value.</summary>
-    public static FormWorkbookCell ResultCell(string kind, string? value) => value is null ? new("text", null) : kind switch
+    public static WorkbookCell ResultCell(string kind, string? value) => value is null ? new("text", null) : kind switch
     {
         StructuredRecordResultField.Date => new("date", DateOnly.ParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture).ToDateTime(TimeOnly.MinValue)),
         StructuredRecordResultField.Number or StructuredRecordResultField.Amount => new("decimal", decimal.Parse(value, CultureInfo.InvariantCulture)),
         _ => new("text", value),
     };
 
-    public static FormWorkbookCell Cell(FormResponseCell cell)
+    public static WorkbookCell Cell(FormResponseCell cell)
     {
         if (cell.State == "NotAsked") return new("text", "—");
         if (cell.State == "Unanswered") return new("text", null);
@@ -40,7 +41,7 @@ internal static class FormExportPolicy
     /// A part of a point (UB4-A), a number column each so Excel can filter, sort and map it: 0 latitude, 1 longitude and 2 the
     /// accuracy in meters, empty when it did not come.
     /// </summary>
-    public static FormWorkbookCell LocationCell(FormResponseCell cell, int part)
+    public static WorkbookCell LocationCell(FormResponseCell cell, int part)
     {
         if (cell.State != "Answered" || cell.Value is not StructuredRecordLocationValue location) return Cell(cell);
         return part switch
@@ -50,7 +51,7 @@ internal static class FormExportPolicy
             _ => location.AccuracyMeters is { } meters ? new("integer", (long)meters) : new("text", null),
         };
     }
-    public static FormWorkbookCell CatalogField(FormResponseCell cell, Guid fieldId)
+    public static WorkbookCell CatalogField(FormResponseCell cell, Guid fieldId)
     {
         if (cell.State != "Answered") return Cell(cell);
         if (cell.Type == "multiChoice")
@@ -76,7 +77,7 @@ internal static class FormExportPolicy
         };
     }
 
-    public static FormWorkbookCell CatalogValue(FormResponseCell cell)
+    public static WorkbookCell CatalogValue(FormResponseCell cell)
     {
         if (cell.State != "Answered") return Cell(cell);
         if (cell.Type == "multiChoice")

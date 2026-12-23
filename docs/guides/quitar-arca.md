@@ -190,8 +190,8 @@ Quitar `Invoicing` después de haber emitido también deja los PDF fiscales sin 
 2. En `ArcaApplicationRegistration` y `ArcaInfrastructureRegistration`, el método `AddInvoicing`, su llamada y sus
    `using`. En Infrastructure se va también `InvoicingHttpClientName`.
 3. Las claves `Arca.Invoicing.*` de `Errors.resx` y `Errors.en.resx` (22 el 2026-11-09). QRCoder sólo lo usa el PDF fiscal:
-   sacá su `PackageReference` de `ArquitecturaBase.Infrastructure.csproj` y su `PackageVersion` de `Directory.Packages.props`,
-   y en el `.csproj`, el `EmbeddedResource` de `Modules\Arca\Invoicing\Pdf\Fonts`.
+   sacá su `PackageReference` de `ArquitecturaBase.Infrastructure.csproj` y su `PackageVersion` de `Directory.Packages.props`.
+   Las fuentes del PDF se quedan: son del núcleo.
 4. En `appsettings.json`, el servicio `wsfe` de los dos ambientes (`Arca:Testing:Services` y `Arca:Production:Services`).
    `ArcaCompositionTests` revisa las direcciones publicadas: sacale `wsfe`.
 5. En los tests que comparten las familias:

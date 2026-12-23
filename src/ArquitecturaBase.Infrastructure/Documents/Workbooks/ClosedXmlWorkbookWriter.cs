@@ -1,14 +1,16 @@
 using System.Globalization;
-using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrations;
-using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Application.Interfaces.Integrations.Documents;
+using ArquitecturaBase.Application.Models.Documents;
 using ArquitecturaBase.Domain.Results;
 using ClosedXML.Excel;
-namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Export;
-/// <summary>ClosedXML (MIT) keeps typed cells and literal text behind the module's output port; no Office installation is required.</summary>
-internal sealed class ClosedXmlFormWorkbookWriter : IFormWorkbookWriter
+
+namespace ArquitecturaBase.Infrastructure.Documents.Workbooks;
+
+/// <summary>ClosedXML (MIT) keeps typed cells and literal text behind the output port; no Office installation is required.</summary>
+internal sealed class ClosedXmlWorkbookWriter : IWorkbookWriter
 {
-    public Task<Result<Stream>> WriteStreamAsync(FormWorkbookStreamSheet sheet, CancellationToken cancellationToken) =>
-        StreamingOpenXmlFormWorkbookWriter.WriteAsync(sheet, cancellationToken);
+    public Task<Result<Stream>> WriteStreamAsync(WorkbookStreamSheet sheet, CancellationToken cancellationToken) =>
+        StreamingOpenXmlWorkbookWriter.WriteAsync(sheet, cancellationToken);
 
     private const string DefaultDate = "yyyy-mm-dd";
     private const string DefaultDateTime = "yyyy-mm-dd hh:mm:ss";
@@ -20,7 +22,7 @@ internal sealed class ClosedXmlFormWorkbookWriter : IFormWorkbookWriter
     private static readonly XLColor HeaderTone = XLColor.FromArgb(0xDF, 0xE8, 0xD9);
     private static readonly XLColor GroupLine = XLColor.FromArgb(0x87, 0x97, 0x86);
 
-    public byte[] Write(FormWorkbookRequest request, CancellationToken cancellationToken)
+    public byte[] Write(WorkbookRequest request, CancellationToken cancellationToken)
     {
         using var workbook = new XLWorkbook();
         foreach (var source in request.Sheets) Write(workbook.Worksheets.Add(source.Name), source, cancellationToken);
@@ -31,7 +33,7 @@ internal sealed class ClosedXmlFormWorkbookWriter : IFormWorkbookWriter
         return stream.ToArray();
     }
 
-    private static void Write(IXLWorksheet sheet, FormWorkbookSheet request, CancellationToken cancellationToken)
+    private static void Write(IXLWorksheet sheet, WorkbookSheet request, CancellationToken cancellationToken)
     {
         for (var column = 0; column < request.Headers.Count; column++) sheet.Cell(1, column + 1).Value = request.Headers[column];
         for (var row = 0; row < request.Rows.Count; row++)
@@ -68,7 +70,7 @@ internal sealed class ClosedXmlFormWorkbookWriter : IFormWorkbookWriter
     }
 
     /// <summary>Each column as wide as its header, with room for the filter, or its longest value in the first rows.</summary>
-    private static double[] Widths(FormWorkbookSheet request)
+    private static double[] Widths(WorkbookSheet request)
     {
         var widths = request.Headers.Select(header => Length(header) + 3d).ToArray();
         foreach (var row in request.Rows.Take(MeasuredRows))
@@ -77,7 +79,7 @@ internal sealed class ClosedXmlFormWorkbookWriter : IFormWorkbookWriter
         return widths.Select(width => Math.Clamp(width + 1, MinimumWidth, MaximumWidth)).ToArray();
     }
 
-    private static int Length(FormWorkbookCell cell, FormWorkbookSheet sheet) => cell.Value switch
+    private static int Length(WorkbookCell cell, WorkbookSheet sheet) => cell.Value switch
     {
         null => 0,
         string text => Length(text),

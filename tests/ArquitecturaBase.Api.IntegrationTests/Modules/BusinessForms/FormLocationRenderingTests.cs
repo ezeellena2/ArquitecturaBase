@@ -1,9 +1,10 @@
 using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.BusinessForms;
+using ArquitecturaBase.Application.Models.Documents;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Application.Modules.BusinessForms.Services;
-using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Export;
+using ArquitecturaBase.Infrastructure.Documents.Workbooks;
 using ClosedXML.Excel;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
@@ -19,9 +20,9 @@ public sealed class FormLocationRenderingTests
         var answered = new FormResponseCell(field, "location", "Answered", new StructuredRecordLocationValue(-34.603722m, -58.381592m, 2400));
         var withoutAccuracy = answered with { Value = new StructuredRecordLocationValue(-34.603722m, -58.381592m) };
         var older = new FormResponseCell(field, "location", "NotAsked", null);
-        FormWorkbookCell[] Row(FormResponseCell cell) => [.. Enumerable.Range(0, 3).Select(part => FormExportPolicy.LocationCell(cell, part))];
+        WorkbookCell[] Row(FormResponseCell cell) => [.. Enumerable.Range(0, 3).Select(part => FormExportPolicy.LocationCell(cell, part))];
 
-        var bytes = new ClosedXmlFormWorkbookWriter().Write(new([new(["Lugar · Latitud", "Lugar · Longitud", "Lugar · Precisión (m)"],
+        var bytes = new ClosedXmlWorkbookWriter().Write(new([new(["Lugar · Latitud", "Lugar · Longitud", "Lugar · Precisión (m)"],
             [Row(answered), Row(withoutAccuracy), Row(older)], "Responses")]), TestContext.Current.CancellationToken);
 
         using var workbook = new XLWorkbook(new MemoryStream(bytes)); var sheet = workbook.Worksheet(1);

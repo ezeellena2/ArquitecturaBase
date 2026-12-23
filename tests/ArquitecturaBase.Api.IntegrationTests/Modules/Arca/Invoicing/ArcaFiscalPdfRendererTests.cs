@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using ArquitecturaBase.Application.Modules.Arca.Models.Invoicing;
+using ArquitecturaBase.Infrastructure.Documents.Pdf;
 using ArquitecturaBase.Infrastructure.Modules.Arca.Invoicing.Pdf;
 using SkiaSharp;
 
@@ -43,7 +44,7 @@ public sealed partial class ArcaFiscalPdfRendererTests
         const string address = "Ruta Nacional 33 km 642, Parque Industrial Venado Tuerto, Lote 14, Venado Tuerto, SANTA FE";
         var document = Document(2) with { ReceiverName = name, ReceiverAddress = address };
 
-        using var regular = ArcaFiscalPdfRenderer.LoadFont("PublicSans-Regular.ttf");
+        using var regular = PdfFonts.Load(bold: false);
         using var body = new SKFont(regular, ArcaFiscalPdfRenderer.BodySize);
         var lines = ArcaFiscalPdfRenderer.ReceiverLines(document, body);
 
@@ -64,8 +65,8 @@ public sealed partial class ArcaFiscalPdfRendererTests
         const string address = "Avenida de los Constituyentes 4580, Piso 12, Oficina B, Barrio Parque Industrial Norte, Ciudad Ejemplo, PROVINCIA";
         var document = Document(2) with { IssuerName = name, IssuerAddress = address };
 
-        using var regular = ArcaFiscalPdfRenderer.LoadFont("PublicSans-Regular.ttf");
-        using var bold = ArcaFiscalPdfRenderer.LoadFont("PublicSans-Bold.ttf");
+        using var regular = PdfFonts.Load(bold: false);
+        using var bold = PdfFonts.Load(bold: true);
         using var title = new SKFont(bold, ArcaFiscalPdfRenderer.TitleSize);
         using var body = new SKFont(regular, ArcaFiscalPdfRenderer.BodySize);
         var (nameLines, addressLines) = ArcaFiscalPdfRenderer.IssuerLines(document, title, body);

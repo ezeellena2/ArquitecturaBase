@@ -3,7 +3,8 @@ using System.Runtime.CompilerServices;
 using ArquitecturaBase.Application.Common.Formatting;
 using ArquitecturaBase.Application.Common.Logging;
 using ArquitecturaBase.Application.Common.Validation;
-using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrations;
+using ArquitecturaBase.Application.Interfaces.Integrations.Documents;
+using ArquitecturaBase.Application.Models.Documents;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
@@ -12,7 +13,7 @@ using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
 using Microsoft.Extensions.Logging;
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
-internal sealed class FormExportService(IFormResponseReader reader, IFormWorkbookWriter writer,
+internal sealed class FormExportService(IFormResponseReader reader, IWorkbookWriter writer,
     FormRecordAccessGuard access, IRequestValidator validator, TimeProvider timeProvider, ILogger<FormExportService> logger,
     FormExportResponsePolicy responses, IFormRecordResultReader resultReader) : IFormExportService
 {
@@ -20,8 +21,8 @@ internal sealed class FormExportService(IFormResponseReader reader, IFormWorkboo
     private const int ExportBatchSize = 1_000;
     // Each item can produce a separate Excel row. Keep the same public bound on the expanded sheet.
     internal const int MaximumRows = 100_000;
-    private static readonly FormWorkbookCell Missing = new("text", "—");
-    private static readonly FormWorkbookCell Empty = new("text", null);
+    private static readonly WorkbookCell Missing = new("text", "—");
+    private static readonly WorkbookCell Empty = new("text", null);
 
     public Task<Result<FormExportDownloadResponse>> ExportAsync(Guid id, FormExportRequest request, CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<FormExportDownloadResponse>>(logger, "ExportFormResponses", async () =>
@@ -66,7 +67,7 @@ internal sealed class FormExportService(IFormResponseReader reader, IFormWorkboo
                     .Where(column => request.ResultColumns is null || request.ResultColumns.Contains(column.Id)).ToArray();
                 headers.AddRange(resultColumns.Select(column => column.Label));
                 var layout = new ExportLayout(availableColumns, selectedColumns, attachmentFields, blocks, resultColumns, voided, culture, zone);
-                var sheet = new FormWorkbookStreamSheet(headers, ReadRowsAsync(actor.Value, definition, ids, layout, ct),
+                var sheet = new WorkbookStreamSheet(headers, ReadRowsAsync(actor.Value, definition, ids, layout, ct),
                     FormResponseTexts.Get("Sheet", culture), FormExportPolicy.DateFormat(culture), FormExportPolicy.DateTimeFormat(culture));
                 var written = await writer.WriteStreamAsync(sheet, ct);
                 if (written.IsFailure) return written.Error;
@@ -92,7 +93,7 @@ internal sealed class FormExportService(IFormResponseReader reader, IFormWorkboo
             }
         });
 
-    private async IAsyncEnumerable<Result<FormWorkbookRow>> ReadRowsAsync(Guid actor, FormResponseDefinitionRow definition,
+    private async IAsyncEnumerable<Result<WorkbookRow>> ReadRowsAsync(Guid actor, FormResponseDefinitionRow definition,
         IReadOnlyList<Guid> ids, ExportLayout layout, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var written = 0;
@@ -127,7 +128,7 @@ internal sealed class FormExportService(IFormResponseReader reader, IFormWorkboo
                 for (var index = 0; index < count; index++)
                 {
                     var answers = items is { Count: > 0 } ? items[index].Cells.ToDictionary(cell => cell.FieldId) : null;
-                    var cells = new List<FormWorkbookCell>(response.Count + layout.Selected.Count + resultCells.Length);
+                    var cells = new List<WorkbookCell>(response.Count + layout.Selected.Count + resultCells.Length);
                     cells.AddRange(response);
                     foreach (var column in layout.Selected)
                         cells.Add(column.Part switch
@@ -138,7 +139,7 @@ internal sealed class FormExportService(IFormResponseReader reader, IFormWorkboo
                             _ => Export(values[column.QuestionId], column),
                         });
                     cells.AddRange(resultCells);
-                    yield return new FormWorkbookRow(cells, layout.HasItems && index == 0);
+                    yield return new WorkbookRow(cells, layout.HasItems && index == 0);
                 }
             }
         }
@@ -157,7 +158,7 @@ internal sealed class FormExportService(IFormResponseReader reader, IFormWorkboo
     private sealed record ExportColumn(Guid QuestionId, string Header, bool IsValue = false, Guid? ExtraId = null,
         ExportPart Part = ExportPart.Question, Guid? BlockId = null, int? Coordinate = null);
 
-    private static FormWorkbookCell Export(FormResponseCell cell, ExportColumn column) => column.Coordinate is { } part
+    private static WorkbookCell Export(FormResponseCell cell, ExportColumn column) => column.Coordinate is { } part
         ? FormExportPolicy.LocationCell(cell, part) : column.ExtraId is { } extraId
         ? FormExportPolicy.CatalogField(cell, extraId) : column.IsValue ? FormExportPolicy.CatalogValue(cell) : FormExportPolicy.Cell(cell);
 

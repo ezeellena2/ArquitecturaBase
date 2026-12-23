@@ -3,18 +3,23 @@ using System.Text;
 using SkiaSharp;
 using SkiaSharp.HarfBuzz;
 
-namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Pdf;
+namespace ArquitecturaBase.Infrastructure.Documents.Pdf;
 
-internal sealed class FormPdfTextLayout : IDisposable
+/// <summary>
+/// Measures, wraps and draws a text at one size, always with the same composition: the main font and, for the graphemes it does not
+/// cover, the emoji one shaped with HarfBuzz, so a modifier, a ZWJ sequence or a flag is never split.
+/// </summary>
+internal sealed class PdfTextLayout : IDisposable
 {
     private readonly SKFont primary;
     private readonly SKFont emoji;
     private readonly SKShaper shaper;
 
-    public FormPdfTextLayout(SKTypeface face, SKTypeface emojiFace, float size)
+    public PdfTextLayout(SKTypeface face, SKTypeface emojiFace, float size)
     {
-        primary = new(face, size);
-        emoji = new(emojiFace, size);
+        // The advance of each letter as its font says, not rounded to whole points: a small text came out up to 7 % wider.
+        primary = new(face, size) { Subpixel = true, LinearMetrics = true };
+        emoji = new(emojiFace, size) { Subpixel = true, LinearMetrics = true };
         shaper = new(emojiFace);
     }
 

@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.BusinessForms;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Application.Modules.BusinessForms.Services;
+using ArquitecturaBase.Infrastructure.Documents.Pdf;
 using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Pdf;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
@@ -98,9 +99,9 @@ public sealed class FormPdfRendererTests
     [Fact]
     public void Wrapping_preserves_every_grapheme_in_long_words_and_respects_the_available_width()
     {
-        using var face = FormPdfFonts.Load(false);
-        using var emoji = FormPdfFonts.LoadEmoji();
-        using var layout = new FormPdfTextLayout(face, emoji, 10);
+        using var face = PdfFonts.Load(false);
+        using var emoji = PdfFonts.LoadEmoji();
+        using var layout = new PdfTextLayout(face, emoji, 10);
         var text = "Revisá áéíóú ñ " + new string('W', 300) + " e\u0301 😀 final";
         var lines = layout.Wrap(text, 110);
         Assert.True(lines.Count > 3);
@@ -311,9 +312,9 @@ public sealed class FormPdfRendererTests
     [Fact]
     public void Explicit_paragraph_breaks_keep_the_blank_line_between_answers()
     {
-        using var face = FormPdfFonts.Load(false);
-        using var emoji = FormPdfFonts.LoadEmoji();
-        using var layout = new FormPdfTextLayout(face, emoji, 10);
+        using var face = PdfFonts.Load(false);
+        using var emoji = PdfFonts.LoadEmoji();
+        using var layout = new PdfTextLayout(face, emoji, 10);
         Assert.Equal(new[] { "Primera", "", "Última" }, layout.Wrap("Primera\r\n\r\nÚltima", 200));
     }
 

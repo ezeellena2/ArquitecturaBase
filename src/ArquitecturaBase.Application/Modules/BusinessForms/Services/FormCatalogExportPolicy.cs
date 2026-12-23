@@ -1,4 +1,5 @@
 using System.Globalization;
+using ArquitecturaBase.Application.Models.Documents;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Application.Modules.BusinessForms.Resources;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
@@ -21,7 +22,7 @@ internal static class FormCatalogExportPolicy
             byKey.TryGetValue(column.Key, out var field) ? column with { Header = NamedHeader(field, active, culture) } : column).ToArray();
     }
 
-    public static IReadOnlyList<IReadOnlyList<FormWorkbookCell>> Rows(IReadOnlyList<FormCatalogImportTemplateColumn> columns,
+    public static IReadOnlyList<IReadOnlyList<WorkbookCell>> Rows(IReadOnlyList<FormCatalogImportTemplateColumn> columns,
         IReadOnlyList<FormCatalogStoredItemRow> items, BusinessFormCatalogValueType valueType, string originalCulture,
         IReadOnlyList<BusinessFormCatalogField> fields, IReadOnlyDictionary<Guid, IReadOnlyList<FormCatalogStoredItemRow>> sources, string culture)
     {
@@ -31,7 +32,7 @@ internal static class FormCatalogExportPolicy
         return items.Select(item =>
         {
             var values = FormCatalogFieldPolicy.ReadValues(item.FieldValuesJson);
-            return (IReadOnlyList<FormWorkbookCell>)columns.Select(column => column.Key switch
+            return (IReadOnlyList<WorkbookCell>)columns.Select(column => column.Key switch
             {
                 // «Texto» and «Detalle» are the original; the template has a translation column only for the other language.
                 "code" => Text(item.Code), "text" => Text(item.TextIn(originalCulture)), "detail" => Text(item.DetailIn(originalCulture)),
@@ -54,7 +55,7 @@ internal static class FormCatalogExportPolicy
             && match.Key == field.Id.ToString("D"));
     }
 
-    private static FormWorkbookCell Field(BusinessFormCatalogField field, string value, IReadOnlyDictionary<Guid, FormCatalogFieldSourceIndex> indexes,
+    private static WorkbookCell Field(BusinessFormCatalogField field, string value, IReadOnlyDictionary<Guid, FormCatalogFieldSourceIndex> indexes,
         IReadOnlyDictionary<Guid, Dictionary<Guid, FormCatalogStoredItemRow>> options, string culture) => field.Type switch
     {
         "boolean" => Text(YesOrNo(value == "true", culture)),
@@ -77,7 +78,7 @@ internal static class FormCatalogExportPolicy
 
     // Integer, decimal and date go as Excel numbers and dates in the menu's format. Beyond 15 significant digits, or before 1900,
     // Excel cannot hold the value: the cell is its exact canonical text, which reads the same in either menu.
-    private static FormWorkbookCell Typed(string type, string? value, string culture)
+    private static WorkbookCell Typed(string type, string? value, string culture)
     {
         if (value is null) return Text(null);
         if (type == "date")
@@ -95,5 +96,5 @@ internal static class FormCatalogExportPolicy
 
     private static string YesOrNo(bool value, string culture) => FormCatalogTexts.Get(value ? "Yes" : "No", culture);
 
-    private static FormWorkbookCell Text(string? value) => new("text", value);
+    private static WorkbookCell Text(string? value) => new("text", value);
 }

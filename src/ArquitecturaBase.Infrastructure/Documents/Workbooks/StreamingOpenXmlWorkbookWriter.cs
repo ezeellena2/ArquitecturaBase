@@ -2,20 +2,20 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
-using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Application.Models.Documents;
 using ArquitecturaBase.Domain.Results;
 using ClosedXML.Excel;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Spreadsheet;
 
-namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Export;
+namespace ArquitecturaBase.Infrastructure.Documents.Workbooks;
 
-internal static partial class StreamingOpenXmlFormWorkbookWriter
+internal static partial class StreamingOpenXmlWorkbookWriter
 {
     private const int MeasuredRows = 200;
     private const string DefaultDecimal = "0.############################";
 
-    public static async Task<Result<Stream>> WriteAsync(FormWorkbookStreamSheet sheet, CancellationToken cancellationToken)
+    public static async Task<Result<Stream>> WriteAsync(WorkbookStreamSheet sheet, CancellationToken cancellationToken)
     {
         var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         var stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 64 * 1024,
@@ -36,7 +36,7 @@ internal static partial class StreamingOpenXmlFormWorkbookWriter
         }
     }
 
-    internal static async Task<Result> WriteArchiveAsync(Stream output, FormWorkbookStreamSheet sheet, CancellationToken cancellationToken)
+    internal static async Task<Result> WriteArchiveAsync(Stream output, WorkbookStreamSheet sheet, CancellationToken cancellationToken)
     {
         // Opening a SpreadsheetDocument for editing uses ZIP Update mode, which retains each whole uncompressed part.
         // This workbook has fixed parts and relationships, so creation mode compresses the sheet directly into the output.
@@ -87,11 +87,11 @@ internal static partial class StreamingOpenXmlFormWorkbookWriter
         writer.Write(xml);
     }
 
-    private static async Task<Result> WriteSheetAsync(Stream worksheet, FormWorkbookStreamSheet sheet, WorkbookStyles styles,
+    private static async Task<Result> WriteSheetAsync(Stream worksheet, WorkbookStreamSheet sheet, WorkbookStyles styles,
         CancellationToken cancellationToken)
     {
         // Columns precede sheetData in XLSX. Retain the same first 200 rows used to measure widths, then consume the rest once.
-        var firstRows = new List<FormWorkbookRow>(MeasuredRows);
+        var firstRows = new List<WorkbookRow>(MeasuredRows);
         await using var rows = sheet.Rows.GetAsyncEnumerator(cancellationToken);
         while (firstRows.Count < MeasuredRows && await rows.MoveNextAsync())
         {
@@ -136,7 +136,7 @@ internal static partial class StreamingOpenXmlFormWorkbookWriter
         writer.WriteEndElement();
     }
 
-    private static void WriteRow(OpenXmlWriter writer, FormWorkbookStreamSheet sheet, WorkbookStyles styles, FormWorkbookRow row,
+    private static void WriteRow(OpenXmlWriter writer, WorkbookStreamSheet sheet, WorkbookStyles styles, WorkbookRow row,
         uint number, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -182,7 +182,7 @@ internal static partial class StreamingOpenXmlFormWorkbookWriter
         return string.Concat(letters[start..], row.ToString(CultureInfo.InvariantCulture));
     }
 
-    private static Columns ColumnWidths(FormWorkbookStreamSheet sheet, IReadOnlyList<FormWorkbookRow> rows)
+    private static Columns ColumnWidths(WorkbookStreamSheet sheet, IReadOnlyList<WorkbookRow> rows)
     {
         var widths = sheet.Headers.Select(header => Length(header) + 3d).ToArray();
         foreach (var row in rows)
@@ -194,7 +194,7 @@ internal static partial class StreamingOpenXmlFormWorkbookWriter
         return columns;
     }
 
-    private static int Length(FormWorkbookCell cell, FormWorkbookStreamSheet sheet) => cell.Value switch
+    private static int Length(WorkbookCell cell, WorkbookStreamSheet sheet) => cell.Value switch
     {
         null => 0,
         string text => Length(text),
@@ -206,7 +206,7 @@ internal static partial class StreamingOpenXmlFormWorkbookWriter
 
     private static int Length(string text) => text.Split('\n').Max(line => line.Length);
 
-    private static string? Format(FormWorkbookCell cell, FormWorkbookStreamSheet sheet) => cell.Format ?? cell.Kind switch
+    private static string? Format(WorkbookCell cell, WorkbookStreamSheet sheet) => cell.Format ?? cell.Kind switch
     {
         "date" => sheet.DateFormat,
         "dateTime" => sheet.DateTimeFormat,

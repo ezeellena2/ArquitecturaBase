@@ -7,6 +7,7 @@ using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Infrastructure.Documents.Pdf;
 using SkiaSharp;
 
 namespace ArquitecturaBase.Infrastructure.Modules.BusinessForms.Pdf;
@@ -22,9 +23,9 @@ internal sealed class SkiaFormPdfRenderer(IFormFileReader references, IStoredFil
             throw new InvalidOperationException("The PDF culture is not complete in its fixed snapshot.");
         if (!preview && snapshot.Decision?.Decision != "Approved")
             throw new InvalidOperationException("An issued form PDF requires its confirmed approval.");
-        using var regular = FormPdfFonts.Load(false);
-        using var bold = FormPdfFonts.Load(true);
-        using var emoji = FormPdfFonts.LoadEmoji();
+        using var regular = PdfFonts.Load(false);
+        using var bold = PdfFonts.Load(true);
+        using var emoji = PdfFonts.LoadEmoji();
         using var layout = new DocumentLayout(request, culture, preview, regular, bold, emoji, cancellationToken);
         var record = response.Record;
         var schema = JsonSerializer.Deserialize<FormVersionSchema>(record.SchemaJson, JsonSerializerOptions.Web)
@@ -235,10 +236,10 @@ internal sealed class SkiaFormPdfRenderer(IFormFileReader references, IStoredFil
         private readonly string culture;
         private readonly bool preview;
         private readonly CancellationToken cancellationToken;
-        private readonly FormPdfTextLayout body;
-        private readonly FormPdfTextLayout small;
-        private readonly FormPdfTextLayout heading;
-        private readonly FormPdfTextLayout title;
+        private readonly PdfTextLayout body;
+        private readonly PdfTextLayout small;
+        private readonly PdfTextLayout heading;
+        private readonly PdfTextLayout title;
 
         private readonly SKPaint ink = new()
         {
@@ -447,7 +448,7 @@ internal sealed class SkiaFormPdfRenderer(IFormFileReader references, IStoredFil
             {
                 for (var column = 1; column < lefts.Length; column++) canvas.DrawLine(lefts[column], from, lefts[column], to, line);
             }
-            void Draw(FormPdfTextLayout font, string text, int column, float baseline, SKPaint paint)
+            void Draw(PdfTextLayout font, string text, int column, float baseline, SKPaint paint)
             {
                 var x = numeric[column] ? lefts[column] + widths[column] - padding - font.MeasureText(text.TrimEnd()) : lefts[column] + padding;
                 font.DrawText(canvas, numeric[column] ? text.TrimEnd() : text, x, baseline, paint);

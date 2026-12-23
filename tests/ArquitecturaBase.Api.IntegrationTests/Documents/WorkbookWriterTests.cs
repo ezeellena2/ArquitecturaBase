@@ -1,18 +1,20 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
-using ArquitecturaBase.Application.Modules.BusinessForms.Models;
-using ArquitecturaBase.Infrastructure.Modules.BusinessForms.Export;
+using ArquitecturaBase.Application.Models.Documents;
+using ArquitecturaBase.Infrastructure.Documents.Workbooks;
 using ArquitecturaBase.Domain.Results;
 using ClosedXML.Excel;
-namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
-public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
+
+namespace ArquitecturaBase.Api.IntegrationTests.Documents;
+
+public sealed class WorkbookWriterTests(ITestOutputHelper output)
 {
     [Fact]
     public async Task The_zip_receives_compressed_worksheet_data_before_all_rows_are_read()
     {
         using var archiveStream = new MemoryStream();
         var ct = TestContext.Current.CancellationToken;
-        var result = await StreamingOpenXmlFormWorkbookWriter.WriteArchiveAsync(archiveStream,
+        var result = await StreamingOpenXmlWorkbookWriter.WriteArchiveAsync(archiveStream,
             new(["Text"], ManyRows(archiveStream, ct), "Responses", "dd/mm/yyyy", "dd/mm/yyyy h:mm"), ct);
 
         Assert.True(result.IsSuccess);
@@ -21,7 +23,7 @@ public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
         Assert.Equal(3_001, workbook.Worksheet(1).LastRowUsed()!.RowNumber());
     }
 
-    private static async IAsyncEnumerable<Result<FormWorkbookRow>> ManyRows(MemoryStream archiveStream,
+    private static async IAsyncEnumerable<Result<WorkbookRow>> ManyRows(MemoryStream archiveStream,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         await Task.Yield();
@@ -29,7 +31,7 @@ public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (index == 2_500) Assert.True(archiveStream.Length > 4096, "Worksheet bytes must reach the output before the last row.");
-            yield return new FormWorkbookRow([new("text", Guid.NewGuid().ToString("N"))], false);
+            yield return new WorkbookRow([new("text", Guid.NewGuid().ToString("N"))], false);
         }
     }
 
@@ -39,7 +41,7 @@ public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
     public async Task Workbook_keeps_text_literal_and_never_converts_a_supplied_formula_to_an_executable_formula(bool streamed)
     {
         await using var stream = await WriteAsync(streamed, new([new(["Text", "Empty", "Missing", "False", "Zero"],
-            [new FormWorkbookCell[] { new("text", "=HYPERLINK(\"https://example.invalid\")"), new("text", null), new("text", "—"), new("boolean", false), new("decimal", 0m) }], "Responses")]), TestContext.Current.CancellationToken);
+            [new WorkbookCell[] { new("text", "=HYPERLINK(\"https://example.invalid\")"), new("text", null), new("text", "—"), new("boolean", false), new("decimal", 0m) }], "Responses")]), TestContext.Current.CancellationToken);
         using var workbook = new XLWorkbook(stream);
         var sheet = workbook.Worksheet(1);
         Assert.False(sheet.Cell(2, 1).HasFormula);
@@ -58,7 +60,7 @@ public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
         const decimal fraction = 0.1234567890123456789012345678m;
         var date = new DateTime(2026, 10, 8);
         await using var stream = await WriteAsync(streamed, new([new(["Integer", "Decimal", "Date"],
-            [new FormWorkbookCell[] { new("integer", (long)integer), new("decimal", fraction), new("date", date) }], "Values")]), TestContext.Current.CancellationToken);
+            [new WorkbookCell[] { new("integer", (long)integer), new("decimal", fraction), new("date", date) }], "Values")]), TestContext.Current.CancellationToken);
         using var workbook = new XLWorkbook(stream);
         var sheet = workbook.Worksheet(1);
         var number = sheet.Cell(2, 1).CachedValue.GetNumber();
@@ -81,7 +83,7 @@ public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
     public async Task Workbook_cells_keep_their_own_number_format(bool streamed)
     {
         await using var stream = await WriteAsync(streamed, new([new(["Integer", "Decimal", "Whole", "Date", "Plain"],
-            [new FormWorkbookCell[] { new("integer", 1234567L, "#,##0"), new("decimal", 1234.5m, "#,##0.0"), new("decimal", 1500m, "#,##0"),
+            [new WorkbookCell[] { new("integer", 1234567L, "#,##0"), new("decimal", 1234.5m, "#,##0.0"), new("decimal", 1500m, "#,##0"),
                 new("date", new DateTime(2026, 10, 22), "dd/mm/yyyy"), new("decimal", 0.5m) }], "Options")]), TestContext.Current.CancellationToken);
         using var workbook = new XLWorkbook(stream);
         var cells = workbook.Worksheet(1).Row(2).Cells(1, 5).ToArray();
@@ -95,9 +97,9 @@ public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
     [Fact]
     public void Several_sheets_keep_their_order_names_bold_headers_and_typed_cells()
     {
-        var bytes = new ClosedXmlFormWorkbookWriter().Write(new([
-            new(["Número", "Artículos"], [new FormWorkbookCell[] { new("text", "T-000001"), new("integer", 2L) }], "Respuestas"),
-            new(["Número", "Ítem", "Cantidad"], [new FormWorkbookCell[] { new("text", "T-000001"), new("integer", 1L), new("decimal", 200.5m) }], "Artículos")]),
+        var bytes = new ClosedXmlWorkbookWriter().Write(new([
+            new(["Número", "Artículos"], [new WorkbookCell[] { new("text", "T-000001"), new("integer", 2L) }], "Respuestas"),
+            new(["Número", "Ítem", "Cantidad"], [new WorkbookCell[] { new("text", "T-000001"), new("integer", 1L), new("decimal", 200.5m) }], "Artículos")]),
             TestContext.Current.CancellationToken);
         using var workbook = new XLWorkbook(new MemoryStream(bytes));
         Assert.Equal(["Respuestas", "Artículos"], workbook.Worksheets.Select(sheet => sheet.Name));
@@ -114,7 +116,7 @@ public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
     public async Task The_header_takes_the_tone_of_the_sheet_and_each_column_fits_what_it_holds_within_a_limit(bool streamed)
     {
         await using var stream = await WriteAsync(streamed, new([new(["N°", "Cargó", "Observación"],
-            [new FormWorkbookCell[] { new("text", "T-000001"), new("text", "Ezequiel Ellena Hotmail - User"), new("text", new string('x', 300)) }], "Respuestas")]),
+            [new WorkbookCell[] { new("text", "T-000001"), new("text", "Ezequiel Ellena Hotmail - User"), new("text", new string('x', 300)) }], "Respuestas")]),
             TestContext.Current.CancellationToken);
         using var workbook = new XLWorkbook(stream);
         var sheet = workbook.Worksheet(1);
@@ -139,9 +141,9 @@ public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
         var received = new DateTime(2026, 11, 9, 15, 42, 0);
         await using var stream = await WriteAsync(streamed, new([new(["N°", "Recibida", "Vence", "Ítem"],
             [
-                new FormWorkbookCell[] { new("text", "RMP-000002"), new("dateTime", received), new("date", new DateTime(2026, 11, 30)), new("integer", 1L) },
-                new FormWorkbookCell[] { new("text", "RMP-000002"), new("dateTime", received), new("date", new DateTime(2026, 11, 30)), new("integer", 2L) },
-                new FormWorkbookCell[] { new("text", "RMP-000001"), new("dateTime", received.AddMinutes(-14)), new("date", new DateTime(2026, 11, 30), "yyyy"), new("integer", 1L) },
+                new WorkbookCell[] { new("text", "RMP-000002"), new("dateTime", received), new("date", new DateTime(2026, 11, 30)), new("integer", 1L) },
+                new WorkbookCell[] { new("text", "RMP-000002"), new("dateTime", received), new("date", new DateTime(2026, 11, 30)), new("integer", 2L) },
+                new WorkbookCell[] { new("text", "RMP-000001"), new("dateTime", received.AddMinutes(-14)), new("date", new DateTime(2026, 11, 30), "yyyy"), new("integer", 1L) },
             ], "Respuestas", GroupStarts: [0, 2], DateFormat: "dd/mm/yyyy", DateTimeFormat: "dd/mm/yyyy\", \"h:mm")]),
             TestContext.Current.CancellationToken);
         using var workbook = new XLWorkbook(stream);
@@ -162,7 +164,7 @@ public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
     public async Task Dates_read_with_numbers_only_and_the_hour_after_a_comma(bool streamed, string culture, string dateFormat, string dateTimeFormat, string day, string moment)
     {
         await using var stream = await WriteAsync(streamed, new([new(["Recibida", "Vence"],
-            [new FormWorkbookCell[] { new("dateTime", new DateTime(2026, 11, 9, 15, 42, 0)), new("date", new DateTime(2026, 11, 3)) }],
+            [new WorkbookCell[] { new("dateTime", new DateTime(2026, 11, 9, 15, 42, 0)), new("date", new DateTime(2026, 11, 3)) }],
             "Respuestas", DateFormat: dateFormat, DateTimeFormat: dateTimeFormat)]), TestContext.Current.CancellationToken);
         using var workbook = new XLWorkbook(stream);
         var row = workbook.Worksheet(1).Row(2);
@@ -170,9 +172,9 @@ public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
         Assert.Equal(moment, row.Cell(1).GetFormattedString(CultureInfo.GetCultureInfo(culture)));
         Assert.Equal(day, row.Cell(2).GetFormattedString(CultureInfo.GetCultureInfo(culture)));
     }
-    private static async Task<Stream> WriteAsync(bool streamed, FormWorkbookRequest request, CancellationToken cancellationToken)
+    private static async Task<Stream> WriteAsync(bool streamed, WorkbookRequest request, CancellationToken cancellationToken)
     {
-        var writer = new ClosedXmlFormWorkbookWriter();
+        var writer = new ClosedXmlWorkbookWriter();
         if (!streamed) return new MemoryStream(writer.Write(request, cancellationToken));
         var sheet = Assert.Single(request.Sheets);
         var result = await writer.WriteStreamAsync(new(sheet.Headers, StreamRows(sheet, cancellationToken), sheet.Name,
@@ -181,14 +183,14 @@ public sealed class FormWorkbookWriterTests(ITestOutputHelper output)
         return Assert.IsType<FileStream>(result.Value);
     }
 
-    private static async IAsyncEnumerable<Result<FormWorkbookRow>> StreamRows(FormWorkbookSheet sheet,
+    private static async IAsyncEnumerable<Result<WorkbookRow>> StreamRows(WorkbookSheet sheet,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         for (var index = 0; index < sheet.Rows.Count; index++)
         {
             await Task.Yield();
             cancellationToken.ThrowIfCancellationRequested();
-            yield return new FormWorkbookRow(sheet.Rows[index], sheet.GroupStarts?.Contains(index) == true);
+            yield return new WorkbookRow(sheet.Rows[index], sheet.GroupStarts?.Contains(index) == true);
         }
     }
 }

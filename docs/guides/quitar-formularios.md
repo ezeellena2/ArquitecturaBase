@@ -56,8 +56,6 @@ Las tablas `WhatsAppFlow*` son del otro módulo y se quedan.
    ```
 
 4. Quitá lo que nombra al módulo fuera de sus carpetas. El módulo no tiene configuración en `appsettings`.
-   - En `src/ArquitecturaBase.Infrastructure/ArquitecturaBase.Infrastructure.csproj`, el `ItemGroup` de las fuentes del
-     PDF (`Modules\BusinessForms\Pdf\Fonts\*.ttf`).
    - En `src/ArquitecturaBase.Application/ArquitecturaBase.Application.csproj`, el `ItemGroup` de los estándares de la
      biblioteca (`Modules\BusinessForms\Resources\Standards\*.json`).
    - En `.editorconfig`, las cuatro secciones que nombran `Modules/BusinessForms`: las dos de Domain, la de `FormPdfSecurity.cs` (Infrastructure) y la de `FormHostilePdfFixture.cs` (TestFeatures de la integración).
@@ -69,9 +67,9 @@ Las tablas `WhatsAppFlow*` son del otro módulo y se quedan.
      build no lo ve, pero usa el módulo y deja de compilar. Borralo, o dejale sólo `home-existing`, el único set que no usa
      formularios, y sacale el código que nombra el módulo: los casos de Inicio con autoría y con planillas también lo usan.
      Actualizá sus menciones en el mapa de instrucciones y en `configurar-ia.md`.
-5. Opcional: en `Infrastructure.csproj` quedan sin uso `ClosedXML`, `SkiaSharp.HarfBuzz` y
-   `HarfBuzzSharp.NativeAssets.Linux`, con sus `PackageVersion` de `Directory.Packages.props`. `SkiaSharp` y `OpenMcdf`
-   se quedan: los usan las miniaturas y la inspección de archivos del núcleo.
+5. Los paquetes de `Infrastructure.csproj` se quedan casi todos: `ClosedXML`, `DocumentFormat.OpenXml`, `SkiaSharp` y
+   HarfBuzz los usan los motores de Excel y de PDF del núcleo (`Infrastructure/Documents`), y `OpenMcdf`, la inspección
+   de archivos. Sólo `PdfPig` queda sin uso, con su `PackageVersion` de `Directory.Packages.props`.
 6. **Conservá todas las migraciones anteriores**: nombran las entidades con cadenas y compilan sin el módulo. Generá
    `RemoveBusinessForms` sobre el código ya borrado, antes de levantar la app:
 

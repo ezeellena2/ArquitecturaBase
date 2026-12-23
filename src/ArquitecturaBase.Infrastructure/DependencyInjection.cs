@@ -2,6 +2,7 @@ using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Interfaces.Integrations.Assistant;
 using ArquitecturaBase.Application.Interfaces.Integrations.Phones;
 using ArquitecturaBase.Application.Interfaces.Integrations.Security;
+using ArquitecturaBase.Infrastructure.Documents;
 using ArquitecturaBase.Infrastructure.Emails;
 using ArquitecturaBase.Infrastructure.Files;
 using ArquitecturaBase.Infrastructure.Caching;
@@ -71,6 +72,7 @@ public static class DependencyInjection
 
         services.AddEmails(configuration, environment);
         services.AddFileStorage();
+        services.AddDocuments();
 
         return services;
     }

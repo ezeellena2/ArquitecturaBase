@@ -71,7 +71,6 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Public Sans y Noto Emoji oficiales OFL: sin fuentes instaladas en el host. -->
-    <EmbeddedResource Include="Modules\BusinessForms\Pdf\Fonts\*.ttf" LogicalName="BusinessForms.Pdf.Fonts.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Modules\Arca\Invoicing\Pdf\Fonts\*.ttf" LogicalName="Arca.Pdf.Fonts.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Documents\Pdf\Fonts\*.ttf" LogicalName="Documents.Pdf.Fonts.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

@@ -1,17 +1,17 @@
-using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrations;
-using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Application.Interfaces.Integrations.Documents;
+using ArquitecturaBase.Application.Models.Documents;
 using ArquitecturaBase.Domain.Results;
 namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.BusinessForms;
-internal sealed class FakeFormWorkbookWriter : IFormWorkbookWriter
+internal sealed class FakeFormWorkbookWriter : IWorkbookWriter
 {
-    public FormWorkbookRequest? Request { get; private set; }
+    public WorkbookRequest? Request { get; private set; }
     public Action? BeforeReturn { get; set; }
     public Stream? ReturnedStream { get; private set; }
-    public byte[] Write(FormWorkbookRequest request, CancellationToken cancellationToken) { Request = request; BeforeReturn?.Invoke(); return [1]; }
+    public byte[] Write(WorkbookRequest request, CancellationToken cancellationToken) { Request = request; BeforeReturn?.Invoke(); return [1]; }
 
-    public async Task<Result<Stream>> WriteStreamAsync(FormWorkbookStreamSheet sheet, CancellationToken cancellationToken)
+    public async Task<Result<Stream>> WriteStreamAsync(WorkbookStreamSheet sheet, CancellationToken cancellationToken)
     {
-        var rows = new List<IReadOnlyList<FormWorkbookCell>>();
+        var rows = new List<IReadOnlyList<WorkbookCell>>();
         var groups = new List<int>();
         await foreach (var row in sheet.Rows.WithCancellation(cancellationToken))
         {

@@ -1,5 +1,6 @@
 using System.Globalization;
-using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrations;
+using ArquitecturaBase.Application.Interfaces.Integrations.Documents;
+using ArquitecturaBase.Application.Models.Documents;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
@@ -9,7 +10,7 @@ using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Services;
 
-internal sealed class FormCatalogExportService(IFormCatalogReader reader, IFormWorkbookWriter writer,
+internal sealed class FormCatalogExportService(IFormCatalogReader reader, IWorkbookWriter writer,
     FormCatalogAccessGuard access) : IFormCatalogExportService
 {
     public async Task<Result<FormExportResponse>> ExportAsync(Guid id, bool template, CancellationToken cancellationToken)
@@ -28,8 +29,8 @@ internal sealed class FormCatalogExportService(IFormCatalogReader reader, IFormW
         var translation = culture != catalog.OriginalCulture;
         var columns = template ? FormCatalogImportTemplate.Columns(valueType, culture, catalog.OriginalCulture, fields, translation)
             : FormCatalogExportPolicy.Columns(valueType, culture, catalog.OriginalCulture, fields, translation);
-        IReadOnlyList<IReadOnlyList<FormWorkbookCell>> rows;
-        if (template) rows = [columns.Select(column => new FormWorkbookCell("text", column.Rule)).ToArray()];
+        IReadOnlyList<IReadOnlyList<WorkbookCell>> rows;
+        if (template) rows = [columns.Select(column => new WorkbookCell("text", column.Rule)).ToArray()];
         else
         {
             var items = await reader.ListAllItemsAsync(id, cancellationToken);

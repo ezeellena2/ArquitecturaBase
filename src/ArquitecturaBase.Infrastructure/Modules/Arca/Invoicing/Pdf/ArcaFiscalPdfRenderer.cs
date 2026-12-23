@@ -2,6 +2,7 @@ using System.Globalization;
 using ArquitecturaBase.Application.Common.Formatting;
 using ArquitecturaBase.Application.Modules.Arca.Interfaces.Integrations.Invoicing;
 using ArquitecturaBase.Application.Modules.Arca.Models.Invoicing;
+using ArquitecturaBase.Infrastructure.Documents.Pdf;
 using QRCoder;
 using SkiaSharp;
 
@@ -13,7 +14,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.Arca.Invoicing.Pdf;
 /// servicio, los renglones (en varias páginas si hace falta, con el encabezado de la
 /// tabla repetido), el total, el CAE con su vencimiento y el QR de ARCA. En la A, la tabla suma la alícuota y, arriba del pie,
 /// van a la derecha el neto y el IVA de cada alícuota; abajo a la izquierda, la leyenda de la RG 5003 o, en la B, el recuadro
-/// de la RG 5614. Usa las fuentes incrustadas del módulo y QRCoder sólo para la matriz del QR, que se dibuja con Skia.
+/// de la RG 5614. Usa las fuentes incrustadas de la base y QRCoder sólo para la matriz del QR, que se dibuja con Skia.
 /// </summary>
 internal sealed class ArcaFiscalPdfRenderer : IArcaFiscalPdfRenderer
 {
@@ -37,8 +38,8 @@ internal sealed class ArcaFiscalPdfRenderer : IArcaFiscalPdfRenderer
 
     public byte[] Render(ArcaFiscalDocument document)
     {
-        using var regular = LoadFont("PublicSans-Regular.ttf");
-        using var bold = LoadFont("PublicSans-Bold.ttf");
+        using var regular = PdfFonts.Load(bold: false);
+        using var bold = PdfFonts.Load(bold: true);
         using var output = new MemoryStream();
         using (var pdf = SKDocument.CreatePdf(output, new SKDocumentPdfMetadata { Title = $"{document.Title} {document.Number}", Creator = "ARCA" }))
         {
@@ -95,13 +96,6 @@ internal sealed class ArcaFiscalPdfRenderer : IArcaFiscalPdfRenderer
 
         if (current.Length > 0 || lines.Count == 0) lines.Add(current);
         return lines;
-    }
-
-    internal static SKTypeface LoadFont(string name)
-    {
-        using var stream = typeof(ArcaFiscalPdfRenderer).Assembly.GetManifestResourceStream("Arca.Pdf.Fonts." + name)
-            ?? throw new InvalidOperationException("An embedded fiscal PDF font is missing.");
-        return SKTypeface.FromStream(stream) ?? throw new InvalidOperationException("An embedded fiscal PDF font is invalid.");
     }
 
     // A fiscal document of ARCA is written in Spanish of Argentina.
