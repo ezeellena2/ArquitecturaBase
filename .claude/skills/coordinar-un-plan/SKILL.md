@@ -13,9 +13,9 @@ un agente que arranca de cero, leés lo que trae y frenás donde decide él. Las
 
 1. Leé la guía de esta versión: `orca.exe skills get orchestration`. Si no está en el PATH, es
    `$env:LOCALAPPDATA\Programs\orca\resources\bin\orca.exe`. Siempre `orca.exe`: con `orca.cmd` no se pueden mandar mensajes.
-2. Los agentes arrancan con los permisos elegidos en Orca (Agentes › Permisos). Van en «Aprobar por mí». Con «Pedir
-   aprobación» o la configuración propia de cada agente se puede, pero el titular aprueba cada comando. En «Acceso total»,
-   nunca: en esta PC están abiertas las cuentas de Azure y GitHub. Si no te consta, recordáselo en una línea del freno 1.
+2. El titular eligió «Acceso total» para los agentes (Orca › Agentes › Permisos, 23/12/2026). Ningún comando pide permiso,
+   tampoco uno equivocado, y en esta PC están abiertas las cuentas de Azure y GitHub. Por eso los límites de «Qué le decís a
+   cada agente» van enteros en cada pedido, y vos cumplís los mismos: sólo subís y publicás con su «sí» del freno 2.
 3. `git fetch` y `git status` en los dos repos. Un cambio sin commit que no hicieron tus agentes es de otra sesión: no lo
    toques, contáselo y esperá.
 
@@ -76,9 +76,14 @@ El pedido va en un archivo de la carpeta temporal y se entiende solo, porque el 
 terminá el turno: Orca te despierta cuando el agente termina o pregunta.
 
 **A todos:** trabajás en `<repo>`, en `main`, en la carpeta de siempre. Leé `CLAUDE.md` y los `AGENTS.md` de las carpetas
-que toques. Sin push, ramas ni worktrees. Lo que está roto afuera de tu tarea no lo arregles: contalo. No recortes en
-silencio: si para terminar tendrías que achicar, postergar o saltear algo, preguntá con `ask`. El repo es público: nada de
-clientes, datos personales, claves ni tokens en commits, código o textos.
+que toques. Lo que está roto afuera de tu tarea no lo arregles: contalo. No recortes en silencio: si para terminar tendrías
+que achicar, postergar o saltear algo, preguntá con `ask`. El repo es público: nada de clientes, datos personales, claves ni
+tokens en commits, código o textos.
+
+**Los límites, también a todos:** sin push, ramas ni worktrees. No publiques ni cambies nada en Azure, GitHub, Jira o Meta. No
+leas ni cambies los user-secrets, ni uses una base que no sea de esta PC. No borres ni descartes nada que no hayas creado vos,
+tampoco con `git reset --hard`, `git clean` o `git checkout --`. No cierres programas que no abriste. Si la tarea pide algo de
+esto, preguntá con `ask`.
 
 - **Programador:** la tarea con sus criterios, el plan y el diseño elegido. TDD, y prueba sólo lo que tocó. Commits chicos,
   en español, con conventional commits y la clave del ticket, si hay. Informa los commits, qué prueba cubre cada criterio y
