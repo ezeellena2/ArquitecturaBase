@@ -304,6 +304,16 @@ El contrato está en [administracion.md](../features/administracion.md#configura
 - **Tamaño de página:** si el listado paginado de usuarios o de roles lo omite, el controller lo resuelve con el servicio de configuración; uno explícito se valida entre 1 y 100. Una consulta que lee menos filas por vez le pasa su tope a `PagedRequestValidator`, nunca mayor que 100 (las opciones de una pregunta, 50): el error es uno solo y dice ese tope.
 - **Orden de un listado (OT1-C, 2026-11-22):** toda columna con un dato figura en `SortableFields` y en el mapa de su lector, con el `id` de la columna del front como nombre. `ApplySort` deja lo vacío al final en los dos sentidos (en un `ASC` ya lo hace PostgreSQL; en un `DESC` o clave compuesta agrega un término «es nulo» antes de la clave y proyecta una sola vez la subconsulta escalar anulable `FirstOrDefault` sin valor por defecto explícito, cuando puede llevarla a una unión lateral para no evaluarla dos veces en `ORDER BY`), ordena un enum por su orden de declaración con un `CASE` aunque se guarde como texto, acepta un campo de varias claves declarado con un tipo anónimo y desempata por el orden de siempre de la lista y después por la clave única. Un orden de siempre de varias claves (Formularios) usa `ApplySortWithDefaultOrder` ([regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#ordenar-por-columnas--2026-11-22)).
 
+## Reportes
+
+Reglas en [reportes.md](../features/reportes.md); cómo se agrega uno, en su [receta](../guides/agregar-un-reporte.md); el motivo, en el [ADR 0055](../decisions/0055-reportes-declarados-con-una-ficha.md).
+
+- Un reporte es una clase que hereda de `ReportSource<TRow>` (`Application/Channels/Reports`) y se registra como `IReportSource` con `TryAddEnumerable`. Vive en el núcleo, en un módulo o en el código privado de una empresa. El núcleo no nombra a ninguno.
+- El filtrado, el orden, los totales y los gráficos se calculan una sola vez, en `ReportCalculation`, para la pantalla y para los archivos. Una fuente que ya filtra en su consulta lo declara y no se repite.
+- Los motores de Excel y de PDF están en `Infrastructure/Documents`, detrás de `IWorkbookWriter` e `IReportPdfRenderer`, y no conocen ningún reporte. Formularios y ARCA usan las mismas piezas con su propio dibujo.
+- `ReportsController` pide sesión; el permiso de cada reporte lo comprueba `ReportAccessGuard`.
+- El límite de archivos a la vez es un limitador global encadenado, por persona y después por copia: una política con nombre corre después del global y ocuparía el lugar de otra persona mientras espera. Un módulo que suma el suyo encadena el que ya está, no lo pisa.
+
 ## Formularios estructurados (módulo BusinessForms)
 
 Reglas en [formularios.md](../features/formularios.md), incluida la [política de idioma original y traducción opcional](../features/formularios.md#idioma-original-y-traducción-opcional--2026-10-19); lo del canal, en [whatsapp.md](../features/whatsapp.md#publicación-durable-de-flows--2b-2026-10-10).

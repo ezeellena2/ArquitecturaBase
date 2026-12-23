@@ -1,6 +1,6 @@
 # Filtrar, exportar y enviar desde cualquier pantalla
 
-**Aprobado por el titular el 22/12/2026. Está programada la primera etapa, los filtros.** Pidió que un filtro pueda aceptar varias
+**Aprobado por el titular el 22/12/2026. Están programadas dos etapas: los filtros, y ver y exportar un [reporte](../features/reportes.md).** Pidió que un filtro pueda aceptar varias
 opciones donde haga falta, que exportar y enviar sean capacidades que cualquier pantalla pueda prender, y que el correo de cada
 empresa se configure desde la aplicación. Al aprobarlo sumó el [MCP](#el-asistente-y-el-mcp). Cada etapa empieza por su tablero: el de
 los filtros está en el lienzo [Filtros con varias opciones](https://claude.ai/artifact/Xr6G3iF8vojQEoHQh5s4PE) y el de la segunda, en
@@ -88,6 +88,9 @@ El detalle está en el [contrato visual](../../../ArquitecturaBaseFront/docs/des
 **Un solo cálculo.** La pantalla, los archivos, el correo y el asistente leen de la misma fuente con los mismos filtros. Con dos
 consultas para el mismo total, algún día no van a coincidir.
 
+**La ficha se escribe una sola vez, en el servidor.** Viaja a la pantalla, que se arma con ella: un reporte nuevo no toca el front. Cómo se
+escribe está en la [receta](../guides/agregar-un-reporte.md).
+
 ```text
 Ficha + filtros ──► IReportSource, en su módulo ──► filas con tipo
                                                         │
@@ -99,10 +102,12 @@ El núcleo publica el puerto `IReportSource` y cada módulo registra los suyos c
 [`IAssistantCapabilitySource`](../decisions/0020-motor-unico-de-ia-con-capacidades.md). Un módulo privado usa el mismo puerto
 ([ADR 0048](../decisions/0048-codigo-propio-de-cada-empresa.md)). El núcleo no nombra a ninguno.
 
-- **Topes.** Los que hoy tiene exportar respuestas: 10.000 registros, 100.000 filas con el detalle y 30 segundos. Al pasarse, avisa y
-  pide filtrar. No corta en silencio.
-- **Excel.** Una sola hoja, con números y fechas de verdad. Si el dato viene de otro sistema, cada fila dice cuándo se leyó.
-- **PDF.** Los totales, los mismos gráficos que la persona eligió en la pantalla y la tabla, con el logo de la empresa.
+- **Topes.** Un archivo tiene los que hoy tiene exportar respuestas: 10.000 registros, 100.000 filas con el detalle y 30 segundos. Al
+  pasarse, avisa y pide filtrar. No corta en silencio. La pantalla muestra más, hasta 100.000, porque quien se pasa necesita ver las
+  opciones para acotar.
+- **Excel.** Una sola hoja, con números y fechas de verdad. Si el dato viene de otro sistema, cada fila dice cuándo se leyó. Con una fila por
+  renglón de adentro no van los números del registro: repetidos, darían de más al sumarlos.
+- **PDF.** Los totales, los gráficos de la pantalla y la tabla, con el logo de la empresa. La persona elige qué partes lleva.
 - **Los filtros van completos.** El «y 3 más» es sólo de la pantalla. El PDF, el correo y la lista de programados nombran todos los valores,
   porque quien los lee no puede abrir el combo.
 - **Exportar respuestas no se migra.** Tiene lo suyo: bloques, fotos y campos de catálogo. Comparte los escritores y sigue con su
@@ -204,7 +209,7 @@ Cada una se puede usar sin esperar a la siguiente. Todas empiezan por su tablero
 | Etapa | Qué entra | Ticket |
 | --- | --- | --- |
 | 1 | Filtros de varias opciones y una sola barra para toda la app. Programada el 22/12/2026 y en `main` desde el 23/12/2026; falta la prueba manual | [AB-447](https://ezequielellena0003.atlassian.net/browse/AB-447) |
-| 2 | Excel y PDF en el núcleo, el PDF con totales y gráficos, y la ficha con su diálogo de exportar. Elegida el 23/12/2026, en desarrollo | [AB-444](https://ezequielellena0003.atlassian.net/browse/AB-444), [AB-445](https://ezequielellena0003.atlassian.net/browse/AB-445) y [AB-450](https://ezequielellena0003.atlassian.net/browse/AB-450) |
+| 2 | Excel y PDF en el núcleo, el PDF con totales y gráficos, y la ficha con su pantalla y su diálogo de exportar. Elegida y programada el 23/12/2026; falta prenderla en una pantalla y la prueba manual | [AB-444](https://ezequielellena0003.atlassian.net/browse/AB-444), [AB-445](https://ezequielellena0003.atlassian.net/browse/AB-445) y [AB-450](https://ezequielellena0003.atlassian.net/browse/AB-450) |
 | 3 | Configuración › Correo con Google y otro servidor, enviar una vez y abrirlo en el correo propio | [AB-448](https://ezequielellena0003.atlassian.net/browse/AB-448) y [AB-446](https://ezequielellena0003.atlassian.net/browse/AB-446) |
 | 4 | Envíos programados | [AB-446](https://ezequielellena0003.atlassian.net/browse/AB-446) |
 | 5 | Microsoft 365 | [AB-449](https://ezequielellena0003.atlassian.net/browse/AB-449) |
@@ -229,6 +234,7 @@ La 5 se adelanta si la primera empresa que lo pida usa Microsoft 365. La 6 puede
 | ¿Cómo se ven los filtros en el celular? | Un botón al lado del buscador (FV2-A). En la compu, un recuadro por filtro (FV1-A). Elegidas por el titular el 22/12/2026 |
 | ¿Cómo se acomoda el PDF? | Como la pantalla ([XP1-A](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#exportar-a-excel-y-pdf--2026-12-23)). Si las columnas no entran, la hoja se acuesta sola. Elegida por el titular el 23/12/2026 |
 | ¿Cómo se exporta desde el celular? | Con la hoja a la vista (XP2-A). Elegida por el titular el 23/12/2026 |
+| ¿Se puede compartir el PDF desde el celular? | Sí, con «Compartir», que abre el menú del teléfono. Donde el navegador no puede, queda la descarga |
 | ¿Quién puede programar envíos? | Quien puede exportar ese reporte. Se confirma con su tablero |
 | ¿Cuánto se guarda el registro de envíos? | 12 meses, configurable. Se confirma con su tablero |
 | ¿Una aplicación registrada en Microsoft por instalación o una para todas? | Una por instalación, como las demás [credenciales](../deploy/produccion-por-cliente.md#credenciales-propias-de-cada-instalación). Se confirma al empezar esa etapa |

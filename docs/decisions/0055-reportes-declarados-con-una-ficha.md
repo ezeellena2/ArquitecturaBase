@@ -2,7 +2,8 @@
 
 ## Estado
 
-**Aceptada**, 2026-12-22, por el titular, con el punto 7 que pidió al aprobarla. Sin programar. Sale del diseño de [filtrar, exportar y enviar](../specs/2026-12-22-filtrar-exportar-y-enviar-design.md#la-ficha-de-un-reporte).
+**Aceptada**, 2026-12-22, por el titular, con el punto 7 que pidió al aprobarla. La parte de ver y exportar está programada desde el 2026-12-23 ([reglas](../features/reportes.md)); el
+correo, los envíos programados y el asistente, sin programar. Sale del diseño de [filtrar, exportar y enviar](../specs/2026-12-22-filtrar-exportar-y-enviar-design.md#la-ficha-de-un-reporte).
 
 ## Contexto
 
@@ -29,8 +30,9 @@ Los reportes que vienen son de módulos distintos, también privados ([ADR 0048]
 
 ## Consecuencias
 
-- Un reporte nuevo es una clase en su módulo y una ficha en el front. Exportar y enviar no se programan de nuevo.
-- La ficha del front y la del servidor tienen que coincidir. Se comprueba con el contrato exportado, como el resto de los DTO.
+- Un reporte nuevo es una clase en su módulo. Exportar y enviar no se programan de nuevo.
+- La ficha viaja del servidor y el front no la repite: con dos copias, un cambio en una rompería la otra. Por eso alcanza con una pantalla
+  genérica, `/reportes/<clave>`. El formato se comprueba con el contrato exportado, como el resto de los DTO.
 - Mover los escritores toca Formularios. Va primero y solo, sin cambiar lo que exporta.
 - Quien puede exportar un reporte puede mandarlo afuera. Por eso exportar es un permiso aparte de ver.
 

@@ -82,7 +82,7 @@ Dentro de un módulo opcional, las mismas carpetas van bajo `<Proyecto>/Modules/
 
 ## Más documentación
 
-- [`docs/guides/`](docs/guides/): recetas (área nueva, permiso, migración, quitar un módulo, despliegue).
+- [`docs/guides/`](docs/guides/): recetas (área, permiso, reporte, migración, quitar un módulo, despliegue).
 - [Soporte](docs/features/soporte.md), el módulo `Helpdesk`.
 - [ADR](docs/decisions/README.md), [premisas](docs/architecture/premisas-de-la-plantilla.md), [planes pendientes](docs/plans/README.md) e [historial](docs/history/README.md) de los retirados.
 - [Arneses de desarrollo](harnesses/README.md), con el auditor documental.

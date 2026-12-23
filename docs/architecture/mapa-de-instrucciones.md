@@ -37,6 +37,7 @@ Cada desarrollo sigue además la [rutina compartida de revisión y validación](
 | [`src/ArquitecturaBase.AppHost/`](../../src/ArquitecturaBase.AppHost/AGENTS.md) | Orquesta PostgreSQL, Redis, RabbitMQ, Api y el front del repo vecino. |
 | [`src/ArquitecturaBase.Application/`](../../src/ArquitecturaBase.Application/AGENTS.md) | Coordina operaciones de negocio sin depender de EF ni de HTTP. |
 | [`src/ArquitecturaBase.Application/Channels/`](../../src/ArquitecturaBase.Application/Channels/AGENTS.md) | Implementa el canal de invitaciones por correo y la versión deshabilitada del canal de teléfono. |
+| [`src/ArquitecturaBase.Application/Channels/Reports/`](../../src/ArquitecturaBase.Application/Channels/Reports/AGENTS.md) | La clase de la que hereda un reporte y el cálculo de sus filtros, totales y gráficos (ADR 0055). |
 | [`src/ArquitecturaBase.Application/Common/`](../../src/ArquitecturaBase.Application/Common/AGENTS.md) | `Pagination` define el pedido y resultado paginado; `Validation`, el puente a FluentValidation y errores por campo; `Logging`, operaciones; `Exceptions`, fallas técnicas que cruzan puertos; `RateLimiting`, la partición por dirección; `CacheFactoryScope`, el aislamiento de la fábrica de caché. |
 | [`src/ArquitecturaBase.Application/Interfaces/`](../../src/ArquitecturaBase.Application/Interfaces/AGENTS.md) | Las dependencias se definen por su función: `Services`, entrada a casos de uso; `Persistence`, acceso a datos; `Integrations`, proveedores técnicos; `Channels`, extensión por canales opcionales. |
 | [`src/ArquitecturaBase.Application/Interfaces/Channels/`](../../src/ArquitecturaBase.Application/Interfaces/Channels/AGENTS.md) | Define capacidades que aportan canales opcionales: ingreso por teléfono, entrega y estado de invitaciones, y participantes de un vínculo de número. |
@@ -54,6 +55,7 @@ Cada desarrollo sigue además la [rutina compartida de revisión y validación](
 | [`src/ArquitecturaBase.Application/Services/`](../../src/ArquitecturaBase.Application/Services/AGENTS.md) | Cada subcarpeta agrupa un área. |
 | [`src/ArquitecturaBase.Application/Services/Auth/`](../../src/ArquitecturaBase.Application/Services/Auth/AGENTS.md) | Coordina ingreso, registro explícito, acceso externo, códigos, los topes diarios del correo y la retención de los datos del ingreso. El enlace de ingreso se retiró (B4). |
 | [`src/ArquitecturaBase.Application/Services/Roles/`](../../src/ArquitecturaBase.Application/Services/Roles/AGENTS.md) | `RoleService` coordina lectura y cambios de roles y permisos. |
+| [`src/ArquitecturaBase.Application/Services/Reports/`](../../src/ArquitecturaBase.Application/Services/Reports/AGENTS.md) | La pantalla, el Excel, el PDF y la vista previa de cualquier reporte, con sus permisos y topes. |
 | [`src/ArquitecturaBase.Application/Services/Settings/`](../../src/ArquitecturaBase.Application/Services/Settings/AGENTS.md) | `SystemSettingsService` consulta la política persistida y guarda uno o más ajustes con lock, una transacción y una revisión. |
 | [`src/ArquitecturaBase.Application/Services/Users/`](../../src/ArquitecturaBase.Application/Services/Users/AGENTS.md) | Coordina listados, alta, acceso, roles, invitaciones y perfil propio. |
 | [`src/ArquitecturaBase.Application/Validation/`](../../src/ArquitecturaBase.Application/Validation/AGENTS.md) | Agrupa validadores FluentValidation por área. |
@@ -116,7 +118,7 @@ El módulo de [IA](../features/inteligencia-artificial.md) agrega estos ámbitos
 | [Application.UnitTests/Modules/ArtificialIntelligence](../../tests/ArquitecturaBase.Application.UnitTests/Modules/ArtificialIntelligence/AGENTS.md) | Coordinación con dobles. |
 | [Api.IntegrationTests/Modules/ArtificialIntelligence](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/ArtificialIntelligence/AGENTS.md) | Docker, dos hosts, cifrado y HTTP simulado, sin facturación. |
 | [ArchitectureTests/Modules/ArtificialIntelligence](../../tests/ArquitecturaBase.ArchitectureTests/Modules/ArtificialIntelligence/AGENTS.md) | Aportes de lock, punto de entrada neutral y lector de capacidades propios. |
-| [tests/Shared](../../tests/Shared/AGENTS.md) | Registro de módulos de Application enlazado en los arneses. |
+| [tests/Shared](../../tests/Shared/AGENTS.md) | Registro de módulos de Application y reporte de prueba, enlazados en los arneses. |
 
 La feature [artificial-intelligence del front](../../../ArquitecturaBaseFront/src/features/artificial-intelligence/AGENTS.md) aporta conexión/prueba, negocio/Places e Inicio asistido, compuesto desde app; no importa settings ni WhatsApp.
 
