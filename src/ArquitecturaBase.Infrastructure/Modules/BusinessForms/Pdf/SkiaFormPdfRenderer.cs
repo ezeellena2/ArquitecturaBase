@@ -161,7 +161,7 @@ internal sealed class SkiaFormPdfRenderer(IFormFileReader references, IStoredFil
         {
             "number" => DisplayNumbers.Number(decimal.Parse(raw, CultureInfo.InvariantCulture), culture),
             "amount" => DisplayNumbers.Number(decimal.Parse(raw, CultureInfo.InvariantCulture), culture, 2, 2),
-            "date" => FormPdfDates.Day(DateOnly.ParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture), culture),
+            "date" => DisplayDates.Day(DateOnly.ParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture), culture),
             _ => raw,
         };
     }
@@ -173,7 +173,7 @@ internal sealed class SkiaFormPdfRenderer(IFormFileReader references, IStoredFil
         {
             "shortText" or "longText" => answer.GetString() ?? FormPdfTexts.Get("NoAnswer", culture),
             "decimal" => DisplayNumbers.Number(answer.GetDecimal(), culture),
-            "date" => FormPdfDates.Day(DateOnly.ParseExact(answer.GetString()!, "yyyy-MM-dd", CultureInfo.InvariantCulture), culture),
+            "date" => DisplayDates.Day(DateOnly.ParseExact(answer.GetString()!, "yyyy-MM-dd", CultureInfo.InvariantCulture), culture),
             "boolean" => FormPdfTexts.Get(answer.GetBoolean() ? "Yes" : "No", culture),
             "multiChoice" => MultipleValue(question, answer, culture, record),
             "choice" when question.Source?.Catalog is not null => CatalogValue((record.References ?? []).Single(reference => reference.FieldId == question.FieldId && reference.ItemId == answer.GetGuid()), locale),
@@ -188,7 +188,7 @@ internal sealed class SkiaFormPdfRenderer(IFormFileReader references, IStoredFil
             "Integer" => DisplayNumbers.Number(long.Parse(reference.Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture), locale.Name),
             "Decimal" => DisplayNumbers.Number(decimal.Parse(reference.Value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
                 CultureInfo.InvariantCulture), locale.Name, minimumDecimals: 2),
-            "Date" => FormPdfDates.Day(DateOnly.ParseExact(reference.Value, "yyyy-MM-dd", CultureInfo.InvariantCulture), locale.TwoLetterISOLanguageName),
+            "Date" => DisplayDates.Day(DateOnly.ParseExact(reference.Value, "yyyy-MM-dd", CultureInfo.InvariantCulture), locale.TwoLetterISOLanguageName),
             _ => throw new InvalidOperationException("The captured catalog value type is invalid."),
         };
         return reference.Text + (value is null ? "" : " · " + value);
@@ -210,7 +210,7 @@ internal sealed class SkiaFormPdfRenderer(IFormFileReader references, IStoredFil
         "integer" => DisplayNumbers.Number(field.Value.GetInt64(), locale.Name),
         "decimal" => DisplayNumbers.Number(decimal.Parse(field.Value.GetString()!, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
             CultureInfo.InvariantCulture), locale.Name, minimumDecimals: 2),
-        "date" => FormPdfDates.Day(DateOnly.ParseExact(field.Value.GetString()!, "yyyy-MM-dd", CultureInfo.InvariantCulture), locale.TwoLetterISOLanguageName),
+        "date" => DisplayDates.Day(DateOnly.ParseExact(field.Value.GetString()!, "yyyy-MM-dd", CultureInfo.InvariantCulture), locale.TwoLetterISOLanguageName),
         "boolean" => FormPdfTexts.Get(field.Value.GetBoolean() ? "Yes" : "No", locale.TwoLetterISOLanguageName),
         "catalog" => FieldText(field.Text!, locale),
         _ => throw new InvalidOperationException("The captured catalog field type is invalid."),
@@ -540,7 +540,7 @@ internal sealed class SkiaFormPdfRenderer(IFormFileReader references, IStoredFil
         // The hours are in the zone sealed in the snapshot (the account of whoever loaded the response), named next to them; without one, UTC.
         private TimeZoneInfo Zone => snapshot.TimeZoneId is { } id && TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone) ? zone : TimeZoneInfo.Utc;
         private string ZoneName => Zone == TimeZoneInfo.Utc ? "UTC" : snapshot.TimeZoneId!;
-        private string Date(DateTime value) => FormPdfDates.Moment(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(value, DateTimeKind.Utc), Zone), culture);
+        private string Date(DateTime value) => DisplayDates.Moment(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(value, DateTimeKind.Utc), Zone), culture);
 
         public byte[] Finish()
         {

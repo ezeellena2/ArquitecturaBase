@@ -4,6 +4,7 @@ using System.Globalization;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Application.Modules.BusinessForms.Services;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
+using ArquitecturaBase.Application.UnitTests.TestDoubles;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 
@@ -259,12 +260,12 @@ public sealed class FormCatalogExportServiceTests
         Assert.Equal(FormCatalogErrors.NotFound, result.Error); Assert.Null(fixture.Writer.Request);
     }
 
-    private static (FormCatalogExportService Service, FormCatalogExportReader Reader, FakeFormWorkbookWriter Writer,
+    private static (FormCatalogExportService Service, FormCatalogExportReader Reader, FakeWorkbookWriter Writer,
         FakePermissionService Permissions, FakeCurrentUser Current) Create()
     {
         var current = new FakeCurrentUser { UserId = Guid.NewGuid() };
         var permissions = new FakePermissionService(); permissions.Permissions[current.UserId.Value] = [BusinessFormsPermissions.CatalogsRead];
-        var reader = new FormCatalogExportReader(); var writer = new FakeFormWorkbookWriter();
+        var reader = new FormCatalogExportReader(); var writer = new FakeWorkbookWriter();
         return (new(reader, writer, new(current, permissions, new InMemoryUserAccounts { UnknownAccountsAreActive = true })), reader, writer, permissions, current);
     }
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

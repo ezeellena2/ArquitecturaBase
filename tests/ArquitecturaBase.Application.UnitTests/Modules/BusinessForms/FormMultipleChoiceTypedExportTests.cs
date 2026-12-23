@@ -57,7 +57,7 @@ public sealed class FormMultipleChoiceTypedExportTests
         Assert.Equal(1, ports.Reader.DefinitionReads);
     }
 
-    private static (FormExportService Service, FakeFormWorkbookWriter Writer, FakeFormResponseReader Reader, CanonicalFormField Field) Ports(string type, int count)
+    private static (FormExportService Service, FakeWorkbookWriter Writer, FakeFormResponseReader Reader, CanonicalFormField Field) Ports(string type, int count)
     {
         var user = new FakeCurrentUser { UserId = Guid.NewGuid() }; var permissions = new FakePermissionService();
         permissions.Permissions[user.UserId.Value] = [BusinessFormsPermissions.RecordsRead, BusinessFormsPermissions.RecordsExport];
@@ -68,7 +68,7 @@ public sealed class FormMultipleChoiceTypedExportTests
         var original = reader.Definition!; var version = original.Versions[0] with { SchemaJson = FormDraftPolicy.Serialize(new FormVersionSchema(1, [field])) };
         reader.Definition = new(original.Id, original.Prefix, version.Id, [version], CatalogValueTypes: new Dictionary<Guid, string> { [catalog] = type });
         reader.ExportRows = reader.ExportRows.Select(row => row with { Version = version, Record = row.Record with { SchemaJson = version.SchemaJson } }).ToArray();
-        var writer = new FakeFormWorkbookWriter();
+        var writer = new FakeWorkbookWriter();
         var service = new FormExportService(reader, writer, new(user, permissions, reader),
             RequestValidators.For(new FormExportRequestValidator(), new ListFormRecordsRequestValidator()), new FakeTimeProvider(), NullLogger<FormExportService>.Instance, new(new([]), new ArquitecturaBase.Application.UnitTests.TestDoubles.Users.InMemoryUserAccounts()), new ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.BusinessForms.FormRecordResultReaderDouble());
         return (service, writer, reader, field);

@@ -68,4 +68,28 @@ public sealed class DisplayNumbersTests
         Assert.Equal("IVA 10,5%", DisplayNumbers.Format("es", "IVA {0:percent}", 10.5m));
         Assert.Equal("VAT 10.5%", DisplayNumbers.Format("en", "VAT {0:percent}", 10.5m));
     }
+
+    // Over a bar there is room for a few characters: one decimal at most and the abbreviation of its size, as Intl writes it.
+    [Theory]
+    [InlineData("es", "0", "0")]
+    [InlineData("es", "9.54", "9,5")]
+    [InlineData("es", "999", "999")]
+    [InlineData("es", "1234", "1,2 k")]
+    [InlineData("es", "850000", "850 k")]
+    [InlineData("es", "999950", "1 M")]
+    [InlineData("es", "13200000", "13,2 M")]
+    [InlineData("es", "1200000000", "1.200 M")]
+    [InlineData("es", "5500000000000", "5,5 B")]
+    [InlineData("es", "-1234567", "-1,2 M")]
+    [InlineData("en", "999", "999")]
+    [InlineData("en", "12345", "12.3K")]
+    [InlineData("en", "13200000", "13.2M")]
+    [InlineData("en", "1200000000", "1.2B")]
+    [InlineData("en", "5500000000000", "5.5T")]
+    public void A_figure_over_a_bar_goes_short_with_the_abbreviation_of_its_language(string culture, string value, string expected) =>
+        Assert.Equal(expected, DisplayNumbers.Compact(decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture), culture));
+
+    [Fact]
+    public void An_excel_cell_keeps_the_thousands_and_the_decimals_of_its_number() =>
+        Assert.Equal(["#,##0", "#,##0.00"], [DisplayNumbers.WorkbookFormat(0), DisplayNumbers.WorkbookFormat(2)]);
 }

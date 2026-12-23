@@ -5,6 +5,7 @@ using System.Text.Json;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Application.Modules.BusinessForms.Services;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
+using ArquitecturaBase.Application.UnitTests.TestDoubles;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 
@@ -251,13 +252,13 @@ public sealed class FormCatalogExtraTransferTests
     private static BusinessFormCatalogField Field(string key, string type, params (string Culture, string Name)[] names) =>
         Field(key, type) with { Name = names.ToDictionary(name => name.Culture, name => name.Name), MaxLength = type == "text" ? 300 : null };
 
-    private static (FormCatalogExportService Service, FormCatalogExportReader Reader, FakeFormWorkbookWriter Writer) Export()
+    private static (FormCatalogExportService Service, FormCatalogExportReader Reader, FakeWorkbookWriter Writer) Export()
     {
         var actor = Guid.CreateVersion7();
         var permissions = new FakePermissionService();
         permissions.Permissions[actor] = [BusinessFormsPermissions.CatalogsRead];
         var reader = new FormCatalogExportReader();
-        var writer = new FakeFormWorkbookWriter();
+        var writer = new FakeWorkbookWriter();
         return (new(reader, writer, new(new FakeCurrentUser { UserId = actor }, permissions, new InMemoryUserAccounts { UnknownAccountsAreActive = true })), reader, writer);
     }
 

@@ -35,6 +35,35 @@ public sealed class WorkbookWriterTests(ITestOutputHelper output)
         }
     }
 
+    // A date is a number for Excel, which puts it to the right, against the column that follows. A report asks for them to the left, as its screen shows them.
+    [Theory]
+    [InlineData(true, XLAlignmentHorizontalValues.Left)]
+    [InlineData(false, XLAlignmentHorizontalValues.General)]
+    public async Task The_dates_go_to_the_left_only_when_the_sheet_asks_for_it(bool left, XLAlignmentHorizontalValues expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var day = new DateTime(2026, 12, 23, 8, 40, 0);
+        WorkbookRow[] rows = [new([new("date", day), new("dateTime", day), new("decimal", 1_234.5m, "#,##0.00"), new("text", "Centro")], false),
+            new([new("date", day), new("dateTime", day), new("decimal", 2m, "#,##0.00"), new("text", "Norte")], true)];
+        using var archive = new MemoryStream();
+
+        await StreamingOpenXmlWorkbookWriter.WriteArchiveAsync(archive, new(["Day", "Moment", "Amount", "Text"],
+            rows.Select(Result.Success).ToAsyncEnumerable(), "Report", "dd/mm/yyyy", "dd/mm/yyyy\", \"h:mm") { DatesToTheLeft = left }, ct);
+
+        archive.Position = 0;
+        using var workbook = new XLWorkbook(archive);
+        var sheet = workbook.Worksheet(1);
+        foreach (var row in new[] { 2, 3 })
+        {
+            Assert.Equal([expected, expected, XLAlignmentHorizontalValues.General, XLAlignmentHorizontalValues.General],
+                Enumerable.Range(1, 4).Select(column => sheet.Cell(row, column).Style.Alignment.Horizontal));
+            Assert.Equal((day, "dd/mm/yyyy"), (sheet.Cell(row, 1).GetDateTime(), sheet.Cell(row, 1).Style.NumberFormat.Format));
+        }
+
+        // The line above a group stays with them.
+        Assert.Equal(XLBorderStyleValues.Thin, sheet.Cell(3, 1).Style.Border.TopBorder);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

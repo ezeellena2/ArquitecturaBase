@@ -136,7 +136,7 @@ public sealed class FormRowsExportTests
     /// Three responses: two items and none in the active version, and one in the first version, whose block had no note.
     /// Without the block in the first version, its response only answers the supplier.
     /// </summary>
-    private static (FormExportService Service, FakeFormWorkbookWriter Writer, FakeFormResponseReader Reader) Ports(bool blockInFirstVersion = true)
+    private static (FormExportService Service, FakeWorkbookWriter Writer, FakeFormResponseReader Reader) Ports(bool blockInFirstVersion = true)
     {
         var actor = new FakeCurrentUser { UserId = Guid.NewGuid() }; var permissions = new FakePermissionService();
         permissions.Permissions[actor.UserId.Value] = [BusinessFormsPermissions.RecordsRead, BusinessFormsPermissions.RecordsExport];
@@ -172,7 +172,7 @@ public sealed class FormRowsExportTests
                     Value: "1.5", ValueType: "Decimal", FieldValuesJson: fields, Row: position)).ToArray(),
             } };
         }).ToArray();
-        var writer = new FakeFormWorkbookWriter();
+        var writer = new FakeWorkbookWriter();
         var service = new FormExportService(reader, writer, new(actor, permissions, reader),
             RequestValidators.For(new FormExportRequestValidator(), new ListFormRecordsRequestValidator()), new FakeTimeProvider(), NullLogger<FormExportService>.Instance,
             new(new([]), new ArquitecturaBase.Application.UnitTests.TestDoubles.Users.InMemoryUserAccounts()), new FormRecordResultReaderDouble());
@@ -180,7 +180,7 @@ public sealed class FormRowsExportTests
     }
 
     /// <summary>Responses whose block has the same quantity of items each.</summary>
-    private static (FormExportService Service, FakeFormWorkbookWriter Writer, FakeFormResponseReader Reader) Large(int responses, int items)
+    private static (FormExportService Service, FakeWorkbookWriter Writer, FakeFormResponseReader Reader) Large(int responses, int items)
     {
         var actor = new FakeCurrentUser { UserId = Guid.NewGuid() }; var permissions = new FakePermissionService();
         permissions.Permissions[actor.UserId.Value] = [BusinessFormsPermissions.RecordsRead, BusinessFormsPermissions.RecordsExport];
@@ -194,7 +194,7 @@ public sealed class FormRowsExportTests
             value = Enumerable.Range(1, items).Select(item => new object[] { new { fieldId = Quantity, value = (decimal)item } }).ToArray() } });
         reader.ExportRows = reader.ExportRows.Select(row => row with { Version = version,
             Record = row.Record with { SchemaJson = version.SchemaJson, ValuesJson = values } }).ToArray();
-        var writer = new FakeFormWorkbookWriter();
+        var writer = new FakeWorkbookWriter();
         var service = new FormExportService(reader, writer, new(actor, permissions, reader),
             RequestValidators.For(new FormExportRequestValidator(), new ListFormRecordsRequestValidator()), new FakeTimeProvider(), NullLogger<FormExportService>.Instance,
             new(new([]), new ArquitecturaBase.Application.UnitTests.TestDoubles.Users.InMemoryUserAccounts()), new FormRecordResultReaderDouble());

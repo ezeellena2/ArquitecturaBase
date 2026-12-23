@@ -99,7 +99,7 @@ public sealed class FormRecordResultSheetTests
     public async Task The_excel_adds_the_data_after_the_questions_typed_by_their_kind()
     {
         var (reader, results, user, permissions) = Arrange();
-        var writer = new FakeFormWorkbookWriter();
+        var writer = new FakeWorkbookWriter();
         var service = new FormExportService(reader, writer, new(user, permissions, reader),
             RequestValidators.For(new FormExportRequestValidator(), new ListFormRecordsRequestValidator()), new FakeTimeProvider(),
             NullLogger<FormExportService>.Instance, new(new([]), new ArquitecturaBase.Application.UnitTests.TestDoubles.Users.InMemoryUserAccounts()), results);
@@ -121,7 +121,7 @@ public sealed class FormRecordResultSheetTests
     public async Task The_excel_of_the_visible_columns_takes_only_the_result_data_it_names()
     {
         var (reader, results, user, permissions) = Arrange();
-        var writer = new FakeFormWorkbookWriter();
+        var writer = new FakeWorkbookWriter();
 
         Assert.True(await ExportedAsync(reader, results, user, permissions, writer, ["arca.invoice.expiresOn", "arca.invoice.gone"]));
 
@@ -136,7 +136,7 @@ public sealed class FormRecordResultSheetTests
     public async Task The_excel_of_the_visible_columns_without_result_data_leaves_the_results_out()
     {
         var (reader, results, user, permissions) = Arrange();
-        var writer = new FakeFormWorkbookWriter();
+        var writer = new FakeWorkbookWriter();
 
         Assert.True(await ExportedAsync(reader, results, user, permissions, writer, []));
 
@@ -159,7 +159,7 @@ public sealed class FormRecordResultSheetTests
     }
 
     private static async Task<bool> ExportedAsync(FakeFormResponseReader reader, FormRecordResultReaderDouble results, FakeCurrentUser user,
-        FakePermissionService permissions, FakeFormWorkbookWriter writer, IReadOnlyList<string?> resultColumns)
+        FakePermissionService permissions, FakeWorkbookWriter writer, IReadOnlyList<string?> resultColumns)
     {
         var service = new FormExportService(reader, writer, new(user, permissions, reader),
             RequestValidators.For(new FormExportRequestValidator(), new ListFormRecordsRequestValidator()), new FakeTimeProvider(),

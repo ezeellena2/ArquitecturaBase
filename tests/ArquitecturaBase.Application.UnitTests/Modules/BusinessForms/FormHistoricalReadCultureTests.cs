@@ -99,7 +99,7 @@ public sealed class FormHistoricalReadCultureTests
         var current = new FakeCurrentUser { UserId = Guid.NewGuid() };
         var permissions = new FakePermissionService();
         permissions.Permissions[current.UserId.Value] = [BusinessFormsPermissions.RecordsRead, BusinessFormsPermissions.RecordsExport];
-        var writer = new FakeFormWorkbookWriter();
+        var writer = new FakeWorkbookWriter();
         var service = new FormExportService(reader, writer, new(current, permissions, reader),
             RequestValidators.For(new FormExportRequestValidator(), new ListFormRecordsRequestValidator()),
             new FakeTimeProvider(), NullLogger<FormExportService>.Instance, new(new([]), new ArquitecturaBase.Application.UnitTests.TestDoubles.Users.InMemoryUserAccounts()), new ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.BusinessForms.FormRecordResultReaderDouble());

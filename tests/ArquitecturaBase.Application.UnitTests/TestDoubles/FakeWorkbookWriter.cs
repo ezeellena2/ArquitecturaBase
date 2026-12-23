@@ -1,8 +1,11 @@
 using ArquitecturaBase.Application.Interfaces.Integrations.Documents;
 using ArquitecturaBase.Application.Models.Documents;
 using ArquitecturaBase.Domain.Results;
-namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.BusinessForms;
-internal sealed class FakeFormWorkbookWriter : IWorkbookWriter
+
+namespace ArquitecturaBase.Application.UnitTests.TestDoubles;
+
+/// <summary>Keeps the workbook it was asked for, with every row read, so a test sees what the file would have.</summary>
+internal sealed class FakeWorkbookWriter : IWorkbookWriter
 {
     public WorkbookRequest? Request { get; private set; }
     public Action? BeforeReturn { get; set; }

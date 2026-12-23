@@ -298,13 +298,13 @@ public sealed class FormExportServiceTests
                 .Select(id => new StructuredRecordOrigin(id, "phone", null, null, DateTime.UnixEpoch, null, null, "Employee")).ToArray());
     }
 
-    private static (FormExportService Service, FakeFormWorkbookWriter Writer, FakePermissionService Permissions, FakeFormResponseReader Reader, FakeTimeProvider Clock) Create(
+    private static (FormExportService Service, FakeWorkbookWriter Writer, FakePermissionService Permissions, FakeFormResponseReader Reader, FakeTimeProvider Clock) Create(
         bool canExport, InMemoryUserAccounts? accounts = null, Guid? userId = null, IStructuredRecordOriginSource? origin = null)
     {
         var user = new FakeCurrentUser { UserId = userId ?? Guid.NewGuid() };
         var permissions = new FakePermissionService(); permissions.Permissions[user.UserId.Value] = canExport
             ? [BusinessFormsPermissions.RecordsRead, BusinessFormsPermissions.RecordsExport] : [BusinessFormsPermissions.RecordsRead];
-        var writer = new FakeFormWorkbookWriter();
+        var writer = new FakeWorkbookWriter();
         var reader = new FakeFormResponseReader();
         reader.ArrangeExport(10001);
         var clock = new FakeTimeProvider();

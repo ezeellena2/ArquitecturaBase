@@ -1,4 +1,5 @@
 using System.Globalization;
+using ArquitecturaBase.Application.Common.Formatting;
 using ArquitecturaBase.Application.Models.Documents;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
@@ -9,10 +10,10 @@ internal static class FormExportPolicy
     /// A date with numbers only, as the app writes it: two digits for the day and the month, day first in Spanish and
     /// month first in English (XL2 and the rule of dates).
     /// </summary>
-    public static string DateFormat(string culture) => culture == "en" ? "mm/dd/yyyy" : "dd/mm/yyyy";
+    public static string DateFormat(string culture) => DisplayDates.WorkbookDay(culture);
 
     /// <summary>A moment, such as when a response arrived: its date and, after a comma, its hour, as the sheet of the app shows it.</summary>
-    public static string DateTimeFormat(string culture) => culture == "en" ? "mm/dd/yyyy\", \"h:mm AM/PM" : "dd/mm/yyyy\", \"h:mm";
+    public static string DateTimeFormat(string culture) => DisplayDates.WorkbookMoment(culture);
 
     /// <summary>A datum of a result (RE1-A) as an Excel cell of its kind; empty without a value.</summary>
     public static WorkbookCell ResultCell(string kind, string? value) => value is null ? new("text", null) : kind switch

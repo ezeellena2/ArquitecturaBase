@@ -23,6 +23,9 @@ public sealed record WorkbookSheet(IReadOnlyList<string> Headers, IReadOnlyList<
 public sealed record WorkbookStreamSheet(IReadOnlyList<string> Headers, IAsyncEnumerable<Result<WorkbookRow>> Rows, string Name,
     string DateFormat, string DateTimeFormat)
 {
+    /// <summary>The dates to the left, as a text, so they do not touch the column that follows.</summary>
+    public bool DatesToTheLeft { get; init; }
+
     public override string ToString() => "WorkbookStreamSheet { Content = [REDACTED] }";
 }
 

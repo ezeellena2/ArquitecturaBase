@@ -44,6 +44,29 @@ public static class DisplayNumbers
         Number(value, culture, 0, maximumDecimals) + Culture(culture).NumberFormat.PercentSymbol;
 
     /// <summary>
+    /// A figure over a bar, with one decimal at most and the abbreviation of its size: «13,2 M», «850 k» and «1.200 M» in Spanish,
+    /// «13.2M», «850K» and «1.2B» in English. The exact number goes in the table of the chart.
+    /// </summary>
+    public static string Compact(decimal value, string culture)
+    {
+        (decimal Size, string Name)[] units = Culture(culture) == English
+            ? [(1_000, "K"), (1_000_000, "M"), (1_000_000_000, "B"), (1_000_000_000_000, "T")]
+            : [(1_000, " k"), (1_000_000, " M"), (1_000_000_000_000, " B")];
+        var (scaled, name) = (Math.Round(value, 1, MidpointRounding.AwayFromZero), "");
+        foreach (var unit in units)
+        {
+            var next = Math.Round(value / unit.Size, 1, MidpointRounding.AwayFromZero);
+            if (Math.Abs(scaled) < 1_000 || Math.Abs(next) < 1) break;
+            (scaled, name) = (next, unit.Name);
+        }
+
+        return Number(scaled, culture, 0, 1) + name;
+    }
+
+    /// <summary>The number format of an Excel cell: its thousands and <paramref name="decimals"/>, which Excel writes in the region of whoever opens it.</summary>
+    public static string WorkbookFormat(int decimals) => decimals == 0 ? "#,##0" : "#,##0." + new string('0', decimals);
+
+    /// <summary>
     /// A text for a person with its arguments, in the culture of its language: a number without a format of its own goes with
     /// its thousands (<c>{0}</c> of 1210 is «1.210»), a percentage goes with <c>{0:percent}</c> («21%»), one with a format of its
     /// own keeps it (<c>{0:0.##}</c>), and the rest goes as it is.

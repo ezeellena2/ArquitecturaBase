@@ -123,7 +123,7 @@ public sealed class FormCatalogFieldExportTests
         Assert.True(validator.Validate(new FormExportRequest(new(), null, [new(question, field), new(Guid.NewGuid(), field)])).IsValid);
     }
 
-    private static (FormExportService Service, FakeFormWorkbookWriter Writer, FakeFormResponseReader Reader, Guid Question, Guid Days) Ports(int count)
+    private static (FormExportService Service, FakeWorkbookWriter Writer, FakeFormResponseReader Reader, Guid Question, Guid Days) Ports(int count)
     {
         var actor = new FakeCurrentUser { UserId = Guid.NewGuid() }; var permissions = new FakePermissionService();
         permissions.Permissions[actor.UserId.Value] = [BusinessFormsPermissions.RecordsRead, BusinessFormsPermissions.RecordsExport];
@@ -142,7 +142,7 @@ public sealed class FormCatalogFieldExportTests
             ValuesJson = JsonSerializer.Serialize(new[] { new { fieldId = questionId, value = item } }),
             References = [new(row.Record.RecordId, questionId, catalog, 1, item, "Supplier", null, "Suppliers", FieldValuesJson: FormDraftPolicy.Serialize(fields))],
         } }).ToArray();
-        var writer = new FakeFormWorkbookWriter();
+        var writer = new FakeWorkbookWriter();
         var service = new FormExportService(reader, writer, new(actor, permissions, reader),
             RequestValidators.For(new FormExportRequestValidator(), new ListFormRecordsRequestValidator()), new FakeTimeProvider(), NullLogger<FormExportService>.Instance, new(new([]), new ArquitecturaBase.Application.UnitTests.TestDoubles.Users.InMemoryUserAccounts()), new ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.BusinessForms.FormRecordResultReaderDouble());
         return (service, writer, reader, questionId, days);

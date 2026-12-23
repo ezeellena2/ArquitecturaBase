@@ -147,7 +147,7 @@ internal static partial class StreamingOpenXmlWorkbookWriter
             var source = row.Cells[column];
             if (source.Value is null && !border) continue;
             var reference = CellReference(column, number);
-            var style = styles.For(source.Value is null ? null : Format(source, sheet), border);
+            var style = styles.For(source.Value is null ? null : Format(source, sheet), border, sheet.DatesToTheLeft && source.Value is DateTime);
             var value = XLCellValue.FromObject(source.Value, CultureInfo.InvariantCulture);
             writer.WriteElement(value.Type switch
             {
@@ -219,7 +219,7 @@ internal static partial class StreamingOpenXmlWorkbookWriter
         internal const uint HeaderRow = 1;
         internal const uint Header = 2;
         private readonly Dictionary<string, uint> formats = new(StringComparer.Ordinal);
-        private readonly Dictionary<(uint Format, bool Border), uint> indices = new() { [(0, false)] = 0 };
+        private readonly Dictionary<(uint Format, bool Border, bool Left), uint> indices = new() { [(0, false, false)] = 0 };
         private readonly NumberingFormats numbers = new();
         private readonly CellFormats cells = new(new CellFormat(), new CellFormat { FontId = 1, ApplyFont = true },
             new CellFormat { FontId = 1, FillId = 2, ApplyFont = true, ApplyFill = true });
@@ -233,14 +233,15 @@ internal static partial class StreamingOpenXmlWorkbookWriter
             new CellStyleFormats(new CellFormat()), cells,
             new CellStyles(new CellStyle { Name = "Normal", FormatId = 0, BuiltinId = 0 }));
 
-        internal uint For(string? format, bool border)
+        internal uint For(string? format, bool border, bool left)
         {
             var number = Number(format);
-            if (indices.TryGetValue((number, border), out var index)) return index;
+            if (indices.TryGetValue((number, border, left), out var index)) return index;
             index = (uint)cells.ChildElements.Count;
-            cells.Append(new CellFormat { NumberFormatId = number, ApplyNumberFormat = number != 0,
-                BorderId = border ? 1U : 0U, ApplyBorder = border });
-            indices.Add((number, border), index);
+            var cell = new CellFormat { NumberFormatId = number, ApplyNumberFormat = number != 0, BorderId = border ? 1U : 0U, ApplyBorder = border };
+            if (left) (cell.Alignment, cell.ApplyAlignment) = (new Alignment { Horizontal = HorizontalAlignmentValues.Left }, true);
+            cells.Append(cell);
+            indices.Add((number, border, left), index);
             return index;
         }
 

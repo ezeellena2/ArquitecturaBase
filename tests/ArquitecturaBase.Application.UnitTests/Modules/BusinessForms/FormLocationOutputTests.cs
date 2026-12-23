@@ -132,12 +132,12 @@ public sealed class FormLocationOutputTests
     private static FormActionRecordRow Snapshot(FormRecordStoredRow row) => new(new(row,
         new DateTime(2026, 11, 11, 12, 0, 0, DateTimeKind.Utc), new(Guid.NewGuid(), "Author")), "es");
 
-    private static (FormExportService Service, FakeFormWorkbookWriter Writer, FakeFormResponseReader Reader) Create()
+    private static (FormExportService Service, FakeWorkbookWriter Writer, FakeFormResponseReader Reader) Create()
     {
         var user = new FakeCurrentUser { UserId = Guid.NewGuid() };
         var permissions = new FakePermissionService();
         permissions.Permissions[user.UserId.Value] = [BusinessFormsPermissions.RecordsRead, BusinessFormsPermissions.RecordsExport];
-        var writer = new FakeFormWorkbookWriter();
+        var writer = new FakeWorkbookWriter();
         var reader = new FakeFormResponseReader();
         var service = new FormExportService(reader, writer, new(user, permissions, reader),
             RequestValidators.For(new FormExportRequestValidator(), new ListFormRecordsRequestValidator()), new FakeTimeProvider(),
