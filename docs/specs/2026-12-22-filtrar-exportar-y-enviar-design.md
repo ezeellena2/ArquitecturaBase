@@ -27,7 +27,7 @@ escribiendo sólo su ficha.
 
 | Pieza | Qué se aprovecha | Qué falta |
 | --- | --- | --- |
-| [`Picker`](../../../ArquitecturaBaseFront/src/shared/ui/Picker.tsx) | Ya elige varias, y en el celular las aplica con «Listo» | Nada |
+| [`Picker`](../../../ArquitecturaBaseFront/src/shared/ui/Picker.tsx) | Ya elige varias | Nada |
 | [`useFilters`](../../../ArquitecturaBaseFront/src/shared/hooks/useFilters.ts) | Los filtros viven en la dirección y vuelven a la página 1 | Guarda un valor por filtro |
 | Consultas de la Api | El servidor filtra, ordena y pagina. En Respuestas, las preguntas con opciones, quién cargó y la versión ya reciben varios valores | El resto recibe uno por filtro, también el estado de Respuestas |
 | [Exportar respuestas](../../src/ArquitecturaBase.Application/Modules/BusinessForms/Services/FormExportService.cs) | Permiso aparte, tope de registros, plazo y una sola hoja | Los escritores de Excel y de PDF viven adentro de Formularios |
@@ -45,8 +45,7 @@ y rechazadas». Acepta una cuando las opciones se excluyen, cuando son sólo dos
 - Sin nada elegido, el combo dice «Todos». Una lista de varias no lleva la opción «Todos»: alcanza con destildar.
 - Hay un recuadrito por filtro, con sus valores en el mismo orden que el combo. Con más de tres dice «Compras, Consulta y 3 más», como
   el combo.
-- El «y N más» no se corta nunca. `ChoiceSummary` ya mide cuántos nombres entran, pero hoy sólo lo usan los campos: el botón de la barra
-  recorta el texto y con nombres largos se lo come. Pasa a usar la misma pieza.
+- El «y N más» no se corta nunca, aunque los nombres sean largos: el botón de la barra mide cuántos entran, como los campos.
 - Tocar una barra, un total o un dato de la tabla deja sólo ese valor, y tocarlo de nuevo lo quita. Para sumar está el combo.
 
 **Contrato.** El parámetro se repite: `?state=Approved&state=Rejected`. Un enlace guardado con un solo valor sigue valiendo, así que
@@ -54,26 +53,24 @@ no rompe a quien ya consume la Api. El validador acepta hasta 50 valores por fil
 recibidos los filtros siguen en memoria y no en la dirección, porque pueden tener datos personales.
 
 **Cuidado con los clics rápidos.** Medido en la maqueta: con la pantalla ocupada, elegir dos opciones seguidas perdía la primera,
-porque el segundo clic se apoyaba en lo que todavía no se había redibujado. `useQueryUpdate` ya avisa que dos llamadas seguidas no
-se acumulan. Pasa también entre dos filtros distintos: al elegir «Activos» y enseguida un rol, se perdía «Activos». La barra tiene que
-guardar todo lo elegido y dejar que la dirección y la pantalla la sigan. Su prueba elige dos opciones, y dos filtros, con el
-procesador frenado.
+porque el segundo clic se apoyaba en lo que todavía no se había redibujado. Pasaba también entre dos filtros distintos: al elegir
+«Activos» y enseguida un rol, se perdía «Activos». Por eso `useQueryUpdate` parte de la dirección del router y no de la dibujada, y la
+lista recuerda lo tildado mientras está abierta.
 
 **En el celular los combos no se apilan.** El titular lo rechazó el 22/12/2026: con cuatro filtros la lista empieza a mitad de la
-pantalla. Cambia para toda la app lo que se había aprobado el 07/12 con dos filtros. Hay tres propuestas en el lienzo, a elegir: un botón
-al lado del buscador, una fila que se desliza, o dos botones con su nombre. En las tres, la barra ocupa siempre lo mismo.
+pantalla. Cambia para toda la app lo que se había aprobado el 07/12 con dos filtros. Eligió la A de tres propuestas: un botón al lado del
+buscador que abre los filtros y el orden a pantalla completa, y lo elegido en un renglón que se desliza. La barra ocupa siempre lo mismo.
+El detalle está en el [contrato visual](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#filtros-con-varias-opciones--2026-12-22).
 
-### Dónde conviene prenderlo
-
-Relevado sobre las barras que existen hoy. Se confirma con el tablero.
+### Dónde está prendido
 
 | Pantalla | Varias opciones | Una sola |
 | --- | --- | --- |
 | Usuarios | Rol | Estado, «Creado» |
-| Respuestas de un formulario | Estado, cada pregunta con opciones, «Cargó», Versión | Canal |
+| Respuestas de un formulario y su Tablero | Estado, cada pregunta con opciones, «Cargó», Versión | Canal, las preguntas de sí o no |
 | Documentos recibidos | Estado, formulario, quién lo mandó | — |
 | Soporte | Estado | Tipo, «Míos» o «Todos» |
-| Catálogos, Bases externas, MCP, Biblioteca, Formularios que faltan | — | Los que tienen |
+| Diseñar formularios, Formularios, Catálogos, Biblioteca, Formularios que faltan, Bases externas, MCP, Tareas automáticas | — | Los que tienen |
 
 ## La ficha de un reporte
 
@@ -206,7 +203,7 @@ Cada una se puede usar sin esperar a la siguiente. Todas empiezan por su tablero
 
 | Etapa | Qué entra | Ticket |
 | --- | --- | --- |
-| 1 | Filtros de varias opciones y una sola barra para toda la app | [AB-447](https://ezequielellena0003.atlassian.net/browse/AB-447) |
+| 1 | Filtros de varias opciones y una sola barra para toda la app. Programada el 22/12/2026; falta la prueba manual | [AB-447](https://ezequielellena0003.atlassian.net/browse/AB-447) |
 | 2 | Excel y PDF en el núcleo, el PDF con totales y gráficos, y la ficha con su diálogo de exportar | [AB-444](https://ezequielellena0003.atlassian.net/browse/AB-444), [AB-445](https://ezequielellena0003.atlassian.net/browse/AB-445) y [AB-450](https://ezequielellena0003.atlassian.net/browse/AB-450) |
 | 3 | Configuración › Correo con Google y otro servidor, enviar una vez y abrirlo en el correo propio | [AB-448](https://ezequielellena0003.atlassian.net/browse/AB-448) y [AB-446](https://ezequielellena0003.atlassian.net/browse/AB-446) |
 | 4 | Envíos programados | [AB-446](https://ezequielellena0003.atlassian.net/browse/AB-446) |
@@ -229,7 +226,7 @@ La 5 se adelanta si la primera empresa que lo pida usa Microsoft 365. La 6 puede
 | Decisión | Cómo quedó |
 | --- | --- |
 | ¿La casilla de la empresa va separada de la cuenta de la instalación? | Sí. Elegida por el titular el 22/12/2026 |
-| ¿Cómo se ven los filtros en el celular? | A elegir entre las tres del lienzo |
+| ¿Cómo se ven los filtros en el celular? | Un botón al lado del buscador (FV2-A). En la compu, un recuadro por filtro (FV1-A). Elegidas por el titular el 22/12/2026 |
 | ¿Quién puede programar envíos? | Quien puede exportar ese reporte. Se confirma con su tablero |
 | ¿Cuánto se guarda el registro de envíos? | 12 meses, configurable. Se confirma con su tablero |
 | ¿Una aplicación registrada en Microsoft por instalación o una para todas? | Una por instalación, como las demás [credenciales](../deploy/produccion-por-cliente.md#credenciales-propias-de-cada-instalación). Se confirma al empezar esa etapa |
