@@ -1,11 +1,11 @@
 # Filtrar, exportar y enviar desde cualquier pantalla
 
-**Aprobado por el titular el 22/12/2026. Todavía no hay nada programado.** Pidió que un filtro pueda aceptar varias opciones donde
-haga falta, que exportar y enviar sean capacidades que cualquier pantalla pueda prender, y que el correo de cada empresa se
-configure desde la aplicación. Al aprobarlo sumó el [MCP](#el-asistente-y-el-mcp). Cada etapa empieza por su tablero, y el de los
-filtros está en el lienzo [Filtros con varias opciones](https://claude.ai/artifact/Xr6G3iF8vojQEoHQh5s4PE). Las dos decisiones de
-arquitectura están en el [ADR 0054](../decisions/0054-casilla-de-correo-de-cada-empresa.md) y el
-[ADR 0055](../decisions/0055-reportes-declarados-con-una-ficha.md).
+**Aprobado por el titular el 22/12/2026. Está programada la primera etapa, los filtros.** Pidió que un filtro pueda aceptar varias
+opciones donde haga falta, que exportar y enviar sean capacidades que cualquier pantalla pueda prender, y que el correo de cada
+empresa se configure desde la aplicación. Al aprobarlo sumó el [MCP](#el-asistente-y-el-mcp). Cada etapa empieza por su tablero: el de
+los filtros está en el lienzo [Filtros con varias opciones](https://claude.ai/artifact/Xr6G3iF8vojQEoHQh5s4PE) y el de la segunda, en
+[Exportar a Excel y PDF](https://claude.ai/artifact/MX1j6QmmtxLaS5h6cyVLDg). Las dos decisiones de arquitectura están en el
+[ADR 0054](../decisions/0054-casilla-de-correo-de-cada-empresa.md) y el [ADR 0055](../decisions/0055-reportes-declarados-con-una-ficha.md).
 
 ## La idea
 
@@ -203,8 +203,8 @@ Cada una se puede usar sin esperar a la siguiente. Todas empiezan por su tablero
 
 | Etapa | Qué entra | Ticket |
 | --- | --- | --- |
-| 1 | Filtros de varias opciones y una sola barra para toda la app. Programada el 22/12/2026; falta la prueba manual | [AB-447](https://ezequielellena0003.atlassian.net/browse/AB-447) |
-| 2 | Excel y PDF en el núcleo, el PDF con totales y gráficos, y la ficha con su diálogo de exportar | [AB-444](https://ezequielellena0003.atlassian.net/browse/AB-444), [AB-445](https://ezequielellena0003.atlassian.net/browse/AB-445) y [AB-450](https://ezequielellena0003.atlassian.net/browse/AB-450) |
+| 1 | Filtros de varias opciones y una sola barra para toda la app. Programada el 22/12/2026 y en `main` desde el 23/12/2026; falta la prueba manual | [AB-447](https://ezequielellena0003.atlassian.net/browse/AB-447) |
+| 2 | Excel y PDF en el núcleo, el PDF con totales y gráficos, y la ficha con su diálogo de exportar. Dibujada el 23/12/2026, sin elegir | [AB-444](https://ezequielellena0003.atlassian.net/browse/AB-444), [AB-445](https://ezequielellena0003.atlassian.net/browse/AB-445) y [AB-450](https://ezequielellena0003.atlassian.net/browse/AB-450) |
 | 3 | Configuración › Correo con Google y otro servidor, enviar una vez y abrirlo en el correo propio | [AB-448](https://ezequielellena0003.atlassian.net/browse/AB-448) y [AB-446](https://ezequielellena0003.atlassian.net/browse/AB-446) |
 | 4 | Envíos programados | [AB-446](https://ezequielellena0003.atlassian.net/browse/AB-446) |
 | 5 | Microsoft 365 | [AB-449](https://ezequielellena0003.atlassian.net/browse/AB-449) |
@@ -227,6 +227,8 @@ La 5 se adelanta si la primera empresa que lo pida usa Microsoft 365. La 6 puede
 | --- | --- |
 | ¿La casilla de la empresa va separada de la cuenta de la instalación? | Sí. Elegida por el titular el 22/12/2026 |
 | ¿Cómo se ven los filtros en el celular? | Un botón al lado del buscador (FV2-A). En la compu, un recuadro por filtro (FV1-A). Elegidas por el titular el 22/12/2026 |
+| ¿Cómo se acomoda el PDF? | Tres [propuestas](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#exportar-a-excel-y-pdf--2026-12-23) (XP1), sin elegir. Se recomienda la A, como la pantalla |
+| ¿Cómo se exporta desde el celular? | Tres propuestas (XP2), sin elegir. Se recomienda la A, con la hoja a la vista |
 | ¿Quién puede programar envíos? | Quien puede exportar ese reporte. Se confirma con su tablero |
 | ¿Cuánto se guarda el registro de envíos? | 12 meses, configurable. Se confirma con su tablero |
 | ¿Una aplicación registrada en Microsoft por instalación o una para todas? | Una por instalación, como las demás [credenciales](../deploy/produccion-por-cliente.md#credenciales-propias-de-cada-instalación). Se confirma al empezar esa etapa |
