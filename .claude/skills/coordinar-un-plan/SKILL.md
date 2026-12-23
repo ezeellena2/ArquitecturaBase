@@ -17,7 +17,8 @@ un agente que arranca de cero, leés lo que trae y frenás donde decide él. Las
    tampoco uno equivocado, y en esta PC están abiertas las cuentas de Azure y GitHub. Por eso los límites de «Qué le decís a
    cada agente» van enteros en cada pedido, y vos cumplís los mismos: sólo subís y publicás con su «sí» del freno 2.
 3. `git fetch` y `git status` en los dos repos. Un cambio sin commit que no hicieron tus agentes es de otra sesión: no lo
-   toques, contáselo y esperá.
+   toques, contáselo y esperá. Si en GitHub hay commits que acá faltan, traelos con `git pull --rebase`, y otra vez antes del
+   revisor final.
 
 ## Cuando Orca resume este chat
 
