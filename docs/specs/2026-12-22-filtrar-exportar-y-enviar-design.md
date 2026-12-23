@@ -204,7 +204,7 @@ Cada una se puede usar sin esperar a la siguiente. Todas empiezan por su tablero
 | Etapa | Qué entra | Ticket |
 | --- | --- | --- |
 | 1 | Filtros de varias opciones y una sola barra para toda la app. Programada el 22/12/2026 y en `main` desde el 23/12/2026; falta la prueba manual | [AB-447](https://ezequielellena0003.atlassian.net/browse/AB-447) |
-| 2 | Excel y PDF en el núcleo, el PDF con totales y gráficos, y la ficha con su diálogo de exportar. Dibujada el 23/12/2026, sin elegir | [AB-444](https://ezequielellena0003.atlassian.net/browse/AB-444), [AB-445](https://ezequielellena0003.atlassian.net/browse/AB-445) y [AB-450](https://ezequielellena0003.atlassian.net/browse/AB-450) |
+| 2 | Excel y PDF en el núcleo, el PDF con totales y gráficos, y la ficha con su diálogo de exportar. Elegida el 23/12/2026, en desarrollo | [AB-444](https://ezequielellena0003.atlassian.net/browse/AB-444), [AB-445](https://ezequielellena0003.atlassian.net/browse/AB-445) y [AB-450](https://ezequielellena0003.atlassian.net/browse/AB-450) |
 | 3 | Configuración › Correo con Google y otro servidor, enviar una vez y abrirlo en el correo propio | [AB-448](https://ezequielellena0003.atlassian.net/browse/AB-448) y [AB-446](https://ezequielellena0003.atlassian.net/browse/AB-446) |
 | 4 | Envíos programados | [AB-446](https://ezequielellena0003.atlassian.net/browse/AB-446) |
 | 5 | Microsoft 365 | [AB-449](https://ezequielellena0003.atlassian.net/browse/AB-449) |
@@ -227,8 +227,8 @@ La 5 se adelanta si la primera empresa que lo pida usa Microsoft 365. La 6 puede
 | --- | --- |
 | ¿La casilla de la empresa va separada de la cuenta de la instalación? | Sí. Elegida por el titular el 22/12/2026 |
 | ¿Cómo se ven los filtros en el celular? | Un botón al lado del buscador (FV2-A). En la compu, un recuadro por filtro (FV1-A). Elegidas por el titular el 22/12/2026 |
-| ¿Cómo se acomoda el PDF? | Tres [propuestas](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#exportar-a-excel-y-pdf--2026-12-23) (XP1), sin elegir. Se recomienda la A, como la pantalla |
-| ¿Cómo se exporta desde el celular? | Tres propuestas (XP2), sin elegir. Se recomienda la A, con la hoja a la vista |
+| ¿Cómo se acomoda el PDF? | Como la pantalla ([XP1-A](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#exportar-a-excel-y-pdf--2026-12-23)). Si las columnas no entran, la hoja se acuesta sola. Elegida por el titular el 23/12/2026 |
+| ¿Cómo se exporta desde el celular? | Con la hoja a la vista (XP2-A). Elegida por el titular el 23/12/2026 |
 | ¿Quién puede programar envíos? | Quien puede exportar ese reporte. Se confirma con su tablero |
 | ¿Cuánto se guarda el registro de envíos? | 12 meses, configurable. Se confirma con su tablero |
 | ¿Una aplicación registrada en Microsoft por instalación o una para todas? | Una por instalación, como las demás [credenciales](../deploy/produccion-por-cliente.md#credenciales-propias-de-cada-instalación). Se confirma al empezar esa etapa |
