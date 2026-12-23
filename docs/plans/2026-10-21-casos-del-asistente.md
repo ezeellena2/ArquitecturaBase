@@ -71,7 +71,7 @@ El cliente no ve los estados internos. El operador distingue autor, estado de en
 
 **Límites de la propuesta.** Una aclaración por asunto pendiente, no una por cada reformulación. No repetir una oferta de ayuda ante «gracias», ni interpretar un «sí» aislado como aceptación sin una oferta vigente y vinculada. Cerrar esa oferta al cambiar de asunto, al intervenir el operador, al vencer la ventana o al cambiar de modo. Una alerta para revisión no equivale a atención manual. Un pedido de persona tiene prioridad sobre un saludo. Los casos explícitos y las restricciones configuradas se respetan. No inventar precios, horarios, compromisos ni capacidades. La charla social no autoriza consultas de datos privados ni escrituras.
 
-**Qué configura el negocio.** Mantener perfil, tono, información confirmada, casos especiales, permisos y límites. Proponer al crear el agente una bienvenida y una aclaración útiles por defecto. Las instalaciones con agente guardado conservan sus reglas hasta que el responsable pruebe y guarde el nuevo comportamiento. Mostrar en «Probar» qué pasa con un mensaje que no entra en ningún caso y cómo sumarle un caso propio (desde el 2026-12-21 no hay «Cualquier otra cosa»: ese mensaje no se responde). Conservar la opción de derivar directamente si el negocio la eligió y la conducta vigente sin agente. No crear reglas particulares por cliente.
+**Qué configura el negocio.** Mantener perfil, tono, información confirmada, casos especiales, permisos y límites. Proponer al crear el agente una bienvenida y una aclaración útiles por defecto. Las instalaciones con agente guardado conservan sus reglas hasta que el responsable pruebe y guarde el nuevo comportamiento. Mostrar en «Probar» qué pasa con un mensaje que no entra en ningún caso y cómo sumarle un caso propio. Desde el 2026-12-21 no hay «Cualquier otra cosa»; qué recibe ese mensaje lo fija [CO4-B](#ordenar-los-casos-y-responder-sin-caso-co1-e-co2-c-y-co4-b-2026-12-21), que también cubre la fila «Consulta clara sobre el negocio» de la tabla. Conservar la opción de derivar directamente si el negocio la eligió y la conducta vigente sin agente. No crear reglas particulares por cliente.
 
 ### Fases de implementación
 
@@ -178,6 +178,192 @@ npm run lint
 - [ ] Para el texto listo y sin contención, exigir cero espera fija antes del primer intento incluso sin avanzar el reloj. Evaluar si se llega a una llamada en el 90 % de las consultas simples y a una mediana de cuatro segundos hasta aceptación por Meta. Son objetivos experimentales. No prometer mejoras de latencia, ahorro ni compatibilidad con modelos sin medirlos. Probar también cuotas agotadas, formularios activos y agentes anteriores.
 - [ ] Antes de habilitar en clientes, exigir cero duplicados en las carreras probadas, cero derivaciones por la primera duda en el comportamiento nuevo, cero cambios de modo por enviar texto y cero envíos fuera de permisos o ventana. Validar que se conserva una derivación expresamente pedida y que los formularios siguen funcionando.
 - [ ] Activar por instalación después de validar dev. Si hay regresión, volver al comportamiento previo para entradas nuevas, preservar historial y resolver salidas ya reservadas antes de retroceder de versión. Actualizar [WhatsApp](../features/whatsapp.md), ayuda y diseño al implementar. Ningún cambio de producción forma parte de esta propuesta.
+
+## Ordenar los casos y responder sin caso (CO1-E, CO2-C y CO4-B), 2026-12-21
+
+**Decidido el 2026-12-21, sin programar.** El titular eligió en el lienzo [Asistente · ordenar los casos](https://claude.ai/artifact/2fc81XvqQ9sw6eYxhsvyNu) y el diseño quedó en [asistente-casos.md](../../../ArquitecturaBaseFront/docs/design/asistente-casos.md#ordenar-los-casos-co1-e-co2-c-y-co4-b--2026-12-21); cada tarea del front se compara elemento por elemento con su tablero. No tiene ticket: el titular pidió el 21/12 que no se abran sin su pedido.
+
+### Qué cambia
+
+- **CO1-E · Una lista con etiquetas.** Casos deja los bloques «Casos propios», «De los formularios» y «De Soporte», las flechas y los números. Queda una sola lista: cada caso muestra sus etiquetas delante de «Cualquier entrada → acción», y arriba van «Buscar un caso» y los filtros «Etiqueta» y «Qué hace». El asistente elige con el [orden confirmado el 2026-12-23](#circuitos-armados-por-el-negocio-ci-2026-12-22), no el primero de arriba abajo.
+- **CO2-C · «De Soporte» es un caso propio.** Se va el caso fijo con candado. Donde estaba activo pasa a ser un caso propio «Cuenta un problema con la app o pide una mejora. → Pedir al soporte», que se edita, se pausa o se borra como cualquier otro.
+- **CO4-B · Sin caso, responde lo que puede.** Una pregunta de datos sigue yendo a la consulta habilitada. Una pregunta sobre el negocio se responde con la información del negocio. Lo demás recibe un «no sé» redactado, con lo que sí sabe hacer. Un caso «No responder» sigue ganando, y un tema de Límites sigue derivando. Reemplaza la regla del mismo día, «lo que no encaja en ningún caso no se responde».
+
+### Lo que el tablero no fija
+
+Se resuelve con la opción más simple:
+
+- **Etiquetas.** Hasta 5 por caso, de hasta 30 caracteres, sin repetir (sin distinguir mayúsculas). Se guardan en cada caso, dentro del JSON de `Cases`, sin migración de esquema; un caso guardado antes lee una lista vacía. Se cargan con el mismo patrón de «Temas que no responde» (`AssistantLimitsTab`): un cuadro con «Agregar» y las etiquetas debajo, que sugiere las ya usadas en el agente y en los formularios. El modelo no las lee: sirven para que el admin ordene y encuentre.
+- **Etiquetas de un formulario.** Van en `BusinessFormDefinition`, junto a `OfferWhen` y con la misma revisión del borrador. Como «Cuándo lo ofrece», no cambian versiones ni piden publicar. Necesitan migración. El puerto que le da los formularios al agente suma sus etiquetas, sin que WhatsApp nombre a BusinessForms. Las de las consultas armadas se suman con AB-435 (CA-E1), cuando esas consultas existan.
+- **Nombre del caso.** Hoy un caso es sólo su «cuándo»: nadie puede nombrarlo ni entra en un botón. Suma un nombre de hasta 20 caracteres, el tope de un botón de WhatsApp, con traducción optativa. Va en el mismo JSON de `Cases`, sin migración. Un caso guardado antes queda sin nombre: funciona igual, pero no entra en la pregunta «cuál» hasta que se lo pongan.
+- **Orden de la lista.** Primero los casos propios, en su orden guardado (uno nuevo va al final); después los formularios, en el orden en que llegan hoy. No se reordena nada.
+- **Filtros.** «Etiqueta» y «Qué hace» van en la pieza para elegir, sin cantidades (DS1-A), y la búsqueda mira el «cuándo» y la acción. Si hay filtros pero ningún caso coincide, se ve el vacío de «no hay coincidencias» con su botón para quitar los filtros.
+- **El caso de Soporte en una instalación sin Soporte.** La migración no sabe qué módulos tiene cada instalación. Por eso un caso propio con `SupportRequest` se guarda igual: el editor sólo lo ofrece con Soporte, la fila dice «Soporte no está instalado» (motivo de lo apagado) y el turno no lo usa. Hoy esa capacidad ya se ofrece sólo con `ISupportRequestChannel` habilitado. El 400 de `cases[i].action.kind` sin Soporte se va.
+- **El «no sé» sin perfil calificado para redactar.** Sale un texto fijo de los recursos del módulo (es y en): «No sé contestarte sobre eso. Te puedo ayudar con:» y un renglón por cada cosa que sabe hacer. Los renglones son los formularios que puede ofrecer, por su nombre; «Consultas de datos», si hay una consulta habilitada; «Información del negocio», si hay hechos confirmados; y «Hablar con una persona», si puede derivar. Cuenta contra el tope de respuestas del día, como cualquier texto.
+
+### Tareas
+
+TDD: cada paso empieza con su prueba en rojo. Rutas del módulo desde `src/ArquitecturaBase.*/Modules/WhatsApp/`; el front, desde `../ArquitecturaBaseFront/src/features/`.
+
+- [ ] Antes de programar el front, sumar al lienzo lo que el plan nombra y los tableros no dibujan, con la confirmación del titular: el vacío de «no hay coincidencias», la fila del caso de Soporte sin Soporte instalado, las etiquetas en el editor del caso y en el del formulario, el nombre del caso, la pregunta «cuál» con sus botones, el aviso de un «cuándo» parecido y el «no sé» en Probar.
+
+#### 1. CO2-C · Soporte como caso propio
+
+- [ ] Dominio: `WhatsAppAssistantAgent` pierde `SupportCaseActive` y el `Update` que lo recibe (`WhatsAppAssistantAgentTests`).
+- [ ] Migración `ConvertWhatsAppAssistantSupportCase`: donde `SupportCaseActive` es verdadero, agrega al final de `Cases` el caso con `SupportRequest`, entrada Cualquiera, activo y el «cuándo» fijo en el idioma original del agente. Antes, consultar en dev y en cada cliente que ningún agente tenga 20 casos. La columna se borra en el despliegue siguiente, junto con `Fallback` ([convivencia](../guides/migracion.md#convivencia-de-versiones)). Prueba en `WhatsAppAssistantAgentMigrationTests`.
+- [ ] Contrato: `GET` deja de traer `supportCase` y `PUT` rechaza `supportCaseActive`, como se hizo con `fallback`. `WhatsAppAssistantAgentReadPolicy`, `WhatsAppAssistantAgentService`, `WhatsAppAssistantAgentViewPolicy` y `WhatsAppAssistantSupportPolicy` dejan de leerlo. `WhatsAppAssistantCapabilityPolicy` ofrece `helpdesk.propose-request@1` sólo con un caso propio activo con `SupportRequest` o sin agente guardado. `whatsapp.agent@1` deja de nombrar `supportCase`.
+- [ ] Front: sin bloque ni candado. La fila es la de un caso propio, con su motivo si Soporte no está instalado; el editor ofrece «Pedir al soporte» sólo con Soporte. Revisar `AssistantCasesTab`, `AssistantCaseEditor`, `assistantAgentDraft`, `api/assistantAgent` y la revisión del 409 (`AssistantConflictReview`).
+- [ ] Pruebas de la clase: `WhatsAppAssistantAgentServiceTests`, `WhatsAppAssistantSupportTests` y, con PostgreSQL, `WhatsAppAssistantAgentEndpointsTests` y `WhatsAppAssistantSupportIntegrationTests`. Commit sugerido `feat(whatsapp): el caso de Soporte pasa a ser un caso propio (CO2-C)`.
+
+#### 2. CO1-E · Etiquetas y el caso que mejor encaja
+
+- [ ] Dominio: `WhatsAppAssistantCase` suma `Labels` y `Name`. `WhatsAppAssistantAgent.Rules` normaliza (recorta y quita repetidos) y valida los topes con sus errores en `WhatsAppAssistantAgentErrors`, traducidos en es y en. `BusinessFormDefinition` suma sus etiquetas con las mismas reglas, en su propio `Errors`.
+- [ ] API: el caso propio del `PUT` y el borrador del formulario reciben las etiquetas, con su problema por ruta (`cases[2].labels[1]`), y el caso, además, su nombre. El `GET` del agente devuelve las etiquetas de cada caso y de cada formulario, y el nombre de cada caso. Se actualizan el OpenAPI, los ejemplos y la cohorte `whatsapp-assistant-agent-http`.
+- [ ] Modelo: la descripción de `whatsapp.agent@1` cambia «the first active case, in order» por «the case or form the person names; otherwise the active one whose «when» best matches; when two fit, the more specific one; if still in doubt, ask which». Los casos siguen llegando en su orden, sin que el orden decida.
+- [ ] Preguntar cuál: hoy sólo existe entre dos o tres formularios (`forms.clarify-registration@1`). `whatsapp.reply` suma en su versión siguiente el tipo «cuál», con dos o tres casos o formularios leídos en ese turno. El servidor pone la pregunta fija y los nombres en los botones, y el toque sigue con el elegido. Se agrega a esa capacidad, no como una nueva: un turno de WhatsApp ya ofrece 15 de las 16 que admite, o las 16 con una planilla.
+- [ ] Front: `AssistantCasesTab` como el tablero CO1-E, con búsqueda, los dos filtros, las etiquetas y la lista sin flechas ni números; el nombre y las etiquetas en `AssistantCaseEditor`; las etiquetas también en `business-forms/pages/FormEditorPage`, debajo de «Cuándo lo ofrece». Escenas `assistant-agent-cases` y las del editor del formulario en es y en, a 1440, 390 y 320, con el vacío de «no hay coincidencias».
+- [ ] Pruebas de la clase: `WhatsAppAssistantAgentTests`, `WhatsAppAssistantAgentServiceTests`, `WhatsAppAssistantAgentCapabilitySourceTests`, las del borrador de BusinessForms, `WhatsAppAssistantAgentEndpointsTests` y la integración del borrador del formulario. En el front, `assistantAgentDraft.test.ts`, `AssistantAgentPage.test.tsx` y los tests del editor del formulario. Commits sugeridos `feat(whatsapp): etiquetas en los casos y el caso que mejor encaja (CO1-E)` en el back y en el front.
+
+#### 3. CO4-B · Responder sin caso
+
+- [ ] `whatsapp.draft-reply@1` vuelve a aceptar `caseSource: "fallback"` («sin caso») para dos cosas. Una es responder una pregunta sobre el negocio con sus hechos. La otra es el «no sé», que nombra el tema y lista lo que sabe hacer a partir de lo leído: el agente, los formularios candidatos, la información del negocio y la consulta habilitada. Ese «sólo `own`» del 2026-12-21 no salió de `main`. `WhatsAppDraftedReplyPolicy` lo valida igual que un redactado de un caso.
+- [ ] `whatsapp.reply@2` suma el tipo `cannotHelp` (sin caso), y el servidor contesta con el texto fijo y la lista. La `@1` sigue cerrando los turnos ya sellados. El modelo lo usa cuando no tiene la capacidad de redactar, porque el motor la deja afuera sin perfil calificado.
+- [ ] La descripción de `whatsapp.agent@1` reemplaza «anything else gets noReply with caseSource fallback» por el recorrido de CO4-B: primero una pregunta de datos, después una del negocio, después el «no sé». Un caso «No responder» y un tema de Límites conservan su conducta. `WhatsAppAssistantAgent.NoCase` queda sólo para lo que el modelo marque «no responder» sin caso, y su documentación cambia.
+- [ ] Probar y el chat ya muestran «sin caso» (sin la fila «Caso»). Cambian la (i) de «Casos» (`cases.help`, es y en) y los ejemplos de Probar.
+- [ ] Enmienda del [ADR 0021](../decisions/0021-respuestas-redactadas-por-el-asistente.md): sin caso, el asistente redacta con la información del negocio o con lo que sabe hacer, con los mismos límites.
+- [ ] Pruebas de la clase: `WhatsAppAssistantReplyTests`, que cubre la pregunta del negocio, el «no sé» redactado, el fijo sin perfil, un caso «No responder» que gana, un tema bloqueado que deriva y el tope del día. También `WhatsAppDraftedReplyPolicyTests`, `WhatsAppAssistantAgentCapabilitySourceTests`, `WhatsAppAssistantAgentTestPolicyTests`, `WhatsAppAssistantDraftContextTests` y, con PostgreSQL, `WhatsAppAssistantAgentEndpointsTests`. Commit sugerido `feat(whatsapp): sin caso, responder lo que puede o decir qué sabe hacer (CO4-B)`.
+
+#### 4. Calificación y cierre
+
+- [ ] Volver a calificar `channel-agent` en vivo, con el visto bueno del titular y la máquina quieta. Una sola corrida cubre lo pendiente del 21/12 y los casos nuevos: dos casos que se pisan (gana el más específico), uno pedido por su nombre, dos que encajan igual (pregunta cuál), una pregunta del negocio sin caso, «¿quién ganó el partido?», cadenas con un caso «No responder», una pregunta de datos y Soporte como caso propio. Se suman al set del arnés antes de correr.
+- [ ] Docs: [WhatsApp › Casos del asistente](../features/whatsapp.md#casos-del-asistente--2026-11-11) y su sección de Soporte; el `AGENTS.md` de `Domain/Modules/WhatsApp` (`NoCase` y `SupportCaseActive`); las diferencias de lo programado en el diseño del front; y el plan se retira con la auditoría documental.
+- [ ] Al terminar: build sin advertencias, Domain, Application y `ArchitectureTests` enteros (incluido `ModuleBoundaryTests`), la integración de WhatsApp y BusinessForms que cambió y, en el front, los tests y escenas afectados.
+- [ ] Publicación: el front primero. El titular pidió el 2026-12-23 publicar todo lo que está en `main`, así que «Cualquier otra cosa» (back `10ec82cf`, front `3eb24cb1`) sale antes que CO4-B: hasta programarla, lo que no encaja en ningún caso no recibe respuesta. La migración de CO2-C corre en cada instalación.
+
+## Circuitos armados por el negocio (CI), 2026-12-22
+
+**En pausa desde el 2026-12-22, a pedido del titular:** antes se ordena el motor ([UA6](2026-12-17-ab-352-herramientas-del-asistente.md#primero-ordenar-el-motor-ua6-propuesta-del-2026-12-22)).
+
+**CI1, CI3 y CI4 a CI9 decididas; falta confirmar las piezas (CI10). Sin programar.** El titular pidió crear los casos «de manera totalmente dinámica», como los formularios
+y los catálogos, después de comparar con dos bots de WhatsApp: uno de atención con menús y otro de consultas sobre datos propios.
+
+**Decidido el mismo día: derivar sólo si la persona lo pide.** Si falta un dato, el asistente contesta que no lo tiene y no
+deriva. Se va el motivo `unknown` de `whatsapp.reply` y se suma el pedido explícito de una persona, que hoy sin un caso propio
+no tiene motivo. Un caso o un tema de Límites que el administrador configuró para derivar se conservan. Los cuatro casos
+`agent-unknown-*` del arnés pasan a esperar la respuesta. Entra con CO4-B y se califica en su misma corrida.
+
+**Qué falta.** Un caso de hoy es «cuándo» y **una** acción. No encadena pasos ni recuerda en cuál va la persona. Los botones
+son hasta tres y llevan a un formulario, un texto o una derivación, nunca a otra pregunta.
+
+**La propuesta.** Un circuito es un caso con varios pasos, guardado como dato y con revisión. Se programan una sola vez las
+piezas; el negocio arma con ellas los circuitos que quiera:
+
+| Pieza | Estado |
+|---|---|
+| Responder con un texto o con la información del negocio | Existe |
+| Pedir datos con un formulario, abierto o conversando | Existe |
+| Pasar a una persona | Existe; falta el horario de atención |
+| Menú de opciones que lleva a otro paso | Falta; hoy hay hasta tres botones con destinos fijos |
+| Consultar un dato y contestarlo | Falta; es la consulta verificada de UA-E3 |
+| Seguir por un camino u otro según lo elegido o un dato | Falta |
+
+La IA elige el circuito, entiende lo que la persona escribe y contesta si cambia de tema. El servidor lleva el paso actual y
+ejecuta sólo lo definido, según el [ADR 0033](../decisions/0033-motores-configurables-para-procesos.md). No es el «Flujos» (C6)
+de ese ADR: aquel sigue los estados de una respuesta ya cargada; éste, la conversación. Se complementan.
+
+**Para decidir (CI1), cómo se arma.** Tableros del 2026-12-22 en la página «Circuitos» del lienzo
+[Asistente · ordenar los casos](https://claude.ai/artifact/2fc81XvqQ9sw6eYxhsvyNu): CI0, CI2, CI1-A1 a A3, CI1-B y CI1-M.
+
+- **A (recomendada):** se describe con palabras, la IA lo arma y queda una lista de pasos que se edita y se prueba.
+- **B:** un diagrama con cajas y flechas. Muestra mejor muchos caminos, pero es más difícil de armar y de usar en el celular.
+- **C:** sólo instrucciones escritas. Es lo más corto, pero el recorrido depende del modelo y no se puede garantizar.
+
+**CI1 decidida el 2026-12-22: las dos, con el diagrama como vista principal.** La IA propone el diagrama, como hoy propone un
+formulario, y una persona lo revisa y lo guarda. Sigue sin programar.
+
+- **Una definición, dos vistas.** Lista y diagrama leen y guardan los mismos pasos. En el celular abre la lista.
+- **El diagrama se acomoda solo.** La IA propone los pasos, no las posiciones. Mover una caja es optativo.
+- **La IA propone, no aplica.** Al cambiar un circuito que ya existe, el diagrama marca lo que agrega, cambia y quita.
+- **Referencias.** [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-copilot-studio/authoring-create-edit-topics) edita
+  temas en un diagrama y [los crea o cambia desde una descripción](https://learn.microsoft.com/en-us/microsoft-copilot-studio/nlu-authoring);
+  [Twilio Studio](https://www.twilio.com/docs/studio) arma flujos arrastrando piezas.
+- **Biblioteca candidata del front:** [React Flow](https://reactflow.dev/) (MIT). No acomoda las cajas sola: su guía remite a
+  Dagre o ELK. Se confirma con una prueba chica de teclado, celular y peso antes de sumarla.
+
+**CI3-B decidida el 2026-12-22: circuitos y formularios, en la primera entrega.** Un solo editor de diagramas para los dos, con
+motores separados: la conversación dura minutos y espera a quien escribe; una respuesta puede esperar días a otra persona.
+
+- El recorrido del formulario dibuja las reglas de hoy (según un dato, pedir aprobación, armar el PDF y avisar) y las guarda con
+  sus revisiones. La aprobación sigue siendo de un nivel.
+- Comprobado en el código: las reglas son independientes y pueden cumplirse varias a la vez, así que se dibujan como caminos paralelos.
+  «Si no» no existe hoy y se agrega.
+- Los estados propios («Flujos», C6 del ADR 0033) no entran en esta entrega.
+
+**Tableros confirmados el 2026-12-22,** en la página «Circuitos» del mismo lienzo: CI4 (la IA propone y marca los cambios), CI5 (el recorrido de un
+formulario), CI6 (probar), CI7 (publicar), CI8 (cuando algo se sale del camino, con valores ya elegidos) y CI9 (seguimiento por paso).
+
+**Las piezas (CI10), por confirmar.** El [ADR 0056](../decisions/0056-piezas-y-recorridos-en-un-diagrama.md) define qué hace cada una, qué
+salidas tiene y con qué se une.
+
+**La IA entiende y explica cada circuito, pedido del 2026-12-22.** Nadie la programa para cada uno. Cada pieza sabe contarse en palabras y, en
+cada pregunta, el servidor arma con eso el texto del circuito guardado. Con ese texto la IA lo elige, lo sigue, propone cambios y contesta
+«¿cómo funciona?», «¿qué pasa si…?» y «¿en qué paso estoy?».
+
+- Muestra los pasos reales, como hoy las filas de una consulta. Si el circuito no lo dice, contesta que no está definido.
+- Quien conversa ve su propio recorrido. A quién se le avisa y los importes que piden aprobación, sólo quien puede ver los circuitos.
+- Vale también para las reglas de los formularios, que hoy la IA no lee. Esa parte no depende de los circuitos.
+- Falta su tablero, en Inicio y en WhatsApp. Se califica con circuitos ficticios: cada respuesta nombra los pasos que son y ninguno más.
+
+**Cómo sabe la IA que un circuito existe.** En el código se anotan tres capacidades, las mismas para todos: ver los circuitos, leer cómo
+funciona uno y proponer empezarlo. Los circuitos salen de la base en cada mensaje, como hoy los casos y los formularios, así que uno recién
+publicado aparece en el mensaje siguiente. La IA propone empezar; el servidor controla el permiso y la versión, guarda el paso y avanza. En
+los mensajes que siguen le dice a la IA en qué paso va la persona. Entran después de UA5-A: un turno de WhatsApp ya ofrece 15 o 16 de las 16
+capacidades que admite.
+
+**Por MCP, fuera de esta entrega.** La app ya tiene su propio [MCP para Claude](../features/mcp.md#servidor-de-arquitecturabase-para-claude),
+apagado por defecto y hoy sólo con un resumen de usuarios; los reportes se suman con AB-451. Un circuito no se ofrece ahí. Si se decide,
+sigue la regla de los reportes: cada uno dice dónde se ofrece y empieza apagado.
+
+**Qué gana cuando dos cosas encajan, confirmado el 2026-12-23.** Casos, circuitos y formularios comparten la elección, en Inicio y en
+WhatsApp, en este orden:
+
+1. El circuito en curso. Si la persona cambia de tema, se le contesta y se le ofrece seguir (CI8).
+2. Lo que la persona nombra: «empecemos Reclamo por un cobro». Un caso hoy no tiene nombre; lo suma CO1-E.
+3. Lo que mejor encaja y, si encajan dos, lo más específico.
+4. Un circuito antes que el formulario que usa adentro.
+5. Si todavía hay duda, pregunta cuál, con botones. No adivina.
+
+Los puntos 2, 3 y 5 entran con CO1-E; el 1 y el 4, con los circuitos. Se califica con pares ficticios que se pisan.
+
+Al guardar un caso o publicar un circuito, la pantalla avisa si su «cuándo» se parece a otro y dice a cuál. No lo impide. Falta su tablero,
+que define también cómo se mide el parecido.
+
+**Aristas que el diseño tiene que resolver antes de programar:**
+
+| Tema | Qué tiene que quedar definido |
+|---|---|
+| Cambiar un circuito en uso | Quien ya empezó termina con la versión que empezó; los nuevos usan la publicada. Borrador y publicado separados |
+| Abandono | Cuánto espera cada paso, y qué pasa al vencer o cuando se cierran las 24 horas de WhatsApp |
+| Interrupciones | Cambia de tema, pide una persona, quiere volver atrás o cancelar; un operador toma el chat en medio |
+| Respuesta inesperada | Escribe en vez de elegir, manda un audio o una foto, toca un botón viejo o dos veces |
+| Dos circuitos a la vez | Uno activo por conversación, que manda mientras dura. Si la persona nombra otro, falta definir si el primero se cierra o queda para retomar |
+| Consultar | De dónde sale cada dato: una consulta armada, la base externa o un reporte con su ficha (ADR 0055). La misma lectura que usa el resto de la app, sin repetir el cálculo |
+| Datos entre pasos | Lo contestado y lo consultado pasa a los pasos siguientes y completa el formulario, con su tipo y su vencimiento |
+| Condiciones | Por lo elegido, un dato, el rol o el horario; siempre con un camino para «ninguna de las anteriores» |
+| Fallas | La consulta no responde, el formulario se dio de baja o el envío quedó incierto: un camino de error por paso |
+| Permisos | Quién arma, quién publica y qué datos puede consultar quien escribe |
+| Quién escribe | Hoy el asistente sólo contesta a quien tiene cuenta activa y el teléfono vinculado (`CaptureAsync`). Atender a clientes sin cuenta, como los bots de referencia, es otra decisión y cambia el motor: se toma antes de su diseño |
+| Validación al publicar | Pasos sueltos, vueltas sin salida, destinos borrados y límites de WhatsApp (tres botones; más opciones van en lista) |
+| Reutilizar | Un circuito que llama a otro, sin llamarse a sí mismo; copiar y exportar |
+| Probar y mirar | Recorrerlo sin mandar mensajes; ver en qué paso está cada conversación y dónde abandona la gente |
+| Canales | Los mismos pasos en Inicio y en WhatsApp (UA2-A) |
+| Costo | Avanzar con un botón no usa la IA; sólo se usa al elegir el circuito y al entender texto libre |
+
+**Orden propuesto,** todo antes de entregar: confirmar los tableros; el ADR; el editor de diagramas con las reglas de los formularios, que ya
+tienen motor; el motor de circuitos con preguntar, pedir datos, responder y derivar; la IA que propone en los dos; las condiciones y la
+consulta de datos; probar, publicar y seguimiento.
+
+CO1-E y CO2-C cambian la misma pestaña: conviene fijar los tableros de CI antes de programar su front.
 
 ## Para decidir: un formulario junto con otras acciones
 

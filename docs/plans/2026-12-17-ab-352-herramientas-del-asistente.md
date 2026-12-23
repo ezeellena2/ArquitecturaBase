@@ -338,6 +338,9 @@ datos. Lo que devuelve la base sigue siendo un dato no confiable.
 
 ### Etapas
 
+**Desde el 2026-12-22 se propone [ordenar antes el motor](#primero-ordenar-el-motor-ua6-propuesta-del-2026-12-22).** Estas etapas van
+después y no cambian.
+
 Cada una se puede usar sola y se mide antes de seguir. Una pantalla nueva pasa primero por su tablero, y un valor nuevo del
 sello se escribe un despliegue después del que ya lo lee (I4).
 
@@ -376,3 +379,173 @@ La corrección de la instrucción que culpa a la cuenta no espera a UA-E4: es un
 - El modo en que otras herramientas arman sus agentes se comparó de memoria. Falta contrastarlo con un flujo real exportado.
 - Los tiempos de cada etapa se estiman con el resultado de UA-E0. El ADR con estas decisiones se escribe antes de programar
   UA-E1.
+
+### Primero, ordenar el motor (UA6), propuesta del 2026-12-22
+
+**Propuesta, sin confirmar y sin código.** El titular frenó los
+[circuitos](2026-10-21-casos-del-asistente.md#circuitos-armados-por-el-negocio-ci-2026-12-22) para ordenar antes el motor del asistente
+y de WhatsApp. UA, el orden de Casos (CO), los circuitos (CI) y el menú «Cargar datos» (IW2-B) tocan las mismas piezas y no tenían un
+orden entre sí.
+
+#### Qué se midió
+
+Sobre una copia de `588cc1773` (Domain, Application e Infrastructure, sin migraciones: 2.495 archivos), con la regla CA1502 de .NET.
+Su límite por omisión es 25 caminos por función. Lo pasan 112 funciones de 98 archivos:
+
+| Módulo | Más de 25 | Más de 50 |
+|---|---|---|
+| Formularios | 51 | 10 |
+| WhatsApp | 39 | 11 |
+| Inteligencia artificial | 17 | 4 |
+| Núcleo, MCP y Bases externas | 5 | 1 |
+| ARCA y Soporte | 0 | 0 |
+
+- **Está concentrado.** Cruzado con los cambios desde el 22/10, los siete primeros archivos son del asistente y de WhatsApp:
+  `WhatsAppAssistantDispatchService` (143), `WhatsAppFlowCompiler` (171), `AiAssistantExecutionService` (120),
+  `AiAssistantSubmissionPolicy` (90), `WhatsAppChatReader` (85), `WhatsAppAssistantReader` (59) y `AiAssistantContextPolicy` (74).
+- **Formularios tiene más funciones pasadas,** también en las pantallas. Con el mismo límite en `oxlint`, el front tiene 151 fuera de sus
+  pruebas: 96 de Formularios, 12 de WhatsApp y 7 de IA. Las dos varas no cuentan igual, así que no se comparan entre sí.
+- **Una función decide todo.** `PrepareCoreAsync` y `CompleteCoreAsync` resuelven en el mismo método más de diez situaciones: el toque
+  de un botón, una opción elegida, la carga conversando, un documento, una planilla, el cupo del día, la respuesta del agente, el
+  formulario, la falla del motor, la sugerencia tras una captura y un mensaje nuevo que reemplaza al anterior. Cada función nueva sumó
+  otra rama.
+- **Dos listas a mano.** Las de Inicio y WhatsApp, ya descritas en «Qué pasa hoy». La de WhatsApp tiene, además, ocho variantes según el
+  turno.
+- **El asistente vive dentro de WhatsApp.** Son unas 12.300 de sus 38.100 líneas: el turno, el agente y la carga conversando.
+- **Ataduras que las pruebas no ven.** WhatsApp nombra a mano 17 capacidades de Formularios en siete archivos. El despacho ya usa las
+  ocho dependencias permitidas y llega a la novena, la carga conversando, por una propiedad de otra pieza (`proposals.LoadTurns`).
+
+**Lo que está bien y no se rehace:** ningún módulo referencia a otro, casi no hay código copiado, y la salida durable, los permisos, los
+cupos, el cifrado y los estados inciertos ya se revisaron el [18/12](../reviews/2026-12-18-arquitectura-conjunta-backend-frontend.md).
+WhatsApp e IA tienen unas 3.450 pruebas.
+
+#### El orden
+
+| Paso | Qué | Termina cuando |
+|---|---|---|
+| 0 | **Frenar.** Nada nuevo en el asistente, sólo errores. El menú «Cargar datos» de los íconos espera | Hecho: lo de los íconos está en `main` desde el 22/12 (`6779d7f0`) |
+| 1 | **Cerrar lo que quedó a medias.** CO4-B y derivar sólo si lo piden. Sin eso, publicar `10ec82cf` deja sin respuesta lo que no encaja en un caso | Una calificación real, con el visto bueno del titular |
+| 2 | **Fotografiar.** Una prueba por cada situación de hoy y la guarda que impide que empeore | Toda rama de lo que se va a partir la ejecuta alguna prueba |
+| 3 | **Ordenar sin cambiar lo que hace,** en los cortes de abajo | La misma medición, antes y después, y las mismas respuestas |
+| 4 | **Un solo asistente que conoce el negocio:** UA-E1 a UA-E5, como están decididas. Ahí sale de WhatsApp | Lo que dice cada etapa |
+| 5 | **Casos y circuitos:** CO1-E, CO2-C y CI | Lo que dice su plan |
+
+- **UA-E0 la hace el titular mientras avanzan los pasos 1 y 2,** y termina antes del 3. Si el mapa no mejora las respuestas, UA se revisa,
+  y con ella M3.
+- **«Cargar datos» es la primera función después del paso 3.** Tiene que entrar como una pieza más y una línea en el orden, sin otra rama
+  en el despacho. Si no se puede, el orden no quedó bien.
+
+#### Dónde queda cada cosa
+
+Pedido del titular el 22/12: antes que el plan, el árbol con dónde vive el asistente y qué se crea. Desde
+`src/ArquitecturaBase.Application/Modules/`; cada carpeta tiene su par en `Domain` (los datos) y en `Infrastructure` (las tablas). Los
+nombres nuevos son provisorios.
+
+```text
+ArtificialIntelligence/                 el asistente, uno para la web y WhatsApp
+├─ Services/
+│  ├─ AiAssistantContextPolicy.cs             ya está   junta lo que la IA va a leer
+│  ├─ AiAssistantCapabilityCatalogPolicy.cs   ya está   qué puede hacer cada persona
+│  ├─ AiAssistantExecutionService.cs          ya está   le habla a la IA y ejecuta lo que pide
+│  ├─ AiBusinessKnowledgePolicy.cs            ya está   los datos de la empresa; los leen los dos canales
+│  ├─ Cases/                                  se muda   los casos, hoy en WhatsApp (UA-E4)
+│  ├─ ConversationalLoads/                    se muda   la carga conversando, hoy en WhatsApp (UA-E5)
+│  └─ Circuits/                               nuevo     el motor de circuitos y sus piezas comunes (CI)
+├─ Channels/AiCircuitCapabilitySource.cs      nuevo     ver, explicar y empezar un circuito (CI)
+└─ Resources/Assistant.resx                   ya está   las instrucciones que recibe
+
+ExternalDatabases/                      qué significan los datos de la base
+├─ Channels/ExternalQueryCapabilitySource.cs       ya está   consulta la base
+└─ Services/ExternalDatabaseKnowledgeService.cs    nuevo     diccionario, glosario y valores con nombre (UA-E1)
+
+BusinessForms/                          los formularios
+├─ Channels/BusinessFormAssistantCapabilitySource.cs   ya está   qué formularios puede ofrecer
+└─ Channels/BusinessFormRulesCapabilitySource.cs       nuevo     qué pasa después de enviar uno (CI)
+
+WhatsApp/                               sólo el canal: recibir, mandar y botones
+└─ Services/                                  hoy guarda 48 archivos del segundo asistente
+```
+
+La pieza de un circuito que usa un módulo va en ese módulo, un archivo cada una: «Pedir datos» en `BusinessForms`, «Consultar» en
+`ExternalDatabases` y «Pasar a una persona» en `WhatsApp`. Entran por un puerto del núcleo, como las capacidades de hoy
+([ADR 0056](../decisions/0056-piezas-y-recorridos-en-un-diagrama.md)).
+
+**Lo que se crea,** además de código y pruebas:
+
+| Parte | Tablas | Tareas de fondo | Variables de entorno |
+|---|---|---|---|
+| Pasos 1 a 3 | 0 | 0 | 0 |
+| UA-E1 · Qué significan los datos | 1 | 0 | 0 |
+| UA-E2 · Cómo llegó a la respuesta | 0, una columna | 0 | 0 |
+| UA-E3 · Consultas verificadas | 1 | 0 | 0 |
+| UA-E4 y UA-E5 · Un solo asistente | 1, la del agente; la de la carga se muda | 0 | 0 |
+| CI · Circuitos | 3: el circuito, sus versiones publicadas y en qué paso va cada conversación | 1, el recordatorio a las 2 horas de CI8 | 0 |
+
+El recordatorio es un aviso con hora por conversación, como el que hoy cierra un turno sin respuesta (`AiAssistantRepository.AddExpiry`), no
+un proceso que consulta en reposo. El cierre a las 24 horas se calcula al leer, y lo viejo lo borra la limpieza que ya existe
+(`AiAssistantRetentionJob`). Los topes que se ajustan van a Configuración. **Lo que no esté en esta lista se le muestra antes al titular,
+con el porqué.**
+
+#### Los cortes del paso 3
+
+Cada uno va a `main` por separado, con todas las pruebas en verde, y ninguno cambia una respuesta.
+
+- **M1 · El turno de WhatsApp.** Una pieza (`*Policy`) por situación y un solo lugar con el orden en que se prueban. El despacho conserva lo
+  común: el bloqueo del contacto, las guardas y un único guardado. Cada situación se sigue reconociendo con el contacto bloqueado; lo
+  externo se prepara antes y se aplica adentro, como hoy. Se van las doce llamadas que `WhatsAppAssistantAutomaticPolicy` sólo reenvía, y la
+  carga conversando pasa a ser una dependencia declarada.
+- **M2 · El turno del motor** (*Pipeline* de etapas fijas, no enchufable). Audio, archivo, lecturas, herramienta externa y cierre dejan de
+  convivir en `AdvanceAsync`. Al modelo lo sigue llamando sólo `AiAssistantExecutionService`. La admisión y el contexto se parten igual.
+- **M3 · Una sola declaración por función.** Una capacidad ya declara si se ofrece en Inicio (`OfferedInHome`) y qué archivo necesita. Se le
+  suma, con un rasgo neutral, si se ofrece en la conversación de un canal y en qué turno. Las dos listas y sus variantes se calculan de ahí.
+  Formularios sigue sin nombrar a WhatsApp, y WhatsApp deja de nombrar funciones de Formularios. Las precargas y el cierre son del turno.
+- **M4 · Las pantallas del asistente y del chat.** `AiAssistantPage` (150), `useFormComposer` (132), `ChatComposer` (120) y `ChatThread` (119)
+  se parten con el mismo criterio.
+- **M5 · El armado del formulario de WhatsApp,** aparte, porque no depende de los otros. `WhatsAppFlowCompiler` pasa a una pieza por tipo de
+  pregunta. Se comprueba comparando lo que arma antes y después, byte por byte. Lo ya publicado no se vuelve a armar.
+
+Las piezas se llaman de forma explícita, sin una interfaz con muchas versiones: `ResourceLockKeyTests` le daría a cada entrada los bloqueos
+de todas, y el orden dejaría de leerse en un solo lugar.
+
+#### Cuándo sale el asistente de WhatsApp
+
+UA1-A lo pide y no se hace en el paso 3, porque antes de UA nadie usaría lo que hay que construir.
+
+- **El agente, en UA-E4.** Esa etapa ya tiene que partir su fila: el perfil vale en los dos canales, y derivar, los botones y los topes
+  quedan en WhatsApp (UA2-A).
+- **La carga conversando, en UA-E5,** cuando Inicio también cargue. Pide un puerto nuevo: `IStructuredConversationChannel` sólo da un id e
+  `IStructuredConversationSource` sólo lee, y hoy la carga se guarda en la misma transacción que la respuesta. Además:
+  - suelta la clave foránea al contacto, que alcanza con un despliegue;
+  - conserva el propósito del cifrado: con otro, lo guardado se lee vacío y sin error (`WhatsAppChatContent`);
+  - decide quién la vence con la IA apagada ([ADR 0040](../decisions/0040-modulos-habilitados-por-instalacion.md)). Hoy lo hace la
+    retención de WhatsApp.
+
+#### Cómo se evita que se vuelva a desordenar
+
+- **Límite en la compilación.** CA1502 en 25, como error, y la regla equivalente de `oxlint` en el front. Probado en una copia: lo de hoy
+  compila con su lista de excepciones, y una función nueva de 31 caminos corta la compilación.
+- **Tope por función.** Esa lista va por archivo (`.editorconfig`), así que sola dejaría crecer lo que ya se pasó. Una prueba guarda el
+  número de hoy de cada función pasada, y ese número sólo puede bajar. Se puede medir con `Mono.Cecil`, que ya usan las pruebas de
+  arquitectura; cómo contarlo se define en el diseño.
+- **Pruebas de arquitectura.** Una capacidad sin su ofrecimiento declarado falla. WhatsApp no nombra capacidades de otro módulo. Una pieza
+  no presta sus dependencias por una propiedad.
+- **Revisión independiente** de cada corte contra esta lista, por quien no lo programó.
+
+#### Riesgos
+
+- **La firma del pedido.** Incluye el conjunto de capacidades, no su orden. M3 tiene que dar el mismo conjunto, o un reintento durante el
+  despliegue se rechaza (I4). El orden tampoco cambia: define lo que se le ofrece al modelo.
+- **Lo guardado.** Un turno se reconoce por su lista exacta (`LoadsSpreadsheetOnly`, `LoadsDocumentOnly`, `LoadsConversation`), y la acción
+  de un caso está guardada como número. Ningún corte los cambia.
+- **Varias sesiones en el mismo checkout.** Mientras dura el paso 3, una sola escribe en estas piezas.
+
+#### Qué no se hace
+
+- Reescribir de cero, ni un motor por canal.
+- Corregir una respuesta en el mismo corte que mueve código. Lo raro que aparezca se anota y va aparte.
+- Ordenar Formularios ahora. La guarda le frena el crecimiento, y sus reglas se ordenan cuando CI3-B las dibuje.
+
+El ADR de UA se escribe antes del paso 3, con los límites entre canal, asistente y conocimiento.
+
+**Revisada contra el código el 2026-12-22** por un revisor independiente. Corrigió cuándo sale el asistente de WhatsApp, que cada situación
+se reconoce con el contacto bloqueado, qué entra en la firma del pedido y el tope por función.
