@@ -1,6 +1,6 @@
 # Channels: puntos de extensión del núcleo
 
-Define capacidades que aportan canales opcionales: ingreso por teléfono, entrega y estado de invitaciones, y participantes de un vínculo de número.
+Los puertos por los que el núcleo habla con un módulo sin nombrarlo.
 
 IClientCapabilitySource aporta identificadores instalados. Settings los compone fuera del caché y rechaza duplicados. IAssistantCapabilitySource declara capacidades versionadas, permisos por Actor/Subject, presupuesto y codec del dueño. IAssistantCapabilityExecutor ejecuta en aislamiento. Las fuentes locales no guardan ni abren UoW. Una familia externa lista ofertas aprobadas localmente. Su dueño consulta el proveedor por su puerto y tramita cambios de esquema en su caso de uso. El modelo nunca elige destino, identidad ni permisos. Sólo en `IAssistantPersonalReadSource` puede proponer una consulta. Su dueño valida la lectura y la revisión. El canal revalida la entrega al titular.
 
@@ -8,9 +8,10 @@ IClientCapabilitySource aporta identificadores instalados. Settings los compone 
 
 - `IPermissionCatalogSource` aporta códigos y textos de un módulo mediante `TryAddEnumerable`. No requiere versión apagada: sin fuentes el catálogo mantiene los permisos del núcleo.
 - `IReportSource` aporta un reporte (`TryAddEnumerable`, sólo lee): [receta](../../../../docs/guides/agregar-un-reporte.md).
+- `IExternalDataReader`: la lectura fija de un módulo sobre [otra base](../../../../docs/features/bases-externas.md#lecturas-de-un-módulo), entera o con error.
 - `ILiveNoticeTypeSource` declara los tipos de aviso en vivo (`<prefijo>.<nombre>`) de un módulo y los permisos que habilitan a recibirlos, mediante `TryAddEnumerable` y sin versión apagada ([ADR 0043](../../../../docs/decisions/0043-avisos-en-vivo-por-sse-sin-sondeo-de-pantallas.md)).
 
-- El núcleo consume estos puertos sin nombrar el módulo. Los adaptadores opcionales se registran dentro del módulo.
+- Los adaptadores opcionales se registran dentro del módulo.
 - Distinguí un puerto reemplazable (`TryAdd`), uno por canal (`TryAddEnumerable`) y uno que avisa a todos los participantes; no inventar un adaptador apagado por simetría.
 - Los participantes no abren límites ni guardan. Respetan el lock y la transacción del caso de uso que los invoca.
 - Probá el caso con el módulo prendido, apagado y quitado cuando el puerto debe seguir funcionando.

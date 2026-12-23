@@ -29,7 +29,7 @@ public sealed class ExternalDatabaseCapabilityBoundaryTests
         Assert.Empty(typeof(IExternalDatabaseVerificationService).GetInterfaces());
         Assert.Equal(["DescribeAsync", "QueryAsync", "SearchAsync"], typeof(IExternalQuerySession).GetMethods()
             .Select(m => m.Name).Order(StringComparer.Ordinal));
-        Assert.Equal(["FindAsync", "FindTestRowAsync", "ListAsync"], typeof(IExternalDatabaseReader).GetMethods()
+        Assert.Equal(["FindAsync", "FindByCodeAsync", "FindTestRowAsync", "ListAsync"], typeof(IExternalDatabaseReader).GetMethods()
             .Select(m => m.Name).Order(StringComparer.Ordinal));
     }
 }

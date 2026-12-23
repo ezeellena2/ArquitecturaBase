@@ -66,6 +66,29 @@ Sólo se pide corregir SQL si hay una indicación segura y aplicable a esa consu
 o la lectura no se puede corregir, se informa indisponibilidad. Una lectura completa sin filas sigue siendo
 un resultado válido. Una lectura parcial permite refinar la consulta.
 
+## Lecturas de un módulo
+
+Un reporte u otra función de un módulo, también del código propio de una empresa ([ADR 0048](../decisions/0048-codigo-propio-de-cada-empresa.md)),
+lee la base externa con **consultas que están en su código** (AB-442). El módulo pide por `IExternalDataReader`, sin nombrar a
+Bases externas: el código de la conexión, la consulta con sus valores como parámetros y cuántas filas admite.
+
+- **La conexión es la de esta pantalla.** Su credencial, su destino, su tiempo límite y la prueba de que la cuenta sólo lee. Pausarla corta
+  también estas lecturas. El módulo no tiene cadena de conexión.
+- **Entera o nada.** Si hay más filas que las admitidas, si demora más que el tiempo límite o si otro tiene tomada la tabla más de 2,5
+  segundos, falla. Nunca se muestra una parte.
+- **Sólo una lectura.** La consulta tiene que ser un único `SELECT` que no guarde nada, y corre en una transacción que no se confirma.
+- **La prueba se renueva sola** al vencer y cuando la última falló porque el servidor no respondía. Una conexión que el servidor rechazó
+  (contraseña, certificado o permisos) espera a quien administra: repetir una contraseña equivocada puede bloquear la cuenta de SQL Server.
+
+| Lo que ve la persona | Cuándo |
+|---|---|
+| «La conexión con la base externa no está lista. Avisale a quien administra el sistema.» | El módulo está apagado, no hay una conexión con ese código, está pausada, sin probar o rechazada. |
+| «La base externa no respondió. Probá de nuevo en unos minutos.» | El servidor no contesta, la consulta demoró o SQL Server dio un error. |
+| «Hay más datos de los que se pueden leer de una vez. Avisale a quien administra el sistema.» | La consulta pasó su tope de filas. |
+
+El registro dice el nombre de la consulta, cuántas filas leyó, cuánto demoró y el número de error de SQL Server. No lleva el texto de la
+consulta, sus valores ni los datos. Cómo se escribe: [agregar un reporte](../guides/agregar-un-reporte.md#los-datos-están-en-otra-base).
+
 ## Red
 
 **La red de la instalación.** La salida de red de la Api no se restringe: lo decidió el titular el 2026-12-21

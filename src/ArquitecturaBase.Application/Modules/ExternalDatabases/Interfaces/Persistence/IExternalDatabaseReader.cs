@@ -7,5 +7,6 @@ public interface IExternalDatabaseReader
 {
     Task<PagedResult<ExternalDatabaseConnectionResponse>> ListAsync(ListExternalDatabasesRequest request, CancellationToken cancellationToken);
     Task<ExternalDatabaseConnectionResponse?> FindAsync(Guid id, CancellationToken cancellationToken);
+    Task<ExternalDatabaseConnectionResponse?> FindByCodeAsync(string code, CancellationToken cancellationToken);
     Task<ExternalDatabaseTestRow?> FindTestRowAsync(Guid id, CancellationToken cancellationToken);
 }

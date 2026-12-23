@@ -21,6 +21,7 @@ public static class ExternalDatabasesApplicationRegistration
         services.TryAddScoped<IExternalDatabaseService, ExternalDatabaseService>();
         services.TryAddScoped<IExternalDatabaseVerificationService>(provider => provider.GetRequiredService<IExternalDatabaseService>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantCapabilitySource, ExternalQueryCapabilitySource>());
+        services.Replace(ServiceDescriptor.Scoped<IExternalDataReader, ExternalDataReader>());
         return services;
     }
 }

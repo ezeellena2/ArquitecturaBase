@@ -27,6 +27,14 @@ internal static class ExternalSqlGuard
         return visitor.Valid && visitor.HasSource;
     }
 
+    /// <summary>The query of a module is reviewed code, so it uses what it needs. It only has to be one read.</summary>
+    internal static bool IsOneRead(string sql)
+    {
+        using var input = new StringReader(sql);
+        var script = new TSql160Parser(initialQuotedIdentifiers: true).Parse(input, out var errors);
+        return errors.Count == 0 && script is TSqlScript { Batches: [{ Statements: [SelectStatement { Into: null }] }] };
+    }
+
     // Only the source and the operation affect authorization. SQL labels and values are data.
     private sealed class ReadOnlyVisitor(IReadOnlySet<string> described) : TSqlFragmentVisitor
     {

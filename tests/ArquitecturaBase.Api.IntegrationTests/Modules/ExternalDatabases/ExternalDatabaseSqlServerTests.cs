@@ -1,7 +1,10 @@
 using System.Data;
 using System.Text;
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.ExternalDatabases.Models;
+using ArquitecturaBase.Domain.ExternalData;
 using ArquitecturaBase.Domain.Modules.ExternalDatabases;
+using ArquitecturaBase.Domain.Results;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Configurations;
 using Microsoft.Data.SqlClient;
@@ -175,6 +178,7 @@ public sealed class ExternalDatabaseSqlServerTests
         }
 
         await VerifyQuerySessionAsync(probe, reader, pinned, cancellationToken);
+        await VerifyModuleReadAsync(probe, reader, pinned, setup.ConnectionString, cancellationToken);
         foreach (var principal in writers)
         {
             var result = await probe.TestAsync(reader with { SqlUserName = principal }, pinned, ProbePassword, cancellationToken);
@@ -256,6 +260,57 @@ public sealed class ExternalDatabaseSqlServerTests
         Assert.Equal(101, narrow.Rows.Count);
         Assert.False(narrow.HasMore);
         Assert.Null(await session.QueryAsync(snapshot, state, "SELECT TOP (1) CAST(Id AS varbinary(8)) FROM dbo.ProbeTable", cancellationToken));
+    }
+
+    // The query of a module (AB-442): with its values as parameters, whole or not at all, and quiet in the logs.
+    private static async Task VerifyModuleReadAsync(ExternalDatabaseProbe probe, ExternalDatabaseTarget target,
+        ExternalDatabaseServerCertificate certificate, string ownerConnection, CancellationToken cancellationToken)
+    {
+        var snapshot = probe.Snapshot(target, certificate, ProbePassword);
+        var session = probe.CreateDataSession();
+        async Task<Result<IReadOnlyList<T>>> ReadAsync<T>(string name, string sql, Func<IDataRecord, T> map, int maximumRows = 200,
+            Dictionary<string, object>? parameters = null, ExternalDatabaseTestRow? connection = null) =>
+            await session.ListAsync(connection ?? snapshot, new(name, sql, maximumRows) { Parameters = parameters ?? [] }, map, cancellationToken);
+
+        var typed = await ReadAsync("probe.types",
+            "SELECT Id, CAST(Value AS decimal(9, 2)) / 4, CAST('2026-12-23' AS date), CAST(NULL AS int) FROM dbo.ProbeTable WHERE Id BETWEEN @from AND @to ORDER BY Id",
+            record => (Id: record.GetInt32(0), Amount: record.GetDecimal(1), Day: record.GetDateTime(2), Empty: record.IsDBNull(3)),
+            parameters: new() { ["@from"] = 2, ["@to"] = 3 });
+        Assert.Equal([(2, 10.5m, new DateTime(2026, 12, 23), true), (3, 10.5m, new DateTime(2026, 12, 23), true)], typed.Value);
+
+        // 150 KB, ten times what the assistant takes: nothing is cut. One row less of room and it fails instead of returning a part.
+        const string whole = "SELECT Label FROM dbo.ProbeTable";
+        var all = await ReadAsync("probe.whole", whole, record => record.GetString(0).Length, maximumRows: 101);
+        Assert.Equal((101, 151_500), (all.Value.Count, all.Value.Sum()));
+        Assert.Equal(ExternalDataErrors.TooManyRows, (await ReadAsync("probe.short", whole, record => record.GetString(0), maximumRows: 100)).Error);
+
+        Assert.Equal(ExternalDataErrors.Unavailable, (await ReadAsync("probe.renamed", "SELECT Gone FROM dbo.ProbeTable", _ => 0)).Error);
+        var slow = snapshot with { Target = target with { CommandTimeoutSeconds = 3 } };
+        Assert.Equal(ExternalDataErrors.Unavailable, (await ReadAsync("probe.slow",
+            "SELECT MAX(CHECKSUM(a.name, b.name, c.name)) FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.all_columns c", _ => 0, connection: slow)).Error);
+
+        // Someone who holds the table does not leave the person waiting: it fails in seconds and works again when they let go.
+        await using (var holder = new SqlConnection(ownerConnection))
+        {
+            await holder.OpenAsync(cancellationToken);
+            holder.ChangeDatabase(DatabaseName);
+            await using var held = (SqlTransaction)await holder.BeginTransactionAsync(cancellationToken);
+            await using var write = new SqlCommand("UPDATE dbo.ProbeTable SET Value = 43 WHERE Id > 0;", holder, held);
+            await write.ExecuteNonQueryAsync(cancellationToken);
+            Assert.Equal(ExternalDataErrors.Unavailable, (await ReadAsync("probe.held", whole, _ => 0)).Error);
+        }
+        Assert.True((await ReadAsync("probe.free", whole, _ => 0)).IsSuccess);
+
+        var impostor = snapshot with { ServerCertificate = TestServerCertificates.Other() };
+        Assert.Equal(ExternalDataErrors.NotReady, (await ReadAsync("probe.impostor", whole, _ => 0, connection: impostor)).Error);
+
+        var logged = probe.Logs.GetSnapshot().Select(record => record.Message).ToArray();
+        Assert.Contains(logged, message => message.StartsWith("External query probe.whole read 101 rows in ", StringComparison.Ordinal));
+        Assert.Contains(logged, message => message.StartsWith("External query probe.renamed failed with the SQL Server error 207 ", StringComparison.Ordinal));
+        Assert.Contains(logged, message => message.StartsWith("External query probe.held failed with the SQL Server error 1222 ", StringComparison.Ordinal));
+        Assert.DoesNotContain(logged, message => message.Contains("SELECT", StringComparison.Ordinal) || message.Contains("ProbeTable", StringComparison.Ordinal)
+            || message.Contains("Gone", StringComparison.Ordinal) || message.Contains("xxx", StringComparison.Ordinal));
+        Assert.All(probe.Logs.GetSnapshot(), record => Assert.Null(record.Exception));
     }
 
     private const string SqlServerConfiguration = """

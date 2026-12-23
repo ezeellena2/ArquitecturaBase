@@ -24,6 +24,7 @@ Cada desarrollo sigue además la [rutina compartida de revisión y validación](
 | [`docs/sitio/`](../sitio/AGENTS.md) | Sitio Mintlify: manual y recorridos de desarrollo y operación enlazados a las fuentes canónicas. |
 | [`docs/marketing-automation/`](../marketing-automation/AGENTS.md) | Relevamiento, propuesta técnica y material comercial para el piloto de automatización. |
 | [`harnesses/`](../../harnesses/AGENTS.md) | Tareas repetibles de desarrollo: procedimiento compartido para Codex y Claude, adaptadores de invocación, controles y aplicación de propuestas documentales. |
+| [`harnesses/private-build/`](../../harnesses/private-build/AGENTS.md) | Armado de la aplicación con el código propio de cada empresa en una copia aparte, con dos empresas inventadas de ejemplo (ADR 0048). |
 | [`harnesses/notifications/`](../../harnesses/notifications/AGENTS.md) | Cobertura del diseño de Notificaciones y recorridos del visor exportado. Sin ejecución del producto. |
 | [`src/ArquitecturaBase.Api/`](../../src/ArquitecturaBase.Api/AGENTS.md) | `Program.cs` compone capas y ordena el pipeline. |
 | [`src/ArquitecturaBase.Api/Authentication/`](../../src/ArquitecturaBase.Api/Authentication/AGENTS.md) | Principal y destinos de claims de OpenIddict, retorno delegado, consentimiento de un solo uso y separación de audiencias. |
@@ -137,10 +138,11 @@ El módulo [ARCA](../decisions/0023-arca-como-modulo-opcional.md), ordenado por 
 | [Api.IntegrationTests/TestFeatures/Modules/Arca](../../tests/ArquitecturaBase.Api.IntegrationTests/TestFeatures/Modules/Arca/AGENTS.md) | Escenario de persistencia y dobles de ARCA, sin red. |
 | [ArchitectureTests/Modules/Arca](../../tests/ArquitecturaBase.ArchitectureTests/Modules/Arca/AGENTS.md) | Frontera entre familias: cada una usa sólo `Connection`; dueño y prefijos de los locks. |
 | [Domain/Modules/ExternalDatabases](../../src/ArquitecturaBase.Domain/Modules/ExternalDatabases/AGENTS.md) | Modelo, estados de prueba y permisos de Bases externas. |
-| [Application/Modules/ExternalDatabases](../../src/ArquitecturaBase.Application/Modules/ExternalDatabases/AGENTS.md) | Conexiones y consultas personales con respuesta local en Bases externas. |
+| [Application/Modules/ExternalDatabases](../../src/ArquitecturaBase.Application/Modules/ExternalDatabases/AGENTS.md) | Conexiones, consultas personales con respuesta local y lectura fija de otro módulo en Bases externas. |
 | [Infrastructure/Modules/ExternalDatabases](../../src/ArquitecturaBase.Infrastructure/Modules/ExternalDatabases/AGENTS.md) | Persistencia, política de destino, anillo propio, SqlClient y validación de lecturas con ScriptDom. |
 | [Api/Modules/ExternalDatabases](../../src/ArquitecturaBase.Api/Modules/ExternalDatabases/AGENTS.md) | Rutas MVC, contratos y límite de pruebas por operador. |
 | [Domain.UnitTests/Modules/ExternalDatabases](../../tests/ArquitecturaBase.Domain.UnitTests/Modules/ExternalDatabases/AGENTS.md) | Invariantes de destino, TLS y vigencia de la última prueba. |
+| [Application.UnitTests/Modules/ExternalDatabases](../../tests/ArquitecturaBase.Application.UnitTests/Modules/ExternalDatabases/AGENTS.md) | Qué conexión usa la lectura fija de un módulo y cuándo se renueva su prueba. |
 | [Api.IntegrationTests/Modules/ExternalDatabases](../../tests/ArquitecturaBase.Api.IntegrationTests/Modules/ExternalDatabases/AGENTS.md) | Inventario, autorización, persistencia y prueba descartable de SQL Server y consultas del asistente. |
 | [ArchitectureTests/Modules/ExternalDatabases](../../tests/ArquitecturaBase.ArchitectureTests/Modules/ExternalDatabases/AGENTS.md) | Frontera de lectura personal y verificación de permisos de la conexión. |
 | [Domain/Modules/Mcp](../../src/ArquitecturaBase.Domain/Modules/Mcp/AGENTS.md) | Conexiones, estados y esquemas canónicos de herramientas. |

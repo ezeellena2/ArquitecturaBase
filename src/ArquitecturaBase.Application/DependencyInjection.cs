@@ -53,6 +53,7 @@ public static class DependencyInjection
         services.TryAddSingleton<IStructuredFormPublicationSignal, DisabledStructuredFormPublicationSignal>();
         services.TryAddSingleton<IStructuredFormChannelStateSource, DisabledStructuredFormChannelStateSource>();
         services.TryAddSingleton<IStructuredFormRetirementSource, DisabledStructuredFormRetirementSource>();
+        services.TryAddScoped<IExternalDataReader, UnavailableExternalDataReader>();
         services.TryAddScoped<IStructuredRecordSink, UnavailableStructuredRecordSink>();
         services.TryAddScoped<IStructuredConversationProposalSource, UnavailableStructuredConversationProposalSource>();
         services.TryAddScoped<IStructuredCatalogProposalSink, UnavailableStructuredCatalogProposalSink>();

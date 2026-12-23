@@ -833,4 +833,7 @@
   <data name="Reports.Report.TooManyRows" xml:space="preserve"><value>The Excel would have more than 100,000 rows. Narrow the filters or choose one row per record.</value></data>
   <data name="Reports.Report.Empty" xml:space="preserve"><value>There is nothing to export with these filters.</value></data>
   <data name="Reports.Report.BudgetExceeded" xml:space="preserve"><value>The report took too long. Narrow the filters and try again.</value></data>
+  <data name="ExternalData.Source.NotReady" xml:space="preserve"><value>The connection to the external database is not ready. Tell whoever manages the system.</value></data>
+  <data name="ExternalData.Source.Unavailable" xml:space="preserve"><value>The external database did not answer. Try again in a few minutes.</value></data>
+  <data name="ExternalData.Source.TooManyRows" xml:space="preserve"><value>There is more data than can be read at once. Tell whoever manages the system.</value></data>
 </root>

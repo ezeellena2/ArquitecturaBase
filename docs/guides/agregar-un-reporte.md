@@ -60,6 +60,29 @@ Ninguno toca al otro: cada uno registra lo suyo.
 a las acciones de su `Page` y exporta lo que se ve, con sus filtros y su orden
 ([front](../../../ArquitecturaBaseFront/src/shared/reports/AGENTS.md)).
 
+## Los datos están en otra base
+
+Si salen de un sistema de la empresa, el módulo los lee por la conexión que se administra en
+[Bases externas](../features/bases-externas.md#lecturas-de-un-módulo). El lector va en `Infrastructure`, con la consulta en su código:
+
+```csharp
+internal sealed class SaleReader(IExternalDataReader external, IOptions<SalesOptions> options) : ISaleReader
+{
+    private static readonly ExternalDataQuery Sales = new("sales.list",
+        "SELECT v.Number, v.SoldOn, v.Amount FROM dbo.Sales v WHERE v.SoldOn >= @from", MaximumRows: 100_000);
+
+    public Task<Result<IReadOnlyList<SaleRow>>> ListAsync(DateTime from, CancellationToken cancellationToken) =>
+        external.ListAsync(options.Value.Connection, Sales with { Parameters = new Dictionary<string, object> { ["@from"] = from } },
+            record => new SaleRow(record.GetString(0), record.GetDateTime(1), record.GetDecimal(2)), cancellationToken);
+}
+```
+
+- El código de la conexión es configuración de la instalación. Los valores van siempre como parámetros, nunca pegados al texto.
+- Un texto viaja como `nvarchar`. Si la columna es `varchar`, como en muchos sistemas viejos, convertilo en la consulta
+  (`CAST(@code AS varchar(10))`): si no, SQL Server puede recorrer la tabla entera en lugar de usar su índice.
+- El lector trae los datos como están allá. Las cuentas y las reglas van aparte, en funciones que se prueban sin base.
+- El error vuelve tal cual y la pantalla lo muestra. La fila se arma en el momento: el registro no sirve después.
+
 ## Qué pone cada parte
 
 | La ficha dice | Aparece |

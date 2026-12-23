@@ -8,6 +8,8 @@ El diagnóstico recorre el servidor, cada base que el login abre y los servidore
 
 El asistente requiere una conexión activa con diagnóstico vigente. En cada turno, `SqlClientExternalQuerySession` busca y describe objetos mediante metadatos parametrizados. Antes de ejecutar, `ExternalSqlGuard` valida con ScriptDom un único SELECT sobre los objetos descriptos, con esquema y nombre exactos. No registres texto SQL, filas ni excepciones de SqlClient.
 
+`SqlClientExternalDataSession` corre la consulta fija de un módulo: un solo SELECT (`ExternalSqlGuard.IsOneRead`), en una transacción que nunca se confirma, con todas sus filas o un error. El registro lleva el nombre de la consulta, las filas, la demora y el número de error de SQL Server.
+
 En `PinnedServerCertificate` el conector escribe el certificado guardado en un archivo temporal y lo pasa a `ServerCertificate`, con `TrustServerCertificate=false` y sin `HostNameInCertificate`: si el servidor presenta otro, SqlClient corta antes del login (`ServerCertificateMismatch`). Nunca `TrustServerCertificate=true`: saltea también el certificado fijo. SqlClient sigue el enrutamiento y el socio de conmutación por error que anuncie el servidor sin pasar por la política de destinos: no pidas `ApplicationIntent=ReadOnly` ni recuperación de sesión (`ConnectRetryCount=0`); lo demás lo contiene la red.
 
 - [ADR 0041](../../../../docs/decisions/0041-bases-externas-de-solo-lectura-por-tunel.md).

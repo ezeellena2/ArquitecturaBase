@@ -25,6 +25,7 @@ public static class ExternalDatabasesInfrastructureRegistration
         services.TryAddSingleton<SqlClientExternalDatabaseConnector>();
         services.TryAddSingleton<IExternalDatabaseTester>(provider => provider.GetRequiredService<SqlClientExternalDatabaseConnector>());
         services.TryAddScoped<IExternalQuerySession, SqlClientExternalQuerySession>();
+        services.TryAddScoped<IExternalDataSession, SqlClientExternalDataSession>();
         services.TryAddScoped<IExternalDatabaseRepository, ExternalDatabaseRepository>();
         services.TryAddScoped<IExternalDatabaseReader, ExternalDatabaseReader>();
         return services;

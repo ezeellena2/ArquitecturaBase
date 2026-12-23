@@ -36,6 +36,10 @@ internal sealed class ExternalDatabaseReader(ApplicationDbContext database) : IE
         database.Set<ExternalDatabaseConnection>().AsNoTracking().Where(connection => connection.Id == id)
             .Select(projection).SingleOrDefaultAsync(cancellationToken);
 
+    public Task<ExternalDatabaseConnectionResponse?> FindByCodeAsync(string code, CancellationToken cancellationToken) =>
+        database.Set<ExternalDatabaseConnection>().AsNoTracking().Where(connection => connection.Code == code)
+            .Select(projection).SingleOrDefaultAsync(cancellationToken);
+
     public Task<ExternalDatabaseTestRow?> FindTestRowAsync(Guid id, CancellationToken cancellationToken) =>
         database.Set<ExternalDatabaseConnection>().AsNoTracking().Where(connection => connection.Id == id)
             .Select(connection => new ExternalDatabaseTestRow(connection.Id, connection.Target, connection.ServerCertificate,

@@ -35,6 +35,8 @@ UnavailableStructuredAttachmentReader: sin el dueño de los adjuntos nadie puede
 
 UnavailableStructuredDocumentRowsChannel no registra filas de una planilla: `Unavailable`.
 
+UnavailableExternalDataReader: sin Bases externas no hay conexión para leer otra base (`ExternalDataErrors.NotReady`).
+
 `UnavailableStructuredConversationProposalSource` no lee ninguna carga conversada (`null`) cuando falta el dueño de los formularios.
 
 `UnavailableStructuredConversationSource` no muestra ninguna carga ni respuesta guardada cuando falta el dueño de los formularios.

@@ -6,6 +6,7 @@ using ArquitecturaBase.Infrastructure.Modules.ExternalDatabases.Security;
 using ArquitecturaBase.Infrastructure.Modules.ExternalDatabases.Sql;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.ExternalDatabases;
@@ -32,6 +33,11 @@ internal sealed class ExternalDatabaseProbe
     }
 
     public IExternalQuerySession CreateSession() => new SqlClientExternalQuerySession(connector);
+
+    public FakeLogCollector Logs { get; } = new();
+
+    public IExternalDataSession CreateDataSession() =>
+        new SqlClientExternalDataSession(connector, TimeProvider.System, new FakeLogger<SqlClientExternalDataSession>(Logs));
 
     public ExternalDatabaseTestRow Snapshot(ExternalDatabaseTarget target, ExternalDatabaseServerCertificate? serverCertificate,
         string password)

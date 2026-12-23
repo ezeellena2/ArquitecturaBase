@@ -833,4 +833,7 @@
   <data name="Reports.Report.TooManyRows" xml:space="preserve"><value>El Excel tendría más de 100.000 filas. Acotá los filtros o elegí una fila por registro.</value></data>
   <data name="Reports.Report.Empty" xml:space="preserve"><value>No hay nada para exportar con estos filtros.</value></data>
   <data name="Reports.Report.BudgetExceeded" xml:space="preserve"><value>El reporte demoró demasiado. Acotá los filtros y volvé a intentar.</value></data>
+  <data name="ExternalData.Source.NotReady" xml:space="preserve"><value>La conexión con la base externa no está lista. Avisale a quien administra el sistema.</value></data>
+  <data name="ExternalData.Source.Unavailable" xml:space="preserve"><value>La base externa no respondió. Probá de nuevo en unos minutos.</value></data>
+  <data name="ExternalData.Source.TooManyRows" xml:space="preserve"><value>Hay más datos de los que se pueden leer de una vez. Avisale a quien administra el sistema.</value></data>
 </root>

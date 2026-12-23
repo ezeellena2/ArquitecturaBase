@@ -178,6 +178,14 @@ tareas, en la [sección 10 del plan](../plans/2026-12-07-modulos-por-empresa-tun
 
 **Enmienda del 17/12/2026, AB-352.** El primer consumidor del punto 6 es el motor de IA. La capacidad de [consultas personales](../features/bases-externas.md#consultas-personales) usa el conector verificado y el túnel existente. La aplicación limita el SQL generado mediante ScriptDom y la cuenta de solo lectura. La migración de red AB-357 sigue pendiente por separado para la instalación con túnel existente. El riesgo de red del punto 5 subsiste.
 
+**Enmienda (2026-12-23, AB-442): la lectura fija de un módulo.** Es el segundo consumidor del punto 6, y el primero con sus consultas
+parametrizadas. `IExternalDataReader`, en `Application/Interfaces/Channels`, recibe el código de la conexión y una consulta que está en
+el código del módulo; Bases externas pone la credencial, la prueba vigente y el tiempo límite, y devuelve todas las filas o un error. El
+puerto existe porque un módulo no puede nombrar a otro, y los errores son del núcleo. La consulta pasó la revisión del código, así que no
+se le exige lo que al SQL de la IA: sólo que sea un único `SELECT` que no guarde. La garantía sigue siendo la cuenta que sólo lee. Las
+[reglas](../features/bases-externas.md#lecturas-de-un-módulo) y sus motivos están en la ficha. Se descartó que cada módulo tenga su cadena
+de conexión: repetiría la credencial y dejaría afuera la prueba de sólo lectura.
+
 **Enmienda (2026-12-21, AB-357): la red no se restringe.** El titular decidió no mudar las instalaciones a entornos de
 Container Apps con red propia, con la base externa de un cliente ya conectada. El enrutamiento del punto 5 queda acotado
 por el certificado (`Mandatory`, `Strict` o el fijo) y por la conexión sin sólo lectura ni recuperación de sesión: la

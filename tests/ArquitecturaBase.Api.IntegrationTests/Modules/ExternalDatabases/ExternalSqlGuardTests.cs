@@ -4,6 +4,18 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.ExternalDatabases;
 
 public sealed class ExternalSqlGuardTests
 {
+    [Theory]
+    [InlineData("SELECT Code FROM dbo.Docks", true)]
+    [InlineData("WITH d AS (SELECT Code FROM dbo.Docks WITH (NOLOCK) WHERE Code = @code) SELECT Code FROM d ORDER BY Code;", true)]
+    [InlineData("SELECT Code INTO dbo.Copy FROM dbo.Docks", false)]
+    [InlineData("SELECT 1; SELECT 2", false)]
+    [InlineData("DELETE dbo.Docks", false)]
+    [InlineData("UPDATE dbo.Docks SET Code = 'x'", false)]
+    [InlineData("EXEC dbo.Close", false)]
+    [InlineData("SELECT Code FROM", false)]
+    [InlineData("", false)]
+    public void The_query_of_a_module_is_one_read(string sql, bool expected) => Assert.Equal(expected, ExternalSqlGuard.IsOneRead(sql));
+
     private static readonly HashSet<string> described = new(StringComparer.Ordinal) { "dbo.Orders", "dbo.Items" };
 
     [Fact]

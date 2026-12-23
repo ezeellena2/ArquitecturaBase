@@ -102,8 +102,10 @@ public sealed class ExternalDatabaseConnection : Entity, IAuditable
     }
 
     /// <summary>A reader uses the connection only while it is enabled and its last successful test has not expired.</summary>
-    public bool IsReadableAt(DateTime nowUtc) =>
-        IsEnabled && LastTestStatus == ExternalDatabaseTestStatus.Succeeded && LastTestedAtUtc is { } testedAtUtc &&
+    public bool IsReadableAt(DateTime nowUtc) => IsReadable(IsEnabled, LastTestStatus, LastTestedAtUtc, nowUtc);
+
+    public static bool IsReadable(bool isEnabled, ExternalDatabaseTestStatus lastTestStatus, DateTime? lastTestedAtUtc, DateTime nowUtc) =>
+        isEnabled && lastTestStatus == ExternalDatabaseTestStatus.Succeeded && lastTestedAtUtc is { } testedAtUtc &&
         nowUtc < testedAtUtc + ReadOnlyVerificationLifetime;
 
     public static bool IsValidCode(string code) =>
