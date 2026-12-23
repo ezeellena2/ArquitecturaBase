@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Area.harbor" xml:space="preserve"><value>Puertos</value></data>
+  <data name="Permission.harbor.read" xml:space="preserve"><value>Ver muelles</value></data>
+  <data name="Permission.harbor.export" xml:space="preserve"><value>Exportar muelles</value></data>
+  <data name="PermissionDescription.harbor.read" xml:space="preserve"><value>Ver los muelles del puerto.</value></data>
+  <data name="PermissionDescription.harbor.export" xml:space="preserve"><value>Descargar los muelles del puerto.</value></data>
+  <data name="Report.Title" xml:space="preserve"><value>Muelles</value></data>
+  <data name="Report.One" xml:space="preserve"><value>muelle</value></data>
+  <data name="Report.Many" xml:space="preserve"><value>muelles</value></data>
+  <data name="Report.Code" xml:space="preserve"><value>Código</value></data>
+  <data name="Report.Length" xml:space="preserve"><value>Largo (m)</value></data>
+  <data name="Report.Count" xml:space="preserve"><value>Muelles</value></data>
+  <data name="Report.Total" xml:space="preserve"><value>Muelles</value></data>
+</root>

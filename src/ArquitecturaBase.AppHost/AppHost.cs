@@ -2,12 +2,17 @@ using Aspire.Hosting.DevTunnels;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
+// Un armado privado se levanta como una instalación (ADR 0048), con sus datos aparte: los de la aplicación pública no se tocan,
+// ni chocan con su contenedor de Postgres, que sigue vivo en el 5433.
+var installation = builder.Configuration["Installation:Id"];
+var volumes = installation is null ? "arquitecturabase" : $"arquitecturabase-{installation}";
+
 // Contraseña fija (Parameters:postgres-password). La usa también DBeaver.
 var postgresPassword = builder.AddParameter("postgres-password", secret: true);
 
 // Puerto fijo 5433 (el 5432 lo usa el PostgreSQL local), contenedor persistente y volumen con nombre.
-var postgres = builder.AddPostgres("postgres", password: postgresPassword, port: 5433)
-    .WithDataVolume("arquitecturabase-pgdata")
+var postgres = builder.AddPostgres("postgres", password: postgresPassword, port: installation is null ? 5433 : null)
+    .WithDataVolume($"{volumes}-pgdata")
     .WithLifetime(ContainerLifetime.Persistent);
 
 var appDb = postgres.AddDatabase("appdb");
@@ -30,7 +35,7 @@ if (builder.ExecutionContext.IsRunMode)
 
     var rabbit = builder.AddRabbitMQ("rabbitmq").WithImageTag("4.4.2")
         .WithEnvironment("RABBITMQ_NODENAME", "rabbit@localhost")
-        .WithDataVolume("arquitecturabase-rabbitmq").WithLifetime(ContainerLifetime.Persistent);
+        .WithDataVolume($"{volumes}-rabbitmq").WithLifetime(ContainerLifetime.Persistent);
     api.WithReference(rabbit).WaitFor(rabbit)
         .WithEnvironment("Messaging__Origin", "2d35658e-5c83-4819-9587-742bd3456174");
 }
@@ -39,7 +44,7 @@ if (builder.ExecutionContext.IsRunMode)
 // Cloud credentials remain API configuration; the AppHost never provisions production storage.
 if (builder.ExecutionContext.IsRunMode && !string.Equals(builder.Configuration["Azurite:Enabled"], "false", StringComparison.OrdinalIgnoreCase))
 {
-    var storage = builder.AddAzureStorage("storage").RunAsEmulator(emulator => emulator.WithDataVolume("arquitecturabase-files"));
+    var storage = builder.AddAzureStorage("storage").RunAsEmulator(emulator => emulator.WithDataVolume($"{volumes}-files"));
     var content = storage.AddBlobContainer("files", "files-content");
     api.WithEnvironment("FileStorage__Enabled", "true")
        .WithEnvironment("FileStorage__CredentialMode", "ConnectionString")

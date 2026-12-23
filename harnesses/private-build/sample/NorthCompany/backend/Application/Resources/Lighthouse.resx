@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Area.lighthouse" xml:space="preserve"><value>Faros</value></data>
+  <data name="Permission.lighthouse.read" xml:space="preserve"><value>Ver señales</value></data>
+  <data name="Permission.lighthouse.export" xml:space="preserve"><value>Exportar señales</value></data>
+  <data name="PermissionDescription.lighthouse.read" xml:space="preserve"><value>Ver las señales de los faros.</value></data>
+  <data name="PermissionDescription.lighthouse.export" xml:space="preserve"><value>Descargar las señales de los faros.</value></data>
+  <data name="Report.Title" xml:space="preserve"><value>Señales de los faros</value></data>
+  <data name="Report.One" xml:space="preserve"><value>señal</value></data>
+  <data name="Report.Many" xml:space="preserve"><value>señales</value></data>
+  <data name="Report.Code" xml:space="preserve"><value>Código</value></data>
+  <data name="Report.Coast" xml:space="preserve"><value>Costa</value></data>
+  <data name="Report.Range" xml:space="preserve"><value>Alcance (km)</value></data>
+  <data name="Report.AnyCoast" xml:space="preserve"><value>Todas las costas</value></data>
+  <data name="Report.Count" xml:space="preserve"><value>Señales</value></data>
+  <data name="Report.Total" xml:space="preserve"><value>Señales encendidas</value></data>
+</root>

@@ -1,0 +1,7 @@
+{
+  "base": { "backend": "", "frontend": "", "run": 0 },
+  "modules": [
+    { "id": "Harbor", "folder": "SouthCompany", "installations": ["south"] },
+    { "id": "Lighthouse", "folder": "NorthCompany", "installations": ["north"] }
+  ]
+}

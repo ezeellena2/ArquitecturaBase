@@ -122,6 +122,11 @@ git config core.hooksPath harnesses/git-hooks
 
 La lista de términos nunca vive dentro del repositorio: el hook la lee de `${ARQUITECTURABASE_CLIENT_TERMS_FILE}` o, por defecto, de `${XDG_CONFIG_HOME:-~/.config}/arquitecturabase/client-terms.txt` (con respaldo en `%USERPROFILE%\.arquitecturabase\client-terms.txt` en Git Bash de Windows), un término por línea (ignora líneas vacías y comentarios con `#`). Si el archivo no existe o no tiene términos activos, el push falla cerrado; si un mensaje de commit o una línea añadida coincide sin distinguir mayúsculas, bloquea el push indicando el commit y el número de línea del archivo local sin imprimir el término.
 
+## Armado privado
+
+[`private-build/`](private-build/README.md) tampoco prepara tareas para un agente: arma la aplicación con el código propio de una
+empresa en una copia aparte, la prueba y la levanta (ADR 0048). Se llama con `node harnesses/private-build/run.mjs`.
+
 ## Carril para lo pesado
 
 [`carril/`](carril/README.md) no prepara tareas para un agente: turna las corridas pesadas (compilar la
