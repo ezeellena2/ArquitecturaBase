@@ -131,19 +131,19 @@ public sealed record FormDocumentFormNameRow(Guid DefinitionId, string NameJson,
 /// <summary>
 /// The inbox, page by page, newest first: by form, by who sent it, by when it arrived (instants, the upper one exclusive, as the sheet)
 /// and by state (proposed, forReview, unclassified, confirmed or discarded), and searched by the numbers read (an amount with or without
-/// separators, a CUIT, an account or an operation, only its digits).
+/// separators, a CUIT, an account or an operation, only its digits). Several forms, senders or states bring the documents of any of them.
 /// </summary>
 public sealed record ListFormReceivedDocumentsRequest : PagedRequest
 {
     /// <summary>Every column with a datum, by the id of its column in the front (OT1-C, 2026-11-22); without one, the newest first. The data
     /// read (one column per question) live in the protected proposal and do not sort.</summary>
     public static readonly IReadOnlyCollection<string> SortableFields = ["receivedAtUtc", "document", "sender", "form", "state", "deleteAfterUtc", "record"];
-    public static readonly IReadOnlyCollection<string> States = ["proposed", "forReview", "unclassified", "confirmed", "discarded"];
-    public Guid? DefinitionId { get; init; }
-    public Guid? SenderUserId { get; init; }
+    public static readonly IReadOnlyCollection<string> KnownStates = ["proposed", "forReview", "unclassified", "confirmed", "discarded"];
+    public IReadOnlyList<Guid> DefinitionIds { get; init; } = [];
+    public IReadOnlyList<Guid> SenderUserIds { get; init; } = [];
     public DateTime? ReceivedFromUtc { get; init; }
     public DateTime? ReceivedToUtc { get; init; }
-    public string? State { get; init; }
+    public IReadOnlyList<string> States { get; init; } = [];
     public override string ToString() => "ListFormReceivedDocumentsRequest { Content = [REDACTED] }";
 }
 public sealed record ReviewFormReceivedDocumentRequest(long? ExpectedRevision);

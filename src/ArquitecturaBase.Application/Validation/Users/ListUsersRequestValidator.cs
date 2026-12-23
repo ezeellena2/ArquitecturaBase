@@ -17,12 +17,15 @@ internal sealed class ListUsersRequestValidator : PagedRequestValidator<ListUser
     {
         // El parámetro ausente es "sin filtro"; el parámetro presente y vacío es un error del cliente, y
         // contestarlo dice dónde está. Devolver todo, como si no se hubiera filtrado, parecería un filtro roto.
-        RuleFor(request => request.Role)
-            .NotEmpty().WithMessage(_ => ValidationMessages.Required)
+        // El error va en "role", el parámetro que se repite, y no en cada posición.
+        RuleFor(request => request.Roles).FilterValues().OverridePropertyName("role");
+        RuleForEach(request => request.Roles)
+            .OverrideIndexer((_, _, _, _) => string.Empty)
+            .Required()
             .MaxLength(ValidationRules.RoleNameMaxLength)
-            .When(request => request.Role is not null);
+            .OverridePropertyName("role");
 
-        // Un rol que no existe NO se valida: devuelve cero resultados. Ver ListUsersRequest.Role.
+        // Un rol que no existe NO se valida: no suma a nadie. Ver ListUsersRequest.Roles.
         RuleFor(request => request.CreatedWithinDays)
             .InclusiveBetween(1, ListUsersRequest.MaxCreatedWithinDays)
             .WithMessage(_ => ValidationMessages.CreatedWithinDaysInvalid)

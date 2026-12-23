@@ -149,7 +149,7 @@ public sealed class HelpdeskRequestsController(IHelpdeskRequestService service, 
         Sort = query.Sort,
         Search = query.Search,
         Type = query.Type,
-        State = query.State,
+        States = query.State ?? [],
         Scope = query.Scope,
     };
 

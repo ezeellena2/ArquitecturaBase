@@ -28,10 +28,10 @@ public sealed record ListUsersRequest : PagedRequest
     public bool? IsActive { get; init; }
 
     /// <summary>
-    /// Nombre del rol. Un rol que no existe devuelve cero resultados y no un 400: el código de respuesta
+    /// Nombres de roles: trae a quien tiene alguno. Un rol que no existe no suma a nadie y no es un 400: el código de respuesta
     /// diría si ese nombre de rol existe o no, y eso no se lo contamos a nadie por el camino de un filtro.
     /// </summary>
-    public string? Role { get; init; }
+    public IReadOnlyList<string> Roles { get; init; } = [];
 
     public int? CreatedWithinDays { get; init; }
 }

@@ -75,7 +75,7 @@ public sealed class HelpdeskRequestQueryServiceTests
     [Fact]
     public async Task An_invalid_query_answers_a_validation_error_before_checking_the_scope()
     {
-        var result = await ListAsync(new ListHelpdeskRequestsRequest { Scope = "all", State = "closed" });
+        var result = await ListAsync(new ListHelpdeskRequestsRequest { Scope = "all", States = ["closed"] });
 
         var error = Assert.IsType<ValidationError>(result.Error);
         Assert.Equal(["state"], error.Errors.Keys);

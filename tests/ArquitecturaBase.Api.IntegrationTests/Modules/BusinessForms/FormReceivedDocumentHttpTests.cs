@@ -376,41 +376,52 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         Assert.Equal([(scenario.Sender, "Juan Remitente", 4), (marta, "Marta Segunda", 1)], Senders(page));
         Assert.Equal((false, false), Truncated(page));
 
-        using var reviewing = await reviewer.PostAsJsonAsync(SearchPath, new { minute.receivedFromUtc, minute.receivedToUtc, state = "forReview" }, Ct);
+        using var reviewing = await reviewer.PostAsJsonAsync(SearchPath, new { minute.receivedFromUtc, minute.receivedToUtc, states = new[] { "forReview" } }, Ct);
         var forReview = await reviewing.ReadJsonAsync();
         Assert.Equal([(scenario.Form.DefinitionId, scenario.Form.Name, 1)], Forms(forReview));
         Assert.Equal([(scenario.Sender, "Juan Remitente", 1)], Senders(forReview));
         // The counts per state under a form leave out the documents without one.
-        using var ofForm = await reviewer.PostAsJsonAsync(SearchPath, new { minute.receivedFromUtc, minute.receivedToUtc, definitionId = scenario.Form.DefinitionId }, Ct);
+        using var ofForm = await reviewer.PostAsJsonAsync(SearchPath, new { minute.receivedFromUtc, minute.receivedToUtc, definitionIds = new[] { scenario.Form.DefinitionId } }, Ct);
         var formPage = await ofForm.ReadJsonAsync();
         Assert.Equal((3, 1, 0, 0, 0), Counts(formPage));
         Assert.Equal([(scenario.Sender, "Juan Remitente", 2), (marta, "Marta Segunda", 1)], Senders(formPage));
         // A form without documents: nothing is listed, and its own facet still offers the forms the other filters leave, with the chosen
         // one in it even without documents.
-        using var otherForm = await reviewer.PostAsJsonAsync(SearchPath, new { minute.receivedFromUtc, minute.receivedToUtc, definitionId = scenario.Other.DefinitionId }, Ct);
+        using var otherForm = await reviewer.PostAsJsonAsync(SearchPath, new { minute.receivedFromUtc, minute.receivedToUtc, definitionIds = new[] { scenario.Other.DefinitionId } }, Ct);
         var empty = await otherForm.ReadJsonAsync();
         Assert.Equal(0, empty.GetProperty("totalCount").GetInt32());
         Assert.Equal([(scenario.Form.DefinitionId, scenario.Form.Name, 3), (scenario.Other.DefinitionId, scenario.Other.Name, 0)], Forms(empty));
         Assert.Empty(Senders(empty));
 
         var mine = scenario.Sender;
-        Assert.Equal([proposed.Id], await IdsAsync(reviewer, new { senderUserId = mine, state = "forReview" }));
-        Assert.Equal([proposed.Id, waiting.Id], (await IdsAsync(reviewer, new { senderUserId = mine, state = "proposed" })).Order());
-        Assert.Equal([quota.Id], await IdsAsync(reviewer, new { senderUserId = mine, state = "unclassified" }));
-        Assert.Equal([rejected.Id], await IdsAsync(reviewer, new { senderUserId = mine, state = "discarded" }));
-        Assert.Empty(await IdsAsync(reviewer, new { senderUserId = mine, state = "confirmed" }));
-        Assert.Equal(new[] { proposed.Id, waiting.Id, second.Id }.Order(), (await IdsAsync(reviewer, new { definitionId = scenario.Form.DefinitionId })).Order());
+        Assert.Equal([proposed.Id], await IdsAsync(reviewer, new { senderUserIds = new[] { mine }, states = new[] { "forReview" } }));
+        Assert.Equal([proposed.Id, waiting.Id], (await IdsAsync(reviewer, new { senderUserIds = new[] { mine }, states = new[] { "proposed" } })).Order());
+        Assert.Equal([quota.Id], await IdsAsync(reviewer, new { senderUserIds = new[] { mine }, states = new[] { "unclassified" } }));
+        Assert.Equal([rejected.Id], await IdsAsync(reviewer, new { senderUserIds = new[] { mine }, states = new[] { "discarded" } }));
+        Assert.Empty(await IdsAsync(reviewer, new { senderUserIds = new[] { mine }, states = new[] { "confirmed" } }));
+        Assert.Equal(new[] { proposed.Id, waiting.Id, second.Id }.Order(), (await IdsAsync(reviewer, new { definitionIds = new[] { scenario.Form.DefinitionId } })).Order());
+        // Several values of a filter bring the documents of any of them, each once; between filters, all of them are met. «Propuestos» already
+        // has the ones for review.
+        Assert.Equal(new[] { quota.Id, rejected.Id }.Order(), (await IdsAsync(reviewer, new { senderUserIds = new[] { mine }, states = new[] { "unclassified", "discarded" } })).Order());
+        Assert.Equal(new[] { proposed.Id, waiting.Id }.Order(), (await IdsAsync(reviewer, new { senderUserIds = new[] { mine }, states = new[] { "proposed", "forReview" } })).Order());
+        Assert.Equal(new[] { proposed.Id, waiting.Id, second.Id }.Order(), (await IdsAsync(reviewer, new { senderUserIds = new[] { mine, marta },
+            definitionIds = new[] { scenario.Form.DefinitionId, scenario.Other.DefinitionId } })).Order());
+        // The facets keep every value chosen, also the ones without documents, each in the place its count gives it.
+        var chosen = await PageAsync(reviewer, new { minute.receivedFromUtc, minute.receivedToUtc, senderUserIds = new[] { marta, scenario.Reader },
+            definitionIds = new[] { scenario.Other.DefinitionId, scenario.Form.DefinitionId } });
+        Assert.Equal([(scenario.Form.DefinitionId, scenario.Form.Name, 1), (scenario.Other.DefinitionId, scenario.Other.Name, 0)], Forms(chosen));
+        Assert.Equal([(scenario.Sender, "Juan Remitente", 2), (marta, "Marta Segunda", 1), (scenario.Reader, "Luis Lector", 0)], Senders(chosen));
         // The search is the digits typed, as the beginning of a typed number: «250.0» finds the amount 250000; the operation of a form that
         // is not a standard's copy is free text, not kept, and neither is the date of the reading.
-        Assert.Equal([proposed.Id], await IdsAsync(reviewer, new { senderUserId = mine, search = "250.0" }));
-        Assert.Equal([proposed.Id], await IdsAsync(reviewer, new { senderUserId = mine, search = "250000" }));
-        Assert.Empty(await IdsAsync(reviewer, new { senderUserId = mine, search = "445566" }));
-        Assert.Empty(await IdsAsync(reviewer, new { senderUserId = mine, search = "11112026" }));
-        Assert.Empty(await IdsAsync(reviewer, new { senderUserId = mine, receivedToUtc = arrived }));
-        Assert.Equal(4, (await IdsAsync(reviewer, new { senderUserId = mine, receivedFromUtc = arrived })).Count);
+        Assert.Equal([proposed.Id], await IdsAsync(reviewer, new { senderUserIds = new[] { mine }, search = "250.0" }));
+        Assert.Equal([proposed.Id], await IdsAsync(reviewer, new { senderUserIds = new[] { mine }, search = "250000" }));
+        Assert.Empty(await IdsAsync(reviewer, new { senderUserIds = new[] { mine }, search = "445566" }));
+        Assert.Empty(await IdsAsync(reviewer, new { senderUserIds = new[] { mine }, search = "11112026" }));
+        Assert.Empty(await IdsAsync(reviewer, new { senderUserIds = new[] { mine }, receivedToUtc = arrived }));
+        Assert.Equal(4, (await IdsAsync(reviewer, new { senderUserIds = new[] { mine }, receivedFromUtc = arrived })).Count);
 
-        using var letters = await reviewer.PostAsJsonAsync(SearchPath, new { senderUserId = mine, search = "abc" }, Ct);
-        using var state = await reviewer.PostAsJsonAsync(SearchPath, new { senderUserId = mine, state = "archived" }, Ct);
+        using var letters = await reviewer.PostAsJsonAsync(SearchPath, new { senderUserIds = new[] { mine }, search = "abc" }, Ct);
+        using var state = await reviewer.PostAsJsonAsync(SearchPath, new { senderUserIds = new[] { mine }, states = new[] { "archived" } }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, letters.StatusCode);
         var problem = await letters.ReadJsonAsync();
         Assert.Equal("Forms.ReceivedDocument.ContentInvalid", problem.GetProperty("code").GetString());
@@ -799,10 +810,10 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         using var reviewer = scenario.Client(scenario.Reviewer);
         try
         {
-            using var before = await reviewer.PostAsJsonAsync(SearchPath, new { senderUserId = scenario.Sender }, Ct);
+            using var before = await reviewer.PostAsJsonAsync(SearchPath, new { senderUserIds = new[] { scenario.Sender } }, Ct);
             Assert.Equal(90, (await before.ReadJsonAsync()).GetProperty("discardedRetentionDays").GetInt32());
             await factory.ExecuteScopeAsync(services => FormSettingsTestData.SaveAsync(services, Ct, discardedRetentionDays: 10));
-            using var page = await reviewer.PostAsJsonAsync(SearchPath, new { senderUserId = scenario.Sender }, Ct);
+            using var page = await reviewer.PostAsJsonAsync(SearchPath, new { senderUserIds = new[] { scenario.Sender } }, Ct);
             var body = await page.ReadJsonAsync();
             Assert.Equal(10, body.GetProperty("discardedRetentionDays").GetInt32());
             var item = Assert.Single(body.GetProperty("items").EnumerateArray(), value => value.GetProperty("id").GetGuid() == unclassified.Id);
@@ -934,8 +945,8 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         Assert.Equal(number, repeated.Reply.Duplicate!.RecordNumber);
         Assert.Equal(StructuredDocumentReplyKind.Sure, other.Reply.Kind);
         using var reviewer = scenario.Client(scenario.Reviewer);
-        Assert.Equal([other.Id], await IdsAsync(reviewer, new { senderUserId = scenario.Sender, search = "4455" }));
-        Assert.Equal([repeated.Id], await IdsAsync(reviewer, new { senderUserId = scenario.Sender, search = "0011", state = "discarded" }));
+        Assert.Equal([other.Id], await IdsAsync(reviewer, new { senderUserIds = new[] { scenario.Sender }, search = "4455" }));
+        Assert.Equal([repeated.Id], await IdsAsync(reviewer, new { senderUserIds = new[] { scenario.Sender }, search = "0011", states = new[] { "discarded" } }));
 
         // A response of that other operation appears later: a repeated registration answers what was decided, never classified again.
         await scenario.RespondAsync(transfer, "44556677", 150000m, new DateOnly(2026, 11, 11), Ct);
@@ -1192,7 +1203,7 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         var minute = new { receivedFromUtc = arrived, receivedToUtc = arrived.AddMinutes(1) };
 
         var whole = await PageAsync(reviewer, minute);
-        var chosen = await PageAsync(reviewer, new { minute.receivedFromUtc, minute.receivedToUtc, senderUserId = scenario.Reader });
+        var chosen = await PageAsync(reviewer, new { minute.receivedFromUtc, minute.receivedToUtc, senderUserIds = new[] { scenario.Reader } });
 
         // The hundred fit: nothing is cut.
         Assert.Equal((100, false), (Senders(whole).Length, Truncated(whole).Senders));
@@ -1312,8 +1323,9 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         using var reviewer = scenario.Client(scenario.Reviewer);
 
         var all = await PageAsync(reviewer, new { });
-        var byForm = await PageAsync(reviewer, new { definitionId = forms[100].DefinitionId });
-        var bySender = await PageAsync(reviewer, new { senderUserId = senders[100] });
+        var byForm = await PageAsync(reviewer, new { definitionIds = new[] { forms[100].DefinitionId } });
+        var bySender = await PageAsync(reviewer, new { senderUserIds = new[] { senders[100] } });
+        var bySenders = await PageAsync(reviewer, new { senderUserIds = new[] { senders[100], scenario.Reader } });
 
         // Each list has at most 100, the most first, and says it cut; the one cut comes back when it is the one chosen, with its count.
         Assert.Equal(201, all.GetProperty("totalCount").GetInt32());
@@ -1328,6 +1340,10 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         Assert.Equal(100, Senders(bySender).Length);
         Assert.Equal((senders[100], null, 1), Senders(bySender)[^1]);
         Assert.True(Truncated(bySender).Senders);
+        // Two chosen that the cut leaves out take the last two places.
+        Assert.Equal(100, Senders(bySenders).Length);
+        Assert.Equal([(senders[100], null, 1), (scenario.Reader, "Luis Lector", 0)], Senders(bySenders)[^2..]);
+        Assert.True(Truncated(bySenders).Senders);
 
         // The forms a reviewer can change a document to: the first 100 with their reading on, never one with it off.
         var sent = await scenario.SendAsync(Ct);

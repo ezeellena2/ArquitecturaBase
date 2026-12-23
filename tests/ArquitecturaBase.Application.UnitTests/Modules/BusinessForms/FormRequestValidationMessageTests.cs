@@ -72,8 +72,8 @@ public sealed class FormRequestValidationMessageTests
 
     [Fact]
     public Task A_response_list_without_its_filters_says_to_check_them() =>
-        AssertErrors(new ListFormRecordsRequest { Conditions = null!, VersionIds = null!, ActorIds = null! }, new ListFormRecordsRequestValidator(),
-            new() { ["conditions"] = [Filters], ["versionIds"] = [Filters], ["actorIds"] = [Filters] });
+        AssertErrors(new ListFormRecordsRequest { Conditions = null!, VersionIds = null!, ActorIds = null!, States = null! }, new ListFormRecordsRequestValidator(),
+            new() { ["conditions"] = [Filters], ["versionIds"] = [Filters], ["actorIds"] = [Filters], ["states"] = [Filters] });
 
     [Fact]
     public Task A_response_list_with_more_than_100_versions_says_to_check_the_filters() =>

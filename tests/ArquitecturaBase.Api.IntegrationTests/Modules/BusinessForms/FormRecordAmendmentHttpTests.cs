@@ -158,7 +158,7 @@ public sealed class FormRecordAmendmentHttpTests(ApiFactory factory)
         using var sheet = await reader.GetAsync($"/api/forms/definitions/{scenario.DefinitionId}/records", Ct);
         var rows = (await sheet.ReadJsonAsync()).GetProperty("records");
         Assert.Equal(kept.RecordId, Assert.Single(rows.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
-        using var filtered = await reader.PostAsync($"/api/forms/definitions/{scenario.DefinitionId}/records/search", JsonContent.Create(new { state = "Voided" }), Ct);
+        using var filtered = await reader.PostAsync($"/api/forms/definitions/{scenario.DefinitionId}/records/search", JsonContent.Create(new { states = new[] { "Voided" } }), Ct);
         await FormEntryContractCapture.WriteAsync(filtered, "sheet-voided-es", Ct);
         var voidedRow = Assert.Single((await filtered.ReadJsonAsync()).GetProperty("records").GetProperty("items").EnumerateArray());
         Assert.Equal(("Voided", voided.Number), (voidedRow.GetProperty("state").GetString(), voidedRow.GetProperty("number").GetString()));

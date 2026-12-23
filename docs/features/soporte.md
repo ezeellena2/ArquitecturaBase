@@ -267,7 +267,8 @@ La lista lee sólo la base de la instalación (nunca Jira) y usa `PagedRequest` 
 
 - **`search`:** busca en los títulos, sin distinguir mayúsculas y con `%` y `_` como texto (`ILIKE` escapado).
 - **`type`:** `problem` o `improvement`. **`state`:** `sending`, `received`, `inProgress`, `resolved`, `failed` o
-  `deleted`, el estado que se ve ([abajo](#el-estado-y-lo-nuevo)).
+  `deleted`, el estado que se ve ([abajo](#el-estado-y-lo-nuevo)); se repite para traer los de cualquiera de varios
+  ([regla](administracion.md#filtros-de-un-listado)).
 - **`scope`:** `mine` (por omisión: los propios y los que se siguen, fase 4) o `all`, que pide `helpdesk.readall` y trae
   todos los de la instalación.
 - **`sort`, `page` y `pageSize`:** como el resto de los listados; por omisión, `-createdAtUtc`, con `Id` como desempate.

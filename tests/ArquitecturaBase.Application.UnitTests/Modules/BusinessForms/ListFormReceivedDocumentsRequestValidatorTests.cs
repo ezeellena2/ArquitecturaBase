@@ -30,4 +30,28 @@ public sealed class ListFormReceivedDocumentsRequestValidatorTests
     [InlineData("datum:Monto")]
     public void Other_fields_cannot_be_sorted(string sort) =>
         Assert.False(new ListFormReceivedDocumentsRequestValidator().Validate(new ListFormReceivedDocumentsRequest { Sort = sort }).IsValid);
+
+    // The state, the form and who sent it accept several, each once and only the ones that exist.
+    [Fact]
+    public void The_filters_accept_several_values()
+    {
+        var request = new ListFormReceivedDocumentsRequest { States = ["proposed", "unclassified"], DefinitionIds = [Guid.NewGuid(), Guid.NewGuid()],
+            SenderUserIds = [Guid.NewGuid(), Guid.NewGuid()] };
+
+        Assert.True(new ListFormReceivedDocumentsRequestValidator().Validate(request).IsValid);
+    }
+
+    [Fact]
+    public void An_unknown_or_repeated_value_is_rejected_on_its_filter()
+    {
+        var id = Guid.NewGuid();
+        (ListFormReceivedDocumentsRequest Request, string Field)[] cases =
+        [
+            (new() { States = ["proposed", "archived"] }, "States"), (new() { States = ["proposed", "proposed"] }, "States"),
+            (new() { DefinitionIds = [id, Guid.Empty] }, "DefinitionIds"), (new() { DefinitionIds = [id, id] }, "DefinitionIds"),
+            (new() { SenderUserIds = [id, Guid.Empty] }, "SenderUserIds"), (new() { SenderUserIds = [id, id] }, "SenderUserIds"),
+        ];
+
+        Assert.All(cases, item => Assert.Equal(item.Field, Assert.Single(new ListFormReceivedDocumentsRequestValidator().Validate(item.Request).Errors).PropertyName));
+    }
 }

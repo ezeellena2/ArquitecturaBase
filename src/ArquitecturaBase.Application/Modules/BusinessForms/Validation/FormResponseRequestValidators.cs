@@ -14,7 +14,9 @@ internal sealed partial class ListFormRecordsRequestValidator : PagedRequestVali
             .WithMessage(_ => ErrorMessages.Get(FormRecordErrors.FilterInvalid.Code));
         RuleFor(request => request.VersionIds).NotNull().WithMessage(_ => ErrorMessages.Get(FormRecordErrors.FilterInvalid.Code))
             .Must(value => value is { Count: <= 100 }).WithMessage(_ => ErrorMessages.Get(FormRecordErrors.FilterInvalid.Code));
-        RuleFor(request => request.State).Must(value => value is null or "Received" or "PendingApproval" or "Approved" or "Rejected" or "Voided").WithMessage(_ => ErrorMessages.Get(FormRecordErrors.FilterInvalid.Code));
+        RuleFor(request => request.States).Cascade(CascadeMode.Stop).NotNull().WithMessage(_ => ErrorMessages.Get(FormRecordErrors.FilterInvalid.Code))
+            .Must(states => states.All(state => state is "Received" or "PendingApproval" or "Approved" or "Rejected" or "Voided"))
+            .WithMessage(_ => ErrorMessages.Get(FormRecordErrors.FilterInvalid.Code)).FilterValues();
         RuleFor(request => request.ActorIds).NotNull().WithMessage(_ => ErrorMessages.Get(FormRecordErrors.FilterInvalid.Code))
             .Must(value => value is { Count: <= 100 }).WithMessage(_ => ErrorMessages.Get(FormRecordErrors.FilterInvalid.Code));
         RuleFor(request => request.ReceivedFromUtc).Must(value => value is null || value.Value.Kind == DateTimeKind.Utc).WithMessage(_ => ErrorMessages.Get(FormRecordErrors.FilterInvalid.Code));

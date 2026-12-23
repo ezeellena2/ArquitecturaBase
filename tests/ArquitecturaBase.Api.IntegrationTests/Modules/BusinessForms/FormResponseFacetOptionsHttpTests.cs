@@ -52,7 +52,7 @@ public sealed partial class FormResponseEndpointsTests
         var path = records + "/filter-options/search";
         object Request(int page = 1, string? search = null) => new
         {
-            dimension = "choice", fieldId = scenario.QuestionId, filter = new { state = "PendingApproval" }, page, pageSize = 1, search,
+            dimension = "choice", fieldId = scenario.QuestionId, filter = new { states = new[] { "PendingApproval" } }, page, pageSize = 1, search,
         };
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync(path, Request(), Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await denied.PostAsJsonAsync(path, Request(), Ct)).StatusCode);

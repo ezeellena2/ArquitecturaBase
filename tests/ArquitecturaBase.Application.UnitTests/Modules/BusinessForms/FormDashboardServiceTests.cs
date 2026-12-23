@@ -105,13 +105,14 @@ public sealed class FormDashboardServiceTests
         var (service, reader, _, _) = Create([BusinessFormsPermissions.RecordsRead]);
         reader.Totals = Totals(123);
         reader.PreviousTotals = Totals(104);
-        var october = new ListFormRecordsRequest { ReceivedFromUtc = Utc(2026, 10, 1, 3), ReceivedToUtc = Utc(2026, 11, 1, 3), State = "Approved" };
+        var october = new ListFormRecordsRequest { ReceivedFromUtc = Utc(2026, 10, 1, 3), ReceivedToUtc = Utc(2026, 11, 1, 3), States = ["Approved", "Rejected"] };
 
         var compared = (await service.SearchAsync(Guid.NewGuid(), new() { Filter = october }, Ct)).Value;
 
         Assert.Equal((123, new FormDashboardPreviousResponse(Utc(2026, 9, 1, 3), Utc(2026, 10, 1, 3), 104)), (compared.Count, compared.Previous));
         var previous = reader.Reads.Where(read => read.Family == "totals").Skip(1).Single().Filter;
-        Assert.Equal((Utc(2026, 9, 1, 3), Utc(2026, 10, 1, 3), "Approved"), (previous.ReceivedFromUtc, previous.ReceivedToUtc, previous.State));
+        Assert.Equal((Utc(2026, 9, 1, 3), Utc(2026, 10, 1, 3)), (previous.ReceivedFromUtc, previous.ReceivedToUtc));
+        Assert.Equal(["Approved", "Rejected"], previous.States);
         // Only the current range asks for the dates of its date questions.
         Assert.Equal([[PaidOn.FieldId], []], reader.DateFields.Select(fields => fields.ToArray()));
         var (open, openReader, _, _) = Create([BusinessFormsPermissions.RecordsRead]);

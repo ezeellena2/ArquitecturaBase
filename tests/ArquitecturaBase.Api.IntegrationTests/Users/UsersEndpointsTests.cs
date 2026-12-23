@@ -242,6 +242,36 @@ public sealed class UsersEndpointsTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Filtering_by_several_roles_brings_whoever_has_any_of_them_once()
+    {
+        var prefix = TestEmails.Unique("byroles").Split('@')[0];
+        await factory.InTransactionAsync(async services =>
+        {
+            var users = services.GetRequiredService<IUserRepository>();
+            // Una cuenta nueva nace con User: se le saca.
+            var plain = await users.CreateAsync(Email.Create(prefix + "-plain@example.com").Value, "Sin rol", "es", Ct);
+            await users.SetRolesAsync(plain.Id, [], Ct);
+            var admin = await users.CreateAsync(Email.Create(prefix + "-admin@example.com").Value, "Con uno", "es", Ct);
+            await users.SetRolesAsync(admin.Id, [SystemRoles.Admin], Ct);
+            var both = await users.CreateAsync(Email.Create(prefix + "-both@example.com").Value, "Con los dos", "es", Ct);
+            await users.SetRolesAsync(both.Id, [SystemRoles.Admin, SystemRoles.User], Ct);
+            var user = await users.CreateAsync(Email.Create(prefix + "-user@example.com").Value, "Con el otro", "es", Ct);
+            await users.SetRolesAsync(user.Id, [SystemRoles.User], Ct);
+        });
+        using var client = factory.CreateClient();
+        var tokens = await client.LoginAsync(factory, ApiFactory.AdminEmail);
+
+        // El parámetro se repite. Uno que no existe no suma ni quita a nadie.
+        using var response = await client.GetWithTokenAsync(
+            $"/api/users?search={prefix}&sort=email&role=admin&role={SystemRoles.User}&role=NoExisteEsteRol", tokens.AccessToken);
+        using var empty = await client.GetWithTokenAsync("/api/users?role=admin&role=", tokens.AccessToken, language: "es");
+
+        Assert.Equal([prefix + "-admin@example.com", prefix + "-both@example.com", prefix + "-user@example.com"], Emails(await response.ReadJsonAsync()));
+        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+        Assert.Equal("Este campo es obligatorio.", (await empty.ReadJsonAsync()).GetProperty("errors").GetProperty("role")[0].GetString());
+    }
+
+    [Fact]
     public async Task A_role_that_does_not_exist_returns_an_empty_list_and_not_a_400()
     {
         // Decisión: el código de respuesta no cuenta qué roles existen. Un rol desconocido no tiene a nadie.

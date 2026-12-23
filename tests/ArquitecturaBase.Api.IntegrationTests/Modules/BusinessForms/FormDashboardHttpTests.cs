@@ -183,9 +183,9 @@ public sealed class FormDashboardHttpTests(ApiFactory factory)
 
         using var paid = await payments.Reader.PostAsJsonAsync(path, new { filter = new { receivedFromUtc = "2026-10-01T03:00:00Z", receivedToUtc = "2026-11-01T03:00:00Z",
             conditions = new[] { new { fieldId = payments.Paid.FieldId, @operator = "in", values = new[] { "true" } } } }, period = "day" }, Ct);
-        using var approved = await payments.Reader.PostAsJsonAsync(path, new { filter = new { state = "Approved" }, period = "day" }, Ct);
+        using var approved = await payments.Reader.PostAsJsonAsync(path, new { filter = new { states = new[] { "Approved" } }, period = "day" }, Ct);
         using var bruno = await payments.Reader.PostAsJsonAsync(path, new { filter = new { actorIds = new[] { payments.Bruno } }, period = "day" }, Ct);
-        using var voided = await payments.Reader.PostAsJsonAsync(path, new { filter = new { state = "Voided" }, period = "day" }, Ct);
+        using var voided = await payments.Reader.PostAsJsonAsync(path, new { filter = new { states = new[] { "Voided" } }, period = "day" }, Ct);
 
         Assert.Equal(HttpStatusCode.OK, paid.StatusCode);
         await FormDashboardContractCapture.WriteAsync(paid, "dashboard-filtered-es", Ct);

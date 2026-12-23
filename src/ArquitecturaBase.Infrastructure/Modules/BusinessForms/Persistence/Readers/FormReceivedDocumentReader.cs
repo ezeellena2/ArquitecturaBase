@@ -185,10 +185,10 @@ internal sealed class FormReceivedDocumentReader(ApplicationDbContext dbContext)
         }
         // The counts per state, the forms and the senders are each counted under the other filters, never their own.
         var counts = await CountAsync(OfSender(OfForm(documents, request), request), nowUtc, cancellationToken);
-        var (forms, formsTruncated) = await FormFacetsAsync(InState(OfSender(documents, request), request.State, nowUtc), request.DefinitionId, cancellationToken);
-        var (senders, sendersTruncated) = await SenderFacetsAsync(InState(OfForm(documents, request), request.State, nowUtc), request.SenderUserId,
+        var (forms, formsTruncated) = await FormFacetsAsync(InState(OfSender(documents, request), request.States, nowUtc), request.DefinitionIds, cancellationToken);
+        var (senders, sendersTruncated) = await SenderFacetsAsync(InState(OfForm(documents, request), request.States, nowUtc), request.SenderUserIds,
             cancellationToken);
-        var filtered = InState(OfSender(OfForm(documents, request), request), request.State, nowUtc);
+        var filtered = InState(OfSender(OfForm(documents, request), request), request.States, nowUtc);
         var page = await Sorted(filtered, request, culture, nowUtc).ToPagedResultAsync(request, cancellationToken);
         // The groups of similar documents are unclassified by definition: every other filter applies, never the state's.
         var groups = await GroupsAsync(OfSender(OfForm(documents, request), request), cancellationToken);
@@ -310,24 +310,27 @@ internal sealed class FormReceivedDocumentReader(ApplicationDbContext dbContext)
         && (document.NotSendable || document.ReplyExpiresAtUtc == null || document.ReplyExpiresAtUtc <= nowUtc);
 
     private static IQueryable<FormReceivedDocument> OfForm(IQueryable<FormReceivedDocument> documents, ListFormReceivedDocumentsRequest request) =>
-        request.DefinitionId is { } definitionId ? documents.Where(document => document.DefinitionId == definitionId) : documents;
+        request.DefinitionIds is { Count: > 0 } ids ? documents.Where(document => document.DefinitionId != null && ids.Contains(document.DefinitionId.Value)) : documents;
 
     private static IQueryable<FormReceivedDocument> OfSender(IQueryable<FormReceivedDocument> documents, ListFormReceivedDocumentsRequest request) =>
-        request.SenderUserId is { } senderId ? documents.Where(document => document.SenderUserId == senderId) : documents;
+        request.SenderUserIds is { Count: > 0 } ids ? documents.Where(document => ids.Contains(document.SenderUserId)) : documents;
 
-    private static IQueryable<FormReceivedDocument> InState(IQueryable<FormReceivedDocument> documents, string? state, DateTime nowUtc) => state switch
+    private static IQueryable<FormReceivedDocument> InState(IQueryable<FormReceivedDocument> documents, IReadOnlyList<string> states, DateTime nowUtc) =>
+        documents.WhereAny([.. states.Select(state => InState(state, nowUtc))]);
+
+    private static Expression<Func<FormReceivedDocument, bool>> InState(string state, DateTime nowUtc) => state switch
     {
-        "proposed" => documents.Where(document => document.State == FormReceivedDocumentState.Proposed),
-        "forReview" => documents.Where(ForReview(nowUtc)),
-        "unclassified" => documents.Where(document => document.State == FormReceivedDocumentState.Unclassified),
-        "confirmed" => documents.Where(document => document.State == FormReceivedDocumentState.Confirmed),
-        "discarded" => documents.Where(document => document.State == FormReceivedDocumentState.Discarded),
-        _ => documents,
+        "proposed" => document => document.State == FormReceivedDocumentState.Proposed,
+        "forReview" => ForReview(nowUtc),
+        "unclassified" => document => document.State == FormReceivedDocumentState.Unclassified,
+        "confirmed" => document => document.State == FormReceivedDocumentState.Confirmed,
+        "discarded" => document => document.State == FormReceivedDocumentState.Discarded,
+        _ => throw new ArgumentOutOfRangeException(nameof(state), state, "Unknown received document state."),
     };
 
     // The forms with documents, the most first, one row each, by the name of its active version or, for one without it, of its documents'.
     private async Task<(IReadOnlyList<FormReceivedDocumentFormFacetRow> Rows, bool Truncated)> FormFacetsAsync(IQueryable<FormReceivedDocument> documents,
-        Guid? selected, CancellationToken ct)
+        IReadOnlyList<Guid> selected, CancellationToken ct)
     {
         var (counted, truncated) = await FacetAsync(documents.Where(document => document.DefinitionId != null), document => document.DefinitionId!.Value,
             selected, ct);
@@ -355,7 +358,7 @@ internal sealed class FormReceivedDocumentReader(ApplicationDbContext dbContext)
 
     // The people who sent documents, the most first, by the name of their account.
     private async Task<(IReadOnlyList<FormReceivedDocumentSenderFacetRow> Rows, bool Truncated)> SenderFacetsAsync(IQueryable<FormReceivedDocument> documents,
-        Guid? selected, CancellationToken ct)
+        IReadOnlyList<Guid> selected, CancellationToken ct)
     {
         var (counted, truncated) = await FacetAsync(documents, document => document.SenderUserId, selected, ct);
         if (counted.Count == 0) return ([], truncated);
@@ -365,33 +368,28 @@ internal sealed class FormReceivedDocumentReader(ApplicationDbContext dbContext)
         return (counted.Select(row => new FormReceivedDocumentSenderFacetRow(row.Key, names.GetValueOrDefault(row.Key), row.Count)).ToArray(), truncated);
     }
 
-    // A facet: the first MaxFacets keys with the most documents, reading one more to know it cuts, and always the selected key with its count
-    // under the same filters (even zero), in the place its count gives it; when it takes the place of the last one, that one is cut.
+    // A facet: the first MaxFacets keys with the most documents, reading one more to know it cuts, and always the selected keys with their
+    // counts under the same filters (even zero), each in the place its count gives it; the last ones not selected give them theirs.
     private static async Task<(List<(Guid Key, int Count)> Rows, bool Truncated)> FacetAsync(IQueryable<FormReceivedDocument> documents,
-        Expression<Func<FormReceivedDocument, Guid>> key, Guid? selected, CancellationToken ct)
+        Expression<Func<FormReceivedDocument, Guid>> key, IReadOnlyList<Guid> selected, CancellationToken ct)
     {
         var read = await documents.GroupBy(key).Select(group => new { group.Key, Count = group.Count() })
             .OrderByDescending(group => group.Count).ThenBy(group => group.Key).Take(MaxFacets + 1).ToListAsync(ct);
         var rows = read.Take(MaxFacets).Select(group => (group.Key, group.Count)).ToList();
         var truncated = read.Count > MaxFacets;
-        if (selected is { } chosen && rows.TrueForAll(row => row.Key != chosen))
+        var missing = selected.Except(rows.Select(row => row.Key)).ToArray();
+        if (missing.Length == 0) return (rows, truncated);
+        var counts = await documents.GroupBy(key).Where(group => missing.Contains(group.Key)).Select(group => new { group.Key, Count = group.Count() })
+            .ToDictionaryAsync(group => group.Key, group => group.Count, ct);
+        var excess = rows.Count + missing.Length - MaxFacets;
+        if (excess > 0)
         {
-            var count = read.FirstOrDefault(group => group.Key == chosen)?.Count ?? await documents.CountAsync(KeyEquals(key, chosen), ct);
-            if (rows.Count == MaxFacets)
-            {
-                rows.RemoveAt(rows.Count - 1);
-                truncated = true;
-            }
-            var place = rows.FindIndex(row => row.Count < count);
-            rows.Insert(place < 0 ? rows.Count : place, (chosen, count));
+            var cut = rows.Where(row => !selected.Contains(row.Key)).Reverse().Take(excess).Select(row => row.Key).ToHashSet();
+            rows.RemoveAll(row => cut.Contains(row.Key));
+            truncated = true;
         }
-        return (rows, truncated);
-    }
-
-    private static Expression<Func<FormReceivedDocument, bool>> KeyEquals(Expression<Func<FormReceivedDocument, Guid>> key, Guid value)
-    {
-        Expression<Func<Guid>> parameter = () => value;
-        return Expression.Lambda<Func<FormReceivedDocument, bool>>(Expression.Equal(key.Body, parameter.Body), key.Parameters);
+        rows.AddRange(missing.Select(id => (id, counts.GetValueOrDefault(id))));
+        return ([.. rows.OrderByDescending(row => row.Count)], truncated);
     }
 
     // A duplicate key compares the typed value its question keeps.

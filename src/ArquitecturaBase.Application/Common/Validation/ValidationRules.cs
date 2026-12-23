@@ -18,6 +18,9 @@ public static class ValidationRules
     /// <summary>Tiene que coincidir con ApplicationRole.DescriptionMaxLength.</summary>
     public const int RoleDescriptionMaxLength = 256;
 
+    /// <summary>Cuántas opciones se pueden elegir juntas en un filtro que acepta varias.</summary>
+    public const int MaxFilterValues = 50;
+
     public static IRuleBuilderOptions<T, TProperty> Required<T, TProperty>(this IRuleBuilder<T, TProperty> ruleBuilder) =>
         ruleBuilder.NotEmpty().WithMessage(_ => ValidationMessages.Required);
 
@@ -53,6 +56,19 @@ public static class ValidationRules
         ruleBuilder
             .Must(country => country is null || (country is { Length: 2 } && country.All(char.IsAsciiLetter)))
             .WithMessage(_ => ValidationMessages.CountryInvalid);
+
+    /// <summary>
+    /// Las opciones elegidas en un filtro que acepta varias: hasta <see cref="MaxFilterValues"/> y sin repetir. Ninguna es "sin
+    /// filtro". Qué valores existen lo decide cada consulta.
+    /// </summary>
+    public static IRuleBuilderOptions<T, IReadOnlyList<TValue>> FilterValues<T, TValue>(this IRuleBuilder<T, IReadOnlyList<TValue>> ruleBuilder) =>
+        ruleBuilder
+            .Must((_, values, context) =>
+            {
+                context.MessageFormatter.AppendArgument("Max", MaxFilterValues);
+                return values.Count <= MaxFilterValues && values.Distinct().Count() == values.Count;
+            })
+            .WithMessage(_ => ValidationMessages.FilterValuesInvalid);
 
     /// <summary>Todos los permisos pedidos tienen que estar en el catálogo de Domain.</summary>
     public static IRuleBuilderOptions<T, IReadOnlyCollection<string>?> ValidPermissions<T>(

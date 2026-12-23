@@ -19,7 +19,7 @@ public sealed class ListHelpdeskRequestsRequestValidatorTests
         var full = await ValidateAsync(new ListHelpdeskRequestsRequest
         {
             Type = "improvement",
-            State = "failed",
+            States = ["failed", "sending"],
             Scope = "all",
             Search = "planilla",
             Sort = "-ticketNumber",
@@ -39,7 +39,7 @@ public sealed class ListHelpdeskRequestsRequestValidatorTests
     [InlineData("deleted")]
     public async Task Each_of_the_six_shown_states_filters(string state)
     {
-        var result = await ValidateAsync(new ListHelpdeskRequestsRequest { State = state });
+        var result = await ValidateAsync(new ListHelpdeskRequestsRequest { States = [state] });
 
         Assert.True(result.IsValid, string.Join("; ", result.Errors));
     }
@@ -74,20 +74,26 @@ public sealed class ListHelpdeskRequestsRequestValidatorTests
     [Theory]
     [InlineData("Scope", "everyone", "Helpdesk.Request.ScopeInvalid")]
     [InlineData("Scope", "Mine", "Helpdesk.Request.ScopeInvalid")]
-    [InlineData("State", "closed", "Helpdesk.Request.StateInvalid")]
-    [InlineData("State", "InProgress", "Helpdesk.Request.StateInvalid")]
+    [InlineData("state", "closed", "Helpdesk.Request.StateInvalid")]
+    [InlineData("state", "InProgress", "Helpdesk.Request.StateInvalid")]
+    [InlineData("state", "", "Helpdesk.Request.StateInvalid")]
     [InlineData("Type", "bug", "Helpdesk.Request.TypeInvalid")]
     public async Task An_unknown_filter_is_rejected_on_its_field(string field, string value, string code)
     {
         var request = field switch
         {
             "Scope" => new ListHelpdeskRequestsRequest { Scope = value },
-            "State" => new ListHelpdeskRequestsRequest { State = value },
+            "state" => new ListHelpdeskRequestsRequest { States = ["received", value] },
             _ => new ListHelpdeskRequestsRequest { Type = value },
         };
 
         AssertSingle(await ValidateAsync(request), field, ErrorMessages.Get(code));
     }
+
+    [Fact]
+    public async Task A_repeated_state_is_rejected_on_the_parameter_that_repeats() =>
+        AssertSingle(await ValidateAsync(new ListHelpdeskRequestsRequest { States = ["received", "received"] }), "state",
+            ValidationMessages.FilterValuesInvalid.Replace("{Max:N0}", "50", StringComparison.Ordinal));
 
     private static Task<ValidationResult> ValidateAsync(ListHelpdeskRequestsRequest request) =>
         new ListHelpdeskRequestsRequestValidator().ValidateAsync(request, TestContext.Current.CancellationToken);

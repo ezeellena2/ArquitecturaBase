@@ -345,15 +345,15 @@ internal sealed class UserReader : IUserReader
             users = users.Where(user => user.IsActive == isActive);
         }
 
-        if (!string.IsNullOrWhiteSpace(request.Role))
+        if (request.Roles.Count != 0)
         {
             // El nombre normalizado es el que tiene índice; comparar por Name haría un scan. Un rol que no
-            // existe no matchea con nada y devuelve cero filas, que es la decisión: el código de respuesta
-            // no cuenta qué roles existen.
-            var normalized = roleManager.NormalizeKey(request.Role);
+            // existe no matchea con nada, que es la decisión: el código de respuesta no cuenta qué roles existen.
+            // Con EXISTS, quien tiene dos de los elegidos sale una sola vez.
+            var normalized = request.Roles.Select(role => roleManager.NormalizeKey(role)!).ToArray();
             users = users.Where(user => dbContext.UserRoles.Any(userRole =>
                 userRole.UserId == user.Id
-                && dbContext.Roles.Any(role => role.Id == userRole.RoleId && role.NormalizedName == normalized)));
+                && dbContext.Roles.Any(role => role.Id == userRole.RoleId && normalized.Contains(role.NormalizedName))));
         }
 
         if (request.CreatedWithinDays is { } days)

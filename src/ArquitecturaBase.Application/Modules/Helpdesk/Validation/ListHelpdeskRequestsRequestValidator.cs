@@ -13,8 +13,9 @@ internal sealed class ListHelpdeskRequestsRequestValidator : PagedRequestValidat
     {
         RuleFor(request => request.Type).Must(type => type is null || HelpdeskRequestCodes.TypeOf(type) is not null)
             .WithMessage(_ => ErrorMessages.Get(HelpdeskRequestErrors.TypeInvalid.Code));
-        RuleFor(request => request.State).Must(state => state is null || HelpdeskRequestCodes.IsShownState(state))
-            .WithMessage(_ => ErrorMessages.Get(HelpdeskRequestErrors.StateInvalid.Code));
+        RuleFor(request => request.States).Cascade(CascadeMode.Stop)
+            .Must(states => states.All(HelpdeskRequestCodes.IsShownState)).WithMessage(_ => ErrorMessages.Get(HelpdeskRequestErrors.StateInvalid.Code))
+            .FilterValues().OverridePropertyName("state");
         RuleFor(request => request.Scope)
             .Must(scope => scope is null or ListHelpdeskRequestsRequest.MineScope or ListHelpdeskRequestsRequest.AllScope)
             .WithMessage(_ => ErrorMessages.Get(HelpdeskRequestErrors.ScopeInvalid.Code));

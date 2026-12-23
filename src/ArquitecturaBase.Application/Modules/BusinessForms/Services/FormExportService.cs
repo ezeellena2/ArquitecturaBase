@@ -56,7 +56,7 @@ internal sealed class FormExportService(IFormResponseReader reader, IFormWorkboo
                 if (ids.Count > MaximumRecords) return FormRecordErrors.ExportTooLarge;
                 var zone = await responses.ZoneAsync(actor.Value, ct);
                 // With «Incluir las anuladas» a column says which ones were voided; otherwise there are none.
-                var voided = request.Filter.IncludeVoided && request.Filter.State is null;
+                var voided = request.Filter.IncludeVoided && request.Filter.States.Count == 0;
                 var headers = FormExportResponsePolicy.Headers(voided, culture);
                 headers.AddRange(selectedColumns.Select(column => column.Header));
                 // RE1-A: the data of the results go after the questions, a column each; with «Solo las visibles», the ones the request

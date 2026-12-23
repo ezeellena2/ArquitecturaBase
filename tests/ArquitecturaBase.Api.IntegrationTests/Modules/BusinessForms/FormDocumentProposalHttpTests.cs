@@ -156,9 +156,9 @@ public sealed class FormDocumentProposalHttpTests(ApiFactory factory)
         using var client = scenario.Client(designer);
         var newestFirst = sent.Select(value => value.Id).Reverse().ToArray();
 
-        using var page = await client.PostAsJsonAsync("/api/forms/documents/search", new { senderUserId = scenario.Sender }, Ct);
-        using var otherSender = await client.PostAsJsonAsync("/api/forms/documents/search", new { senderUserId = scenario.Reviewer }, Ct);
-        using var confirmedOnly = await client.PostAsJsonAsync("/api/forms/documents/search", new { senderUserId = scenario.Sender, state = "confirmed" }, Ct);
+        using var page = await client.PostAsJsonAsync("/api/forms/documents/search", new { senderUserIds = new[] { scenario.Sender } }, Ct);
+        using var otherSender = await client.PostAsJsonAsync("/api/forms/documents/search", new { senderUserIds = new[] { scenario.Reviewer } }, Ct);
+        using var confirmedOnly = await client.PostAsJsonAsync("/api/forms/documents/search", new { senderUserIds = new[] { scenario.Sender }, states = new[] { "confirmed" } }, Ct);
 
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         await FormReceivedDocumentContractCapture.WriteAsync(page, "documents-groups-es", Ct);
@@ -707,7 +707,7 @@ public sealed class FormDocumentProposalHttpTests(ApiFactory factory)
 
     private static async Task<JsonElement[]> GroupsAsync(HttpClient client, Guid sender)
     {
-        using var page = await client.PostAsJsonAsync("/api/forms/documents/search", new { senderUserId = sender }, Ct);
+        using var page = await client.PostAsJsonAsync("/api/forms/documents/search", new { senderUserIds = new[] { sender } }, Ct);
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         return [.. (await page.ReadJsonAsync()).GetProperty("groups").EnumerateArray()];
     }

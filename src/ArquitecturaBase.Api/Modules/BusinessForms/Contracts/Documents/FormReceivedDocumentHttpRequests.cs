@@ -6,12 +6,13 @@ namespace ArquitecturaBase.Api.Modules.BusinessForms.Contracts.Documents;
 /// <summary>
 /// The inbox «Documentos recibidos» (DOC5-A), newest first, searched in a closed body because its filters are private: by form, by who
 /// sent it, by when it arrived (UTC instants, the upper one exclusive), by state (<c>proposed</c>, <c>forReview</c>, <c>unclassified</c>,
-/// <c>confirmed</c> or <c>discarded</c>) and by the numbers read (only the digits of <c>search</c> count).
+/// <c>confirmed</c> or <c>discarded</c>) and by the numbers read (only the digits of <c>search</c> count). The forms, the senders and the
+/// states accept several: a document meets a filter with any of its values.
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record FormReceivedDocumentsSearchHttpRequest(int Page = PagedRequest.DefaultPage, int PageSize = PagedRequest.DefaultPageSize,
-    string? Sort = null, string? Search = null, Guid? DefinitionId = null, Guid? SenderUserId = null, DateTime? ReceivedFromUtc = null,
-    DateTime? ReceivedToUtc = null, string? State = null)
+    string? Sort = null, string? Search = null, IReadOnlyList<Guid>? DefinitionIds = null, IReadOnlyList<Guid>? SenderUserIds = null,
+    DateTime? ReceivedFromUtc = null, DateTime? ReceivedToUtc = null, IReadOnlyList<string>? States = null)
 {
     public override string ToString() => "FormReceivedDocumentsSearchHttpRequest { Content = [REDACTED] }";
 }

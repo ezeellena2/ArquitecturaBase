@@ -50,7 +50,7 @@ public sealed class WhatsAppReceivedDocumentInboxTests(ApiFactory factory)
         await ProcessAsync(host);
 
         using var client = host.Client(reader);
-        using var search = await client.PostAsJsonAsync("/api/forms/documents/search", new { senderUserId = person.RecipientId, pageSize = 10 }, Ct);
+        using var search = await client.PostAsJsonAsync("/api/forms/documents/search", new { senderUserIds = new[] { person.RecipientId }, pageSize = 10 }, Ct);
         Assert.Equal(HttpStatusCode.OK, search.StatusCode);
         var items = (await search.ReadJsonAsync()).GetProperty("items").EnumerateArray()
             .ToDictionary(item => item.GetProperty("file").GetProperty("name").GetString()!);

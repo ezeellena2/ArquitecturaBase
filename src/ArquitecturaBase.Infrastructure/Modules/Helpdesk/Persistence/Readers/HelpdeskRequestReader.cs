@@ -43,6 +43,20 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
                 HelpdeskRequestCodes.Of(row.State));
     }
 
+    // The state the person sees (HelpdeskRequestCodes.Shown), as a condition of the list: before it is received, the one of the sending;
+    // after, the one of its ticket, where one without a query yet is «Recibido».
+    private static Expression<Func<HelpdeskRequest, bool>> ShownAs(string state) => state switch
+    {
+        HelpdeskRequestCodes.Sending => row => row.State == HelpdeskRequestState.Sending,
+        HelpdeskRequestCodes.Failed => row => row.State == HelpdeskRequestState.Failed,
+        HelpdeskRequestCodes.Received => row => row.State == HelpdeskRequestState.Received
+            && (row.TicketStatus == null || row.TicketStatus == HelpdeskTicketStatus.ToDo),
+        HelpdeskRequestCodes.InProgress => row => row.State == HelpdeskRequestState.Received && row.TicketStatus == HelpdeskTicketStatus.InProgress,
+        HelpdeskRequestCodes.Resolved => row => row.State == HelpdeskRequestState.Received && row.TicketStatus == HelpdeskTicketStatus.Done,
+        HelpdeskRequestCodes.Deleted => row => row.State == HelpdeskRequestState.Received && row.TicketStatus == HelpdeskTicketStatus.Deleted,
+        _ => throw new ArgumentOutOfRangeException(nameof(state), state, "Unknown shown state."),
+    };
+
     public Task<PagedResult<HelpdeskRequestRow>> ListAsync(ListHelpdeskRequestsRequest request, Guid? requesterUserId,
         Guid viewerUserId, CancellationToken cancellationToken)
     {
@@ -76,20 +90,7 @@ internal sealed class HelpdeskRequestReader(ApplicationDbContext dbContext) : IH
         }
 
         if (HelpdeskRequestCodes.TypeOf(request.Type) is { } type) query = query.Where(row => row.Type == type);
-        query = request.State switch
-        {
-            HelpdeskRequestCodes.Sending => query.Where(row => row.State == HelpdeskRequestState.Sending),
-            HelpdeskRequestCodes.Failed => query.Where(row => row.State == HelpdeskRequestState.Failed),
-            HelpdeskRequestCodes.Received => query.Where(row => row.State == HelpdeskRequestState.Received
-                && (row.TicketStatus == null || row.TicketStatus == HelpdeskTicketStatus.ToDo)),
-            HelpdeskRequestCodes.InProgress => query.Where(row => row.State == HelpdeskRequestState.Received
-                && row.TicketStatus == HelpdeskTicketStatus.InProgress),
-            HelpdeskRequestCodes.Resolved => query.Where(row => row.State == HelpdeskRequestState.Received
-                && row.TicketStatus == HelpdeskTicketStatus.Done),
-            HelpdeskRequestCodes.Deleted => query.Where(row => row.State == HelpdeskRequestState.Received
-                && row.TicketStatus == HelpdeskTicketStatus.Deleted),
-            _ => query,
-        };
+        query = query.WhereAny([.. request.States.Select(ShownAs)]);
 
         var sort = SortDescriptor.Parse(request.Sort);
         var ordered = sort is null || string.Equals(sort.Field, DefaultSort.Field, StringComparison.OrdinalIgnoreCase)

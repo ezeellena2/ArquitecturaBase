@@ -81,7 +81,7 @@ public sealed class FormReceivedDocumentRowHttpTests(ApiFactory factory)
         Assert.Equal((true, JsonValueKind.Null), (over.GetProperty("forReview").GetBoolean(), over.GetProperty("replyExpiresAtUtc").ValueKind));
         Assert.False(items[single.Id].TryGetProperty("row", out _));
         // «Propuestos» brings the ones waiting for their person and the ones for the team; the numbers read find a row.
-        using var proposed = await reviewer.PostAsJsonAsync(SearchPath, new { receivedFromUtc = arrived, receivedToUtc = arrived.AddMinutes(1), pageSize = 100, state = "proposed" }, Ct);
+        using var proposed = await reviewer.PostAsJsonAsync(SearchPath, new { receivedFromUtc = arrived, receivedToUtc = arrived.AddMinutes(1), pageSize = 100, states = new[] { "proposed" } }, Ct);
         var proposedIds = (await proposed.ReadJsonAsync()).GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ToHashSet();
         Assert.True(proposedIds.IsSupersetOf([reply.Rows[0].DocumentId, reply.Rows[1].DocumentId, reply.Rows[3].DocumentId, reply.Rows[4].DocumentId]));
         using var searched = await reviewer.PostAsJsonAsync(SearchPath, new { receivedFromUtc = arrived, receivedToUtc = arrived.AddMinutes(1), pageSize = 100, search = "4000" }, Ct);

@@ -431,7 +431,7 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
         });
 
         using var client = scenario.Client(designer);
-        using var page = await client.PostAsJsonAsync("/api/forms/documents/search", new { senderUserId = scenario.Sender }, Ct);
+        using var page = await client.PostAsJsonAsync("/api/forms/documents/search", new { senderUserIds = new[] { scenario.Sender } }, Ct);
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         var topicId = (await page.ReadJsonAsync()).GetProperty("groups").EnumerateArray()
             .Single(g => g.GetProperty("topic").GetProperty("name").GetString() == topicName)

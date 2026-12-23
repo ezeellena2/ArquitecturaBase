@@ -70,7 +70,7 @@ public sealed class FormRecordNavigationServiceTests
         {
             var (reader, _, _, service) = Create();
             var request = new ListFormRecordsRequest { Page = 5, PageSize = 1, Sort = "-number", Search = "private search",
-                State = "Received", ActorIds = [Guid.NewGuid()], VersionIds = [reader.Definition!.ActiveVersionId] };
+                States = ["Received"], ActorIds = [Guid.NewGuid()], VersionIds = [reader.Definition!.ActiveVersionId] };
             var expected = reader.RecordNavigation!;
             var result = await service.FindRecordNavigationAsync(reader.Definition.Id, expected.RecordId, request, CancellationToken.None);
             Assert.True(result.IsSuccess);

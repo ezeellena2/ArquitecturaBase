@@ -22,24 +22,18 @@ public sealed class UsersController(
     [HttpGet]
     [HasPermission(Permissions.Users.Read)]
     [ProducesResponseType<PagedResult<UserListItemResponse>>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> List(
-        [FromQuery] int? page,
-        [FromQuery] int? pageSize,
-        [FromQuery] string? sort,
-        [FromQuery] string? search,
-        [FromQuery] bool? isActive,
-        [FromQuery] string? role,
-        [FromQuery] int? createdWithinDays,
-        CancellationToken cancellationToken) =>
+    public async Task<IActionResult> List([FromQuery] UsersQuery query, CancellationToken cancellationToken) =>
         (await queries.ListUsersAsync(new ListUsersRequest
         {
-            Page = page ?? PagedRequest.DefaultPage,
-            PageSize = pageSize ?? (await settings.GetPresentationAsync(cancellationToken)).Value.DefaultPageSize,
-            Sort = sort,
-            Search = search,
-            IsActive = isActive,
-            Role = RoleFilter(role),
-            CreatedWithinDays = createdWithinDays,
+            Page = query.Page ?? PagedRequest.DefaultPage,
+            PageSize = query.PageSize ?? (await settings.GetPresentationAsync(cancellationToken)).Value.DefaultPageSize,
+            Sort = query.Sort,
+            Search = query.Search,
+            IsActive = query.IsActive,
+            // Un role= sin valor llega como un elemento null: sigue siendo un filtro, así que va vacío y el validador responde
+            // 400. No significa "sin filtro".
+            Roles = [.. (query.Role ?? []).Select(role => role ?? string.Empty)],
+            CreatedWithinDays = query.CreatedWithinDays,
         }, cancellationToken)).ToActionResult(this);
 
     [HttpGet("filter-counts")]
@@ -134,9 +128,4 @@ public sealed class UsersController(
     [ProducesProblem(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> UnlinkPhone([FromRoute] Guid id, CancellationToken cancellationToken) =>
         (await access.UnlinkUserPhoneAsync(id, cancellationToken)).ToActionResult(this);
-
-    // MVC convierte role= a null; se recupera la cadena vacía para que el validador responda 400: un role= presente y
-    // vacío no significa "sin filtro".
-    private string? RoleFilter(string? role) =>
-        role ?? (Request.Query.ContainsKey("role") ? string.Empty : null);
 }

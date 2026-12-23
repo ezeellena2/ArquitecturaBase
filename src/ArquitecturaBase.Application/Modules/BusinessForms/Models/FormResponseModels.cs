@@ -75,8 +75,8 @@ public sealed record ListFormRecordsRequest : PagedRequest
     public static readonly IReadOnlyCollection<string> SortableFields =
         ["number", "corrected", "submittedAtUtc", "actor", "channel", "state", "rules", "field", "catalogField", "result"];
     public long? UpToNumber { get; init; }
-    /// <summary>One state; «Voided» is the only way to list voided responses, apart from <see cref="IncludeVoided"/>.</summary>
-    public string? State { get; init; }
+    /// <summary>The responses in any of these states; «Voided» is the only way to list voided ones, apart from <see cref="IncludeVoided"/>.</summary>
+    public IReadOnlyList<string> States { get; init; } = [];
     /// <summary>Voided responses too, when no state is chosen: the Excel's «Incluir las anuladas».</summary>
     public bool IncludeVoided { get; init; }
     /// <summary>Only responses loaded in the app (true) or only those received through a channel (false).</summary>

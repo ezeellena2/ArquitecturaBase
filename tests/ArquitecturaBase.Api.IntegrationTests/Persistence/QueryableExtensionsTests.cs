@@ -25,6 +25,17 @@ public sealed class QueryableExtensionsTests
         new[] { new Item(1, "b", 2), new Item(2, "a", 3), new Item(3, "c", 1) }.AsQueryable();
 
     [Fact]
+    public void Any_of_several_conditions_brings_each_row_once_and_none_takes_nothing_out()
+    {
+        Expression<Func<Item, bool>> named = item => item.Name == "a", low = other => other.Rank < 3;
+
+        Assert.Equal([1, 2, 3], Items.WhereAny([named, low]).Select(item => item.Id));
+        Assert.Equal([2], Items.WhereAny([named, item => item.Name == "a"]).Select(item => item.Id));
+        Assert.Equal([1, 3], Items.WhereAny([low]).Select(item => item.Id));
+        Assert.Equal([1, 2, 3], Items.WhereAny([]).Select(item => item.Id));
+    }
+
+    [Fact]
     public void Sorts_ascending_by_a_whitelisted_field()
     {
         var names = Items.ApplySort(new SortDescriptor("name", false), SortableFields, DefaultSort, item => item.Id).Select(item => item.Name);

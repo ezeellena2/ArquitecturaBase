@@ -82,6 +82,8 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
     [InlineData("sort=description", "sort")]
     [InlineData("scope=everyone", "scope")]
     [InlineData("state=closed", "state")]
+    [InlineData("state=received&state=closed", "state")]
+    [InlineData("state=", "state")]
     [InlineData("pageSize=101", "pageSize")]
     public async Task An_invalid_query_answers_400_on_its_field(string query, string field)
     {
@@ -312,6 +314,10 @@ public sealed class HelpdeskRequestListTests(ApiFactory factory) : IAsyncLifetim
         Assert.Equal(["resolved"], await StatesAsync(person, "state=resolved"));
         Assert.Equal(["Eliminado"], await TitlesAsync(person, "state=deleted"));
         Assert.Equal(["deleted"], await StatesAsync(person, "state=deleted"));
+        // Several states bring the requests in any of them, also one of the sending with one of the ticket, and the other filters still apply.
+        Assert.Equal(["En curso", "Fallido"], (await TitlesAsync(person, "state=failed&state=inProgress")).Order(StringComparer.Ordinal));
+        Assert.Equal(["Enviando", "Por hacer", "Sin consulta"], (await TitlesAsync(person, "state=sending&state=received")).Order(StringComparer.Ordinal));
+        Assert.Equal(["Fallido"], await TitlesAsync(person, "state=failed&state=inProgress&search=Fallido"));
     }
 
     [Fact]

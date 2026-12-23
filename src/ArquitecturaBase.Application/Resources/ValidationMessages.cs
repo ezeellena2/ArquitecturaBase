@@ -61,6 +61,9 @@ public static class ValidationMessages
 
     public static string CreatedWithinDaysInvalid => Get(nameof(CreatedWithinDaysInvalid));
 
+    /// <summary>Un filtro de varias opciones con demasiadas ({Max:N0}) o con una repetida.</summary>
+    public static string FilterValuesInvalid => Get(nameof(FilterValuesInvalid));
+
     /// <summary>La invitación no dice por dónde mandarla, o dice un canal que no existe.</summary>
     public static string InvitationChannelInvalid => Get(nameof(InvitationChannelInvalid));
 

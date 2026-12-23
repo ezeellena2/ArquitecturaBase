@@ -33,11 +33,26 @@ public sealed class UserQueryServiceTests
     [InlineData(" ")]
     [InlineData("")]
     public void A_present_role_filter_without_a_value_is_rejected(string role) =>
-        Assert.False(new ListUsersRequestValidator().Validate(new ListUsersRequest { Role = role }).IsValid);
+        Assert.Equal("role", Assert.Single(new ListUsersRequestValidator().Validate(new ListUsersRequest { Roles = ["Ventas", role] }).Errors).PropertyName);
 
     [Fact]
     public void A_role_that_does_not_exist_is_not_a_validation_error() =>
-        Assert.True(new ListUsersRequestValidator().Validate(new ListUsersRequest { Role = "NoExiste" }).IsValid);
+        Assert.True(new ListUsersRequestValidator().Validate(new ListUsersRequest { Roles = ["NoExiste", "Ventas"] }).IsValid);
+
+    // The filter accepts several roles, up to 50, each once: the error names the parameter that repeats and says how many.
+    [Fact]
+    public void More_roles_than_a_filter_takes_or_one_twice_are_rejected()
+    {
+        using var culture = new CultureScope("es");
+        var fifty = Enumerable.Range(1, 50).Select(number => "Rol " + number).ToArray();
+
+        Assert.True(new ListUsersRequestValidator().Validate(new ListUsersRequest { Roles = fifty }).IsValid);
+        foreach (string[] roles in new[] { [.. fifty, "Uno más"], new[] { "Ventas", "Ventas" } })
+        {
+            var error = Assert.Single(new ListUsersRequestValidator().Validate(new ListUsersRequest { Roles = roles }).Errors);
+            Assert.Equal(("role", "Elegí hasta 50 opciones, sin repetir."), (error.PropertyName, error.ErrorMessage));
+        }
+    }
 
     [Theory]
     [InlineData(0)]

@@ -259,6 +259,25 @@ public static class QueryableExtensions
 
     private static bool CanBeEmpty(Expression part) => !part.Type.IsValueType || Nullable.GetUnderlyingType(part.Type) is not null;
 
+    /// <summary>
+    /// The rows that meet any of these conditions, such as the states chosen in a filter that accepts several. With one, it is the
+    /// plain <c>Where</c>; without any, nothing is taken out.
+    /// </summary>
+    public static IQueryable<T> WhereAny<T>(this IQueryable<T> query, IReadOnlyCollection<Expression<Func<T, bool>>> conditions)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(conditions);
+        if (conditions.Count == 0)
+        {
+            return query;
+        }
+
+        var row = Expression.Parameter(typeof(T), "row");
+        var any = conditions.Select(condition => ParameterRebinder.Replace(condition.Body, condition.Parameters[0], row)).Aggregate(Expression.OrElse);
+
+        return query.Where(Expression.Lambda<Func<T, bool>>(any, row));
+    }
+
     // An enum orders by its value, the order it was declared in, with a CASE: stored as text, the column alone would sort
     // its English names alphabetically.
     private static Expression Ordinal(Expression part)

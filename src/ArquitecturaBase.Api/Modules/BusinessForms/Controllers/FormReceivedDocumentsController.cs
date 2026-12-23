@@ -35,8 +35,9 @@ public sealed class FormReceivedDocumentsController(IFormReceivedDocumentService
     public async Task<IActionResult> Search([FromBody] FormReceivedDocumentsSearchHttpRequest request, CancellationToken cancellationToken) =>
         (await documents.ListAsync(new()
         {
-            Page = request.Page, PageSize = request.PageSize, Sort = request.Sort, Search = request.Search, DefinitionId = request.DefinitionId,
-            SenderUserId = request.SenderUserId, ReceivedFromUtc = request.ReceivedFromUtc, ReceivedToUtc = request.ReceivedToUtc, State = request.State,
+            Page = request.Page, PageSize = request.PageSize, Sort = request.Sort, Search = request.Search,
+            DefinitionIds = request.DefinitionIds ?? [], SenderUserIds = request.SenderUserIds ?? [], ReceivedFromUtc = request.ReceivedFromUtc,
+            ReceivedToUtc = request.ReceivedToUtc, States = request.States ?? [],
         }, cancellationToken)).ToActionResult(this);
 
     [HttpGet("counts")]

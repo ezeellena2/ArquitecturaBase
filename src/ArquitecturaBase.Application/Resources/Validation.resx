@@ -29,6 +29,7 @@
   <data name="CultureInvalid" xml:space="preserve"><value>Elegí un idioma disponible.</value></data>
   <data name="TimeZoneInvalid" xml:space="preserve"><value>Elegí una zona horaria válida.</value></data>
   <data name="CreatedWithinDaysInvalid" xml:space="preserve"><value>Los días deben estar entre {From:N0} y {To:N0}.</value></data>
+  <data name="FilterValuesInvalid" xml:space="preserve"><value>Elegí hasta {Max:N0} opciones, sin repetir.</value></data>
   <data name="InvitationChannelInvalid" xml:space="preserve"><value>Elegí por dónde mandar la invitación.</value></data>
   <data name="InvitationEmailRequired" xml:space="preserve"><value>Cargá un correo para usar esta opción.</value></data>
   <data name="InvitationPhoneRequired" xml:space="preserve"><value>Cargá un número de WhatsApp para usar esta opción.</value></data>

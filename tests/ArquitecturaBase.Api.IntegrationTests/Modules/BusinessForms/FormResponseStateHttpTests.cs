@@ -29,7 +29,7 @@ public sealed partial class FormResponseEndpointsTests
         var numbers = expected.Split(',').Select(value => long.Parse(value, CultureInfo.InvariantCulture)).ToArray();
         var path = "/api/forms/definitions/" + seeded.Id + "/records";
         using var query = await reader.GetAsync(path + "?sort=number&state=" + state, Ct);
-        using var search = await reader.PostAsJsonAsync(path + "/search", new { sort = "number", state }, Ct);
+        using var search = await reader.PostAsJsonAsync(path + "/search", new { sort = "number", states = new[] { state } }, Ct);
         foreach (var response in new[] { query, search })
         {
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -47,7 +47,7 @@ public sealed partial class FormResponseEndpointsTests
             }
         }
         await ResponseContractCapture.WriteAsync(search, "state-" + state.ToLowerInvariant() + "-d2-es", Ct);
-        using var exported = await reader.PostAsJsonAsync(path + "/export", new { filter = new { sort = "number", state } }, Ct);
+        using var exported = await reader.PostAsJsonAsync(path + "/export", new { filter = new { sort = "number", states = new[] { state } } }, Ct);
         Assert.Equal(HttpStatusCode.OK, exported.StatusCode);
         await using var stream = await exported.Content.ReadAsStreamAsync(Ct);
         using var workbook = new ClosedXML.Excel.XLWorkbook(stream);
@@ -63,19 +63,19 @@ public sealed partial class FormResponseEndpointsTests
         var seeded = await SeedSheetAsync(reader, 5);
         await SeedSheetStatesAsync(seeded.Id, seeded.RecordIds);
         var path = "/api/forms/definitions/" + seeded.Id + "/records/filter-counts/search";
-        using var actors = await reader.PostAsJsonAsync(path, new { dimension = "actor", filter = new { state = "Approved", actorIds = new[] { Guid.NewGuid() } } }, Ct);
+        using var actors = await reader.PostAsJsonAsync(path, new { dimension = "actor", filter = new { states = new[] { "Approved" }, actorIds = new[] { Guid.NewGuid() } } }, Ct);
         Assert.Equal(HttpStatusCode.OK, actors.StatusCode);
         Assert.Equal(2, Assert.Single((await actors.ReadJsonAsync()).GetProperty("items").EnumerateArray()).GetProperty("count").GetInt32());
-        using var versions = await reader.PostAsJsonAsync(path, new { dimension = "version", filter = new { state = "Approved" } }, Ct);
+        using var versions = await reader.PostAsJsonAsync(path, new { dimension = "version", filter = new { states = new[] { "Approved" } } }, Ct);
         Assert.Equal(HttpStatusCode.OK, versions.StatusCode);
         Assert.Equal(2, Assert.Single((await versions.ReadJsonAsync()).GetProperty("items").EnumerateArray()).GetProperty("count").GetInt32());
         using var choices = await reader.PostAsJsonAsync(path, new { dimension = "choice", fieldId = seeded.Fields[2].FieldId,
-            filter = new { state = "Approved", conditions = new[] { new { fieldId = seeded.Fields[2].FieldId, @operator = "in", values = new[] { "false" } } } } }, Ct);
+            filter = new { states = new[] { "Approved" }, conditions = new[] { new { fieldId = seeded.Fields[2].FieldId, @operator = "in", values = new[] { "false" } } } } }, Ct);
         Assert.Equal(HttpStatusCode.OK, choices.StatusCode);
         var choiceCounts = (await choices.ReadJsonAsync()).GetProperty("items").EnumerateArray().ToDictionary(item => item.GetProperty("id").GetString()!, item => item.GetProperty("count").GetInt32());
         Assert.Equal(2, choiceCounts["true"]); Assert.Equal(0, choiceCounts["false"]);
         using var presence = await reader.PostAsJsonAsync(path, new { dimension = "presence", fieldId = seeded.Fields[0].FieldId,
-            filter = new { state = "Approved", conditions = new[] { new { fieldId = seeded.Fields[0].FieldId, @operator = "unanswered", values = Array.Empty<string>() } } } }, Ct);
+            filter = new { states = new[] { "Approved" }, conditions = new[] { new { fieldId = seeded.Fields[0].FieldId, @operator = "unanswered", values = Array.Empty<string>() } } } }, Ct);
         Assert.Equal(HttpStatusCode.OK, presence.StatusCode);
         var presenceCounts = (await presence.ReadJsonAsync()).GetProperty("items").EnumerateArray().ToDictionary(item => item.GetProperty("id").GetString()!, item => item.GetProperty("count").GetInt32());
         Assert.Equal(2, presenceCounts["answered"]); Assert.Equal(0, presenceCounts["unanswered"]); Assert.Equal(0, presenceCounts["notAsked"]);
@@ -86,12 +86,47 @@ public sealed partial class FormResponseEndpointsTests
     [InlineData("approved")]
     [InlineData("All")]
     [InlineData("Approved,Rejected")]
-    public async Task The_http_filter_rejects_unknown_or_multiple_states(string state)
+    public async Task The_http_filter_rejects_unknown_states(string state)
     {
         using var reader = await OperatorAsync([BusinessFormsPermissions.RecordsRead]);
         var seeded = await SeedSheetAsync(reader, 1);
-        using var response = await reader.PostAsJsonAsync("/api/forms/definitions/" + seeded.Id + "/records/search", new { state }, Ct);
+        var path = "/api/forms/definitions/" + seeded.Id + "/records";
+        using var response = await reader.PostAsJsonAsync(path + "/search", new { states = new[] { "Received", state } }, Ct);
+        // The body is closed: a filter written with another name is an error and never the whole list.
+        using var single = await reader.PostAsJsonAsync(path + "/search", new { state = "Received" }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, single.StatusCode);
+    }
+
+    // The states accept several: the sheet, its counts and its Excel bring the responses in any of them, by the address and by the body.
+    [Fact]
+    public async Task Several_states_bring_the_responses_in_any_of_them()
+    {
+        using var reader = await OperatorAsync([BusinessFormsPermissions.RecordsRead, BusinessFormsPermissions.RecordsExport]);
+        var seeded = await SeedSheetAsync(reader, 5);
+        await SeedSheetStatesAsync(seeded.Id, seeded.RecordIds);
+        var path = "/api/forms/definitions/" + seeded.Id + "/records";
+        async Task<Guid[]> IdsAsync(params string[] states)
+        {
+            using var query = await reader.GetAsync(path + "?sort=number&" + string.Join("&", states.Select(state => "state=" + state)), Ct);
+            using var search = await reader.PostAsJsonAsync(path + "/search", new { sort = "number", states }, Ct);
+            Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (query.StatusCode, search.StatusCode));
+            Guid[][] both = [.. await Task.WhenAll(new[] { query, search }.Select(async response => (await response.ReadJsonAsync()).GetProperty("records")
+                .GetProperty("items").EnumerateArray().Select(row => row.GetProperty("id").GetGuid()).ToArray()))];
+            Assert.Equal(both[0], both[1]);
+            return both[0];
+        }
+
+        var approved = await IdsAsync("Approved"); var rejected = await IdsAsync("Rejected");
+        var together = await IdsAsync("Approved", "Rejected");
+
+        Assert.NotEmpty(approved); Assert.NotEmpty(rejected);
+        Assert.Equal(seeded.RecordIds.Where(id => approved.Contains(id) || rejected.Contains(id)), together);
+        using var exported = await reader.PostAsJsonAsync(path + "/export", new { filter = new { sort = "number", states = new[] { "Approved", "Rejected" } } }, Ct);
+        Assert.Equal(HttpStatusCode.OK, exported.StatusCode);
+        await using var stream = await exported.Content.ReadAsStreamAsync(Ct);
+        using var workbook = new ClosedXML.Excel.XLWorkbook(stream);
+        Assert.Equal(together.Length, workbook.Worksheet(1).RowsUsed().Count() - 1);
     }
 
     [Fact]
