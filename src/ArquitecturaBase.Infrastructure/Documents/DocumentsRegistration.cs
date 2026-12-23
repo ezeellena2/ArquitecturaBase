@@ -1,4 +1,5 @@
 using ArquitecturaBase.Application.Interfaces.Integrations.Documents;
+using ArquitecturaBase.Infrastructure.Documents.Pdf.Reports;
 using ArquitecturaBase.Infrastructure.Documents.Workbooks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -11,6 +12,7 @@ internal static class DocumentsRegistration
     public static IServiceCollection AddDocuments(this IServiceCollection services)
     {
         services.TryAddSingleton<IWorkbookWriter, ClosedXmlWorkbookWriter>();
+        services.TryAddSingleton<IReportPdfRenderer, SkiaReportPdfRenderer>();
         return services;
     }
 }
