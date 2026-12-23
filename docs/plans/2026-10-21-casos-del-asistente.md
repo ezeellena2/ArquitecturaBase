@@ -238,7 +238,7 @@ TDD: cada paso empieza con su prueba en rojo. Rutas del módulo desde `src/Arqui
 - [ ] Volver a calificar `channel-agent` en vivo, con el visto bueno del titular y la máquina quieta. Una sola corrida cubre lo pendiente del 21/12 y los casos nuevos: dos casos que se pisan (gana el más específico), uno pedido por su nombre, dos que encajan igual (pregunta cuál), una pregunta del negocio sin caso, «¿quién ganó el partido?», cadenas con un caso «No responder», una pregunta de datos y Soporte como caso propio. Se suman al set del arnés antes de correr.
 - [ ] Docs: [WhatsApp › Casos del asistente](../features/whatsapp.md#casos-del-asistente--2026-11-11) y su sección de Soporte; el `AGENTS.md` de `Domain/Modules/WhatsApp` (`NoCase` y `SupportCaseActive`); las diferencias de lo programado en el diseño del front; y el plan se retira con la auditoría documental.
 - [ ] Al terminar: build sin advertencias, Domain, Application y `ArchitectureTests` enteros (incluido `ModuleBoundaryTests`), la integración de WhatsApp y BusinessForms que cambió y, en el front, los tests y escenas afectados.
-- [ ] Publicación: el front primero. «Cualquier otra cosa» (back `10ec82cf`, front `3eb24cb1`) sigue sin subir, y conviene subirla junto con CO4-B: sola, deja un tramo en el que lo que no encaja no recibe respuesta. Lo decide el titular. La migración de CO2-C corre en cada instalación.
+- [ ] Publicación: el front primero. El titular pidió el 2026-12-23 publicar todo lo que está en `main`, así que «Cualquier otra cosa» (back `10ec82cf`, front `3eb24cb1`) sale antes que CO4-B: hasta programarla, lo que no encaja en ningún caso no recibe respuesta. La migración de CO2-C corre en cada instalación.
 
 ## Circuitos armados por el negocio (CI), 2026-12-22
 
