@@ -60,5 +60,7 @@ permiso lo comprueba el servicio, porque es el de cada reporte.
 
 ## Lo que falta
 
+Que estén en el menú: hoy se llega escribiendo la dirección ([AB-455](https://ezequielellena0003.atlassian.net/browse/AB-455)).
+
 Mandar un reporte por correo, repetirlo y consultarlo desde el asistente o el MCP son las
 [etapas que siguen](../specs/2026-12-22-filtrar-exportar-y-enviar-design.md#etapas).

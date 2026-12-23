@@ -272,7 +272,7 @@ piezas propias (AB-118, cerrado). Publicado en producción el mismo día, con pi
 
 ## Extensiones privadas por empresa
 
-**15/12/2026 · AB-283 y AB-291 · Diseño aprobado, implementación pendiente.** El [ADR 0048](../decisions/0048-codigo-propio-de-cada-empresa.md) resuelve la [comparación de opciones](../reviews/2026-12-07-antigravity-codigo-por-empresa-comparacion.md). El primer ensayo termina cuando una instalación aislada puede usar un módulo vacío y otra no puede verlo. Las reglas de negocio y la migración de datos de cada empresa tienen su propio plan privado.
+**15/12/2026 · AB-283 y AB-291 · Diseño aprobado. Desde el 23/12/2026 están hechas CE-P1 y CE-P2; faltan CE-P3 a CE-P5.** El [ADR 0048](../decisions/0048-codigo-propio-de-cada-empresa.md) resuelve la [comparación de opciones](../reviews/2026-12-07-antigravity-codigo-por-empresa-comparacion.md). El primer ensayo termina cuando una instalación aislada puede usar un módulo vacío y otra no puede verlo. Las reglas de negocio y la migración de datos de cada empresa tienen su propio plan privado.
 
 ### Límites y armado
 
@@ -306,19 +306,27 @@ Cada etapa se verifica con datos sintéticos, conserva la base pública operativ
 
 #### CE-P1 · Armado privado y desarrollo local reproducible (AB-377)
 
-- **Épica AB-1.** AB-291 y ADR 0048 disponibles. Usar una carpeta privada de prueba sin funciones comerciales.
-- **Leer.** Back: AGENTS.md, .github/workflows/AGENTS.md, src/ArquitecturaBase.AppHost/AGENTS.md, tests/AGENTS.md, tests/ArquitecturaBase.ArchitectureTests/AGENTS.md. Front: AGENTS.md y src/AGENTS.md.
-- **Prueba inicial.** Probar primero el armado público sin repositorio privado y el rechazo de un SHA no aprobado o una ruta que salga del espacio temporal.
-- **Implementar.** Fijar revisiones de back, front y módulos. Construir una copia temporal aislada para la solución, Aspire y el SPA. Ejecutar pruebas de módulos y generar manifiesto y huellas en privado. Mantener separados los sitios y las compilaciones. No publicar en Azure en este corte.
-- **Verificar.** Ensayar ausencia, presencia y actualización de la carpeta. Confirmar que ambos árboles públicos quedan limpios y que sus paquetes, registros y credenciales no incluyen material privado.
+**Hecho el 23/12/2026.** Cómo se usa: [armado privado](../../harnesses/private-build/README.md). Un comando arma la aplicación en una copia
+aparte, sin remoto, desde un commit de cada repositorio: los dos públicos de una misma corrida verde de `main`, o los que haya en la PC con
+`--draft`. Sólo viajan las fuentes de cada módulo. Queda un registro con las revisiones, las versiones, los módulos, las migraciones y la
+huella.
+
+- **Probado** con dos empresas inventadas: alta, cambio y baja de un módulo, la aplicación sin ninguno, las reglas de arquitectura sobre el
+  paquete completo, y el ingreso a la aplicación levantada desde la copia. Los tres repositorios quedan como estaban.
+- **Falta probarlo en la PC del titular**, con Windows: `--pin`, que baja un archivo de la corrida de GitHub, y `--start`, con sus claves.
+- **Pasó a otra etapa.** Las fuentes del front, a CE-P4. Comprobar que nada privado llega a un paquete o a un registro público, a CE-P5,
+  porque en ésta no se publica.
 
 #### CE-P2 · Composición por instalación y permisos del módulo privado (AB-378)
 
-- **Épica AB-2.** CE-P1. Usar dos identificadores ficticios y una instalación vacía.
-- **Leer.** Back: AGENTS.md, src/ArquitecturaBase.Api/AGENTS.md, src/ArquitecturaBase.Api/Hosting/AGENTS.md, src/ArquitecturaBase.Api/Authorization/AGENTS.md, src/ArquitecturaBase.Application/AGENTS.md, src/ArquitecturaBase.Domain/AGENTS.md, src/ArquitecturaBase.Infrastructure/AGENTS.md, src/ArquitecturaBase.Infrastructure/Jobs/AGENTS.md, src/ArquitecturaBase.Infrastructure/Messaging/AGENTS.md, tests/AGENTS.md, tests/ArquitecturaBase.ArchitectureTests/AGENTS.md y tests/ArquitecturaBase.Api.IntegrationTests/AGENTS.md.
-- **Prueba inicial.** Escribir primero pruebas de límites de módulos, rutas apagadas, arranque con asignación incoherente y ausencia de permisos o trabajos de otra instalación.
-- **Implementar.** Componer explícitamente sólo módulos autorizados y habilitados. Integrar catálogo de permisos, textos privados, OpenAPI, sesión, Wolverine y Hangfire. Mantener vacía la composición pública.
-- **Verificar.** Probar instalación vacía y dos instalaciones disjuntas. Sin autorización del módulo se obtiene 404 incluso con una sesión administrativa. Verificar 401 y 403 en rutas disponibles y paridad de recursos.
+**Hecho el 23/12/2026.** Cómo se escribe y se prende un módulo: [código propio de una empresa](../guides/codigo-propio-de-una-empresa.md).
+`Program` tiene un punto vacío que completa el armado. La asignación a cada instalación va dentro del paquete, cada módulo viene apagado y
+prender uno ajeno, o que el paquete no trae, corta el arranque.
+
+- **Probado** con una instalación vacía y dos distintas: rutas, OpenAPI, permisos, reportes, textos, un trabajo por reloj y un aviso están
+  sólo en la suya. Lo ajeno da 404 también con una sesión de administrador.
+- **Queda para el primer módulo que los use:** del trabajo y del aviso se comprueba que estén donde corresponde, no una corrida suya.
+- **Para leer datos de un sistema de la empresa** se sumó la [lectura fija](../features/bases-externas.md#lecturas-de-un-módulo) (AB-442).
 
 #### CE-P3 · Transacción y migraciones por módulo privado (AB-379)
 
