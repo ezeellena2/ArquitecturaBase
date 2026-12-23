@@ -1,12 +1,44 @@
 namespace ArquitecturaBase.Api.Hosting;
 
-internal sealed class ModuleSwitches(IConfiguration configuration)
+/// <summary>Both service and route composition use the flags captured at startup (ADR 0040).</summary>
+internal sealed class ModuleSwitches
 {
-    // Both service and route composition use the flags captured at startup.
-    private readonly Dictionary<string, bool> enabled = configuration.GetSection("Modules").GetChildren()
-        .ToDictionary(section => section.Key, section => section.GetValue("Enabled", true), StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, bool> enabled;
 
-    internal bool IsModuleEnabled(string module) => enabled.GetValueOrDefault(module, true);
+    // The modules that Program.cs composes: the template asks for each of its own by name.
+    private readonly HashSet<string> packaged = new(StringComparer.OrdinalIgnoreCase);
+
+    internal ModuleSwitches(IConfiguration configuration, IReadOnlyCollection<PrivateModule> privateModules)
+    {
+        enabled = configuration.GetSection("Modules").GetChildren()
+            .ToDictionary(section => section.Key, section => section.GetValue("Enabled", true), StringComparer.OrdinalIgnoreCase);
+
+        // A private module is off by default, and only an installation that the operator assigned it to can turn it on (ADR 0048).
+        foreach (var module in privateModules)
+        {
+            packaged.Add(module.Id);
+            enabled[module.Id] = configuration.GetValue($"Modules:{module.Id}:Enabled", false);
+            if (enabled[module.Id] && !module.Installations.Contains(configuration["Installation:Id"], StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException($"The module {module.Id} is not assigned to this installation (Installation:Id).");
+            }
+        }
+    }
+
+    internal bool IsModuleEnabled(string module)
+    {
+        packaged.Add(module);
+        return enabled.GetValueOrDefault(module, true);
+    }
+
+    /// <summary>After composing: turning on a module that this package does not carry stops the start instead of being ignored.</summary>
+    internal void EnsureEveryEnabledModuleIsPackaged()
+    {
+        if (enabled.FirstOrDefault(flag => flag.Value && !packaged.Contains(flag.Key)).Key is { } unknown)
+        {
+            throw new InvalidOperationException($"This package does not carry the module {unknown}, which the configuration turns on.");
+        }
+    }
 
     internal bool BelongsToDisabledModule(string? qualifiedName)
     {
@@ -16,6 +48,6 @@ internal sealed class ModuleSwitches(IConfiguration configuration)
         }
 
         var parts = qualifiedName.Split('.', 5);
-        return parts.Length >= 4 && parts[2] == "Modules" && !IsModuleEnabled(parts[3]);
+        return parts.Length >= 4 && parts[2] == "Modules" && !enabled.GetValueOrDefault(parts[3], true);
     }
 }

@@ -33,7 +33,7 @@ public sealed partial class ReportCompositionTests(ApiFactory factory)
             Mistakes([new SalesReport(), new SalesReport()], code => code == SalesReport.View).Distinct());
     }
 
-    private static IEnumerable<string> Mistakes(IReadOnlyCollection<IReportSource> sources, Func<string, bool> permission)
+    internal static IEnumerable<string> Mistakes(IReadOnlyCollection<IReportSource> sources, Func<string, bool> permission)
     {
         foreach (var source in sources)
         {

@@ -23,6 +23,9 @@ Cómo encender o apagar cualquiera de los módulos opcionales de la plantilla **
 
 > **Por qué los módulos nuevos arrancan en `false` en `appsettings.json`:** así un despliegue automático de imagen sobre instalaciones ya existentes no exige secretos ni anillos nuevos al arrancar (`ValidateOnStart`). Solo las instalaciones que contratan `ExternalDatabases` o `Mcp` los pasan a `true` junto con su anillo.
 
+Un módulo propio de una empresa se prende igual, viene apagado y además tiene que estar asignado a la instalación:
+[código propio de una empresa](codigo-propio-de-una-empresa.md#prenderlo-en-su-instalación). Prender uno que el paquete no trae corta el arranque.
+
 ## 3. Qué pasa cuando un módulo está en `false`
 
 - **Composición y arranque (`Program.cs`):** no se ejecutan `Add<Módulo>Application()`, `Add<Módulo>Infrastructure()` ni `Add<Módulo>Api()`. No corren sus `ValidateOnStart`, sus `HealthChecks` ni sus `IHostedService` / workers.

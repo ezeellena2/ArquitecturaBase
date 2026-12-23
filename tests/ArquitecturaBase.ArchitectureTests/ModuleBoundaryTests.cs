@@ -20,6 +20,9 @@ namespace ArquitecturaBase.ArchitectureTests
     {
         private const string ProgramFile = "src/ArquitecturaBase.Api/Program.cs";
 
+        // La parte de Program que suma un armado privado (ADR 0048), con los módulos de su manifiesto. Acá no existe.
+        private const string PackagedModulesFile = "src/ArquitecturaBase.Api/Program.PrivateModules.Packaged.cs";
+
         private const string MigrationsFolder = "src/ArquitecturaBase.Infrastructure/Persistence/Migrations/";
 
         private static readonly string[] Projects =
@@ -71,8 +74,10 @@ namespace ArquitecturaBase.ArchitectureTests
             Assert.Empty(Violations(ModuleFile, "using ArquitecturaBase.Domain.Modules.Control;"));
             Assert.NotEmpty(Violations(ModuleFile, "using ArquitecturaBase.Api.Modules.Sms;"));
 
-            // Program.cs compone los módulos: es la única excepción.
+            // Program.cs compone los módulos: es la única excepción, con la parte que le suma un armado privado.
             Assert.Empty(Violations(ProgramFile, "using ArquitecturaBase.Api.Modules.Sms;"));
+            Assert.Empty(Violations(PackagedModulesFile, "using ArquitecturaBase.Api.Modules.Sms;"));
+            Assert.NotEmpty(Violations("src/ArquitecturaBase.Api/Program.PrivateModules.cs", "using ArquitecturaBase.Api.Modules.Sms;"));
 
             // El punto después de Modules importa: ModulesLegacy no es un módulo.
             Assert.Empty(Violations(CoreFile, "using ArquitecturaBase.Application.ModulesLegacy;"));
@@ -167,7 +172,8 @@ namespace ArquitecturaBase.ArchitectureTests
         [Fact]
         public void Program_composes_every_module_with_a_registration_per_layer()
         {
-            var program = File.ReadAllText(Path.Combine(SolutionRoot.FullPath, ProgramFile));
+            var program = string.Join(Environment.NewLine, new[] { ProgramFile, PackagedModulesFile }
+                .Select(file => Path.Combine(SolutionRoot.FullPath, file)).Where(File.Exists).Select(File.ReadAllText));
             var typeNames = Assemblies.SelectMany(assembly => assembly.GetTypes()).Select(type => type.FullName!).ToArray();
             var registrations = Registrations(Assemblies);
 
@@ -252,7 +258,7 @@ namespace ArquitecturaBase.ArchitectureTests
         /// </summary>
         private static IEnumerable<string> Violations(string relativePath, string text, HashSet<string>? installedModules = null)
         {
-            if (relativePath == ProgramFile || IsGeneratedByEntityFramework(relativePath))
+            if (relativePath is ProgramFile or PackagedModulesFile || IsGeneratedByEntityFramework(relativePath))
             {
                 return [];
             }

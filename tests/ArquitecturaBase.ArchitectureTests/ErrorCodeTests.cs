@@ -7,6 +7,8 @@ namespace ArquitecturaBase.ArchitectureTests;
 
 public sealed partial class ErrorCodeTests
 {
+    private static readonly string ApplicationFolder = Path.Combine(SolutionRoot.FullPath, "src", "ArquitecturaBase.Application");
+
     // Claves de Errors.resx que no son códigos de negocio (Area.Entidad.Motivo) y tienen su propia forma.
     private static readonly string[] ReservedKeys =
     [
@@ -93,6 +95,20 @@ public sealed partial class ErrorCodeTests
         Assert.Empty(Untranslated(declared, ReadErrorTexts("Errors.resx"), ReadErrorTexts("Errors.en.resx")));
     }
 
+    [Fact]
+    public void The_own_error_texts_of_a_module_start_with_its_name()
+    {
+        // ErrorMessages busca los textos de un módulo por el primer segmento del código: con otro, la persona vería la
+        // descripción técnica en inglés. Un módulo de la plantilla los tiene en el Errors.resx común; uno privado, en el suyo.
+        Assert.Equal(["Sms.Message.Lost"], ForeignKeys("Control", ["Control.Message.Lost", "Sms.Message.Lost"]));
+
+        Assert.Empty(new[] { "Errors.resx", "Errors.en.resx" }.SelectMany(OwnErrorFiles)
+            .SelectMany(own => ForeignKeys(own.Module, ReadTexts(own.Path).Select(text => text.Key))));
+    }
+
+    private static IEnumerable<string> ForeignKeys(string module, IEnumerable<string> keys) =>
+        keys.Where(key => !key.StartsWith(module + ".", StringComparison.Ordinal));
+
     private static string[] Untranslated(
         IEnumerable<string> codes,
         Dictionary<string, string> spanish,
@@ -125,12 +141,20 @@ public sealed partial class ErrorCodeTests
 
     private static string[] ReadErrorKeys() => [.. ReadErrorTexts("Errors.resx").Keys];
 
-    // Cada clave de un Errors*.resx con su texto.
+    // Cada clave con su texto: las del núcleo y las que un módulo tiene en su carpeta.
     private static Dictionary<string, string> ReadErrorTexts(string file) =>
-        XDocument.Load(Path.Combine(SolutionRoot.FullPath, "src", "ArquitecturaBase.Application", "Resources", file))
-            .Root!
-            .Elements("data")
-            .ToDictionary(data => data.Attribute("name")!.Value, data => data.Element("value")?.Value ?? "", StringComparer.Ordinal);
+        ReadTexts(Path.Combine(ApplicationFolder, "Resources", file))
+            .Concat(OwnErrorFiles(file).SelectMany(own => ReadTexts(own.Path)))
+            .ToDictionary(StringComparer.Ordinal);
+
+    private static IEnumerable<(string Module, string Path)> OwnErrorFiles(string file) =>
+        Directory.EnumerateDirectories(Path.Combine(ApplicationFolder, "Modules"))
+            .Select(folder => (Module: Path.GetFileName(folder), Path: Path.Combine(folder, "Resources", file)))
+            .Where(own => File.Exists(own.Path));
+
+    private static IEnumerable<KeyValuePair<string, string>> ReadTexts(string path) =>
+        XDocument.Load(path).Root!.Elements("data")
+            .Select(data => KeyValuePair.Create(data.Attribute("name")!.Value, data.Element("value")?.Value ?? ""));
 
     // Area.Entidad.Motivo: tres segmentos o más, cada uno en PascalCase (por ejemplo, Auth.LoginCode.Expired).
     [GeneratedRegex(@"^[A-Z][A-Za-z]+(\.[A-Z][A-Za-z0-9]+){2,}$")]

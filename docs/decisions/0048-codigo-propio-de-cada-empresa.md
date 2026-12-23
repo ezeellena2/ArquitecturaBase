@@ -2,7 +2,7 @@
 
 ## Estado
 
-**Aceptada**, 2026-12-15, AB-283 y AB-291. El titular eligió «una sola app con una carpeta por empresa» el 07/12 y pidió retomar la definición el 15/12. La [comparación de alternativas](../reviews/2026-12-07-antigravity-codigo-por-empresa-comparacion.md#recomendación-para-este-caso-concreto) respalda esa opción. El mecanismo de integración queda [pendiente de implementación](../plans/2026-11-27-produccion-por-cliente.md#extensiones-privadas-por-empresa).
+**Aceptada**, 2026-12-15, AB-283 y AB-291. El titular eligió «una sola app con una carpeta por empresa» el 07/12 y pidió retomar la definición el 15/12. La [comparación de alternativas](../reviews/2026-12-07-antigravity-codigo-por-empresa-comparacion.md#recomendación-para-este-caso-concreto) respalda esa opción. El armado y la composición por instalación están programados desde el 23/12/2026 ([guía](../guides/codigo-propio-de-una-empresa.md)); las tablas, las pantallas y la publicación, [pendientes](../plans/2026-11-27-produccion-por-cliente.md#etapas-de-implementación).
 
 ## Contexto
 
@@ -19,6 +19,12 @@ La capacidad reutilizable va a la plantilla desde el primer pedido. Lo exclusivo
 - Cada módulo tiene su contexto, esquema e historial de migraciones en la base de la instalación. Participa en la misma transacción cuando una operación escribe en ambos contextos.
 - La documentación para cada empresa tiene un origen privado delimitado, un sitio, una identidad visual y controles de lectura propios. La revisión interna y los secretos quedan fuera de la publicación.
 - El armado privado consume recursos de CI. Antes de promover hay que verificar la aprobación efectiva, el aislamiento entre instalaciones y la recuperación. El pase a multitenant requiere otra decisión.
+
+**Cómo se integra (23/12/2026, AB-377 y AB-378).** `Program` tiene un punto explícito y vacío; el armado privado agrega ahí los módulos de
+su manifiesto, en una copia aparte, sin tocar un archivo público ni buscar nada por carpeta. La asignación de cada módulo a sus
+instalaciones queda dentro del paquete y la instalación dice quién es con `Installation:Id`. Se eligió así, y no con otra variable de
+entorno, porque prender el módulo de otra empresa tiene que fallar aunque quien despliega se equivoque de variable. Un desajuste corta el
+arranque en lugar de ignorarse: la revisión anterior sigue atendiendo y el error se ve.
 
 ## Alternativas descartadas
 

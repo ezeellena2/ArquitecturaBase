@@ -43,7 +43,7 @@ builder.Services.AddTrustedForwardedHeaders(builder.Configuration, builder.Envir
 builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(25));
 builder.Services.Configure<HostOptions>(options => options.ServicesStopConcurrently = true); // N8: cada worker frena enseguida, no en fila.
 
-var moduleSwitches = new ModuleSwitches(builder.Configuration);
+var moduleSwitches = new ModuleSwitches(builder.Configuration, PrivateModules);
 builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration, builder.Environment)
@@ -114,6 +114,14 @@ if (moduleSwitches.IsModuleEnabled("Mcp"))
         .AddMcpInfrastructure()
         .AddMcpApi(builder.Configuration);
 }
+
+// Código propio de una empresa (ADR 0048): sólo en su armado privado y en la instalación que lo tiene asignado. Acá no hay ninguno.
+foreach (var module in PrivateModules.Where(module => moduleSwitches.IsModuleEnabled(module.Id)))
+{
+    module.AddServices(builder.Services, builder.Configuration);
+}
+
+moduleSwitches.EnsureEveryEnabledModuleIsPackaged();
 
 var app = builder.Build();
 

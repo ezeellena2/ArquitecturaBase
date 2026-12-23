@@ -679,7 +679,9 @@ if [[ "$MODULES_HELPDESK_ENABLED" == true && -n "${HELPDESK_JIRA_BASE_URL:-}" ]]
     "Helpdesk__CustomerLabel=cliente-$INSTALLATION"
   )
 fi
+# Installation__Id dice quién es: el código propio de una empresa sólo se prende en la instalación que lo tiene asignado (ADR 0048).
 settings+=(
+  "Installation__Id=$INSTALLATION"
   "Modules__WhatsApp__Enabled=$MODULES_WHATSAPP_ENABLED"
   "Modules__BusinessForms__Enabled=$MODULES_BUSINESS_FORMS_ENABLED"
   "Modules__ArtificialIntelligence__Enabled=$MODULES_AI_ENABLED"
