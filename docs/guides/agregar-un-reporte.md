@@ -24,6 +24,7 @@ Ninguno toca al otro: cada uno registra lo suyo.
        protected override ReportDefinition<Sale> Define(string culture) => new()
        {
            Title = SaleTexts.Title(culture), One = SaleTexts.One(culture), Many = SaleTexts.Many(culture),
+           Area = new(SaleTexts.Area(culture), "🛒"),
            Key = sale => sale.Number,
            Sort = "-date",
            Columns =
@@ -54,7 +55,8 @@ Ninguno toca al otro: cada uno registra lo suyo.
    `services.TryAddEnumerable(ServiceDescriptor.Scoped<IReportSource, SalesReport>())`.
 5. **Probarla**: que las filas y los totales sean los que tienen que ser. Filtrar, ordenar, exportar y los permisos ya están probados en el
    núcleo. El ejemplo completo es [`SalesReport`](../../tests/Shared/Reports/SalesReport.cs), el reporte de las pruebas.
-6. **El menú**, si va: un ítem en `navigation.ts` del front, con su permiso de ver.
+6. **El menú** sale solo: el reporte aparece en el menú de su `Area` a quien lo puede ver ([reglas](../features/reportes.md#en-el-menú)). El
+   área es de la empresa, no del módulo: usá el mismo nombre y el mismo emoji en todos los reportes de esa área.
 
 **En una pantalla que ya existe** no hace falta la pantalla genérica. Se agrega `<ReportExport report="…" query={…} count={…} many="…"/>`
 a las acciones de su `Page` y exporta lo que se ve, con sus filtros y su orden

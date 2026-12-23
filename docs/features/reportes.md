@@ -16,6 +16,16 @@ La base trae el motor y ningún reporte.
   últimos 36, también los que están en cero.
 - Fechas y números van en el idioma de la persona, y las horas, en la zona de su perfil o la del negocio.
 
+## En el menú
+
+Cada reporte está en el menú de su área, como «🛒 Comercial», y lo ve quien puede abrirlo ([elegido](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#reportes-en-el-menú--2026-12-23) el 23/12/2026, AB-455).
+
+- **El área la dice la ficha,** con su nombre en cada idioma y un emoji. Sin área, va en «Reportes».
+- **Un solo menú por nombre.** Si ya hay una carpeta de formularios que se llama igual, aunque cambien mayúsculas o acentos, el área es esa
+  carpeta, con su emoji: primero sus formularios y después los reportes.
+- **Aparece solo.** Uno nuevo no toca el front, y al apagar su módulo se va. A quien no puede ver ninguno de un área, esa área no le aparece.
+- **Una instalación sin reportes no pregunta nada:** `installedFeatures` trae `reports` sólo si hay alguno.
+
 ## Los archivos
 
 Todo sale de la misma lectura que la pantalla, con sus filtros y su orden. Por eso los totales no pueden diferir.
@@ -50,6 +60,7 @@ Nunca se corta un archivo en silencio.
 
 | Ruta | Qué da |
 | --- | --- |
+| `GET api/reports` | Los que puede ver la cuenta, por nombre y con su área |
 | `GET api/reports/{clave}` | La ficha: columnas, filtros, qué archivos ofrece y si la cuenta puede exportar |
 | `POST api/reports/{clave}/search` | Una página ya escrita, con los totales, los gráficos y las opciones de los filtros |
 | `POST api/reports/{clave}/preview` | Una hoja del PDF como imagen o las primeras filas del Excel |
@@ -59,8 +70,6 @@ Van por POST porque llevan varios filtros con varias opciones, y así tampoco qu
 permiso lo comprueba el servicio, porque es el de cada reporte.
 
 ## Lo que falta
-
-Que estén en el menú: hoy se llega escribiendo la dirección ([AB-455](https://ezequielellena0003.atlassian.net/browse/AB-455)).
 
 Mandar un reporte por correo, repetirlo y consultarlo desde el asistente o el MCP son las
 [etapas que siguen](../specs/2026-12-22-filtrar-exportar-y-enviar-design.md#etapas).

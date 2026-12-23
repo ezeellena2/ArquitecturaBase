@@ -12,11 +12,11 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace ArquitecturaBase.Api.Controllers;
 
 /// <summary>
-/// Any report of the installation, by its key (ADR 0055): the same routes for the ones of the core and of every module. Each report has
-/// its own permission to see it and to export it, so the service asks for it and the route only asks for a session.
+/// The reports of the installation and any of them by its key (ADR 0055): the same routes for the ones of the core and of every module.
+/// Each report has its own permission to see it and to export it, so the service asks for it and the route only asks for a session.
 /// </summary>
 [ApiController]
-[Route("api/reports/{key}")]
+[Route("api/reports")]
 [Tags("Reports")]
 [Authorize]
 [RequestSizeLimit(MaximumRequestBytes)]
@@ -26,12 +26,17 @@ public sealed class ReportsController(IReportService reports, IReportExportServi
     private const int MaximumRequestBytes = 524_288;
 
     [HttpGet]
+    [ProducesResponseType<IReadOnlyList<ReportListItemResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> List(CancellationToken cancellationToken) =>
+        (await reports.ListAsync(cancellationToken)).ToActionResult(this);
+
+    [HttpGet("{key}")]
     [ProducesResponseType<ReportResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get([FromRoute] string key, CancellationToken cancellationToken) =>
         (await reports.GetAsync(key, cancellationToken)).ToActionResult(this);
 
     // POST, as the other lists whose filters can name a person: nothing of them goes in the address.
-    [HttpPost("search")]
+    [HttpPost("{key}/search")]
     [ProducesResponseType<ReportSearchResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Search([FromRoute] string key, [FromBody] SearchReportHttpRequest request, CancellationToken cancellationToken) =>
         (await reports.SearchAsync(key, new(request.ChosenFilters())
@@ -42,7 +47,7 @@ public sealed class ReportsController(IReportService reports, IReportExportServi
             PageSize = request.PageSize ?? PagedRequest.DefaultPageSize,
         }, cancellationToken)).ToActionResult(this);
 
-    [HttpPost("preview")]
+    [HttpPost("{key}/preview")]
     [EnableRateLimiting(RateLimitingExtensions.ReportFilesPolicy)]
     [ProducesResponseType<ReportPreviewResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Preview([FromRoute] string key, [FromBody] PreviewReportHttpRequest request, CancellationToken cancellationToken)
@@ -51,7 +56,7 @@ public sealed class ReportsController(IReportService reports, IReportExportServi
         return (await exports.PreviewAsync(key, Map(request), request.Sheet ?? 1, cancellationToken)).ToActionResult(this);
     }
 
-    [HttpPost("export")]
+    [HttpPost("{key}/export")]
     [EnableRateLimiting(RateLimitingExtensions.ReportFilesPolicy)]
     [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK, "application/pdf", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
     public async Task<IActionResult> Export([FromRoute] string key, [FromBody] ExportReportHttpRequest request, CancellationToken cancellationToken)

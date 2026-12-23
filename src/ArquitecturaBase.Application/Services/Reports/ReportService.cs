@@ -1,3 +1,4 @@
+using System.Globalization;
 using ArquitecturaBase.Application.Common.Logging;
 using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Common.Validation;
@@ -8,11 +9,22 @@ using Microsoft.Extensions.Logging;
 
 namespace ArquitecturaBase.Application.Services.Reports;
 
-/// <summary>The screen of any report: its sheet and a page of what matches, with the totals and the charts of everything.</summary>
+/// <summary>Which reports each account can see, and the screen of any of them: its sheet and a page of what matches, with the totals and the charts of everything.</summary>
 internal sealed class ReportService(ReportAccessGuard access, ReportQueryPolicy queries, IRequestValidator validator, ILogger<ReportService> logger) : IReportService
 {
     /// <summary>More than a file takes: whoever passes that limit still needs to see the options to narrow it with.</summary>
     private const int MaximumRecords = 100_000;
+
+    public Task<Result<IReadOnlyList<ReportListItemResponse>>> ListAsync(CancellationToken cancellationToken) =>
+        OperationLog.RunAsync<Result<IReadOnlyList<ReportListItemResponse>>>(logger, "ListReports", async () =>
+        {
+            var allowed = await access.ListAsync(cancellationToken);
+            if (allowed.IsFailure) return allowed.Error;
+            return allowed.Value.Select(source => (source.Key, Report: source.Describe(ReportQueryPolicy.Culture)))
+                .Select(source => new ReportListItemResponse(source.Key, source.Report.Title, source.Report.Area))
+                .OrderBy(report => report.Title, StringComparer.Create(CultureInfo.CurrentUICulture, CompareOptions.IgnoreCase)).ThenBy(report => report.Key, StringComparer.Ordinal)
+                .ToArray();
+        });
 
     public Task<Result<ReportResponse>> GetAsync(string key, CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<ReportResponse>>(logger, "GetReport", async () =>

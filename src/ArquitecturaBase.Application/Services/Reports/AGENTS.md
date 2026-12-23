@@ -1,6 +1,6 @@
 # Reports: la pantalla y los archivos de cualquier reporte
 
-`ReportService` da la ficha y una página de la pantalla. `ReportExportService` da el Excel, el PDF y su vista previa. Los dos parten de la misma lectura de [`ReportSource`](../../Channels/Reports/AGENTS.md) y no conocen ningún reporte.
+`ReportService` da la lista de los que puede ver cada cuenta, la ficha y una página de la pantalla. `ReportExportService` da el Excel, el PDF y su vista previa. Los dos parten de la misma lectura de [`ReportSource`](../../Channels/Reports/AGENTS.md) y no conocen ningún reporte.
 
 - `ReportAccessGuard` busca el reporte por su clave y comprueba sus permisos: la ruta es la misma para todos, así que el controller sólo pide sesión.
 - `ReportQueryPolicy` arma el pedido con el idioma y la zona de la persona.

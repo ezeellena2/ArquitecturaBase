@@ -1,5 +1,6 @@
 using System.Reflection;
 using ArquitecturaBase.Application.Channels;
+using ArquitecturaBase.Application.Channels.Reports;
 using ArquitecturaBase.Application.Channels.SystemQueries;
 using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Application.Configuration.Auth;
@@ -115,6 +116,7 @@ public static class DependencyInjection
         services.AddScoped<ILiveNoticeService, LiveNoticeService>();
 
         // ADR 0055: each area or module adds its reports with TryAddEnumerable; without any, the routes answer that they do not exist.
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IClientCapabilitySource, ReportClientCapabilitySource>());
         services.AddScoped<ReportAccessGuard>();
         services.AddScoped<ReportQueryPolicy>();
         services.AddScoped<ReportPdfPolicy>();

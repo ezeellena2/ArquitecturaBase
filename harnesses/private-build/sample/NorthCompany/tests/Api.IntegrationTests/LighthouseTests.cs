@@ -52,16 +52,18 @@ public sealed class LighthouseTests(ApiFactory factory)
         Assert.Equal("Este", (await ReadAsync(client, token, Route, "es")).GetProperty("coast").GetString());
         Assert.Equal("Señales de los faros", (await ReadAsync(client, token, Report, "es")).GetProperty("title").GetString());
         Assert.Equal("Lighthouse signals", (await ReadAsync(client, token, Report, "en")).GetProperty("title").GetString());
-        foreach (var (culture, message, area) in new[]
+        foreach (var (culture, message, area, menu) in new[]
         {
-            ("es", "No encontramos esa señal.", "Faros"), ("en", "We couldn't find that signal.", "Lighthouses"),
+            ("es", "No encontramos esa señal.", "Faros", "Navegación"), ("en", "We couldn't find that signal.", "Lighthouses", "Navigation"),
         })
         {
+            var listed = Assert.Single((await ReadAsync(client, token, "/api/reports", culture)).EnumerateArray());
+            Assert.Equal(("lighthouse-signals", menu), (listed.GetProperty("key").GetString(), listed.GetProperty("area").GetProperty("name").GetString()));
             var missing = await ReadAsync(client, token, "/api/lighthouse/signals/L-9", culture, HttpStatusCode.NotFound);
             Assert.Equal("Lighthouse.Signal.NotFound", missing.GetProperty("code").GetString());
             Assert.Equal(message, missing.GetProperty("detail").GetString());
             Assert.Contains((await ReadAsync(client, token, "/api/permissions", culture)).EnumerateArray(),
-                listed => listed.GetProperty("name").GetString() == area);
+                group => group.GetProperty("name").GetString() == area);
         }
 
         Assert.Contains("/api/lighthouse/signals/{code}", await DocumentedPathsAsync(host));
@@ -84,6 +86,7 @@ public sealed class LighthouseTests(ApiFactory factory)
             Assert.True(missing.StatusCode == HttpStatusCode.NotFound, $"{address}: {missing.StatusCode}");
         }
 
+        Assert.Equal(0, (await ReadAsync(client, token, "/api/reports", "es")).GetArrayLength());
         Assert.DoesNotContain("/api/lighthouse/signals/{code}", await DocumentedPathsAsync(host));
         Assert.DoesNotContain("lighthouse", (await ReadAsync(client, token, "/api/permissions", "es")).GetRawText(), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(host.Services.GetRequiredService<HangfireRecurringJobRegistrar>().Jobs, job => job.JobId == "lighthouse-review");

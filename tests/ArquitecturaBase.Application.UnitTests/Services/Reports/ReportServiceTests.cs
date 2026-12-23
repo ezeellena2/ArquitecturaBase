@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Channels.Reports;
 using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Models.Reports;
 using ArquitecturaBase.Domain.Reports;
@@ -21,6 +22,32 @@ public sealed class ReportServiceTests
         // Exporting without seeing it opens nothing.
         Assert.Equal(ReportErrors.Forbidden, (await fixture.Reports.GetAsync(SalesReport.ReportKey, Ct)).Error);
         Assert.Equal(ReportErrors.Forbidden, (await fixture.Reports.SearchAsync(SalesReport.ReportKey, Search(), Ct)).Error);
+    }
+
+    [Theory]
+    [InlineData("es", "Ábaco|Pagos|Ventas", "Comercial")]
+    [InlineData("en", "Abacus|Sales|Zones", "Sales team")]
+    public async Task The_list_has_what_the_account_can_see_by_name_with_the_area_of_each_one(string culture, string titles, string area)
+    {
+        using var scope = new CultureScope(culture);
+        var fixture = new ReportFixture(others: [new NamedReport("payments", "payments.read", "Pagos", "Zones"), new NamedReport("abacus", "abacus.read", "Ábaco", "Abacus"),
+            new NamedReport("secret", "secret.read", "Caja", "Cash")]);
+        fixture.Grant(SalesReport.View, "payments.read", "abacus.read", "secret.read.export");
+
+        var listed = (await fixture.Reports.ListAsync(Ct)).Value;
+
+        Assert.Equal(titles.Split('|'), listed.Select(report => report.Title));
+        Assert.Equal(new ReportArea(area, "🛒"), listed.Single(report => report.Key == SalesReport.ReportKey).Area);
+        Assert.All(listed.Where(report => report.Key != SalesReport.ReportKey), report => Assert.Null(report.Area));
+    }
+
+    [Fact]
+    public async Task Whoever_can_see_no_report_gets_an_empty_list()
+    {
+        var fixture = new ReportFixture();
+        fixture.Grant(SalesReport.Export);
+
+        Assert.Empty((await fixture.Reports.ListAsync(Ct)).Value);
     }
 
     [Theory]
@@ -104,4 +131,17 @@ public sealed class ReportServiceTests
     }
 
     private static SearchReportRequest Search() => new(new Dictionary<string, IReadOnlyList<string>>());
+
+    /// <summary>A report without an area, which only answers how it is called: the list reads no rows.</summary>
+    private sealed class NamedReport(string key, string permission, string spanish, string english) : ReportSource<string>
+    {
+        public override string Key => key;
+        public override string ViewPermission => permission;
+        public override string ExportPermission => permission + ".export";
+
+        protected override ReportDefinition<string> Define(string culture) =>
+            new() { Title = culture == "en" ? english : spanish, One = "x", Many = "x", Key = row => row, Columns = [Text("name", "x", row => row)] };
+
+        protected override Task<Result<ReportRows<string>>> ListAsync(ReportQuery query, CancellationToken cancellationToken) => throw new InvalidOperationException();
+    }
 }

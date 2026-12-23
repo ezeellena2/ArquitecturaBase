@@ -20,6 +20,9 @@ public sealed record ReportDefinition<TRow>
     /// <summary>«ventas».</summary>
     public required string Many { get; init; }
 
+    /// <summary>Whose menu it goes in. Without one, it goes in «Reportes».</summary>
+    public ReportArea? Area { get; init; }
+
     /// <summary>What identifies a record in the list.</summary>
     public required Func<TRow, string> Key { get; init; }
 
@@ -41,6 +44,12 @@ public sealed record ReportDefinition<TRow>
     public ReportDetail<TRow>? Detail { get; init; }
     public IReadOnlyList<ReportFile> Files { get; init; } = [ReportFile.Pdf, ReportFile.Excel];
 }
+
+/// <summary>
+/// An area of the company, «Comercial», with its emoji: a menu of the side menu, with the reports that name it. If there is already one
+/// with that name, they go in that one.
+/// </summary>
+public sealed record ReportArea(string Name, string Icon);
 
 /// <summary>What a report adds up: the total of an amount, how many records there are. Its title is how a chart calls it: «Ventas».</summary>
 public sealed record ReportMeasure<TRow>(string Id, string Title, Func<IReadOnlyList<TRow>, decimal> Of)

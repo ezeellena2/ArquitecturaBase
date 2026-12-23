@@ -19,6 +19,6 @@ El puerto neutral `IStructuredFormPublicationDriver` permite que un test HTTP de
 
 `ResponseContractCapture` guarda bytes HTTP intactos sólo cuando está la variable de su cohorte (por omisión FORM_RESPONSES_HTTP_OUTPUT, la de las respuestas de Formularios). Es neutral: un módulo pasa la suya, para que sus ejemplos no caigan en la carpeta de otra cohorte; no agrega rutas ni modifica cuerpos.
 
-`Reports/copy-reports-http-fixtures.ps1` copia al front (`src/test/fixtures/reports-http`) los siete ejemplos que exporta `ReportsEndpointsTests` con `REPORTS_HTTP_OUTPUT`, con su procedencia para `httpCohort`. Se corre después de los tests, con esa carpeta como `-SourceDirectory`.
+`Reports/copy-reports-http-fixtures.ps1` copia al front (`src/test/fixtures/reports-http`) los nueve ejemplos que exporta `ReportsEndpointsTests` con `REPORTS_HTTP_OUTPUT`, con su procedencia para `httpCohort`. Se corre después de los tests, con esa carpeta como `-SourceDirectory`.
 
 `IStructuredFormAppPreviewDriver` conecta el productor del navegador con la semilla de conversación del módulo dueño, sin imports entre módulos. Reutiliza ApiFactory, identidad real, almacenamiento privado y un único Hold opt-in; no registra rutas de prueba ni usa datos de Aspire. El roster de actores queda en el archivo privado temporal; el login se hace por la UI normal. Sólo después de pedir el código se publica el último OTP capturado para ese correo, sin preloguear ni exportar tokens. Se elimina el estado al salir.

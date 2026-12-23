@@ -1,6 +1,6 @@
 # Reports: la ficha de un reporte y su cálculo
 
-`ReportSource<TRow>` es la clase de la que hereda quien escribe un reporte: su ficha (`Define`) y sus filas (`ListAsync`). `ReportCalculation` hace lo demás, una sola vez y para todos: qué filas cumplen, en qué orden, los totales, los gráficos y las opciones de cada filtro. `ReportMonths` arma los meses de un filtro por período.
+`ReportSource<TRow>` es la clase de la que hereda quien escribe un reporte: su ficha (`Define`) y sus filas (`ListAsync`). `ReportCalculation` hace lo demás, una sola vez y para todos: qué filas cumplen, en qué orden, los totales, los gráficos y las opciones de cada filtro. `ReportMonths` arma los meses de un filtro por período. `ReportClientCapabilitySource` avisa que hay reportes (`reports` en `installedFeatures`) si hay alguno registrado, sin construirlo.
 
 Cómo escribir uno está en la [receta](../../../../docs/guides/agregar-un-reporte.md). Las reglas, en [reportes](../../../../docs/features/reportes.md).
 

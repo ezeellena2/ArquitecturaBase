@@ -65,6 +65,7 @@ public sealed partial class ExplicitRouteInventoryTests(ApiFactory factory)
         "DELETE /api/roles/{id:guid}",
         "GET /api/permissions",
         "GET /api/live-notices",
+        "GET /api/reports",
         "GET /api/reports/{key}",
         "POST /api/reports/{key}/search",
         "POST /api/reports/{key}/preview",
@@ -102,7 +103,7 @@ public sealed partial class ExplicitRouteInventoryTests(ApiFactory factory)
                 .Select(method => $"{method.ToUpperInvariant()} /{endpoint.RoutePattern.RawText?.Trim('/').ToLowerInvariant()}") ?? [])
             .Order(StringComparer.Ordinal);
 
-        Assert.Equal(55, CoreRoutes.Length);
+        Assert.Equal(56, CoreRoutes.Length);
         Assert.Equal(CoreRoutes.Order(StringComparer.Ordinal), actualCore);
         Assert.Equal(expected.Order(StringComparer.Ordinal), actual);
     }

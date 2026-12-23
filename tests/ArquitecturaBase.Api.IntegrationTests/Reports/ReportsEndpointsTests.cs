@@ -25,7 +25,8 @@ namespace ArquitecturaBase.Api.IntegrationTests.Reports;
 [Collection(ApiTestGroup.Name)]
 public sealed class ReportsEndpointsTests(ApiFactory factory)
 {
-    private const string Route = "/api/reports/" + SalesReport.ReportKey;
+    private const string List = "/api/reports";
+    private const string Route = List + "/" + SalesReport.ReportKey;
     private const string Capture = "REPORTS_HTTP_OUTPUT";
     private static readonly string Person = Guid.CreateVersion7().ToString();
     private static readonly object NoFilters = new { };
@@ -53,6 +54,37 @@ public sealed class ReportsEndpointsTests(ApiFactory factory)
         }
     }
 
+    [Theory]
+    [InlineData("es")]
+    [InlineData("en")]
+    public async Task The_list_tells_each_account_which_ones_it_can_see(string culture)
+    {
+        await using var api = Host(new SalesReport(), SalesReport.View);
+        await using var closed = Host(new SalesReport(), SalesReport.Export);
+        using var client = api.CreateClient();
+        using var other = closed.CreateClient();
+
+        using var listed = await Send(client, HttpMethod.Get, List, null, language: culture);
+        using var nothing = await Send(other, HttpMethod.Get, List, null, language: culture);
+        using var anonymous = await Send(client, HttpMethod.Get, List, null, userId: null);
+
+        await ResponseContractCapture.WriteAsync(listed, "reports-" + culture, Ct, environment: Capture);
+        var report = Assert.Single((await listed.ReadJsonAsync()).EnumerateArray());
+        Assert.Equal((SalesReport.ReportKey, culture == "en" ? "Sales" : "Ventas"), (report.GetProperty("key").GetString(), report.GetProperty("title").GetString()));
+        Assert.Equal((culture == "en" ? "Sales team" : "Comercial", "🛒"), (report.GetProperty("area").GetProperty("name").GetString(), report.GetProperty("area").GetProperty("icon").GetString()));
+        Assert.Equal(0, (await nothing.ReadJsonAsync()).GetArrayLength());
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_application_says_that_it_has_reports_only_when_one_is_installed()
+    {
+        await using var api = Host(new SalesReport());
+
+        Assert.Contains("reports", await InstalledFeaturesAsync(api));
+        Assert.DoesNotContain("reports", await InstalledFeaturesAsync(factory));
+    }
+
     [Fact]
     public async Task An_installation_without_reports_answers_that_they_do_not_exist()
     {
@@ -60,9 +92,11 @@ public sealed class ReportsEndpointsTests(ApiFactory factory)
         var admin = await RequestSessions.SignInSeedAdminAsync(factory);
 
         using var response = await Send(client, HttpMethod.Get, Route, null, admin.ToString());
+        using var list = await Send(client, HttpMethod.Get, List, null, admin.ToString());
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal("Reports.Report.NotFound", (await response.ReadJsonAsync()).GetProperty("code").GetString());
+        Assert.Equal(0, (await list.ReadJsonAsync()).GetArrayLength());
     }
 
     [Theory]
@@ -184,6 +218,13 @@ public sealed class ReportsEndpointsTests(ApiFactory factory)
         services.RemoveAll<IPermissionService>();
         services.AddSingleton<IPermissionService>(new PermissionAuthorizationFixture(granted));
     }));
+
+    private static async Task<string?[]> InstalledFeaturesAsync(WebApplicationFactory<Program> api)
+    {
+        using var client = api.CreateClient();
+        using var presentation = await client.GetAsync("/api/settings/presentation", Ct);
+        return [.. (await presentation.ReadJsonAsync()).GetProperty("installedFeatures").EnumerateArray().Select(value => value.GetString())];
+    }
 
     private static Task<HttpResponseMessage> Send(HttpClient client, HttpMethod method, string url, object? body, string? userId = "", string? language = null) =>
         client.SendAsync(method, url, body is null ? null : JsonContent.Create(body), language, userId is "" ? Person : userId);

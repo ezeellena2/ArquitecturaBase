@@ -2,7 +2,10 @@ namespace ArquitecturaBase.Application.Models.Reports;
 
 /// <summary>A report without its rows: what its screen and the export dialog need before reading anything.</summary>
 public sealed record ReportDescription(string Title, string One, string Many, IReadOnlyList<ReportColumnInfo> Columns, string? SearchLabel,
-    IReadOnlyList<ReportFilterInfo> Filters, string? Sort, bool HasTotals, bool HasCharts, ReportDetailInfo? Detail, IReadOnlyList<ReportFile> Files);
+    IReadOnlyList<ReportFilterInfo> Filters, string? Sort, bool HasTotals, bool HasCharts, ReportDetailInfo? Detail, IReadOnlyList<ReportFile> Files)
+{
+    public ReportArea? Area { get; init; }
+}
 
 public sealed record ReportDetailInfo(string One, string Many, IReadOnlyList<ReportColumnInfo> Columns);
 

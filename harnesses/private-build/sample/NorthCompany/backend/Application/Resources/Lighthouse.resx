@@ -10,6 +10,7 @@
   <data name="PermissionDescription.lighthouse.read" xml:space="preserve"><value>Ver las señales de los faros.</value></data>
   <data name="PermissionDescription.lighthouse.export" xml:space="preserve"><value>Descargar las señales de los faros.</value></data>
   <data name="Report.Title" xml:space="preserve"><value>Señales de los faros</value></data>
+  <data name="Report.Area" xml:space="preserve"><value>Navegación</value></data>
   <data name="Report.One" xml:space="preserve"><value>señal</value></data>
   <data name="Report.Many" xml:space="preserve"><value>señales</value></data>
   <data name="Report.Code" xml:space="preserve"><value>Código</value></data>

@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Models.Reports;
+using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Tests.Shared.Reports;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -31,6 +33,8 @@ public sealed partial class ReportCompositionTests(ApiFactory factory)
         Assert.Empty(Mistakes([new SalesReport()], catalog.Contains));
         Assert.Equal(["test-sales: the key is repeated", "test-sales: 'test-reports.export' is not in the permission catalog"],
             Mistakes([new SalesReport(), new SalesReport()], code => code == SalesReport.View).Distinct());
+        Assert.Equal("test-sales (es): the area 'Comercial' has another icon in 'dock'", Mistakes([new SalesReport(), new RenamedReport("dock", new("Comercial", "📦"))], catalog.Contains).First());
+        Assert.Equal(["dock (es): an area is a name and an emoji", "dock (en): an area is a name and an emoji"], Mistakes([new RenamedReport("dock", new("Depósito", "box"))], catalog.Contains));
     }
 
     internal static IEnumerable<string> Mistakes(IReadOnlyCollection<IReportSource> sources, Func<string, bool> permission)
@@ -43,7 +47,12 @@ public sealed partial class ReportCompositionTests(ApiFactory factory)
                 if (!permission(code)) yield return $"{source.Key}: '{code}' is not in the permission catalog";
             if (source.ViewPermission == source.ExportPermission) yield return $"{source.Key}: exporting is a permission of its own";
             foreach (var culture in new[] { "es", "en" })
-                foreach (var mistake in Mistakes(source.Describe(culture))) yield return $"{source.Key} ({culture}): {mistake}";
+            {
+                var report = source.Describe(culture);
+                foreach (var mistake in Mistakes(report)) yield return $"{source.Key} ({culture}): {mistake}";
+                if (report.Area is { } area && sources.FirstOrDefault(other => other.Describe(culture).Area is { } same && same.Name == area.Name && same.Icon != area.Icon) is { } different)
+                    yield return $"{source.Key} ({culture}): the area '{area.Name}' has another icon in '{different.Key}'";
+            }
         }
     }
 
@@ -55,6 +64,18 @@ public sealed partial class ReportCompositionTests(ApiFactory factory)
         if (report.Filters.Count(filter => filter.Pinned) > 3) yield return "the bar has room for three filters in sight";
         if (report.Files.Count == 0) yield return "it offers no file";
         if (new[] { report.Title, report.One, report.Many }.Any(string.IsNullOrWhiteSpace)) yield return "it has a text missing";
+        if (report.Area is { } area && (string.IsNullOrWhiteSpace(area.Name) || new StringInfo(area.Icon).LengthInTextElements != 1)) yield return "an area is a name and an emoji";
+    }
+
+    /// <summary>The report of the tests with another key and another area.</summary>
+    private sealed class RenamedReport(string key, ReportArea area) : IReportSource
+    {
+        private readonly SalesReport report = new();
+        public string Key => key;
+        public string ViewPermission => report.ViewPermission;
+        public string ExportPermission => report.ExportPermission;
+        public ReportDescription Describe(string culture) => report.Describe(culture) with { Area = area };
+        public Task<Result<ReportReading>> ReadAsync(ReportQuery query, CancellationToken cancellationToken) => report.ReadAsync(query, cancellationToken);
     }
 
     [GeneratedRegex("^[a-z0-9]+(-[a-z0-9]+)*$")]

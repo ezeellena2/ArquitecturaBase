@@ -22,6 +22,7 @@ internal sealed class SignalReport(ISignalReader signals, TimeProvider clock) : 
             Title = T("Title"),
             One = T("One"),
             Many = T("Many"),
+            Area = new(T("Area"), "🧭"),
             Key = signal => signal.Code,
             Sort = "code",
             Columns =

@@ -19,10 +19,10 @@ internal sealed class ReportFixture
     private readonly FakePermissionService permissions = new();
     private readonly FakeCurrentUser user = new() { UserId = Guid.NewGuid() };
 
-    public ReportFixture(IReadOnlyList<Sale>? sales = null, bool fromOtherSystem = false, IReportSource? source = null)
+    public ReportFixture(IReadOnlyList<Sale>? sales = null, bool fromOtherSystem = false, IReportSource? source = null, IReadOnlyList<IReportSource>? others = null)
     {
         Grant(SalesReport.View, SalesReport.Export);
-        var access = new ReportAccessGuard([source ?? new SalesReport(sales, fromOtherSystem)], user, permissions);
+        var access = new ReportAccessGuard([source ?? new SalesReport(sales, fromOtherSystem), .. others ?? []], user, permissions);
         var queries = new ReportQueryPolicy(Accounts, Settings);
         var validator = RequestValidators.For(new SearchReportRequestValidator(), new ExportReportRequestValidator());
         Reports = new(access, queries, validator, NullLogger<ReportService>.Instance);

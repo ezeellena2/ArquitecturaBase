@@ -6,7 +6,7 @@ $backendRoot = (Resolve-Path (Join-Path $PSScriptRoot "../../../..")).Path
 $sourceRoot = (Resolve-Path -LiteralPath $SourceDirectory).Path
 $targetRoot = [IO.Path]::GetFullPath((Join-Path $backendRoot "../ArquitecturaBaseFront/src/test/fixtures/reports-http"))
 $names = @("report-en.json", "report-es.json", "report-preview-excel-en.json", "report-preview-excel-es.json", "report-preview-pdf-es.json",
-    "report-search-en.json", "report-search-es.json")
+    "report-search-en.json", "report-search-es.json", "reports-en.json", "reports-es.json")
 $testSources = @("tests/ArquitecturaBase.Api.IntegrationTests/Reports/ReportsEndpointsTests.cs", "tests/Shared/Reports/SalesReport.cs")
 
 $produced = @(Get-ChildItem -LiteralPath $sourceRoot -File | ForEach-Object { $_.Name })
@@ -40,4 +40,4 @@ $provenance = [ordered]@{
 }
 $json = ($provenance | ConvertTo-Json -Depth 5).Replace([string][char]13, "") + [char]10
 [IO.File]::WriteAllText((Join-Path $targetRoot "provenance.json"), $json, [Text.UTF8Encoding]::new($false))
-Write-Output "Copied the sheet, the search and the previews of the test report with their producer provenance."
+Write-Output "Copied the list, the sheet, the search and the previews of the test report with their producer provenance."

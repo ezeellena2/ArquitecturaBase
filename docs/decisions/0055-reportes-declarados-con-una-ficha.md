@@ -2,8 +2,10 @@
 
 ## Estado
 
-**Aceptada**, 2026-12-22, por el titular, con el punto 7 que pidió al aprobarla. La parte de ver y exportar está programada desde el 2026-12-23 ([reglas](../features/reportes.md)); el
-correo, los envíos programados y el asistente, sin programar. Sale del diseño de [filtrar, exportar y enviar](../specs/2026-12-22-filtrar-exportar-y-enviar-design.md#la-ficha-de-un-reporte).
+**Aceptada**, 2026-12-22, por el titular, con el punto 7 que pidió al aprobarla. La parte de ver y exportar está programada desde el
+2026-12-23 ([reglas](../features/reportes.md)), con el área de la ficha que ubica al reporte en el menú (AB-455). El correo, los envíos
+programados y el asistente, sin programar. Sale del diseño de
+[filtrar, exportar y enviar](../specs/2026-12-22-filtrar-exportar-y-enviar-design.md#la-ficha-de-un-reporte).
 
 ## Contexto
 

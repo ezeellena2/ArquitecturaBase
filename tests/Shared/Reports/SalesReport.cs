@@ -45,6 +45,7 @@ internal sealed class SalesReport(IReadOnlyList<Sale>? sales = null, bool fromOt
             Title = T("Ventas", "Sales"),
             One = T("venta", "sale"),
             Many = T("ventas", "sales"),
+            Area = new(T("Comercial", "Sales team"), "🛒"),
             Key = sale => sale.Number,
             Sort = "-date",
             Columns =

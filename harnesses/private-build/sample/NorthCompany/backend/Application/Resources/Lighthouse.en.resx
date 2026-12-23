@@ -10,6 +10,7 @@
   <data name="PermissionDescription.lighthouse.read" xml:space="preserve"><value>View the signals of the lighthouses.</value></data>
   <data name="PermissionDescription.lighthouse.export" xml:space="preserve"><value>Download the signals of the lighthouses.</value></data>
   <data name="Report.Title" xml:space="preserve"><value>Lighthouse signals</value></data>
+  <data name="Report.Area" xml:space="preserve"><value>Navigation</value></data>
   <data name="Report.One" xml:space="preserve"><value>signal</value></data>
   <data name="Report.Many" xml:space="preserve"><value>signals</value></data>
   <data name="Report.Code" xml:space="preserve"><value>Code</value></data>

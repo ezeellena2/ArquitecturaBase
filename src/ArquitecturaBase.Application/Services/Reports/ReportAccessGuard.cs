@@ -15,6 +15,14 @@ internal sealed record ReportAccess(IReportSource Source, Guid UserId, bool CanE
 /// </summary>
 internal sealed class ReportAccessGuard(IEnumerable<IReportSource> sources, ICurrentUser currentUser, IPermissionService permissions)
 {
+    /// <summary>The ones the current account can see.</summary>
+    public async Task<Result<IReadOnlyList<IReportSource>>> ListAsync(CancellationToken cancellationToken)
+    {
+        if (currentUser.UserId is not { } userId) return ReportErrors.Forbidden;
+        var granted = await permissions.GetPermissionsAsync(userId, cancellationToken);
+        return sources.Where(source => granted.Contains(source.ViewPermission)).ToArray();
+    }
+
     public async Task<Result<ReportAccess>> CheckAsync(string key, bool export, CancellationToken cancellationToken)
     {
         // Two reports with the same key are a mistake of composition: Single fails and says it.

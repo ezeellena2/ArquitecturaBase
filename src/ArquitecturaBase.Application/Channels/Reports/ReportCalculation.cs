@@ -26,7 +26,7 @@ internal sealed class ReportCalculation<TRow>(ReportDefinition<TRow> definition,
 
     public static ReportDescription Describe(ReportDefinition<TRow> definition) => new(definition.Title, definition.One, definition.Many,
         definition.Columns, definition.Search?.Label, definition.Filters, definition.Sort, definition.Totals.Count > 0, definition.Charts.Count > 0,
-        definition.Detail is { } detail ? new(detail.One, detail.Many, detail.Columns) : null, definition.Files);
+        definition.Detail is { } detail ? new(detail.One, detail.Many, detail.Columns) : null, definition.Files) { Area = definition.Area };
 
     /// <summary>Whether what was asked belongs to the sheet: its filters, how many options each one takes, its search and its order.</summary>
     public bool Accepts() =>

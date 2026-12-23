@@ -2,6 +2,9 @@ using ArquitecturaBase.Application.Common.Pagination;
 
 namespace ArquitecturaBase.Application.Models.Reports;
 
+/// <summary>A report that the account can see, for the menu: how it is called and its area, in the language of whoever asks.</summary>
+public sealed record ReportListItemResponse(string Key, string Title, ReportArea? Area);
+
 /// <summary>The sheet of a report for the screen and for the export dialog, with its texts in the language of whoever asks.</summary>
 public sealed record ReportResponse(string Key, string Title, string One, string Many, IReadOnlyList<ReportColumnResponse> Columns, string? SearchLabel,
     IReadOnlyList<ReportFilterResponse> Filters, string? Sort, bool HasTotals, bool HasCharts, ReportDetailResponse? Detail, IReadOnlyList<ReportFile> Files,
