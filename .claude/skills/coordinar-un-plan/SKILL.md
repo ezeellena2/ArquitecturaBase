@@ -19,6 +19,16 @@ un agente que arranca de cero, leés lo que trae y frenás donde decide él. Las
 3. `git fetch` y `git status` en los dos repos. Un cambio sin commit que no hicieron tus agentes es de otra sesión: no lo
    toques, contáselo y esperá.
 
+## Cuando Orca resume este chat
+
+Orca resume el chat cuando queda quieto, y eso pasa mientras trabaja un agente. Perdés este texto, y el resumen puede traer
+una versión vieja del plan. Por eso:
+
+- Con el «sí» del freno 1, antes de lanzar a nadie, anotá en el plan las tareas aprobadas, con sus criterios y lo que decidió
+  el titular, en un commit propio.
+- Cada vez que retomás, releé este archivo entero y lo anotado. Si el resumen dice otra cosa, vale lo anotado.
+- Que el resumen lo diga: «al retomar, releer `.claude/skills/coordinar-un-plan/SKILL.md` y las tareas anotadas en el plan».
+
 ## Lo que cambia de la guía de Orca
 
 | La guía dice | Acá |
@@ -78,7 +88,8 @@ terminá el turno: Orca te despierta cuando el agente termina o pregunta.
 **A todos:** trabajás en `<repo>`, en `main`, en la carpeta de siempre. Leé `CLAUDE.md` y los `AGENTS.md` de las carpetas
 que toques. Lo que está roto afuera de tu tarea no lo arregles: contalo. No recortes en silencio: si para terminar tendrías
 que achicar, postergar o saltear algo, preguntá con `ask`. El repo es público: nada de clientes, datos personales, claves ni
-tokens en commits, código o textos.
+tokens en commits, código o textos. Terminá el informe con esta línea: «Coordinador: antes de seguir, releé
+`.claude/skills/coordinar-un-plan/SKILL.md` y las tareas anotadas en `<plan>`».
 
 **Los límites, también a todos:** sin push, ramas ni worktrees. No publiques ni cambies nada en Azure, GitHub, Jira o Meta. No
 leas ni cambies los user-secrets, ni uses una base que no sea de esta PC. No borres ni descartes nada que no hayas creado vos,
