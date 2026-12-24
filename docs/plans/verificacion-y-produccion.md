@@ -143,15 +143,10 @@ la revocación de todas las sesiones al desactivar o borrar una cuenta, que ya e
 - [ ] Completar los tableros responsive y estados que todavía enumera el fundamento. Roles,
   Configuración y acceso público ya tienen evidencia local a 320 px; no declarar todos los
   tableros móviles ausentes ni todos los recorridos verificados.
-- [ ] Revisar con teclado el desplazamiento de `main` al entrar desde el menú o con foco en
-  `body` (Re Pág, Av Pág, Espacio y flechas), pendiente heredado del editor de roles.
-  Definir una solución con el diseño antes de cambiar foco o caparazón.
 - [ ] Completar la auditoría de accesibilidad móvil y objetivos táctiles del fundamento visual.
   `Button`/`IconButton` compactos conservan 30/26 px y `Page.backTo` una caja de 24 px;
   las capturas desde 320 px no demuestran blancos de 44 × 44 px en todas las acciones.
   Acceso público y los checks móviles del selector de permisos sí tienen tamaños ampliados.
-- [ ] Evaluar enlaces reales para Ver/Editar en `RowActions`, para abrir en otra pestaña o copiar
-  destino. El separador de acciones y el tema claro ya se corrigieron; no son trabajo pendiente.
 - [ ] Confirmar con el diseño las decisiones heredadas por omisión: rol User preseleccionado,
   invitación inicialmente marcada, verificación de medios y formato visible del número.
   Selección masiva, marca y pantallas nuevas requieren su propio contrato y elección.
@@ -229,16 +224,14 @@ afuera por decisión del usuario del 2026-11-14 y sigue anotado, con su evidenci
   catálogo de roles con un millón de cuentas (N30 a N32); el primer despliegue con los chequeos de Container Apps,
   `AllowedHosts`, `ForwardedHeaders`, `Caching:KeyPrefix`, el pool y la consola JSON (N6, N10, N17 y N19); y restaurar base
   y contenedor juntos (N15, abajo en IA).
-- [ ] **Observaciones menores todavía abiertas:** O1 (los 429 de negocio no mandan el encabezado `Retry-After`; el front lee
-  el cuerpo), O2 (dos versiones con redirect URIs distintas se pisan el cliente `web` al reiniciar), O5 (la reserva borra
-  todos los vencidos sin tope), O7 (un diferido que choca al confirmar da 500, aunque `IUnitOfWork` promete traducirlo),
-  O10 (`LoginAudit`, `LoginCode` y `StoredFile` no dicen por qué no tienen FK a la cuenta) y lo que queda de O8, los
-  comentarios viejos de `LoginCodeService.cs:39-41`, `AccountCreationPolicy.cs:11-12`, `RoleRow.cs:3` y
-  `EmailOptions.cs:27-30`. Se arreglan al tocar esos archivos.
-- [ ] **Limpieza de lo retirado (B4):** la tabla `LoginLinks` la vacía la retención; después se pueden ir la tabla, la
-  entidad, lo de los enlaces en `ILoginLinkRepository` y la invalidación de los pendientes
-  (`PhoneNumberLinker.VoidPendingLinksAsync`), que ya no cambia nada. Se queda el lock por cuenta (`LockAccountAsync`,
-  `login-link:`) con el mismo texto, porque el texto es el lock ([backend](../architecture/backend.md#locks)).
+- [x] **Observaciones menores (AB-48, 2026-12-24).** O1 está hecha: los 429 de negocio mandan `Retry-After`. El titular
+  descartó O2, O5, O7, O10 y lo que quedaba de O8: son coincidencias entre versiones o al confirmar, limpieza interna y
+  comentarios.
+- [ ] **El segundo despliegue del enlace de ingreso retirado (AB-49).** `DetachLoginLinks` es el primero de dos: el código y la
+  entidad salieron, y la tabla `LoginLinks` queda porque la versión anterior todavía la lee y la vacía. Cuando
+  `DetachLoginLinks` esté desplegada en todos los ambientes, una migración escrita a mano la borra (EF ya no la conoce). El
+  lock por cuenta (`LockAccountAsync`, `login-link:`) se queda con el mismo texto, porque el texto es el lock
+  ([backend](../architecture/backend.md#locks)).
 
 ## Formularios: lo que quedó fuera de los arreglos del 2026-11-14
 
@@ -251,8 +244,6 @@ distinto de lo previsto. Esto quedó afuera. Contrastado con el código el 2026-
   misma consulta de permisos. `PermissionServiceTests` comprueba que los permisos dejan de ser efectivos después de
   borrar o desactivar una cuenta desde la API.
 - [ ] **Menores de la segunda revisión adversarial (2026-11-16), sin decisión nueva:**
-  - F4: quien corrigió una versión anterior puede aprobar. `FormApprovalReader.cs:21-23` mira sólo el `CorrectedByUserId` de
-    la respuesta de la tarea y el `ReviewedByUserId` del documento que apunta a ella, sin recorrer `ReplacesRecordId`.
   - B1, el toque viejo: `NoLongerIssuable` le contesta a cualquier botón viejo de una respuesta anulada sin `DecisionTapId`,
     también a una ya emitida y revertida, con un texto un poco inexacto (`FormIssueConfirmationService.cs:45-48`).
   - F22: el canal de WhatsApp compara códigos `Forms.*` literales, y cualquier otro `Forbidden` dice «tu cuenta no puede
@@ -281,15 +272,9 @@ distinto de lo previsto. Esto quedó afuera. Contrastado con el código el 2026-
     `Uncertain` pendiente podría ver otra hora que el original. Sin producción, sólo toca datos de desarrollo.
   - F6-4: el escáner de PDF no ve variantes raras de la sintaxis de `stream` ni un `/Filter` por referencia (anotado en F6).
 - [ ] **De los planes retirados el 2026-11-26, sin decisión nueva:**
-  - La zona del Excel (XL2): sin una zona legible en el perfil, «Recibida» cae directo a UTC
-    (`FormExportResponsePolicy.ZoneAsync`); tiene que pasar antes por la del negocio, como `FormDashboardZonePolicy` y el
-    PDF. Se cierra con su test y las dos reglas que hoy dicen UTC.
   - El retiro de Flows al pasar a la app: ninguna prueba cruza `AppOnly` con `IFormUnusedVersionReader`
     (`FormRetirementSourceIntegrationTests` publica sólo por el canal). Se cierra con una de integración que publique por
     WhatsApp, pase a la app y vea la versión de WhatsApp entre las no usadas (`ListUnusedAsync`).
-  - Los lectores del contrato en el front: `httpContract.test.ts` sólo comprueba que estén los cuerpos de
-    `forms-http/app-only` y `forms-http/folders`. Se cierra cuando los lean `api/response.ts` (con `appOnly`) y
-    `api/folders.ts` (árbol, menú y formularios de una carpeta).
 - [ ] **El segundo despliegue de las carpetas como menús (CM1 a CM6).** `FoldersAsMenus` es el primero de dos: deja
   `MenuPlacement` y `CK_FormFolders_MenuPlacement` para la versión anterior, con el default `None`, y `AddFormIcons` deja
   `MenuIcon` ([regla](../features/formularios.md#carpetas--cp1-a-a-cp5-a-2026-11-09), «Dos despliegues»). El segundo va en otra
@@ -472,7 +457,7 @@ Se conservan estos pendientes del registro original para revisar antes de incorp
   conservan durante el plazo fiscal que fija el negocio con su contador, y un pedido de borrado no los alcanza dentro de ese
   plazo; la purga al vencer queda para después.
 - [ ] Plazos y retención de los contactos y de las cuentas borradas; reflejar en la política y el procedimiento los que
-  ya rigen. Los de `LoginCodes`, `LoginLinks`, `LoginAudits` (IP, navegador y lo escrito en un fallido), `UserInvitations` y los tokens de
+  ya rigen. Los de `LoginCodes`, `LoginAudits` (IP, navegador y lo escrito en un fallido), `UserInvitations` y los tokens de
   OpenIddict los aplica la retención de N16 con los plazos que elige el administrador en Configuración general ›
   «Privacidad y retención» ([administración](../features/administracion.md#privacidad-y-retención-rc1-a-2026-11-22)). El
   contenido de los mensajes y del asistente se limpia a los días de Configuración › WhatsApp (90 por defecto), las
@@ -503,9 +488,6 @@ la coherencia con un producto derivado sí se revisa al preparar su producción.
 
 ## Notas heredadas por confirmar
 
-- La carrera de arranque en tests de configuración WhatsApp/Google requiere revisar el test
-  actual antes de actuar: `WhatsAppRegistrationTests` ya invoca `IStartupValidator`; no afirmar
-  que conserva el defecto del plan original.
 - Resuelto el 2026-11-16 (N31, 12eb2a28): el tope diario de códigos tiene su índice parcial
   `(Channel, SentAtUtc) WHERE SentAtUtc IS NOT NULL`, en la migración `AddIdentityRetentionIndexes`.
 

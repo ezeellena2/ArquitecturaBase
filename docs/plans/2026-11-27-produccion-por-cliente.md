@@ -112,8 +112,7 @@ Azure, falta:
 3. **El dominio propio** (PR6), cuando el titular compre el dominio; hasta entonces cada instalación usa el nombre de
    Azure.
 4. **De la marca**, el logo en el PDF de una respuesta
-   ([AB-269](https://ezequielellena0003.atlassian.net/browse/AB-269)) y borrar `EmailLogoUrl`
-   ([AB-270](https://ezequielellena0003.atlassian.net/browse/AB-270)).
+   ([AB-269](https://ezequielellena0003.atlassian.net/browse/AB-269)).
 5. **Las pruebas a mano del despliegue:** que dos instalaciones no comparten nada
    ([AB-21](https://ezequielellena0003.atlassian.net/browse/AB-21)) y restaurar a un momento dado
    ([AB-14](https://ezequielellena0003.atlassian.net/browse/AB-14)).
@@ -135,12 +134,9 @@ Azure, falta:
 ## Marca por empresa (ME)
 
 Estado: **el titular eligió ME1-A y ME3-B el 2026-11-27. T9 a T15 están en `main` (back y front) con sus tests en verde,
-publicadas en dev y en producción, con la marca cargada a mano en producción el 2026-11-28.** Faltan:
+publicadas en dev y en producción, con la marca cargada a mano en producción el 2026-11-28.** Falta:
 - el logo en el encabezado del PDF de una respuesta (módulo de Formularios,
-  [AB-269](https://ezequielellena0003.atlassian.net/browse/AB-269));
-- borrar la columna `EmailLogoUrl` con una migración escrita a mano
-  ([AB-270](https://ezequielellena0003.atlassian.net/browse/AB-270)). La de T9 la dejó porque la imagen anterior la leía
-  mientras corría el bundle; hoy ninguna instalación corre una imagen que la lea.
+  [AB-269](https://ezequielellena0003.atlassian.net/browse/AB-269)).
 
 Las escenas visuales de siempre no traen marca (la banda queda vacía, como antes) para no rehacer las ~500 capturas; las
 escenas `brand-…` muestran un logo, un acento y una letra genéricos.
