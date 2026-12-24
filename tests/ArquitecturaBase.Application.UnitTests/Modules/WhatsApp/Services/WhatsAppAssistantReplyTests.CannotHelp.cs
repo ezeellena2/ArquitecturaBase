@@ -187,6 +187,49 @@ public sealed partial class WhatsAppAssistantReplyTests
         Assert.Equal((WhatsAppConversationMode.Assistant, false), (contact.Mode, contact.NeedsPerson));
     }
 
+    [Fact]
+    public async Task A_person_asked_for_twice_hands_off_once()
+    {
+        var arranged = await PendingAsync();
+
+        await CompleteManyAsync(arranged, (ReplyV2, Requested), (ReplyV2, Requested));
+
+        Assert.True(Assert.Single(arranged.Host.Conversation.Outgoing).IsAssistantHandoff);
+        Assert.Equal("requested", arranged.Host.Context.Contact.HandoffReasonCode);
+    }
+
+    // Asking for a person wins over a greeting or a «no sé» of the same reply, in any order.
+    [Theory]
+    [InlineData("greeting", true, true)]
+    [InlineData("greeting", false, true)]
+    [InlineData("cannotHelp", true, true)]
+    [InlineData("cannotHelp", false, true)]
+    [InlineData("greeting", true, false)]
+    [InlineData("cannotHelp", false, false)]
+    public async Task A_person_asked_with_a_fixed_text_is_the_whole_reply(string kind, bool personFirst, bool allowed)
+    {
+        var arranged = await PendingAsync(allowed ? null : Without(WhatsAppAssistantActionKind.Handoff));
+        (AssistantCapabilityReference, AssistantCapabilityPayload) person = (ReplyV2, Requested), text = (ReplyV2, Fixed(kind));
+
+        await CompleteManyAsync(arranged, personFirst ? [person, text] : [text, person]);
+
+        var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
+        Assert.Equal((allowed, allowed ? "Te paso con una persona del equipo." : NoHandoffNotice), (outgoing.IsAssistantHandoff, outgoing.Body));
+        var contact = arranged.Host.Context.Contact;
+        Assert.Equal((allowed ? WhatsAppConversationMode.Manual : WhatsAppConversationMode.Assistant, allowed ? "requested" : null), (contact.Mode, contact.HandoffReasonCode));
+    }
+
+    [Fact]
+    public async Task A_person_asked_with_another_action_still_does_not_pass()
+    {
+        var arranged = await PendingAsync();
+
+        await CompleteManyAsync(arranged, (ReplyV2, Fixed("greeting")), (ReplyV2, Requested), (ReplyV2, ExactHours));
+
+        Assert.True(Assert.Single(arranged.Host.Conversation.Outgoing).IsAssistantHandoff);
+        Assert.Equal("replyNotAllowed", arranged.Host.Context.Contact.HandoffReasonCode);
+    }
+
     [Theory]
     [InlineData("cannotHelp", 9, false)]
     [InlineData("cannotHelp", 10, true)]

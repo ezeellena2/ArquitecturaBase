@@ -130,13 +130,14 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
     }
 
     // The list of what the person can use goes out once: «I cannot answer that» stays when a greeting came too, because it answers
-    // something. A person asked for twice is asked once.
+    // something. A person asked for twice is asked once, and asking for one with only these texts is the whole reply.
     private static IReadOnlyList<AssistantObservedProposal> Once(IReadOnlyList<AssistantObservedProposal> proposals)
     {
         static bool CannotHelp(AssistantObservedProposal proposal) => proposal.Payload is WhatsAppAssistantReplyPayload { Kind: WhatsAppAssistantReplyPayload.CannotHelp };
+        var person = proposals.FirstOrDefault(AsksForPerson);
+        if (person is not null && proposals.All(proposal => AsksForPerson(proposal) || WhatsAppAssistantCannotHelpPolicy.Handles(proposal))) return [person];
         var list = proposals.Where(WhatsAppAssistantCannotHelpPolicy.Handles).ToArray();
         var kept = list.FirstOrDefault(CannotHelp) ?? list.FirstOrDefault();
-        var person = proposals.FirstOrDefault(AsksForPerson);
         return [.. proposals.Where(proposal => WhatsAppAssistantCannotHelpPolicy.Handles(proposal) ? proposal == kept : !AsksForPerson(proposal) || proposal == person)];
     }
 
