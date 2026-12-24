@@ -459,7 +459,7 @@ elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se sub
   - Cuando un turno trae `whatsapp.reply@2`, entonces se lee y se cierra entero: el «no sé», el saludo y el pedido de una persona.
   - Cuando un turno trae un redactado sin caso, entonces se lee y se manda, sin derivar.
   - **Avance (partida `694d0c6a0`):** programada hasta `7e13feb39` y revisada. No cambia ninguna respuesta de hoy. Va la primera vuelta
-    de arreglo, con partida `f835df576`:
+    de arreglo, con partida `f835df576`, hecha en `96719f7f9` y `d57b7767d` y otra vez en revisión:
     1. La descripción de `whatsapp.draft-reply@2` tiene que dejar nombrar en qué puede ayudar, decir que el negocio no cargó un dato en
        vez de repreguntarlo, y contestar corto un «gracias».
     2. Se registra también `whatsapp.agent@2`, sin ofrecerla: las instrucciones nuevas para la IA se empiezan a usar en la segunda
@@ -481,6 +481,8 @@ elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se sub
   - Cuando una consulta de datos no se puede entregar, entonces deriva, como antes.
   - Cuando una respuesta trae dos «no sé», entonces sale un solo mensaje.
   - Cuando encaja un caso «No responder», entonces sigue en silencio.
+  - Cuando un caso encajó y sale un texto fijo en su lugar, como pedir más detalle, entonces Probar y el chat no dicen «Ninguno encajó».
+    Hoy `WhatsAppAssistantReplyPolicy.Recovery` guarda esos textos siempre como sin caso (lo encontró la tarea 4).
   - `docs/deploy/produccion-por-cliente.md` y `docs/sitio/despliegue/asistente-whatsapp.mdx` cuentan el recorrido nuevo.
   - **Avance:** hay una primera versión en `83b8114bf`, `f9c0bc0a8` y `cf9e79317` (partida `694d0c6a0`), ya revisada. La 1A la saca de
     `main` con commits que la revierten, y la 1B la recupera con lo de arriba corregido.
@@ -491,14 +493,15 @@ elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se sub
 - [ ] **3. Casos de calificación** (back, `harnesses/assistant-qualification`).
   - Cuando corre `--self-test`, entonces los cuatro `agent-unknown-*` y los dos `agent-off-topic-*` esperan una respuesta.
   - Cuando corre `--self-test`, entonces también están una pregunta del negocio sin caso y el pedido de una persona sin caso.
-- [ ] **4. Textos de la pantalla Asistente** (front). Para el «no sé» en Probar, el titular eligió NS1-A (2026-12-24), en la página
+- [x] **4. Textos de la pantalla Asistente** (front). Para el «no sé» en Probar, el titular eligió NS1-A (2026-12-24), en la página
   «Probar» del lienzo [Asistente · ordenar los casos](https://claude.ai/artifact/2fc81XvqQ9sw6eYxhsvyNu).
   - Cuando una acción sale sin un caso (`caseSource: "Fallback"`), entonces el renglón «Caso» de Probar dice «Ninguno encajó», en vez de
     esconderse, y si es una respuesta el rótulo dice «Responder». Una derivación sin caso sigue sin ese renglón: ya dice su motivo.
   - Cuando esa respuesta se mira en el chat, en «Por qué respondió esto» o en la sugerencia al operador, entonces se lee igual.
   - Cuando se abre la ayuda de Casos y la de Límites, entonces ya no dicen «no responde» ni «si no sabe, deriva».
   - Cuando el motivo es el pedido de una persona, entonces se lee «Pidió hablar con una persona»; `unknown` se conserva para el historial.
-  - **Avance:** en curso desde el 2026-12-24, con partida `5e66bf45` (front). Sin riesgo: termina con el programador.
+  - **Terminada el 2026-12-24** en `852b89ff` (front, partida `5e66bf45`), sin subir: espera a la segunda publicación.
+  - **Para el cierre:** `docs/features/whatsapp-componentes.md` del front todavía dice que sin caso no hay respuesta ni renglón «Caso».
 
 **Lo que decidió el titular.** Estas derivaciones automáticas quedan como están: los topes del día, un botón que cambió, un documento de
 alguien sin permiso, una carga trabada y un pedido a Soporte mezclado con otra cosa. Los casos y los temas de Límites configurados para
