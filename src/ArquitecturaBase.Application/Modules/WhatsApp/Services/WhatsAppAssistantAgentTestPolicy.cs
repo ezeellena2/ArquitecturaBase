@@ -15,7 +15,8 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// proposals, checked like a conversation checks them (without spending its daily limit).
 /// </summary>
 internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientReader recipients, ISystemSettingsReader settings, IStructuredFormSource forms,
-    IStructuredRecordSource records, WhatsAppAssistantCapabilityPolicy capabilities, ISupportRequestChannel support)
+    IStructuredRecordSource records, WhatsAppAssistantCapabilityPolicy capabilities, ISupportRequestChannel support,
+    WhatsAppAssistantCannotHelpPolicy cannotHelp)
 {
     public const string ChannelId = "whatsapp-assistant-test";
 
@@ -29,7 +30,7 @@ internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientRea
     private static readonly AssistantCapabilityReference[] Capabilities =
     [
         new(WhatsAppAssistantAgentCapabilitySource.KnowledgeId, 1), new("forms.propose-registration", 1), new("forms.clarify-registration", 1),
-        new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 1), new(WhatsAppAssistantAgentCapabilitySource.DraftId, 1),
+        new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 2), new(WhatsAppAssistantAgentCapabilitySource.DraftId, 1),
     ];
 
     /// <summary>
@@ -49,7 +50,7 @@ internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientRea
     }
 
     /// <summary>
-    /// The actions in their order: the agent's with the texts saved now (or the handoff that replaces what does not pass) and the
+    /// The actions in their order: the agent's with the texts saved now (or what answers when they do not pass) and the
     /// forms with what they would fill. A proposal that no longer reads is left out. Why the model chose and what a form would fill
     /// are values of records: only a tester who reads them sees them (H4).
     /// </summary>
@@ -67,14 +68,14 @@ internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientRea
     {
         var proposals = WhatsAppAssistantReplyPolicy.Proposals(operation);
         if (proposals.Count == 0) return [];
-        // A form, a question about which form or a support request goes alone, as in a conversation; mixed with other actions it hands off.
+        // A form, a question about which form or a support request goes alone, as in a conversation.
         if (proposals is [var single] && !WhatsAppAssistantReplyPolicy.IsAgent(single))
             return await NonAgentAsync(single, agent, context, ct) is { } action ? [action] : [];
         var (steps, failure) = proposals.All(WhatsAppAssistantReplyPolicy.IsAgent)
-            ? WhatsAppAssistantReplyPolicy.Check(proposals, agent, context.Culture) : ([], "replyNotAllowed");
+            ? WhatsAppAssistantReplyPolicy.Check(proposals, agent, context.Culture,
+                await cannotHelp.FindTextAsync(proposals, context.SubjectUserId!.Value, context.Culture, ct)) : ([], "replyNotAllowed");
         if (failure is not null)
-            return [.. WhatsAppAssistantReplyPolicy.HandOff(proposals.FirstOrDefault(WhatsAppAssistantReplyPolicy.IsAgent) ?? proposals[0], agent,
-                context.Culture, failure).Steps.Select(Action)];
+            return [.. WhatsAppAssistantReplyPolicy.NotSent(proposals, agent, context.Culture, failure).Steps.Select(Action)];
         return [.. steps.Select(Action)];
     }
 

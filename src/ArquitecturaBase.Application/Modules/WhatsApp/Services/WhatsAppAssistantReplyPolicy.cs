@@ -23,14 +23,16 @@ internal sealed record WhatsAppAssistantReplyPlan(IReadOnlyList<WhatsAppAssistan
 /// Casos del asistente (ADR 0021, point 5): the actions of an automatic reply are checked before they are queued. Each one follows
 /// a case that still exists, is active and allowed, with the text saved now; a draft passes the length, the language and what the
 /// business loaded; a handoff or «No responder» goes alone; and the replies of a conversation have their own daily limit. A reply
-/// that does not pass sends nothing of its own and hands off with the reason. It prepares outside the unit of work and queues
+/// that does not pass sends nothing of its own and asks for more detail (CO4-B); one over the limit hands off. It prepares outside the unit of work and queues
 /// inside the caller's, under its locks of the contact and the reference; it never saves.
 /// </summary>
 internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader agents, IWhatsAppAssistantHistoryReader history,
     WhatsAppAssistantHandoffPolicy handoffs, IWhatsAppConversationRepository conversations, IWhatsAppAssistantRepository requests,
-    IWhatsAppMessageRepository messages, TimeProvider clock, WhatsAppAssistantCapabilityPolicy capabilities)
+    IWhatsAppMessageRepository messages, TimeProvider clock, WhatsAppAssistantCannotHelpPolicy cannotHelp)
 {
-    private static readonly AssistantCapabilityReference Reply = new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 1);
+    // The first version closes the turns sealed before CO4-B while it stays registered (I4).
+    private static readonly AssistantCapabilityReference SealedReply = new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 1);
+    private static readonly AssistantCapabilityReference Reply = new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 2);
     private static readonly AssistantCapabilityReference Draft = new(WhatsAppAssistantAgentCapabilitySource.DraftId, 1);
     private static readonly AssistantCapabilityReference Knowledge = new(WhatsAppAssistantAgentCapabilitySource.KnowledgeId, 1);
 
@@ -77,23 +79,26 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
 
     /// <summary>
     /// Whether the operation answers with the agent's proposals (a text, buttons, a handoff, «No responder» or a draft). Several
-    /// proposals are a reply too: a form goes alone, so a reply that mixes one with others does not pass and hands off.
+    /// proposals are a reply too: a form goes alone, so a reply that mixes one with others does not pass.
     /// </summary>
     public static bool Handles(AssistantOperationResponse operation) =>
         operation.State == "completed" && (Proposals(operation).Any(IsAgent) || Proposals(operation).Count > 1);
 
-    public static bool IsAgent(AssistantObservedProposal proposal) => proposal.Capability == Reply || proposal.Capability == Draft ||
+    public static bool IsAgent(AssistantObservedProposal proposal) => IsReply(proposal.Capability) || proposal.Capability == Draft ||
         proposal.Capability == AssistantReadProposal.Reference;
+
+    private static bool IsReply(AssistantCapabilityReference capability) => capability == Reply || capability == SealedReply;
 
     public static IReadOnlyList<AssistantObservedProposal> Proposals(AssistantOperationResponse operation) =>
         operation.Proposals.Count != 0 ? operation.Proposals : operation.Proposal is { } proposal ? [proposal] : [];
 
     /// <summary>
     /// The actions of the agent's proposals, checked against the agent as it is saved now, in their order; or the code of what did
-    /// not pass. The daily limit is the caller's: a conversation counts it, Probar does not spend it.
+    /// not pass. The daily limit is the caller's: a conversation counts it, Probar does not spend it. So is the fixed text of a
+    /// message without a case (<see cref="WhatsAppAssistantCannotHelpPolicy"/>), which goes out as an exact text.
     /// </summary>
     public static (IReadOnlyList<WhatsAppAssistantReplyStep> Steps, string? Failure) Check(IReadOnlyList<AssistantObservedProposal> proposals,
-        WhatsAppAssistantAgentRow agent, string culture)
+        WhatsAppAssistantAgentRow agent, string culture, string? cannotHelp)
     {
         var steps = new List<WhatsAppAssistantReplyStep>();
         string? failure = null;
@@ -101,7 +106,10 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
         {
             var step = proposal.Payload switch
             {
-                WhatsAppAssistantReplyPayload reply when proposal.Capability == Reply => FromReply(proposal.Id, reply, agent, culture),
+                WhatsAppAssistantReplyPayload { Kind: WhatsAppAssistantReplyPayload.CannotHelp, CaseSource: "fallback", CaseId: null } reply
+                    when proposal.Capability == Reply && cannotHelp is not null => new WhatsAppAssistantReplyStep(proposal.Id,
+                        new(WhatsAppAssistantActionKind.ExactText, WhatsAppAssistantCaseSource.Fallback, null, null, reply.Reason, [], 1, 1), cannotHelp, null),
+                WhatsAppAssistantReplyPayload reply when IsReply(proposal.Capability) => FromReply(proposal.Id, reply, agent, culture),
                 WhatsAppAssistantDraftPayload draft when proposal.Capability == Draft => FromDraft(proposal, draft, agent, culture, out failure),
                 _ => null,
             };
@@ -118,6 +126,17 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
         if (failure is null && steps.Count > 1 && steps.Any(step => step.Record.Kind is WhatsAppAssistantActionKind.Handoff or WhatsAppAssistantActionKind.NoReply))
             failure = "replyNotAllowed";
         return (steps, failure);
+    }
+
+    /// <summary>
+    /// What answers a reply that cannot go out: one that does not pass its checks asks for more detail and the conversation stays with
+    /// the assistant (CO4-B); one over the daily limit hands off, and so does a support request mixed with other actions (AB-268).
+    /// </summary>
+    public static WhatsAppAssistantReplyPlan NotSent(IReadOnlyList<AssistantObservedProposal> proposals, WhatsAppAssistantAgentRow agent, string culture, string failure)
+    {
+        var first = proposals.FirstOrDefault(IsAgent) ?? proposals[0];
+        return failure is "replyNotAllowed" or "replyTooLong" && !proposals.Any(proposal => proposal.Payload is SupportRequestProposalPayload)
+            ? Recovery(first.Id, culture, failure) : HandOff(first, agent, culture, failure);
     }
 
     /// <summary>An invalid proposal never goes out. The agent decides whether a person may take over.</summary>
@@ -252,15 +271,16 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
             || proposals.Count is 0 or > WhatsAppAssistantRequest.MaxActions) return WhatsAppAssistantErrors.InvalidProposal;
         if (await agents.FindMainAsync(ct) is not { } agent) return WhatsAppAssistantErrors.Unavailable;
         var context = WhatsAppAssistantSuggestionPolicy.Context(reference);
-        // A form or a question about which form goes alone: mixed with other actions, nothing of the reply goes out and it hands off.
-        if (proposals.Any(proposal => !IsAgent(proposal))) return HandOff(proposals.FirstOrDefault(IsAgent) ?? proposals[0], agent, context.Culture, "replyNotAllowed");
-        var (steps, failure) = Check(proposals, agent, context.Culture);
+        // A form or a question about which form goes alone: mixed with other actions, nothing of the reply goes out.
+        if (proposals.Any(proposal => !IsAgent(proposal))) return NotSent(proposals, agent, context.Culture, "replyNotAllowed");
+        var (steps, failure) = Check(proposals, agent, context.Culture,
+            await cannotHelp.FindTextAsync(proposals, reference.SubjectUserId, context.Culture, ct));
         if (proposals is [{ Payload: AssistantReadProposal read } selected] && selected.Capability == AssistantReadProposal.Reference)
         {
             if (context.ChannelId != "whatsapp-assistant" || reference.AttachmentMessageId is not null || context.ActorUserId != context.SubjectUserId ||
                 context.ActorUserId != reference.SubjectUserId || context.ActorUserId != reference.ActorUserId ||
                 !context.AllowedCapabilities.Contains(selected.Capability) || operation.Provenance.ChannelId != context.ChannelId ||
-                capabilities.PersonalReads is not { } owner) return WhatsAppAssistantErrors.Forbidden;
+                cannotHelp.PersonalReads is not { } owner) return WhatsAppAssistantErrors.Forbidden;
             if (agent.Limits.AllowedActions.Contains(WhatsAppAssistantActionKind.DraftedReply) &&
                 operation.PersonalAnswer is { Text.Length: > 0 and <= WhatsAppMessage.MaxBodyLength } answer &&
                 await owner.CanDeliverAsync(context, read, ct))
@@ -279,7 +299,7 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
             if (await history.CountRepliesAsync(reference.ContactId, dayStartUtc, ct) + replies > agent.Limits.DailyReplyLimit) failure = "dailyReplyLimit";
         }
 
-        return failure is null ? new WhatsAppAssistantReplyPlan(steps) : HandOff(proposals[0], agent, context.Culture, failure);
+        return failure is null ? new WhatsAppAssistantReplyPlan(steps) : NotSent(proposals, agent, context.Culture, failure);
     }
 
     public async Task<Result> ApplyAsync(WhatsAppContact contact, WhatsAppAssistantRequest first, WhatsAppAssistantReplyPlan plan, CancellationToken ct)
@@ -447,7 +467,7 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
         string culture, out string? failure)
     {
         failure = null;
-        if (draft.Problems.Count > 0 || Case(draft.CaseSource, draft.CaseId, agent) is not { } found
+        if (draft.Problems.Count > 0 || Case(draft.CaseSource, draft.CaseId, agent, drafting: true) is not { } found
             || found.Action.Kind != WhatsAppAssistantActionKind.DraftedReply) return null;
         var (source, caseId, title, action) = found;
         // The facts the model read in its turn, plus what the business wrote: what the text may name.
@@ -465,11 +485,14 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
     }
 
     private static (WhatsAppAssistantCaseSource Source, Guid? CaseId, string? Title, WhatsAppAssistantAction Action)? Case(string source, Guid? caseId,
-        WhatsAppAssistantAgentRow agent)
+        WhatsAppAssistantAgentRow agent, bool drafting = false)
     {
+        // Nothing matched: a draft follows Límites (CO4-B), and what the model marked as «No responder» is always possible, whatever the
+        // allowed actions say (WhatsAppAssistantAgent.NoCase).
         if (source == "fallback" && caseId is null)
-            // Nothing matched: not replying is always possible, whatever the allowed actions say (WhatsAppAssistantAgent.NoCase).
-            return (WhatsAppAssistantCaseSource.Fallback, null, null, WhatsAppAssistantAgent.NoCase);
+            return !drafting ? (WhatsAppAssistantCaseSource.Fallback, null, null, WhatsAppAssistantAgent.NoCase)
+                : agent.Limits.AllowedActions.Contains(WhatsAppAssistantActionKind.DraftedReply)
+                    ? (WhatsAppAssistantCaseSource.Fallback, null, null, new(WhatsAppAssistantActionKind.DraftedReply)) : null;
         var found = source == "own" ? agent.Cases.SingleOrDefault(item => item.Id == caseId && item.IsActive) : null;
         return found is null || !agent.Limits.AllowedActions.Contains(found.Action.Kind) ? null
             : (WhatsAppAssistantCaseSource.Own, found.Id, found.When, found.Action);

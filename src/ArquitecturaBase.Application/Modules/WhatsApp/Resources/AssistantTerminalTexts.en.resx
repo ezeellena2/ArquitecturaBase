@@ -207,4 +207,9 @@
   <data name="AssistantClarify" xml:space="preserve"><value>Could you tell me a little more about what you need to know?</value></data>
   <data name="AssistantLimitReached" xml:space="preserve"><value>Today's limit has been reached. You can try again tomorrow in this chat.</value></data>
   <data name="AssistantNarrower" xml:space="preserve"><value>That question covers too much to answer at once. Try a more specific one.</value></data>
+  <data name="AssistantCannotHelp" xml:space="preserve"><value>I can't answer that. I can help you with:</value></data>
+  <data name="AssistantCannotHelpAlone" xml:space="preserve"><value>I can't answer that. Tell me in another way and I'll see if I can help.</value></data>
+  <data name="AssistantHelpsData" xml:space="preserve"><value>Data questions</value></data>
+  <data name="AssistantHelpsBusiness" xml:space="preserve"><value>Business information</value></data>
+  <data name="AssistantHelpsPerson" xml:space="preserve"><value>Talking to a person</value></data>
 </root>

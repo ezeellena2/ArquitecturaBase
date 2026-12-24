@@ -85,7 +85,7 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
         {
             PreloadedCapabilities = preloaded,
             AllowedCapabilities = [.. context.AllowedCapabilities.Where(capability => !replaced.Contains(capability)),
-                new("whatsapp.reply", 1), new("whatsapp.draft-reply", 1), new("whatsapp.agent-knowledge", 1)],
+                new("whatsapp.reply", 2), new("whatsapp.draft-reply", 1), new("whatsapp.agent-knowledge", 1)],
             AllowedTerminals = [new("assistant_proposal", automatic ? 2 : 1)],
         };
     }

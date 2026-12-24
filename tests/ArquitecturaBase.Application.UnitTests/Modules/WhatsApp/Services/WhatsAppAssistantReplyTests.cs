@@ -11,7 +11,7 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
 /// <summary>
 /// Casos del asistente (ADR 0021, point 5): an automatic reply goes out with the business's saved texts, checked again before it
-/// is queued; what does not pass, or the daily limit of replies, hands the conversation off to a person.
+/// is queued; what does not pass asks for more detail, and the daily limit of replies hands the conversation off to a person.
 /// </summary>
 public sealed partial class WhatsAppAssistantReplyTests
 {
@@ -167,9 +167,10 @@ public sealed partial class WhatsAppAssistantReplyTests
         Assert.Equal(outgoing.Select(message => message.Id), outgoing.OrderBy(message => message.RequestedAtUtc).ThenBy(message => message.Id).Select(message => message.Id));
     }
 
-    // A form or a question about which form goes alone: mixed with the agent's actions, nothing of the reply goes out and it hands off.
+    // A form or a question about which form goes alone: mixed with the agent's actions, nothing of the reply goes out. Since CO4-B a
+    // reply that does not pass asks for more detail and the conversation stays with the assistant, even when it may hand off.
     [Fact]
-    public async Task A_form_mixed_with_other_actions_does_not_go_out_and_hands_off()
+    public async Task A_form_mixed_with_other_actions_does_not_go_out_and_asks_for_more_detail()
     {
         var arranged = await PendingAsync();
 
@@ -178,10 +179,22 @@ public sealed partial class WhatsAppAssistantReplyTests
                 "Pregunta el horario.", "Un texto anterior", null, null, null)),
             ("forms.propose-registration", new WhatsAppAssistantNoReplyPayload("not_form")));
 
-        var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
-        Assert.True(outgoing.IsAssistantHandoff);
-        Assert.Equal("Te paso con una persona del equipo.", outgoing.Body);
-        Assert.Equal((WhatsAppConversationMode.Manual, "replyNotAllowed"), (arranged.Host.Context.Contact.Mode, arranged.Host.Context.Contact.HandoffReasonCode));
+        AssertAskedForDetail(arranged);
+    }
+
+    // CO4-B leaves this one as it was (AB-268): a support request goes alone, and mixed with other actions a person takes it.
+    [Fact]
+    public async Task A_support_request_mixed_with_other_actions_still_hands_off()
+    {
+        var arranged = await PendingAsync();
+
+        await CompleteManyAsync(arranged,
+            (WhatsAppAssistantAgentCapabilitySource.ReplyId, new WhatsAppAssistantReplyPayload("exactText", "own", Hours, "Pregunta por el horario",
+                "Pregunta el horario.", "Un texto anterior", null, null, null)),
+            ("support.propose-request", new SupportRequestProposalPayload("problem", "No anda", "Error en pantalla.", null)));
+
+        Assert.True(Assert.Single(arranged.Host.Conversation.Outgoing).IsAssistantHandoff);
+        Assert.Equal(("replyNotAllowed", WhatsAppConversationMode.Manual), (arranged.Host.Context.Contact.HandoffReasonCode, arranged.Host.Context.Contact.Mode));
     }
 
     [Fact]
@@ -216,7 +229,7 @@ public sealed partial class WhatsAppAssistantReplyTests
     }
 
     [Fact]
-    public async Task A_draft_that_no_longer_fits_the_limits_is_not_sent_and_hands_off()
+    public async Task A_draft_that_no_longer_fits_the_limits_is_not_sent_and_asks_for_more_detail()
     {
         var arranged = await PendingAsync(Agent() with { Limits = WhatsAppAssistantAgentLimits.DefaultLimits with { MaxReplyLength = 100 } });
 
@@ -225,11 +238,7 @@ public sealed partial class WhatsAppAssistantReplyTests
                 "con turnos que se piden por este mismo chat con un día de anticipación.", "Pregunta el horario.", ["Horario"], []),
             Knowledge("Lunes a viernes de 9 a 18."));
 
-        var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
-        Assert.True(outgoing.IsAssistantHandoff);
-        Assert.Equal("Te paso con una persona del equipo.", outgoing.Body);
-        Assert.Equal("replyTooLong", arranged.Host.Context.Contact.HandoffReasonCode);
-        Assert.Equal("replyTooLong", WhatsAppAssistantReplyRecordCodec.Parse(outgoing.AssistantReplyJson)!.HandoffReasonCode);
+        AssertAskedForDetail(arranged);
     }
 
     [Fact]
@@ -247,15 +256,14 @@ public sealed partial class WhatsAppAssistantReplyTests
     }
 
     [Fact]
-    public async Task A_case_paused_after_the_proposal_is_not_followed_and_hands_off()
+    public async Task A_case_paused_after_the_proposal_is_not_followed_and_asks_for_more_detail()
     {
         var arranged = await PendingAsync();
 
         await CompleteAsync(arranged, WhatsAppAssistantAgentCapabilitySource.ReplyId,
             new WhatsAppAssistantReplyPayload("exactText", "own", Paused, "Caso en pausa", "Lo pidió.", "No sale.", null, null, null));
 
-        Assert.DoesNotContain(arranged.Host.Conversation.Outgoing, outgoing => outgoing.Body == "No sale.");
-        Assert.Equal("replyNotAllowed", arranged.Host.Context.Contact.HandoffReasonCode);
+        AssertAskedForDetail(arranged);
     }
 
     [Fact]
@@ -761,7 +769,10 @@ public sealed partial class WhatsAppAssistantReplyTests
         return message;
     }
 
-    private static async Task<Result> CompleteAsync(Arranged arranged, string capability, AssistantCapabilityPayload payload,
+    private static Task<Result> CompleteAsync(Arranged arranged, string capability, AssistantCapabilityPayload payload,
+        params AssistantObservedRead[] reads) => CompleteAsync(arranged, new AssistantCapabilityReference(capability, 1), payload, reads);
+
+    private static async Task<Result> CompleteAsync(Arranged arranged, AssistantCapabilityReference capability, AssistantCapabilityPayload payload,
         params AssistantObservedRead[] reads)
     {
         var host = arranged.Host;
@@ -770,7 +781,7 @@ public sealed partial class WhatsAppAssistantReplyTests
         host.Assistant.Outcome = outcome with
         {
             RequestId = arranged.RequestId,
-            Proposal = new AssistantObservedProposal(turn, Guid.NewGuid(), new(capability, 1), payload)
+            Proposal = new AssistantObservedProposal(turn, Guid.NewGuid(), capability, payload)
                 { ObservedReads = [.. reads.Select(read => read with { TurnId = turn })] },
             Provenance = outcome.Provenance! with { ChannelId = "whatsapp-assistant" },
         };

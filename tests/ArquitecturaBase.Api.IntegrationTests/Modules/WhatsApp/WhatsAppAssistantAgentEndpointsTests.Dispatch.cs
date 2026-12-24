@@ -77,6 +77,30 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
         Assert.Equal(WhatsAppOutgoingMessageState.Accepted, Assert.Single(await host.OutgoingAsync(contactId)).State);
     }
 
+    // CO4-B (AB-352): a message that matches no case is answered with what this person can use now, and stays with the assistant.
+    [Fact]
+    public async Task A_message_without_a_case_gets_the_fixed_text_through_the_queue_and_the_worker()
+    {
+        var meta = new FakeMetaHandler(_ => FakeMetaHandler.Success(MetaWebhook.UniqueWaMessageId()));
+        await using var host = await Host.CreateAsync(factory, Ct, meta);
+        var manager = await host.OperatorAsync(WhatsAppPermissions.ConfigureAssistant);
+        using (var saved = await host.SendAsync("PUT", Route, manager, CasesAgent())) Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var contactId = await host.AutomaticContactAsync("ana.sincaso@example.com", "¿Quién ganó el partido?");
+
+        await host.ReplyAsync(contactId, new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 2),
+            new WhatsAppAssistantReplyPayload("cannotHelp", "fallback", null, null, "No encaja en ningún caso.", null, null, null, null)));
+        var sent = Assert.Single(await host.DispatchAsync(meta, 1));
+
+        // This person has no permission for the data, no form to load, and nobody confirmed the business information.
+        Assert.Equal("No sé contestarte sobre eso. Te puedo ayudar con:\n• Hablar con una persona",
+            sent.GetProperty("text").GetProperty("body").GetString());
+        Assert.Equal(WhatsAppOutgoingMessageState.Accepted, Assert.Single(await host.OutgoingAsync(contactId)).State);
+        await using var scope = host.App.Services.CreateAsyncScope();
+        var contact = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Set<WhatsAppContact>().AsNoTracking()
+            .SingleAsync(item => item.Id == contactId, Ct);
+        Assert.Equal((WhatsAppConversationMode.Assistant, false), (contact.Mode, contact.NeedsPerson));
+    }
+
     [Fact]
     public async Task A_database_failure_replies_once_without_transferring_the_conversation_when_handoff_is_disabled()
     {

@@ -37,13 +37,14 @@ public sealed class WhatsAppAssistantAgentCapabilitySourceTests
         var definitions = new Host().Source.Definitions;
 
         Assert.Equal([WhatsAppAssistantAgentCapabilitySource.AgentId, WhatsAppAssistantAgentCapabilitySource.KnowledgeId,
-            WhatsAppAssistantAgentCapabilitySource.HistoryId, WhatsAppAssistantAgentCapabilitySource.ReplyId, WhatsAppAssistantAgentCapabilitySource.DraftId],
-            definitions.Select(definition => definition.Id));
+            WhatsAppAssistantAgentCapabilitySource.HistoryId, WhatsAppAssistantAgentCapabilitySource.ReplyId, WhatsAppAssistantAgentCapabilitySource.ReplyId,
+            WhatsAppAssistantAgentCapabilitySource.DraftId], definitions.Select(definition => definition.Id));
+        // CO4-B: the first version of the reply stays for the turns sealed with it.
+        Assert.Equal([1, 1, 1, 1, 2, 1], definitions.Select(definition => definition.Version));
         Assert.Equal([AssistantCapabilityKind.Read, AssistantCapabilityKind.Read, AssistantCapabilityKind.Read, AssistantCapabilityKind.Proposal,
-            AssistantCapabilityKind.Proposal], definitions.Select(definition => definition.Kind));
+            AssistantCapabilityKind.Proposal, AssistantCapabilityKind.Proposal], definitions.Select(definition => definition.Kind));
         Assert.All(definitions, definition =>
         {
-            Assert.Equal(1, definition.Version);
             Assert.Empty(definition.RequiredPermissions.Actor);
             Assert.Empty(definition.RequiredPermissions.Subject);
             Assert.False(definition.OfferedInHome);
@@ -250,6 +251,77 @@ public sealed class WhatsAppAssistantAgentCapabilitySourceTests
         Assert.Equal(("noReply", (string?)null), (payload.Kind, payload.Text));
     }
 
+    // CO4-B: when the model cannot draft, the server says it does not know and what it can do; the text is the server's own.
+    [Fact]
+    public async Task A_message_without_a_case_can_get_the_fixed_text_only_with_the_new_version()
+    {
+        var host = new Host();
+        var json = Reply("fallback", null, "cannotHelp", null, "Pregunta por el clima.");
+
+        var reply = await host.Source.ExecuteAsync(Request(WhatsAppAssistantAgentCapabilitySource.ReplyId, json, version: 2), Ct);
+        var before = await host.Source.ExecuteAsync(Request(WhatsAppAssistantAgentCapabilitySource.ReplyId, json), Ct);
+
+        var payload = Assert.IsType<WhatsAppAssistantReplyPayload>(reply.Value.Payload);
+        Assert.Equal(("cannotHelp", "fallback", (Guid?)null, (string?)null, "Pregunta por el clima."),
+            (payload.Kind, payload.CaseSource, payload.CaseId, payload.Text, payload.Reason));
+        Assert.True(before.IsFailure);
+        var output = JsonSerializer.Serialize(payload, Web);
+        Assert.True(host.Source.ParseOutput(new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 2), output).IsSuccess);
+        Assert.True(host.Source.ParseOutput(new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 1), output).IsFailure);
+    }
+
+    [Theory]
+    [InlineData("own", "018f0000-0000-7000-8000-000000000001", null)]
+    [InlineData("fallback", null, "unknown")]
+    public async Task The_fixed_text_is_only_for_a_message_without_a_case(string source, string? caseId, string? handoffReason)
+    {
+        var reply = await new Host().Source.ExecuteAsync(Request(WhatsAppAssistantAgentCapabilitySource.ReplyId,
+            Reply(source, caseId is null ? null : Guid.Parse(caseId), "cannotHelp", handoffReason, "Motivo."), version: 2), Ct);
+
+        Assert.Equal("WhatsApp.Assistant.InvalidProposal", reply.Error.Code);
+    }
+
+    [Fact]
+    public async Task A_message_without_a_case_gets_a_draft_unless_drafting_is_turned_off()
+    {
+        var agent = Agent();
+        var off = new Host(agent with { Limits = agent.Limits with { AllowedActions = [WhatsAppAssistantActionKind.ExactText] } });
+
+        var draft = await new Host().Source.ExecuteAsync(Request(WhatsAppAssistantAgentCapabilitySource.DraftId,
+            Draft(null, "Abrimos de lunes a viernes de 9 a 18.", "hours-1")), Ct);
+        var invented = await new Host().Source.ExecuteAsync(Request(WhatsAppAssistantAgentCapabilitySource.DraftId,
+            Draft(null, "Reservá en https://turnos.otro.com.")), Ct);
+        var refused = await off.Source.ExecuteAsync(Request(WhatsAppAssistantAgentCapabilitySource.DraftId, Draft(null, "Abrimos de 9 a 18.", "hours-1")), Ct);
+
+        var payload = Assert.IsType<WhatsAppAssistantDraftPayload>(draft.Value.Payload);
+        Assert.Equal(("complete", "fallback", (Guid?)null, "Horario"), (draft.Value.State, payload.CaseSource, payload.CaseId, Assert.Single(payload.Used)));
+        Assert.Equal("rejected", invented.Value.State);
+        Assert.Equal("WhatsApp.Assistant.InvalidProposal", refused.Error.Code);
+        var definition = Assert.Single(new Host().Source.Definitions, item => item.Id == WhatsAppAssistantAgentCapabilitySource.DraftId);
+        using var schema = JsonDocument.Parse(definition.InputSchemaJson);
+        Assert.Equal(["own", "fallback"], schema.RootElement.GetProperty("properties").GetProperty("caseSource").GetProperty("enum")
+            .EnumerateArray().Select(value => value.GetString()));
+    }
+
+    // What the model is told when nothing matches: the data question first, then the business, then that it does not know. Silence is
+    // only for a case that says so.
+    [Fact]
+    public void Without_a_case_the_model_answers_data_then_the_business_then_that_it_does_not_know()
+    {
+        var definitions = new Host().Source.Definitions;
+        var agent = Assert.Single(definitions, definition => definition.Id == WhatsAppAssistantAgentCapabilitySource.AgentId).Description;
+        var reply = Assert.Single(definitions, definition => definition is { Id: WhatsAppAssistantAgentCapabilitySource.ReplyId, Version: 2 });
+
+        var data = agent.IndexOf("a data question goes to the available business query", StringComparison.Ordinal);
+        var business = agent.IndexOf("draft the answer with the confirmed facts", StringComparison.Ordinal);
+        var unknown = agent.IndexOf("say that you do not know", StringComparison.Ordinal);
+        Assert.True(data > 0 && business > data && unknown > business, agent);
+        Assert.Contains("cannotHelp", agent[unknown..], StringComparison.Ordinal);
+        Assert.DoesNotContain("anything else gets noReply", agent, StringComparison.Ordinal);
+        Assert.Contains("cannotHelp", reply.InputSchemaJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("or nothing matches", reply.Description, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Proposals_reject_unknown_or_repeated_properties()
     {
@@ -441,7 +513,8 @@ public sealed class WhatsAppAssistantAgentCapabilitySourceTests
             Assert.True(parsed.IsSuccess, id);
             Assert.Equal(json, JsonSerializer.Serialize(parsed.Value, parsed.Value.GetType(), Web));
             Assert.True(host.Source.ParseOutput(new(id, 1), json[..^1] + ""","extra":1}""").IsFailure, id);
-            Assert.True(host.Source.ParseOutput(new(id, 2), json).IsFailure, id);
+            Assert.Equal(id == WhatsAppAssistantAgentCapabilitySource.ReplyId, host.Source.ParseOutput(new(id, 2), json).IsSuccess);
+            Assert.True(host.Source.ParseOutput(new(id, 3), json).IsFailure, id);
         }
 
         Assert.True(host.Source.ParseOutput(new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 1),
@@ -449,9 +522,10 @@ public sealed class WhatsAppAssistantAgentCapabilitySourceTests
     }
 
     // A proposal comes after the preloads, so the turn has already seen the agent unless a test says otherwise.
-    private static AssistantCapabilityRequest Request(string id, string json, string culture = "es", IReadOnlyList<AssistantObservedRead>? reads = null) =>
+    private static AssistantCapabilityRequest Request(string id, string json, string culture = "es", IReadOnlyList<AssistantObservedRead>? reads = null,
+        int version = 1) =>
         new(Turn, new AssistantChannelContext("whatsapp-assistant", Subject, Subject, culture, "America/Argentina/Buenos_Aires", new([], []), [], [])
-            { ChannelConversationId = Conversation }, new(id, 1), json, reads ?? [AgentRead(Turn)]);
+            { ChannelConversationId = Conversation }, new(id, version), json, reads ?? [AgentRead(Turn)]);
 
     private static AssistantObservedRead AgentRead(Guid turn) =>
         new(turn, 1, new(WhatsAppAssistantAgentCapabilitySource.AgentId, 1), WhatsAppAssistantAgentViewPolicy.Agent(Agent(), "es"));
@@ -459,8 +533,8 @@ public sealed class WhatsAppAssistantAgentCapabilitySourceTests
     private static string Reply(string source, Guid? caseId, string kind, string? handoffReason, string reason) =>
         JsonSerializer.Serialize(new { caseSource = source, caseId, kind, handoffReason, reason });
 
-    private static string Draft(Guid caseId, string text, params string[] usedFactIds) =>
-        JsonSerializer.Serialize(new { caseSource = "own", caseId, text, reason = "Pregunta por el horario.", usedFactIds });
+    private static string Draft(Guid? caseId, string text, params string[] usedFactIds) =>
+        JsonSerializer.Serialize(new { caseSource = caseId is null ? "fallback" : "own", caseId, text, reason = "Pregunta por el horario.", usedFactIds });
 
     private static WhatsAppAssistantAgentRow Agent() => new(3, "es",
         new("Asistente", "Soy el asistente del negocio.", "Cercano.", "Responde consultas.", "No da precios.", new("Te paso con una persona del equipo.", null)),

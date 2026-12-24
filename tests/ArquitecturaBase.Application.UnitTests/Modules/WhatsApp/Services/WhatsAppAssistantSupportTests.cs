@@ -271,7 +271,7 @@ public sealed class WhatsAppAssistantSupportTests
         var agent = new WhatsAppAssistantAgentRow(1, "es", AgentHost.Profile(), [], WhatsAppAssistantAgentLimits.DefaultLimits, SupportCaseActive: true);
         fixture.Agents.Agent = agent;
         var policy = new WhatsAppAssistantAgentTestPolicy(
-            fixture.Recipients, fixture.Settings, new FakeAssistantForms(), new WhatsAppAssistantPresentationFixture.RecordSource(), fixture.Capabilities, support);
+            fixture.Recipients, fixture.Settings, new FakeAssistantForms(), new WhatsAppAssistantPresentationFixture.RecordSource(), fixture.Capabilities, support, fixture.CannotHelp());
         var context = (await policy.ContextAsync(fixture.Operator.Id, fixture.Contact.Id, Ct)).Value;
         Assert.Contains(SupportCapability, context.AllowedCapabilities);
 

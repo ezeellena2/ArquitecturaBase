@@ -34,19 +34,20 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
     public async Task A_test_preloads_the_agent_like_a_conversation_and_closes_on_up_to_three_proposals()
     {
         var fixture = new WhatsAppAssistantContextFixture();
-        var policy = new WhatsAppAssistantAgentTestPolicy(fixture.Recipients, fixture.Settings, new FakeAssistantForms(), new WhatsAppAssistantPresentationFixture.RecordSource(), fixture.Capabilities, new UnavailableSupportRequestChannel());
+        var policy = new WhatsAppAssistantAgentTestPolicy(fixture.Recipients, fixture.Settings, new FakeAssistantForms(), new WhatsAppAssistantPresentationFixture.RecordSource(), fixture.Capabilities, new UnavailableSupportRequestChannel(), fixture.CannotHelp());
         var context = (await policy.ContextAsync(fixture.Operator.Id, fixture.Contact.Id, Ct)).Value;
         Assert.Equal(new AssistantCapabilityReference[] { new(WhatsAppAssistantAgentCapabilitySource.AgentId, 1), new("forms.assistant-candidates", 1),
             new(WhatsAppAssistantAgentCapabilitySource.HistoryId, 1) }, context.PreloadedCapabilities);
         Assert.DoesNotContain(context.AllowedCapabilities, capability => context.PreloadedCapabilities!.Contains(capability));
+        Assert.Equal(2, Assert.Single(context.AllowedCapabilities, capability => capability.Id == WhatsAppAssistantAgentCapabilitySource.ReplyId).Version);
         Assert.Equal(new[] { new AssistantTerminalReference("assistant_proposal", 2) }, context.AllowedTerminals);
     }
 
     [Fact]
-    public async Task Several_actions_are_shown_in_order_and_a_form_mixed_with_them_shows_the_handoff()
+    public async Task Several_actions_are_shown_in_order_and_a_form_mixed_with_them_asks_for_more_detail()
     {
         var fixture = new WhatsAppAssistantContextFixture();
-        var policy = new WhatsAppAssistantAgentTestPolicy(fixture.Recipients, fixture.Settings, new FakeAssistantForms(), new WhatsAppAssistantPresentationFixture.RecordSource(), fixture.Capabilities, new UnavailableSupportRequestChannel());
+        var policy = new WhatsAppAssistantAgentTestPolicy(fixture.Recipients, fixture.Settings, new FakeAssistantForms(), new WhatsAppAssistantPresentationFixture.RecordSource(), fixture.Capabilities, new UnavailableSupportRequestChannel(), fixture.CannotHelp());
         var context = (await policy.ContextAsync(fixture.Operator.Id, fixture.Contact.Id, Ct)).Value;
 
         var replies = await policy.ActionsAsync(Operation((WhatsAppAssistantAgentCapabilitySource.ReplyId, ExactHours),
@@ -55,9 +56,35 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
 
         var mixed = await policy.ActionsAsync(Operation((WhatsAppAssistantAgentCapabilitySource.ReplyId, ExactHours),
             ("forms.propose-registration", new WhatsAppAssistantNoReplyPayload("not_form"))), Agent(), context, Ct);
-        var handoff = Assert.Single(mixed);
-        Assert.Equal((WhatsAppAssistantActionKind.Handoff, "replyNotAllowed", "Te paso con una persona del equipo."),
-            (handoff.Kind, handoff.HandoffReasonCode, handoff.Text));
+        var clarification = Assert.Single(mixed);
+        Assert.Equal((WhatsAppAssistantActionKind.ExactText, (string?)null, "¿Me contás un poco más sobre qué necesitás saber?"),
+            (clarification.Kind, clarification.HandoffReasonCode, clarification.Text));
+    }
+
+    // CO4-B: a message without a case shows what the conversation would send: the draft, or the fixed text for the chosen account.
+    [Fact]
+    public async Task A_message_without_a_case_shows_the_draft_or_the_fixed_text_of_the_chosen_account()
+    {
+        var fixture = new WhatsAppAssistantContextFixture();
+        fixture.Agents.Agent = Agent();
+        var forms = new FakeAssistantForms();
+        forms.Offerable[fixture.Subject.Id] = [new(Guid.NewGuid(), "Registro de visita", "Cuando cuenta una visita.")];
+        forms.Offerable[fixture.Operator.Id] = [new(Guid.NewGuid(), "Sólo de quien prueba", "Nunca.")];
+        var policy = new WhatsAppAssistantAgentTestPolicy(fixture.Recipients, fixture.Settings, forms, new WhatsAppAssistantPresentationFixture.RecordSource(),
+            fixture.Capabilities, new UnavailableSupportRequestChannel(), fixture.CannotHelp(forms));
+        var context = (await policy.ContextAsync(fixture.Operator.Id, fixture.Contact.Id, Ct)).Value;
+        var turn = Guid.NewGuid();
+        AssistantObservedProposal[] unknown = [new(turn, Guid.NewGuid(), new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 2),
+            new WhatsAppAssistantReplyPayload("cannotHelp", "fallback", null, null, "Pregunta por el clima.", null, null, null, null))];
+
+        var text = Assert.Single(await policy.ActionsAsync(new(Guid.NewGuid(), "completed", unknown[0], null, null) { Proposals = unknown }, Agent(), context, Ct));
+        var draft = Assert.Single(await policy.ActionsAsync(Operation((WhatsAppAssistantAgentCapabilitySource.DraftId,
+            new WhatsAppAssistantDraftPayload("fallback", null, null, "No sé contestarte sobre el clima.", "Pregunta por el clima.", [], []))), Agent(), context, Ct));
+
+        Assert.Equal((WhatsAppAssistantActionKind.ExactText, WhatsAppAssistantCaseSource.Fallback,
+            "No sé contestarte sobre eso. Te puedo ayudar con:\n• Registro de visita\n• Hablar con una persona"), (text.Kind, text.CaseSource, text.Text));
+        Assert.Equal((WhatsAppAssistantActionKind.DraftedReply, WhatsAppAssistantCaseSource.Fallback, "No sé contestarte sobre el clima."),
+            (draft.Kind, draft.CaseSource, draft.Text));
     }
 
     // H4: the model reads the real chat, so the engine only runs a test for someone who reads WhatsApp chats.
@@ -65,7 +92,7 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
     public async Task A_test_reads_the_real_chat_only_for_someone_who_reads_whatsapp_chats()
     {
         var fixture = new WhatsAppAssistantContextFixture();
-        var policy = new WhatsAppAssistantAgentTestPolicy(fixture.Recipients, fixture.Settings, new FakeAssistantForms(), new WhatsAppAssistantPresentationFixture.RecordSource(), fixture.Capabilities, new UnavailableSupportRequestChannel());
+        var policy = new WhatsAppAssistantAgentTestPolicy(fixture.Recipients, fixture.Settings, new FakeAssistantForms(), new WhatsAppAssistantPresentationFixture.RecordSource(), fixture.Capabilities, new UnavailableSupportRequestChannel(), fixture.CannotHelp());
 
         var context = (await policy.ContextAsync(fixture.Operator.Id, fixture.Contact.Id, Ct)).Value;
 
@@ -103,7 +130,7 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
     {
         var fixture = new WhatsAppAssistantContextFixture();
         var records = new ActorRecords(readsRecords ? fixture.Operator.Id : Guid.CreateVersion7());
-        var policy = new WhatsAppAssistantAgentTestPolicy(fixture.Recipients, fixture.Settings, new FakeAssistantForms(), records, fixture.Capabilities, new UnavailableSupportRequestChannel());
+        var policy = new WhatsAppAssistantAgentTestPolicy(fixture.Recipients, fixture.Settings, new FakeAssistantForms(), records, fixture.Capabilities, new UnavailableSupportRequestChannel(), fixture.CannotHelp());
         var context = (await policy.ContextAsync(fixture.Operator.Id, fixture.Contact.Id, Ct)).Value;
 
         var action = Assert.Single(await policy.ActionsAsync(Operation((WhatsAppAssistantAgentCapabilitySource.ReplyId, ExactHours)), Agent(), context, Ct));
