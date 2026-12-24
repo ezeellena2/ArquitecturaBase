@@ -435,6 +435,37 @@ WhatsApp e IA tienen unas 3.450 pruebas.
 - **«Cargar datos» es la primera función después del paso 3.** Tiene que entrar como una pieza más y una línea en el orden, sin otra rama
   en el despacho. Si no se puede, el orden no quedó bien.
 
+#### Paso 1, las tareas aprobadas (2026-12-23)
+
+**El titular aprobó este reparto el 2026-12-23** y lo coordina el skill `coordinar-un-plan`. Vale sobre el resto del plan si algo no
+coincide. El detalle técnico de CO4-B está en [Casos del asistente](2026-10-21-casos-del-asistente.md#3-co4-b--responder-sin-caso). Se
+crean 0 tablas, 0 tareas de fondo, 0 variables de entorno y 0 pantallas; como código nuevo, un solo archivo
+(`WhatsAppAssistantCannotHelpPolicy`, nombre provisorio) y sus pruebas.
+
+- [ ] **1. Contestar sin caso** (back, **riesgo**: manda mensajes reales).
+  - Cuando el mensaje no encaja en ningún caso, entonces contesta con la información del negocio o dice que no sabe y qué sabe hacer.
+  - Cuando la IA no puede redactar, entonces sale el texto fijo con la misma lista. Vale también si Límites apagó «Responder con la
+    información del negocio».
+  - Cuando una respuesta no pasa los controles, entonces pide más detalle y no deriva.
+  - Cuando encaja un caso «No responder», entonces sigue en silencio.
+- [ ] **2. Derivar sólo si lo piden** (back, **riesgo**).
+  - Cuando falta un dato, entonces lo dice y no deriva: se va el motivo `unknown`.
+  - Cuando piden una persona, entonces deriva aunque no haya un caso para eso, si Límites lo permite.
+  - Cuando Derivar está apagado y piden una persona, entonces avisa que no puede y sigue atendiendo.
+- [ ] **3. Casos de calificación** (back, `harnesses/assistant-qualification`).
+  - Cuando corre `--self-test`, entonces los cuatro `agent-unknown-*` y los dos `agent-off-topic-*` esperan una respuesta.
+  - Cuando corre `--self-test`, entonces también están una pregunta del negocio sin caso y el pedido de una persona sin caso.
+- [ ] **4. Textos de la pantalla Asistente** (front). Antes, el titular elige el tablero del «no sé» en Probar.
+  - Cuando se abre la ayuda de Casos y la de Límites, entonces ya no dicen «no responde» ni «si no sabe, deriva».
+  - Cuando el motivo es el pedido de una persona, entonces se lee «Pidió hablar con una persona»; `unknown` se conserva para el historial.
+
+**Lo que decidió el titular.** Estas derivaciones automáticas quedan como están: los topes del día, un botón que cambió, un documento de
+alguien sin permiso, una carga trabada y un pedido a Soporte mezclado con otra cosa. Los casos y los temas de Límites configurados para
+derivar tampoco cambian, ni las consultas de datos, ni una instalación sin agente guardado.
+
+**Afuera:** CO1-E, CO2-C y los circuitos (paso 5). La calificación real tiene costo y se pide aparte, antes de subir. Codex no revisa:
+no se propuso en este plan.
+
 #### Dónde queda cada cosa
 
 Pedido del titular el 22/12: antes que el plan, el árbol con dónde vive el asistente y qué se crea. Desde
