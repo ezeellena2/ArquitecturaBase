@@ -21,10 +21,11 @@ Ninguno toca al otro: cada uno registra lo suyo.
        public override string ViewPermission => SalesPermissions.Read;
        public override string ExportPermission => SalesPermissions.Export;
 
+       protected override ReportArea Area(string culture) => new(SaleTexts.Area(culture), "🛒");
+
        protected override ReportDefinition<Sale> Define(string culture) => new()
        {
            Title = SaleTexts.Title(culture), One = SaleTexts.One(culture), Many = SaleTexts.Many(culture),
-           Area = new(SaleTexts.Area(culture), "🛒"),
            Key = sale => sale.Number,
            Sort = "-date",
            Columns =
@@ -54,13 +55,47 @@ Ninguno toca al otro: cada uno registra lo suyo.
 4. **Registrarla** en el `*Registration.cs` del dueño:
    `services.TryAddEnumerable(ServiceDescriptor.Scoped<IReportSource, SalesReport>())`.
 5. **Probarla**: que las filas y los totales sean los que tienen que ser. Filtrar, ordenar, exportar y los permisos ya están probados en el
-   núcleo. El ejemplo completo es [`SalesReport`](../../tests/Shared/Reports/SalesReport.cs), el reporte de las pruebas.
+   núcleo. Los ejemplos completos son los de las pruebas: [`SalesReport`](../../tests/Shared/Reports/SalesReport.cs) y, con solapas,
+   [`CollectionsReport`](../../tests/Shared/Reports/CollectionsReport.cs).
 6. **El menú** sale solo: el reporte aparece en el menú de su `Area` a quien lo puede ver ([reglas](../features/reportes.md#en-el-menú)). El
-   área es de la empresa, no del módulo: usá el mismo nombre y el mismo emoji en todos los reportes de esa área.
+   área es de la empresa, no del módulo, y es obligatoria: usá el mismo nombre y el mismo emoji en todos los reportes de esa área.
 
 **En una pantalla que ya existe** no hace falta la pantalla genérica. Se agrega `<ReportExport report="…" query={…} count={…} many="…"/>`
 a las acciones de su `Page` y exporta lo que se ve, con sus filtros y su orden
 ([front](../../../ArquitecturaBaseFront/src/shared/reports/AGENTS.md)).
+
+## Con solapas
+
+Cuando el reporte contesta varias preguntas sobre los mismos datos, hereda de `TabbedReportSource<TDatos>` y tiene una `ReportTab` por
+pregunta. Los datos se leen una vez y cada solapa saca sus filas de ahí:
+
+```csharp
+internal sealed class CollectionsReport(IInvoiceReader invoices, TimeProvider clock) : TabbedReportSource<Ledger>
+{
+    protected override string Title(string culture) => CollectionTexts.Title(culture);
+    protected override ReportArea Area(string culture) => new(CollectionTexts.Area(culture), "💵");
+    protected override IReadOnlyList<IReportTab<Ledger>> Tabs { get; } = [new PendingTab(), new MissingTab()];
+
+    protected override async Task<Result<ReportData<Ledger>>> LoadAsync(ReportQuery query, CancellationToken cancellationToken) =>
+        new ReportData<Ledger>(await invoices.ReadAsync(cancellationToken), clock.GetUtcNow().UtcDateTime);
+}
+
+internal sealed class MissingTab : ReportTab<Ledger, Invoice>
+{
+    public override string Id => "missing";
+    public override bool Counted => true;
+    protected override string Name(string culture) => CollectionTexts.Missing(culture);
+    protected override IReadOnlyList<Invoice> Rows(Ledger content, ReportQuery query) => [.. content.Invoices.Where(invoice => invoice.Missing.Count > 0)];
+    protected override ReportDefinition<Invoice> Define(string culture) => new() { /* como la de arriba, sin el área */ };
+}
+```
+
+- **La primera es la que se abre.** `Name` es lo que dice la solapa («Sin cargar») y `Title`, lo que se lista («Facturas con recibos sin
+  cargar»), que es también el nombre del archivo.
+- **El mismo `Id` de filtro en dos solapas es el mismo filtro:** lo elegido queda al pasar de una a otra. Escribilo una vez y usalo en las dos.
+- **`Counted`** muestra cuántos registros tiene al lado del nombre. Dejalo para lo que espera a alguien.
+- **Un filtro que cambia lo que suma cada fila,** y no qué filas hay, lo aplica `Rows` con `query.ValuesOf("year")`: se declara sin `Of` y sus
+  opciones van en `Options`.
 
 ## Los datos están en otra base
 
@@ -92,9 +127,16 @@ internal sealed class SaleReader(IExternalDataReader external, IOptions<SalesOpt
 | `Columns` | La tabla, el orden, el PDF y el Excel. Con `Hidden`, sólo en «Todas las columnas» del Excel |
 | `Search` | La caja de búsqueda, sin importar acentos ni mayúsculas |
 | `Filters` | La barra. Con `Pinned` va a la vista (hasta tres) y con `Several = false` acepta una sola opción |
-| `Measures` y `Totals` | Los números de arriba, en la pantalla y en el PDF |
-| `Charts`, por un filtro con `By` | Barras por mes si el filtro es `Month`; si no, el reparto de mayor a menor |
-| `Detail` | «Una por artículo» en el Excel |
+| `Measures` y `Totals` | Los números de arriba, en la pantalla y en el PDF. Con `Choice`, tocarlo filtra por esa opción; con `Detail`, dice otra cosa que cuántos suma |
+| `Charts`, por un filtro con `By` | Barras por mes si el filtro es `Month` o `DueMonth`; si no, el reparto de mayor a menor. Tocar una barra filtra |
+| `Highlight` de un gráfico | La parte de cada barra que se marca, como lo vencido. Con `Rest`, una referencia dice qué es cada color |
+| `Detail` | Lo que se ve adentro al abrir un registro y «Una por artículo» en el Excel |
+| `Name` | Cómo se llama un registro abierto. Sin decir nada, qué es y su primer dato: «Venta V-1120» |
+| `Listed` y `Note` | Los que van en la tabla cuando no son todos, y el renglón que lo cuenta debajo |
+| `Empty` | Lo que dice la tabla sin nada: «No hay facturas a cobrar.» |
+| En una columna, `Without` | Lo que dice cuando falta el dato: «Sin dato» |
+| `ExactDecimals` | Los decimales en el registro abierto y en el Excel, cuando la tabla lleva menos |
+| `OrderTexts` | Cómo se dicen sus dos órdenes: «lo más urgente primero» |
 | `Files` | Qué archivos ofrece. Sin decir nada, los dos |
 
 Lo que no se declara no aparece.
@@ -109,5 +151,8 @@ Lo que no se declara no aparece.
 - **Topes:** la pantalla muestra hasta 100.000 registros. Un archivo lleva hasta 10.000 y el Excel, hasta 100.000 filas, en 30 segundos.
   Al pasarse avisa y pide filtrar: nunca corta un archivo.
 - **Si la fuente puede traer más que eso, filtra en su propia consulta.** El filtro se declara con `new(…)`, sin `Of`; la búsqueda, sin
-  texto; el orden, con `SourceSorts`; y la fuente devuelve en `Names` los nombres de lo elegido. Corta en `query.Limit` más uno.
+  texto; el orden, con `SourceSorts`; y la fuente devuelve las opciones en `Options` o, al menos, en `Names` los nombres de lo elegido.
+  Corta en `query.Limit` más uno.
+- **Lo que no se lista se cuenta.** Con `Listed` siempre va `Note`: esos registros siguen en los totales, y sin el renglón la suma de la
+  tabla no daría.
 - **La fuente sólo lee.** No guarda ni abre transacciones. Con `query.UserId` limita las filas a lo que esa persona puede ver.

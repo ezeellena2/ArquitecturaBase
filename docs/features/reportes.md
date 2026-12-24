@@ -9,18 +9,44 @@ La base trae el motor y ningún reporte.
 - Cada reporte tiene **dos permisos: ver y exportar**. Exportar sin ver no abre nada. A quien sólo puede ver no le aparece «Exportar», y
   el servidor responde 403 si lo pide igual.
 - La pantalla es `/reportes/<clave>`, con lo que dice su ficha y nada más. Un reporte que no está instalado da 404.
+- Arriba dice **de cuándo son los datos**, y «Actualizar» los vuelve a leer.
 - Los filtros funcionan como en los [listados](../specs/2026-12-22-filtrar-exportar-y-enviar-design.md#filtros-con-varias-opciones): adentro
   de uno alcanza con una opción y entre filtros se cumplen todos. La búsqueda no mira acentos ni mayúsculas.
 - **Los totales y los gráficos son de todo lo que cumple los filtros**, no de la página.
 - Un gráfico de reparto tiene hasta ocho barras: las siete más grandes y «Otras 4 opciones» con el resto. Uno por mes muestra los
-  últimos 36, también los que están en cero.
+  últimos 36, también los que están en cero. Uno por mes de vencimiento muestra lo vencido, los doce meses que siguen hasta el último con
+  algo, lo que vence después y lo que no tiene fecha.
+- **Lo que hay que mirar primero,** como lo vencido, va en rojo **y rayado**: el rojo solo no lo distingue quien no ve bien los colores, ni
+  nadie en un papel sin color.
 - Fechas y números van en el idioma de la persona, y las horas, en la zona de su perfil o la del negocio.
+
+## Solapas
+
+Un reporte que contesta varias preguntas sobre los mismos datos tiene una solapa para cada una
+([elegido](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#un-reporte-con-solapas--2026-12-24) el 24/12/2026, AB-456). Es una
+sola pantalla, un solo lugar en el menú y un solo permiso.
+
+- **Cada solapa tiene lo suyo:** columnas, filtros, búsqueda, orden, totales, gráficos y archivos. Los datos se leen una sola vez.
+- **Un filtro que comparten queda puesto** al cambiar de solapa. La búsqueda, el orden y la página no.
+- **La que tiene algo pendiente dice cuántos,** «Recibos sin cargar (3)», también desde las demás, con sus propios filtros.
+- La dirección guarda la solapa, así se puede mandar por mensaje o volver atrás.
+
+## Tocar para filtrar y abrir una fila
+
+- **Un total o una barra filtra** al tocarlo: deja sólo esa opción. Tocarlo de nuevo la saca. Lo elegido queda marcado y las demás barras
+  siguen a la vista, para pasar de una a otra. En un archivo va sólo lo filtrado, porque puede salir de la empresa.
+- **Una fila se abre** y muestra todos sus datos, también los que la tabla no lleva, con todos los decimales y lo que tiene adentro, como los
+  recibos de una factura.
+- **Lo que no se lista se dice.** Si la tabla deja afuera saldos chicos, siguen dentro de los totales y un renglón debajo cuenta cuántos son
+  y cuánto suman. También sale en el PDF y en la vista previa del Excel.
+- **Un dato que falta dice «Sin dato»,** nunca cero, y el total que no lo incluye lo aclara en su nombre.
 
 ## En el menú
 
 Cada reporte está en el menú de su área, como «🛒 Comercial», y lo ve quien puede abrirlo ([elegido](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#reportes-en-el-menú--2026-12-23) el 23/12/2026, AB-455).
 
-- **El área la dice la ficha,** con su nombre en cada idioma y un emoji. Sin área, va en «Reportes».
+- **El área la dice el reporte,** con su nombre en cada idioma y un emoji. Es obligatoria: no hay un menú «Reportes», porque la gente busca
+  por su trabajo y no por el tipo de pantalla.
 - **Un solo menú por nombre.** Si ya hay una carpeta de formularios que se llama igual, aunque cambien mayúsculas o acentos, el área es esa
   carpeta, con su emoji: primero sus formularios y después los reportes.
 - **Aparece solo.** Uno nuevo no toca el front, y al apagar su módulo se va. A quien no puede ver ninguno de un área, esa área no le aparece.
@@ -61,8 +87,9 @@ Nunca se corta un archivo en silencio.
 | Ruta | Qué da |
 | --- | --- |
 | `GET api/reports` | Los que puede ver la cuenta, por nombre y con su área |
-| `GET api/reports/{clave}` | La ficha: columnas, filtros, qué archivos ofrece y si la cuenta puede exportar |
-| `POST api/reports/{clave}/search` | Una página ya escrita, con los totales, los gráficos y las opciones de los filtros |
+| `GET api/reports/{clave}` | La ficha: sus solapas, con columnas, filtros y archivos de cada una, y si la cuenta puede exportar |
+| `POST api/reports/{clave}/search` | Una página ya escrita de una solapa, con los totales, los gráficos y las opciones de los filtros |
+| `POST api/reports/{clave}/record` | Un registro de esa lista, con todos sus datos y lo que tiene adentro |
 | `POST api/reports/{clave}/preview` | Una hoja del PDF como imagen o las primeras filas del Excel |
 | `POST api/reports/{clave}/export` | El archivo |
 
