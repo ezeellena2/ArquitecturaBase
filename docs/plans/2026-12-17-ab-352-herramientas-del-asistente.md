@@ -458,7 +458,7 @@ que espera a la segunda. Al traer los commits de GitHub y al reordenar cambian l
 **Dos tareas a la vez** (el titular, 2026-12-24): una en el back y otra en el front, con las reglas del skill. La 4 ya tiene su tablero
 elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se suben antes de la primera publicación.
 
-- [ ] **1A. Leer lo nuevo** (back, **riesgo**, primera publicación).
+- [x] **1A. Leer lo nuevo** (back, **riesgo**, primera publicación).
   - Cuando un mensaje llega a esta versión, entonces se ofrecen las mismas capacidades, con las mismas instrucciones, y se contesta igual
     que en `694d0c6a0`.
   - Cuando un turno trae `whatsapp.reply@2`, entonces se lee y se cierra entero: el «no sé», el saludo y el pedido de una persona.
@@ -473,11 +473,13 @@ elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se sub
     4. Las pruebas que faltan: dos pedidos de una persona en una respuesta, y un redactado sin caso por el motor con PostgreSQL.
   - En las versiones nuevas, un tema bloqueado con Derivar apagado contesta el «no sé» con lo que puede hacer, sin tratar el tema. Con
     Derivar permitido sigue derivando. `PersonalReads` prestado por una propiedad queda para el paso 3, por el tope de 8 dependencias.
-  - **La revisión del arreglo no encontró errores.** Va una segunda vuelta corta, con partida `36b9d31d8`,
-    hecha en `17c638583` y `691077d66`; la está mirando el revisor:
+  - **La revisión del arreglo no encontró errores.** Tuvo una segunda vuelta corta, con partida `36b9d31d8`,
+    en `17c638583` y `691077d66`:
     1. `whatsapp.agent@2` tiene que decir que el pedido de una persona va solo, como ya dice `reply@2`.
     2. Una prueba con dos pedidos de una persona y un texto exacto, con Derivar apagado: sale un solo aviso, y el texto exacto.
-  - **Para el cierre:** `docs/features/inteligencia-artificial.md` todavía dice que `WhatsAppAssistantReplyPolicy` compara la versión exacta.
+  - **Terminada el 2026-12-24:** el revisor no encontró errores en la segunda vuelta. Falta la corrida completa de GitHub.
+  - **Para el cierre:** `docs/features/inteligencia-artificial.md` todavía dice que `WhatsAppAssistantReplyPolicy` compara la versión exacta,
+    y a `docs/features/whatsapp.md` le falta nombrar `whatsapp.agent@2` entre lo que se lee y no se ofrece.
 - [ ] **1B. Contestar sin caso** (back, **riesgo**: manda mensajes reales).
   - Cuando el mensaje no encaja en ningún caso, entonces contesta con la información del negocio o dice que no sabe y qué sabe hacer.
   - Cuando la IA no puede redactar, entonces sale el texto fijo con la misma lista. Vale también si Límites apagó «Responder con la
@@ -494,6 +496,11 @@ elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se sub
     no puede si Derivar está apagado (lo marcó la revisión de la 1A).
   - Cuando un caso encajó y sale un texto fijo en su lugar, como pedir más detalle, entonces Probar y el chat no dicen «Ninguno encajó».
     Hoy `WhatsAppAssistantReplyPolicy.Recovery` guarda esos textos siempre como sin caso (lo encontró la tarea 4).
+  - **Por confirmar con el titular:** con Derivar apagado, «¿A qué hora abren? Y pasame con una persona» recibe sólo el aviso de que no
+    puede, y se pierde el horario. El revisor recomienda contestar las dos cosas. El servidor ya sabe hacerlo: cambian los textos de
+    `agent@2` y `reply@2`, y sus huellas. Con un formulario mezclado sigue yendo sólo el pedido.
+  - **Por comprobar:** una pregunta junto con un tema bloqueado, o con un caso que deriva, hoy deriva porque la mezcla se rechaza. Con la
+    1B pediría más detalle, sin el dato ni la derivación. `agent@2` no dice que esas derivaciones van solas; `reply@2`, sí.
   - `docs/deploy/produccion-por-cliente.md` y `docs/sitio/despliegue/asistente-whatsapp.mdx` cuentan el recorrido nuevo.
   - **Avance:** hay una primera versión en `83b8114bf`, `f9c0bc0a8` y `cf9e79317` (partida `694d0c6a0`), ya revisada. La 1A la saca de
     `main` con commits que la revierten, y la 1B la recupera con lo de arriba corregido.
