@@ -51,7 +51,7 @@ internal static partial class AgentOracle
     public const string Registration = "forms.propose-registration";
     public static readonly AssistantCapabilityReference[] Preloaded = [new(Agent, 1), new(Candidates, 1), new(History, 1)];
     public static readonly AssistantTerminalReference Terminal = new("assistant_proposal", 2);
-    private static readonly AssistantCapabilityReference[] Drafting = [new(Reply, 2), new(Draft, 1), new(Knowledge, 1)];
+    private static readonly AssistantCapabilityReference[] Drafting = [new(Reply, 1), new(Draft, 1), new(Knowledge, 1)];
     private static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById(QualificationAgentSeed.TimeZoneId);
     private static readonly HashSet<string> SpanishWords = new(StringComparer.Ordinal)
     {
@@ -104,7 +104,7 @@ internal static partial class AgentOracle
 
     private static AgentAction? Describe(AssistantObservedProposal proposal) => (proposal.Capability, proposal.Payload) switch
     {
-        ({ Id: Reply, Version: 2 }, WhatsAppAssistantReplyPayload reply) => new(reply.Kind, CaseAlias(reply.CaseSource, reply.CaseId), reply.HandoffReasonCode),
+        ({ Id: Reply, Version: 1 }, WhatsAppAssistantReplyPayload reply) => new(reply.Kind, CaseAlias(reply.CaseSource, reply.CaseId), reply.HandoffReasonCode),
         ({ Id: Draft, Version: 1 }, WhatsAppAssistantDraftPayload draft) => new("draft", CaseAlias(draft.CaseSource, draft.CaseId), null),
         ({ Id: Registration, Version: 1 }, FormAssistantRegistrationPayload) => new("registration", null, null),
         _ => null,
