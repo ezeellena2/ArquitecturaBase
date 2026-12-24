@@ -455,6 +455,15 @@ titular elija su tablero, aunque el back siga con otra. Sus commits tampoco se s
     que en `694d0c6a0`.
   - Cuando un turno trae `whatsapp.reply@2`, entonces se lee y se cierra entero: el «no sé», el saludo y el pedido de una persona.
   - Cuando un turno trae un redactado sin caso, entonces se lee y se manda, sin derivar.
+  - **Avance (partida `694d0c6a0`):** programada hasta `7e13feb39` y revisada. No cambia ninguna respuesta de hoy. Va la primera vuelta
+    de arreglo, con partida `f835df576`:
+    1. La descripción de `whatsapp.draft-reply@2` tiene que dejar nombrar en qué puede ayudar, decir que el negocio no cargó un dato en
+       vez de repreguntarlo, y contestar corto un «gracias».
+    2. Se registra también `whatsapp.agent@2`, sin ofrecerla: las instrucciones nuevas para la IA se empiezan a usar en la segunda
+       publicación, y `agent@1` no cambia. Sin ella, mientras conviven las dos, un turno nuevo puede quedar sin respuesta.
+    3. Un pedido de una persona junto con un saludo o un «no sé» deriva por el pedido.
+    4. Las pruebas que faltan: dos pedidos de una persona en una respuesta, y un redactado sin caso por el motor con PostgreSQL.
+  - **Para el cierre:** `docs/features/inteligencia-artificial.md` todavía dice que `WhatsAppAssistantReplyPolicy` compara la versión exacta.
 - [ ] **1B. Contestar sin caso** (back, **riesgo**: manda mensajes reales).
   - Cuando el mensaje no encaja en ningún caso, entonces contesta con la información del negocio o dice que no sabe y qué sabe hacer.
   - Cuando la IA no puede redactar, entonces sale el texto fijo con la misma lista. Vale también si Límites apagó «Responder con la
