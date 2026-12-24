@@ -156,6 +156,84 @@ public sealed class ReportPdfRendererTests
         Assert.InRange(title - Top(only, "Número"), 10, 60);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_stands_out_is_red_and_striped_so_that_it_is_told_without_seeing_the_colors(bool byPeriod)
+    {
+        var report = ReportPdfSample.Of(3);
+        SKBitmap Sheet(double marked) => SKBitmap.Decode(new SkiaReportPdfRenderer().RenderPage(report with
+        {
+            Totals = [], Table = null, Filters = [],
+            Charts = [new("Ventas", byPeriod, [new("Una", 1, "10") { Marked = marked }, new("Otra", .5, "5")])],
+        }, 1, TestContext.Current.CancellationToken).Image);
+
+        using var plain = Sheet(0);
+        using var half = Sheet(.5);
+        using var whole = Sheet(1);
+
+        Assert.Equal(0, Count(plain, Red));
+        Assert.True(Count(half, Red) > 200);
+        // Half of the bar of the first one is as much red as half of what the whole of it has.
+        Assert.InRange(Count(half, Red) / (double)Count(whole, Red), .4, .6);
+        // The stripes let the paper through: between two reds there is always a lighter one.
+        Assert.True(Count(whole, Stripe) > Count(whole, Red) / 10);
+        Assert.Equal(0, Count(plain, Stripe));
+
+        static bool Red(SKColor color) => color.Red > 150 && color.Green < 70 && color.Blue < 90;
+        static bool Stripe(SKColor color) => color.Red > 200 && color.Green is > 110 and < 200 && color.Blue is > 110 and < 210 && color.Red - color.Green > 40;
+        static int Count(SKBitmap sheet, Func<SKColor, bool> which) => sheet.Pixels.Count(which);
+    }
+
+    [Fact]
+    public void The_legend_goes_beside_the_title_and_under_it_when_there_is_no_room()
+    {
+        var report = ReportPdfSample.Of(3) with { Totals = [], Filters = [], Table = null };
+        ReportPdfChart Chart(string title) => new(title, false, [new("Una", 1, "10", "67 %") { Marked = .3 }, new("Otra", .5, "5", "33 %")]) { Legend = new("Vencidas", "Vigentes") };
+
+        using var beside = Open(report with { Charts = [Chart("Ventas"), Chart("Compras")] });
+        using var under = Open(report with { Charts = [Chart("Importe de las ventas del año por cada cliente"), Chart("Importe de las compras del año por proveedor")] });
+
+        Assert.Equal(2, WordsOf(beside.GetPage(1)).Count(word => word == "Vencidas"));
+        Assert.Equal(Top(beside.GetPage(1), "Compras"), Top(beside.GetPage(1), "Vigentes"), 1.5);
+        // Whole, and not cut to leave its place to the legend.
+        Assert.Contains("Importe de las ventas del año por cada cliente", TextOf(under.GetPage(1)), StringComparison.Ordinal);
+        Assert.InRange(Top(under.GetPage(1), "Importe") - Top(under.GetPage(1), "Vencidas"), 6, 14);
+        Assert.True(Top(under.GetPage(1), "Vencidas") > Top(under.GetPage(1), "Una") + 6);
+    }
+
+    [Fact]
+    public void A_name_of_two_words_takes_two_lines_under_its_bar_instead_of_leaving_it_without_one()
+    {
+        string[] names = ["Vencido", "12/2026", "01/2027", "02/2027", "03/2027", "04/2027", "Más adelante", "Sin fecha"];
+        var chart = new ReportPdfChart("A cobrar por mes ($)", true, [.. names.Select(name => new ReportPdfBar(name, 1, "1"))]);
+        using var pdf = Open(ReportPdfSample.Of(3) with { Totals = [], Filters = [], Table = null, Charts = [chart, chart with { Title = "Otro" }] });
+
+        var words = pdf.GetPage(1).GetWords().Where(word => word.Text is "Más" or "adelante" or "Sin" or "fecha" or "04/2027" && word.BoundingBox.Left < ShortSide / 2).ToArray();
+        Assert.Equal(["04/2027", "Más", "Sin", "adelante", "fecha"], words.Select(word => word.Text).Order(StringComparer.Ordinal));
+        // One under the other, and without touching the ones beside it.
+        Assert.True(words.Single(word => word.Text == "Más").BoundingBox.Bottom > words.Single(word => word.Text == "adelante").BoundingBox.Top);
+        Assert.True(words.Single(word => word.Text == "04/2027").BoundingBox.Right < words.Single(word => word.Text == "adelante").BoundingBox.Left);
+        Assert.True(words.Single(word => word.Text == "adelante").BoundingBox.Right < words.Single(word => word.Text == "Sin").BoundingBox.Left);
+    }
+
+    [Fact]
+    public void The_line_below_the_table_goes_after_its_last_row_and_never_alone_on_a_sheet()
+    {
+        for (var rows = 25; rows < 90; rows++)
+        {
+            var report = ReportPdfSample.Of(rows);
+            using var pdf = Open(report with { Table = report.Table! with { Note = "Aparte, 2 de menos de $ 100" } });
+
+            var pages = pdf.GetPages().ToArray();
+            Assert.All(pages.SkipLast(1), page => Assert.DoesNotContain("Aparte,", WordsOf(page)));
+            var last = pages[^1];
+            Assert.Contains("Aparte, 2 de menos de $ 100", TextOf(last), StringComparison.Ordinal);
+            Assert.InRange(Top(last, ReportPdfSample.NumberOf(rows)) - Top(last, "Aparte,"), 8, 30);
+            Assert.True(Top(last, "Aparte,") > Top(last, "Página") + 6);
+        }
+    }
+
     [Fact]
     public void A_long_figure_gets_smaller_until_it_fits_its_card()
     {

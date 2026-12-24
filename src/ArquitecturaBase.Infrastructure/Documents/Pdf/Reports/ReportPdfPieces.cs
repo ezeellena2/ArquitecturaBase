@@ -33,6 +33,9 @@ internal sealed class ReportPdfPieces : IDisposable
         Muted = Paint(SKColor.Parse("#48594D"));
         Bar = Paint(bar);
         Rest = Paint(SKColor.Parse("#8A968D"));
+        Marked = Paint(SKColor.Parse("#AD3443"));
+        Stripes = Paint(SKColors.White.WithAlpha(128));
+        Stripes.StrokeWidth = 1.1f;
         Track = Paint(Lighten(bar, .85f));
         Header = Paint(SKColor.Parse(brand.HeaderColor));
         HeaderInk = Paint(SKColor.Parse(AppearancePalette.ContrastRatio(White, brand.HeaderColor)
@@ -64,6 +67,10 @@ internal sealed class ReportPdfPieces : IDisposable
     public SKPaint Muted { get; }
     public SKPaint Bar { get; }
     public SKPaint Rest { get; }
+
+    /// <summary>What stands out of a bar, always with its stripes: the red alone is not told from the green by everyone, nor on a paper without colors.</summary>
+    public SKPaint Marked { get; }
+    public SKPaint Stripes { get; }
     public SKPaint Track { get; }
     public SKPaint Header { get; }
     public SKPaint HeaderInk { get; }
@@ -78,6 +85,7 @@ internal sealed class ReportPdfPieces : IDisposable
         ReportTone.Success => Success,
         ReportTone.Warning => Warning,
         ReportTone.Danger => Danger,
+        ReportTone.Muted => Muted,
         _ => Ink,
     };
 

@@ -18,6 +18,10 @@ internal sealed class ReportPdfLayout
     private const float StackedCardHeight = 41;
     private const float StackedCardGap = 6;
     private const int StackedCards = 4;
+    private const float NoteRoom = 5;
+
+    // Between the last row of a full sheet and the number of the page there is room for a line.
+    private const float UnderFloor = 14;
 
     private readonly ReportPdf report;
     private readonly ReportPdfPieces pieces;
@@ -227,7 +231,7 @@ internal sealed class ReportPdfLayout
     {
         var width = (Right - left - Gap * (charts.Length - 1)) / charts.Length;
         var usual = beside is null ? ChartHeight : StackedCards * (StackedCardHeight + StackedCardGap) - StackedCardGap;
-        var height = charts.Max(chart => ReportPdfCharts.Height(chart, usual));
+        var height = charts.Max(chart => ReportPdfCharts.Height(pieces, chart, width, usual));
         Ensure(height);
         beside?.Invoke(y);
         for (var index = 0; index < charts.Length; index++)
@@ -276,12 +280,25 @@ internal sealed class ReportPdfLayout
         }
 
         slice.Bottom = y;
+        if (table.Note is { } note) WriteNote(note);
 
         void NextSlice()
         {
             slice.Bottom = y;
             NewPage();
             slice = StartSlice(table, titles, header);
+        }
+    }
+
+    private void WriteNote(string note)
+    {
+        y += NoteRoom;
+        foreach (var line in pieces.Small.Lines(note, sheet.Usable))
+        {
+            if (y + LineHeight > Floor + UnderFloor) NewPage();
+            var baseline = y + 7;
+            Draw(canvas => pieces.Small.Left(canvas, line, Left, baseline, pieces.Muted));
+            y += LineHeight;
         }
     }
 

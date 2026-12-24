@@ -14,6 +14,7 @@ Arma archivos para cualquier área, del núcleo o de un módulo ([ADR 0055](../.
 - No nombra módulos ni accede a EF, HTTP o la petición. Nada de Skia, ClosedXML ni OpenXml sale de esta capa.
 - El PDF de un reporte no suma nada: recibe los números calculados y escritos en `ReportPdf`. No lee la marca ni la configuración.
 - La hoja va parada si las columnas entran sin apretar, con cada texto en unos dos renglones. Si no, acostada, y si no alcanza crece en la misma proporción, así se imprime entera en A4. Un número, una fecha y un código no se parten: cede el texto. Nunca se corta una columna.
+- Lo que resalta de una barra va en rojo y siempre rayado: el rojo y el verde solos no se distinguen sin ver bien los colores ni en un papel sin color. La referencia va al lado del título, o debajo si no entra. El renglón de la tabla va después de su última fila y nunca solo en una hoja.
 - Los colores salen de dos, el de las barras y el del encabezado de una tabla. El logo va solo si es ancho y con el nombre al lado si no (LG3-C); sin logo, el nombre.
 - Los modelos tapan su contenido en `ToString()`: llevan datos de personas.
 - El que cambia una pieza corre las pruebas de sus dos usos: acá y en Formularios.
