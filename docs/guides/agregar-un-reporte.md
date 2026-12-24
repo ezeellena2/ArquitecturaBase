@@ -130,7 +130,7 @@ internal sealed class SaleReader(IExternalDataReader external, IOptions<SalesOpt
 | `Filters` | La barra. Con `Pinned` va a la vista (hasta tres) y con `Several = false` acepta una sola opción |
 | `Measures` y `Totals` | Los números de arriba, en la pantalla y en el PDF. Con `Choice`, tocarlo filtra por esa opción; con `Detail`, dice otra cosa que cuántos suma |
 | `Charts`, por un filtro con `By` | Barras por mes si el filtro es `Month` o `DueMonth`; si no, el reparto de mayor a menor. Tocar una barra filtra |
-| `Highlight` de un gráfico | La parte de cada barra que se marca, como lo vencido. Con `Rest`, una referencia dice qué es cada color |
+| `Highlight` de un gráfico | La parte de cada barra que se marca, como lo vencido. Su filtro lleva la lista en `Options`. Con `Rest`, una referencia dice qué es cada color |
 | `Detail` | Lo que se ve adentro al abrir un registro y «Una por artículo» en el Excel |
 | `Name` | Cómo se llama un registro abierto. Sin decir nada, qué es y su primer dato: «Venta V-1120» |
 | `Listed` y `Note` | Los que van en la tabla cuando no son todos, y el renglón que lo cuenta debajo |
@@ -154,6 +154,8 @@ Lo que no se declara no aparece.
 - **Si la fuente puede traer más que eso, filtra en su propia consulta.** El filtro se declara con `new(…)`, sin `Of`; la búsqueda, sin
   texto; el orden, con `SourceSorts`; y la fuente devuelve las opciones en `Options` o, al menos, en `Names` los nombres de lo elegido.
   Corta en `query.Limit` más uno.
+- **La opción que nombran `Choice` y `Highlight` tiene que estar en `Options` de su filtro,** si lleva lista propia. Mal escrita, el reporte
+  falla al armarse y no recién cuando alguien lo mira: ese total diría siempre cero.
 - **Lo que no se lista se cuenta.** Con `Listed` siempre va `Note`: esos registros siguen en los totales, y sin el renglón la suma de la
   tabla no daría.
 - **La fuente sólo lee.** No guarda ni abre transacciones. Con `query.UserId` limita las filas a lo que esa persona puede ver.

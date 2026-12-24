@@ -43,12 +43,13 @@ public abstract class ReportSheet<TRow>
         {
             ByPeriod = true,
             Of = row => [dueOn(row) is not { } day ? undated : day < today ? overdue : day >= end ? later : ReportMonths.Option(day)],
-            OptionsFrom = rows =>
+            OptionsFrom = (rows, chosen) =>
             {
                 var days = rows.Select(dueOn).ToArray();
-                return [overdue, .. ReportMonths.From(first, days.Where(day => day >= first && day < end)), .. Any(later, day => day >= end), .. Any(undated, day => day is null)];
+                var months = ReportMonths.From(first, days.Where(day => day >= first && day < end)).Concat(chosen.Select(ReportMonths.Find).OfType<ReportOption>());
+                return [overdue, .. months.DistinctBy(month => month.Value).OrderBy(month => month.Value, StringComparer.Ordinal), .. Any(later, day => day >= end), .. Any(undated, day => day is null)];
 
-                ReportOption[] Any(ReportOption option, Func<DateOnly?, bool> which) => days.Any(which) ? [option] : [];
+                ReportOption[] Any(ReportOption option, Func<DateOnly?, bool> which) => days.Any(which) || chosen.Contains(option.Value, StringComparer.Ordinal) ? [option] : [];
             },
         };
     }

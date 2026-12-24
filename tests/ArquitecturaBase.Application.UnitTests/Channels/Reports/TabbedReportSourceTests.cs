@@ -183,6 +183,18 @@ public sealed class TabbedReportSourceTests
     }
 
     [Fact]
+    public async Task What_is_chosen_by_month_keeps_its_name_and_its_place_when_nothing_is_due_then_any_more()
+    {
+        var due = new Ledger([Sample() with { DueOn = new(2027, 2, 1) }], []);
+
+        var reading = await Read(Query() with { Filters = Filters(("month", ["undated", "2027-04", "later", "2026-10", "nowhere"])), ForScreen = true }, due);
+
+        Assert.Empty(reading.Records);
+        Assert.Equal(["10/2026", "04/2027", "Más adelante", "Sin fecha", "nowhere"], Assert.Single(reading.Filters).Names);
+        Assert.Equal(["Vencido", "10/2026", "12/2026", "01/2027", "02/2027", "04/2027", "Más adelante", "Sin fecha"], reading.Charts[0].Bars.Select(bar => bar.Option!.Label));
+    }
+
+    [Fact]
     public async Task What_is_not_listed_still_adds_up_and_the_line_below_says_it()
     {
         var reading = await Read(Query());
@@ -244,6 +256,17 @@ public sealed class TabbedReportSourceTests
         Assert.Equal("The filter 'state' does not say where it looks.", failure.Message);
     }
 
+    [Theory]
+    [InlineData("state", null, "The filter 'state' does not have the option 'late' in a list of its own.")]
+    [InlineData(null, "state", "The filter 'state' does not have the option 'late' in a list of its own.")]
+    [InlineData(null, "branch", "The filter 'branch' does not have the option 'late' in a list of its own.")]
+    public void A_sheet_that_names_an_option_its_filter_does_not_have_fails_when_it_is_described(string? total, string? highlight, string expected)
+    {
+        var failure = Assert.Throws<InvalidOperationException>(() => new LostOption(total, highlight).Describe("es"));
+
+        Assert.Equal(expected, failure.Message);
+    }
+
     private static decimal Sum(IEnumerable<Invoice> invoices) => invoices.Sum(invoice => invoice.Pending);
 
     private static Invoice Sample() => CollectionsReport.Sample.Invoices[0] with { Receipts = [] };
@@ -290,6 +313,24 @@ public sealed class TabbedReportSourceTests
             Filters = [new("state", "Estado", "Cualquiera")],
             Measures = [Sum("time", "Tiempo", row => row)],
             Totals = [new("Vencido", "time") { Choice = new("state", "overdue") }],
+        };
+    }
+
+    /// <summary>A sheet with an option written wrong: its total would always be zero.</summary>
+    private sealed class LostOption(string? total, string? highlight) : Bare
+    {
+        protected override ReportDefinition<decimal> Define(string culture) => new()
+        {
+            Title = "Tiempos", One = "tiempo", Many = "tiempos", Key = row => row.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Columns = [Number("time", "Tiempo", row => row)],
+            Filters =
+            [
+                Choice("state", "Estado", "Cualquiera", _ => new("overdue", "Vencido")) with { By = "por estado", Options = [new("overdue", "Vencido")] },
+                Choice("branch", "Sucursal", "Todas", _ => new("late", "Late")),
+            ],
+            Measures = [Sum("time", "Tiempo", row => row)],
+            Totals = total is null ? [] : [new("Vencido", "time") { Choice = new(total, "late") }],
+            Charts = highlight is null ? [] : [new("state", "time") { Highlight = new(highlight, "late", "Al día") }],
         };
     }
 }

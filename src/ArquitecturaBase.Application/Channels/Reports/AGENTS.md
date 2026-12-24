@@ -15,7 +15,7 @@ Cómo escribir uno está en la [receta](../../../../docs/guides/agregar-un-repor
 - En la pantalla (`ForScreen`), un total con `Choice` y cada gráfico no se achican con su propio filtro, así se pasa de una opción a otra, y lo elegido siempre tiene su barra. En un archivo va sólo lo que cumple: puede salir de la empresa.
 - Un pedido puede traer filtros de cualquier solapa y cada una usa los suyos. Uno que no es de ninguna se rechaza. Una opción elegida en otra solapa conserva su nombre acá aunque no haya nada de ella.
 - Lo que no se lista (`Listed`) sigue en los totales y en los gráficos.
-- Una opción elegida que ya no existe no encuentra nada y se sigue nombrando.
+- Una opción elegida que ya no existe no encuentra nada y se sigue nombrando: un mes, como mes; otra, por lo que sepa otra solapa o por su valor.
 - Una fuente que ya filtra en su consulta declara el filtro sin `Of`, la búsqueda sin texto y su orden en `SourceSorts`. Acá no se vuelve a filtrar ni a ordenar. Una solapa aplica así, en `Rows`, el filtro que cambia lo que suma cada fila.
 
 ## Referencias

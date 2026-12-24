@@ -31,7 +31,9 @@ internal sealed class ReportCalculation<TRow>(ReportDefinition<TRow> definition,
         foreach (var total in definition.Totals)
         {
             Measure(definition, total.Measure);
-            if (total.Choice is { } choice) Look(definition, choice.Filter);
+            if (total.Choice is not { } choice) continue;
+            Look(definition, choice.Filter);
+            if (Filter(definition, choice.Filter).Options is not null) NameOf(definition, choice.Filter, choice.Option);
         }
 
         return new(id, name, definition.Title, definition.One, definition.Many, definition.Columns, definition.Search?.Label, definition.Filters, definition.Sort,
@@ -44,7 +46,7 @@ internal sealed class ReportCalculation<TRow>(ReportDefinition<TRow> definition,
         Look(definition, chart.Filter);
         var (measure, filter) = (Measure(definition, chart.Measure), Filter(definition, chart.Filter));
         var sign = (measure.Unit.Prefix + measure.Unit.Suffix).Trim();
-        var marked = chart.Highlight is { } highlight ? Filter(definition, highlight.Filter).Options!.Single(option => option.Value == highlight.Option).Label : null;
+        var marked = chart.Highlight is { } highlight ? NameOf(definition, highlight.Filter, highlight.Option) : null;
         return new(chart.Filter, chart.Measure, $"{measure.Title} {filter.By}" + (sign.Length == 0 ? "" : $" ({sign})"), filter.ByPeriod,
             chart.Highlight?.Rest is { } rest ? new(marked!, rest) : null);
     }
@@ -55,6 +57,11 @@ internal sealed class ReportCalculation<TRow>(ReportDefinition<TRow> definition,
     /// <summary>Where a filter looks in a row.</summary>
     private static Func<TRow, IEnumerable<ReportOption>> Look(ReportDefinition<TRow> definition, string id) =>
         Filter(definition, id).Of ?? throw new InvalidOperationException($"The filter '{id}' does not say where it looks.");
+
+    /// <summary>How an option the sheet names is called. Written wrong it would find nothing, and a total would always say zero.</summary>
+    private static string NameOf(ReportDefinition<TRow> definition, string id, string option) =>
+        Filter(definition, id).Options?.FirstOrDefault(own => own.Value == option)?.Label
+            ?? throw new InvalidOperationException($"The filter '{id}' does not have the option '{option}' in a list of its own.");
 
     /// <summary>Whether what was asked belongs to the sheet: its filters, how many options each one takes, its search and its order.</summary>
     public bool Accepts() =>
@@ -132,10 +139,12 @@ internal sealed class ReportCalculation<TRow>(ReportDefinition<TRow> definition,
 
     private IReadOnlyList<ReportOption> OptionsOf(ReportFilter<TRow> filter, IReadOnlyList<TRow> rows)
     {
-        if ((filter.Options ?? filter.OptionsFrom?.Invoke(rows)) is { } own) return own;
+        var chosen = query.ValuesOf(filter.Id);
+        if ((filter.Options ?? filter.OptionsFrom?.Invoke(rows, chosen)) is { } own) return own;
         var options = rows.SelectMany(filter.Of!).DistinctBy(option => option.Value, StringComparer.Ordinal).ToList();
-        // What was chosen in another tab is an option here too, with its name, although this one has nothing of it.
-        options.AddRange(query.ValuesOf(filter.Id).Where(value => options.TrueForAll(option => option.Value != value)).Select(value => known?.Invoke(filter.Id, value)).OfType<ReportOption>());
+        // What was chosen is an option too, with its name, although there is nothing of it here: a month, or what another tab knows.
+        options.AddRange(chosen.Where(value => options.TrueForAll(option => option.Value != value))
+            .Select(value => (filter.ByPeriod ? ReportMonths.Find(value) : null) ?? known?.Invoke(filter.Id, value)).OfType<ReportOption>());
         // The last month is the one people look for; the rest, by name.
         return filter.ByPeriod ? [.. options.OrderByDescending(option => option.Value, StringComparer.Ordinal)]
             : [.. options.Order(Comparer<ReportOption>.Create((first, second) => texts.Compare(first.Label, second.Label, Loose)))];

@@ -11,6 +11,10 @@ internal static class ReportMonths
 
     public static ReportOption Option(DateOnly day) => new(day.ToString(Format, CultureInfo.InvariantCulture), DisplayDates.Month(day));
 
+    /// <summary>The month that travels as <paramref name="value"/>, also one nobody has any more; null when it is not a month.</summary>
+    public static ReportOption? Find(string value) =>
+        DateOnly.TryParseExact(value, Format, CultureInfo.InvariantCulture, DateTimeStyles.None, out var month) ? Option(month) : null;
+
     /// <summary>Every month from the first to the last one, at most the latest <paramref name="maximum"/>.</summary>
     public static IReadOnlyList<ReportOption> Between(IEnumerable<string> months, int maximum)
     {
@@ -31,5 +35,5 @@ internal static class ReportMonths
         for (var month = first; month <= last || month == first; month = month.AddMonths(1)) yield return Option(month);
     }
 
-    private static DateOnly Parse(string month) => DateOnly.ParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static DateOnly Parse(string month) => DateOnly.ParseExact(month, Format, CultureInfo.InvariantCulture);
 }

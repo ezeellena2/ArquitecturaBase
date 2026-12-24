@@ -52,6 +52,16 @@ public sealed class ReportSourceTests
         Assert.Equal(["Carla Paz", "Quien ya no está"], Assert.Single(both.Filters).Names);
     }
 
+    [Fact]
+    public async Task A_month_that_nobody_has_any_more_is_still_said_as_a_month()
+    {
+        var reading = await Read(Query() with { Filters = Filters(("month", ["2020-05"])) });
+
+        Assert.Empty(reading.Records);
+        Assert.Equal(["05/2020"], Assert.Single(reading.Filters).Names);
+        Assert.Equal(new ReportOption("2020-05", "05/2020"), reading.Options.Single(options => options.Filter == "month").Options[^1]);
+    }
+
     [Theory]
     [InlineData("optica")]
     [InlineData("ÓPTICA")]

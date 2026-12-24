@@ -37,8 +37,11 @@ public sealed record ReportFilter<TRow>(string Id, string Title, string Any) : R
     /// <summary>Its options in their own order, such as the states of a circuit. Without them, the ones the rows have.</summary>
     public IReadOnlyList<ReportOption>? Options { get; init; }
 
-    /// <summary>The same, when they depend on the rows, such as every month until the last due date. A chart shows all of them, also in zero.</summary>
-    public Func<IReadOnlyList<TRow>, IReadOnlyList<ReportOption>>? OptionsFrom { get; init; }
+    /// <summary>
+    /// The same, when they depend on the rows, such as every month until the last due date, and on what is chosen, which keeps its name
+    /// although no row has it any more. A chart shows all of them, also in zero.
+    /// </summary>
+    public Func<IReadOnlyList<TRow>, IReadOnlyList<string>, IReadOnlyList<ReportOption>>? OptionsFrom { get; init; }
 }
 
 /// <summary>
