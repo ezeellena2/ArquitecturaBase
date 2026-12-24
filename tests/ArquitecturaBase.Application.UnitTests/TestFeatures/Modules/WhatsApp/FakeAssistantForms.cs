@@ -51,6 +51,10 @@ internal sealed class FakeAssistantForms : IStructuredFormSource
     public Task<StructuredFormSelectionRow?> FindAcceptedSessionAsync(Guid userId,string culture,Guid definitionId,Guid versionId,CancellationToken ct)=>AcceptedForms is {} accepted?Task.FromResult(accepted.SingleOrDefault(form=>form.DefinitionId==definitionId&&form.VersionId==versionId)):FindAsync(userId,culture,definitionId,versionId,ct);
     public Task<bool> HasEligibleAsync(Guid userId, string culture, CancellationToken ct) => throw new NotSupportedException();
     public Task<PagedResult<StructuredFormSelectionRow>> ListAsync(Guid userId,string culture,ListStructuredFormsRequest request,CancellationToken ct)=>throw new NotSupportedException();
+    /// <summary>What the assistant can offer to one account, as its owner prepares it: nobody else gets any.</summary>
+    public Dictionary<Guid, IReadOnlyList<StructuredAssistantFormRow>> Offerable { get; } = [];
+    public Task<IReadOnlyList<StructuredAssistantFormRow>> ListOfferableFormsAsync(Guid userId, string culture, CancellationToken ct) =>
+        Task.FromResult(Offerable.GetValueOrDefault(userId) ?? []);
     public List<StructuredAssistantFormRow> AssistantForms { get; } = [];
     public string? AssistantFormsCulture { get; private set; }
     public Task<IReadOnlyList<StructuredAssistantFormRow>> ListAssistantFormsAsync(string culture,CancellationToken ct)

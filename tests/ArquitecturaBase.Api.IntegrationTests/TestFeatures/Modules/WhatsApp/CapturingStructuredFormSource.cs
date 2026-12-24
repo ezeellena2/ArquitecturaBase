@@ -49,6 +49,9 @@ internal sealed class CapturingStructuredFormSource : IStructuredFormSource
         return Task.FromResult(new PagedResult<StructuredFormSelectionRow>(page, request.Page, request.PageSize, items.Length));
     }
 
+    public Task<IReadOnlyList<StructuredAssistantFormRow>> ListOfferableFormsAsync(Guid recipientUserId, string recipientCulture, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<StructuredAssistantFormRow>>([]);
+
     public Task<IReadOnlyList<StructuredAssistantFormRow>> ListAssistantFormsAsync(string culture, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<StructuredAssistantFormRow>>([]);
 }
