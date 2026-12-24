@@ -460,6 +460,8 @@ necesita salir con su mitad del back, `341375151`), `13fa82f6` (AB-406) y `63866
 **La tarea 4 pasa al final de la fila del front** (el titular, 2026-12-24), sin cambiarla. Se hace una sola vez, justo antes de subir la
 primera publicación y con los dos repos sin cambios sueltos, porque esa sesión puede guardar más. Del front se sube todo menos la tarea 4,
 que espera a la segunda. Al traer los commits de GitHub y al reordenar cambian los hashes locales: guiarse por el título de cada commit.
+**Hecho el 2026-12-24:** los dos repos tienen lo de GitHub y la tarea 4 es el último commit del front, `a7793eb2`. Se sube el front hasta el
+anterior, `3f825708`, y el back entero, con el «sí» del titular a la lista.
 
 **Dos tareas a la vez** (el titular, 2026-12-24): una en el back y otra en el front, con las reglas del skill. La 4 ya tiene su tablero
 elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se suben antes de la primera publicación.
