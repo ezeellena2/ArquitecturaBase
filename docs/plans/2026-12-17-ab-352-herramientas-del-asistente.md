@@ -442,22 +442,31 @@ coincide. El detalle técnico de CO4-B está en [Casos del asistente](2026-10-21
 crean 0 tablas, 0 tareas de fondo, 0 variables de entorno y 0 pantallas; como código nuevo, un solo archivo
 (`WhatsAppAssistantCannotHelpPolicy`, nombre provisorio) y sus pruebas.
 
-- [ ] **1. Contestar sin caso** (back, **riesgo**: manda mensajes reales).
+**Dos publicaciones seguidas** (el titular, 2026-12-24), por
+[I4](../features/inteligencia-artificial.md#motor-único-y-propuestas-por-canal--etapa-5). La primera sólo aprende a leer lo nuevo y no
+cambia ninguna respuesta: es el commit donde termina la tarea 1A, y sale sola. La segunda lleva el resto (1B, 2, 3 y 4). Ningún commit
+de la 1B en adelante se sube antes de que la primera esté publicada en todas las instalaciones.
+
+- [ ] **1A. Leer lo nuevo** (back, **riesgo**, primera publicación).
+  - Cuando un mensaje llega a esta versión, entonces se ofrecen las mismas capacidades, con las mismas instrucciones, y se contesta igual
+    que en `694d0c6a0`.
+  - Cuando un turno trae `whatsapp.reply@2`, entonces se lee y se cierra entero: el «no sé», el saludo y el pedido de una persona.
+  - Cuando un turno trae un redactado sin caso, entonces se lee y se manda, sin derivar.
+- [ ] **1B. Contestar sin caso** (back, **riesgo**: manda mensajes reales).
   - Cuando el mensaje no encaja en ningún caso, entonces contesta con la información del negocio o dice que no sabe y qué sabe hacer.
   - Cuando la IA no puede redactar, entonces sale el texto fijo con la misma lista. Vale también si Límites apagó «Responder con la
     información del negocio».
-  - Cuando una respuesta no pasa los controles, entonces pide más detalle y no deriva.
+  - Cuando es un saludo sin caso, entonces saluda y cuenta en qué puede ayudar (el titular, 2026-12-24).
+  - Cuando es un «gracias» sin caso, entonces contesta corto, sin ofrecer nada y nunca con «no sé»; si la IA no puede redactar, queda
+    sin respuesta, como hoy (el titular, 2026-12-24).
+  - Cuando una respuesta no pasa los controles, entonces pide más detalle y no deriva. Ese pedido cuenta contra el tope del día, también
+    con un formulario mezclado.
+  - Cuando una consulta de datos no se puede entregar, entonces deriva, como antes.
+  - Cuando una respuesta trae dos «no sé», entonces sale un solo mensaje.
   - Cuando encaja un caso «No responder», entonces sigue en silencio.
-  - **Avance (partida `694d0c6a0`):** programada en `83b8114bf`, `f9c0bc0a8` y `cf9e79317`, y revisada. Falta la primera vuelta de
-    arreglo, su revisión y el verificador, que corre `ArchitectureTests` entera (el programador no llegó a terminarla). A corregir:
-    1. El pedido de detalle por una respuesta rechazada tiene que contar contra el tope del día, también con un formulario mezclado
-       (`WhatsAppAssistantReplyPolicy.PrepareAsync`).
-    2. Una consulta de datos que no se puede entregar vuelve a derivar, como antes: las consultas de datos no cambian.
-    3. Dos `cannotHelp` en una respuesta mandan un solo mensaje.
-    4. `docs/deploy/produccion-por-cliente.md` y `docs/sitio/despliegue/asistente-whatsapp.mdx` todavía dicen que sin caso no se responde.
-  - **Por decidir, frena el arreglo:** `whatsapp.reply@2` se registra y se ofrece en el mismo despliegue, y eso choca con
-    [I4](../features/inteligencia-artificial.md#motor-único-y-propuestas-por-canal--etapa-5). El titular elige entre dos publicaciones
-    seguidas o una excepción.
+  - `docs/deploy/produccion-por-cliente.md` y `docs/sitio/despliegue/asistente-whatsapp.mdx` cuentan el recorrido nuevo.
+  - **Avance:** hay una primera versión en `83b8114bf`, `f9c0bc0a8` y `cf9e79317` (partida `694d0c6a0`), ya revisada. La 1A la saca de
+    `main` con commits que la revierten, y la 1B la recupera con lo de arriba corregido.
 - [ ] **2. Derivar sólo si lo piden** (back, **riesgo**).
   - Cuando falta un dato, entonces lo dice y no deriva: se va el motivo `unknown`.
   - Cuando piden una persona, entonces deriva aunque no haya un caso para eso, si Límites lo permite.
@@ -472,6 +481,10 @@ crean 0 tablas, 0 tareas de fondo, 0 variables de entorno y 0 pantallas; como c�
 **Lo que decidió el titular.** Estas derivaciones automáticas quedan como están: los topes del día, un botón que cambió, un documento de
 alguien sin permiso, una carga trabada y un pedido a Soporte mezclado con otra cosa. Los casos y los temas de Límites configurados para
 derivar tampoco cambian, ni las consultas de datos, ni una instalación sin agente guardado.
+
+**Para después, un error anterior a este cambio:** con «Responder con la información del negocio» apagado en Límites, el contexto igual
+ofrece la consulta de datos (`WhatsAppAssistantAccessPolicy.CaptureAsync`), la IA acepta la pregunta y la entrega siempre se rechaza.
+No se arregla en este paso.
 
 **Afuera:** CO1-E, CO2-C y los circuitos (paso 5). La calificación real tiene costo y se pide aparte, antes de subir. Codex no revisa:
 no se propuso en este plan.
