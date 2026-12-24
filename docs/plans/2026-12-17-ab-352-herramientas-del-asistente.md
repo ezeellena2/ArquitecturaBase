@@ -434,6 +434,12 @@ WhatsApp e IA tienen unas 3.450 pruebas.
   y con ella M3.
 - **«Cargar datos» es la primera función después del paso 3.** Tiene que entrar como una pieza más y una línea en el orden, sin otra rama
   en el despacho. Si no se puede, el orden no quedó bien.
+- **Cada tipo de pregunta se define una vez** (el titular, 2026-12-24). La app, el formulario de WhatsApp y la carga conversando parten de
+  esa definición; cada uno agrega sólo cómo la muestra o la pide. Hoy cada canal decide aparte qué tipos admite
+  (`FormConversationPolicy.Exclusion` y `WhatsAppFlowCompiler`), y por eso una lista que depende de otra anda en el formulario y no
+  conversando. Hasta terminar el paso 3 no se suma ningún tipo a la carga conversando. Después entran, en este orden, las listas
+  dependientes y el [pase del chat al formulario](formularios/README.md#otros-pendientes). Se comprueba con una prueba: un tipo nuevo sin
+  definir en los tres lugares, o sin su exclusión explicada, falla.
 
 #### Paso 1, las tareas aprobadas (2026-12-23)
 
