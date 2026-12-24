@@ -45,13 +45,16 @@ public static class DisplayNumbers
 
     /// <summary>
     /// A figure over a bar, with one decimal at most and the abbreviation of its size: «13,2 M», «850 k» and «1.200 M» in Spanish,
-    /// «13.2M», «850K» and «1.2B» in English. The exact number goes in the table of the chart.
+    /// «13.2M», «850K» and «1.2B» in English. Up to four digits it goes whole, «1.284», which takes the same room. The exact number goes in
+    /// the table of the chart.
     /// </summary>
     public static string Compact(decimal value, string culture)
     {
         (decimal Size, string Name)[] units = Culture(culture) == English
             ? [(1_000, "K"), (1_000_000, "M"), (1_000_000_000, "B"), (1_000_000_000_000, "T")]
             : [(1_000, " k"), (1_000_000, " M"), (1_000_000_000_000, " B")];
+        var whole = Math.Round(value, MidpointRounding.AwayFromZero);
+        if (Math.Abs(whole) is >= 1_000 and < 10_000) return Number(whole, culture);
         var (scaled, name) = (Math.Round(value, 1, MidpointRounding.AwayFromZero), "");
         foreach (var unit in units)
         {

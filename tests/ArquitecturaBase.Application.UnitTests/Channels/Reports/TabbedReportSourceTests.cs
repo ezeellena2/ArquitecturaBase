@@ -19,7 +19,7 @@ public sealed class TabbedReportSourceTests
         var boxes = await Read(Query("boxes"));
 
         Assert.Equal(["pending", "customers", "boxes", "missing"], first.Report.Tabs.Select(tab => tab.Id));
-        Assert.Equal(("Cobranzas", new ReportArea("Administración", "💵")), (first.Report.Title, first.Report.Area));
+        Assert.Equal(("Cobranzas", new ReportArea("Finanzas", "💵")), (first.Report.Title, first.Report.Area));
         Assert.Equal(("pending", "A cobrar", "Facturas a cobrar"), (first.Tab.Id, first.Tab.Name, first.Tab.Title));
         Assert.Equal((14, 4), (first.Records.Count, first.Totals.Count));
         Assert.Equal(("Cajas", "Saldo por caja"), (boxes.Tab.Name, boxes.Tab.Title));

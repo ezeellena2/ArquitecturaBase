@@ -69,12 +69,17 @@ public sealed class DisplayNumbersTests
         Assert.Equal("VAT 10.5%", DisplayNumbers.Format("en", "VAT {0:percent}", 10.5m));
     }
 
-    // Over a bar there is room for a few characters: one decimal at most and the abbreviation of its size, as Intl writes it.
+    // Over a bar there is room for a few characters: one decimal at most and the abbreviation of its size, as Intl writes it. Up to four
+    // digits the whole number is as short, and it is the one a person looks for.
     [Theory]
     [InlineData("es", "0", "0")]
     [InlineData("es", "9.54", "9,5")]
     [InlineData("es", "999", "999")]
-    [InlineData("es", "1234", "1,2 k")]
+    [InlineData("es", "999.96", "1.000")]
+    [InlineData("es", "1234.56", "1.235")]
+    [InlineData("es", "-9876", "-9.876")]
+    [InlineData("es", "9999.5", "10 k")]
+    [InlineData("es", "12345", "12,3 k")]
     [InlineData("es", "850000", "850 k")]
     [InlineData("es", "999950", "1 M")]
     [InlineData("es", "13200000", "13,2 M")]
@@ -82,6 +87,7 @@ public sealed class DisplayNumbersTests
     [InlineData("es", "5500000000000", "5,5 B")]
     [InlineData("es", "-1234567", "-1,2 M")]
     [InlineData("en", "999", "999")]
+    [InlineData("en", "9876", "9,876")]
     [InlineData("en", "12345", "12.3K")]
     [InlineData("en", "13200000", "13.2M")]
     [InlineData("en", "1200000000", "1.2B")]

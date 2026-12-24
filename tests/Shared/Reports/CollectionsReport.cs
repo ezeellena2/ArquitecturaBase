@@ -55,7 +55,7 @@ internal sealed class CollectionsReport(Ledger? ledger = null) : TabbedReportSou
     public override string ExportPermission => SalesReport.Export;
 
     protected override string Title(string culture) => T(culture, "Cobranzas", "Collections");
-    protected override ReportArea Area(string culture) => new(T(culture, "Administración", "Back office"), "💵");
+    protected override ReportArea Area(string culture) => new(T(culture, "Finanzas", "Finance"), "💵");
     protected override IReadOnlyList<IReportTab<Ledger>> Tabs { get; } = [new PendingTab(), new CustomersTab(), new BoxesTab(), new MissingTab()];
 
     protected override Task<Result<ReportData<Ledger>>> LoadAsync(ReportQuery query, CancellationToken cancellationToken)
