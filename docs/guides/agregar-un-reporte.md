@@ -101,7 +101,8 @@ internal sealed class MissingTab : ReportTab<Ledger, Invoice>
 ## Los datos están en otra base
 
 Si salen de un sistema de la empresa, el módulo los lee por la conexión que se administra en
-[Bases externas](../features/bases-externas.md#lecturas-de-un-módulo). El lector va en `Infrastructure`, con la consulta en su código:
+[Bases externas](../features/bases-externas.md#lecturas-de-un-módulo). El lector va en `Infrastructure`, con la consulta en su código, y su
+contrato en `Interfaces/Integrations`. No va en `Interfaces/Persistence`: ésa es la base de la aplicación, y sus listas no devuelven errores.
 
 ```csharp
 internal sealed class SaleReader(IExternalDataReader external, IOptions<SalesOptions> options) : ISaleReader
@@ -118,6 +119,10 @@ internal sealed class SaleReader(IExternalDataReader external, IOptions<SalesOpt
 - El código de la conexión es configuración de la instalación. Los valores van siempre como parámetros, nunca pegados al texto.
 - Un texto viaja como `nvarchar`. Si la columna es `varchar`, como en muchos sistemas viejos, convertilo en la consulta
   (`CAST(@code AS varchar(10))`): si no, SQL Server puede recorrer la tabla entera en lugar de usar su índice.
+- **Muchos valores se unen como una tabla**, `FROM (VALUES (@c0), (@c1)) v (code) JOIN dbo.Sales s ON s.Code = v.code`, y no con `IN`. Si la
+  columna no usa un índice, un `IN` compara cada fila con cada valor: con 500 valores y 250.000 filas tardó 4 segundos, y unida, 0,2. Entran
+  hasta 2.100 parámetros por consulta.
+- Medí la consulta con una base inventada del tamaño de la real antes de usarla con la de la empresa.
 - El lector trae los datos como están allá. Las cuentas y las reglas van aparte, en funciones que se prueban sin base.
 - El error vuelve tal cual y la pantalla lo muestra. La fila se arma en el momento: el registro no sirve después.
 

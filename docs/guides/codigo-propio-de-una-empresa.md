@@ -46,6 +46,9 @@ Tienen que coincidir tres cosas:
 | La instalación lo tiene asignado | El operador | `installations`, en el manifiesto. Queda adentro del paquete: no se cambia desde la aplicación ni con una variable |
 | La instalación lo prende | El despliegue | `Modules__<Id>__Enabled=true`. Viene apagado |
 
+Un módulo que lee un sistema de la empresa necesita además **Bases externas**, que viene apagada
+(`Modules__ExternalDatabases__Enabled=true`), y su conexión cargada en la aplicación.
+
 La instalación sabe quién es por `Installation__Id`, que pone `provision-azure.sh` con su nombre corto.
 
 - **Si no coinciden, no arranca.** Prender el módulo de otra empresa, o uno que el paquete no trae, corta el arranque con el motivo en el
