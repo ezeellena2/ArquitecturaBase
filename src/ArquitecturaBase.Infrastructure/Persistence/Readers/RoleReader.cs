@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Models.Roles;
+using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Authorization;
 using ArquitecturaBase.Infrastructure.Identity;
@@ -14,7 +15,8 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Readers;
 /// El lector de referencia: el catálogo (todo, para los selectores), el detalle y la página del listado comparten una
 /// sola proyección (<see cref="Project"/>) y un solo armado de la fila (<see cref="ToRow"/>).
 /// </summary>
-internal sealed class RoleReader(ApplicationDbContext dbContext, RoleManager<ApplicationRole> roleManager) : IRoleReader
+internal sealed class RoleReader(ApplicationDbContext dbContext, RoleManager<ApplicationRole> roleManager,
+    IPermissionCatalog permissionCatalog) : IRoleReader
 {
     public async Task<RoleRow?> FindByNameAsync(string name, CancellationToken cancellationToken)
     {
@@ -140,6 +142,10 @@ internal sealed class RoleReader(ApplicationDbContext dbContext, RoleManager<App
 
         // El conteo de usuarios se proyecta una sola vez sobre una subconsulta (Distinct sobre la PK Id mantiene las filas
         // exactas y evita que EF Core vuelva a inyectar la subconsulta correlacionada en el ORDER BY).
+        //
+        // El listado muestra y ordena por los permisos que existen: el de un módulo apagado queda guardado en el rol, para
+        // cuando vuelva, pero ni el editor lo muestra ni permite nada (AB-397). El detalle los trae todos.
+        var codes = permissionCatalog.All.ToArray();
         var projected = query
             .Select(role => new RoleListProjection
             {
@@ -151,7 +157,8 @@ internal sealed class RoleReader(ApplicationDbContext dbContext, RoleManager<App
                 UserCount = dbContext.Users.Count(user =>
                     dbContext.UserRoles.Any(userRole => userRole.RoleId == role.Id && userRole.UserId == user.Id)),
                 PermissionCount = sortsByPermissions
-                    ? dbContext.RoleClaims.Count(claim => claim.RoleId == role.Id && claim.ClaimType == Permissions.ClaimType)
+                    ? dbContext.RoleClaims.Count(claim => claim.RoleId == role.Id && claim.ClaimType == Permissions.ClaimType
+                        && codes.Contains(claim.ClaimValue))
                     : 0,
             })
             .Distinct();
@@ -164,7 +171,7 @@ internal sealed class RoleReader(ApplicationDbContext dbContext, RoleManager<App
                 role.Description,
                 role.UserCount,
                 dbContext.RoleClaims
-                    .Where(claim => claim.RoleId == role.Id && claim.ClaimType == Permissions.ClaimType)
+                    .Where(claim => claim.RoleId == role.Id && claim.ClaimType == Permissions.ClaimType && codes.Contains(claim.ClaimValue))
                     .Select(claim => claim.ClaimValue!)
                     .ToList(),
                 role.Revision));
