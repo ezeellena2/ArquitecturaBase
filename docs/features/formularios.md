@@ -1154,7 +1154,8 @@ Una pregunta se muestra según la respuesta de otra (CO1-A), como el período de
 - **Publicar.** Frena `Forms.Publication.ConditionInvalid` en `draft.fields[i].showWhen` si la pregunta no va antes, está en el
   bloque o no es de elegir una (propia o de catálogo) o de sí o no, o si una respuesta no es suya.
 - **La captura.** Oculta, la pregunta no es obligatoria y no puede traer respuesta: una con valor rechaza el envío. Un cálculo la
-  toma vacía y las reglas, sin responder. Mostrada, sigue sus reglas.
+  toma vacía y las reglas, sin responder. Mostrada, sigue sus reglas. Vale también para una foto o un documento: oculta, ni se
+  exige su mínimo ni puede traer archivos, tampoco los conservados al corregir, que la app deja afuera.
 - **La carga** trae `showWhen` en la pregunta; la app la muestra u oculta al cambiar la respuesta y no manda lo escrito en una
   oculta. Un título de sección sin preguntas a la vista también se oculta.
 - **WhatsApp** la muestra con la misma condición (perfil r13, ver [WhatsApp](whatsapp.md)), menos varias respuestas de una
