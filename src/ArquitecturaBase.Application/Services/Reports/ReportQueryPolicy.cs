@@ -10,13 +10,15 @@ internal sealed class ReportQueryPolicy(IUserReader users, ISystemSettingsReader
 {
     public static string Culture => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "es";
 
-    public async Task<ReportQuery> OfAsync(Guid userId, IReportFilterRequest request, int limit, CancellationToken cancellationToken)
+    public async Task<ReportQuery> OfAsync(Guid userId, IReportFilterRequest request, int limit, bool forScreen, CancellationToken cancellationToken)
     {
         var account = await users.FindByIdAsync(userId, cancellationToken);
         var zone = TimeZoneInfo.TryFindSystemTimeZoneById(account?.TimeZoneId ?? "", out var own) ? own
             : BusinessDay.Zone((await settings.FindPresentationAsync(cancellationToken)).DefaultTimeZoneId);
         return new(userId, Culture, zone, limit)
         {
+            Tab = request.Tab,
+            ForScreen = forScreen,
             Filters = request.Filters.Where(filter => filter.Value.Count > 0).ToDictionary(StringComparer.Ordinal),
             Search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim(),
             Sort = request.Sort,

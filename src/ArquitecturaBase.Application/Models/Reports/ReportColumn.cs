@@ -31,12 +31,27 @@ public record ReportColumnInfo(string Id, string Title, ReportColumnType Type)
     /// <summary>The decimals of a number, the same ones in the whole column.</summary>
     public int Decimals { get; init; }
 
+    /// <summary>The ones it has where there is room for the exact number: in the opened record and in the Excel. Without them, the same ones.</summary>
+    public int? ExactDecimals { get; init; }
+
+    /// <summary>What it says when a record does not have that datum, instead of «—»: «Sin dato».</summary>
+    public string? Without { get; init; }
+
+    /// <summary>How that is going: grey unless someone has to do something about it.</summary>
+    public ReportTone WithoutTone { get; init; } = ReportTone.Muted;
+
+    /// <summary>How its two orders are said, for a state that has its own: «lo más urgente primero». Without them, by its type.</summary>
+    public ReportOrderTexts? OrderTexts { get; init; }
+
     /// <summary>The datum people look for, in bold.</summary>
     public bool Strong { get; init; }
 
     /// <summary>Out of the screen and of the PDF: it only goes in the Excel, with all the columns.</summary>
     public bool Hidden { get; init; }
 }
+
+/// <summary>The two orders of a column in lower case, as they go after its name: «Estado, lo más urgente primero».</summary>
+public sealed record ReportOrderTexts(string Ascending, string Descending);
 
 /// <summary>A column of the sheet of a report: what it is called and what it takes from each row.</summary>
 public sealed record ReportColumn<TRow>(string Id, string Title, ReportColumnType Type, Func<TRow, ReportValue> Value) : ReportColumnInfo(Id, Title, Type)

@@ -826,6 +826,7 @@
   <data name="WhatsApp.ConversationalLoad.ConfirmFailed" xml:space="preserve"><value>The response could not be saved after several attempts and a person follows it up.</value></data>
   <data name="WhatsApp.ConversationalLoad.OwnerUnavailable" xml:space="preserve"><value>Forms could not save the response right now.</value></data>
   <data name="WhatsApp.ConversationalLoad.ReceiptInUse" xml:space="preserve"><value>The summary is still current with its receipt: it is confirmed as it is.</value></data>
+  <data name="Reports.Record.NotFound" xml:space="preserve"><value>This record is no longer in the list.</value></data>
   <data name="Reports.Report.NotFound" xml:space="preserve"><value>This report does not exist in this installation.</value></data>
   <data name="Reports.Report.Forbidden" xml:space="preserve"><value>You do not have permission to see or export this report.</value></data>
   <data name="Reports.Report.RequestInvalid" xml:space="preserve"><value>The filters, the order or the columns do not belong to this report. Open it again.</value></data>

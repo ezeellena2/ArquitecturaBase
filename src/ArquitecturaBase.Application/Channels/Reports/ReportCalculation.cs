@@ -24,9 +24,36 @@ internal sealed class ReportCalculation<TRow>(ReportDefinition<TRow> definition,
     private readonly CompareInfo texts = DisplayNumbers.Culture(query.Culture).CompareInfo;
     private readonly SortDescriptor? sort = SortDescriptor.Parse(query.Sort) ?? SortDescriptor.Parse(definition.Sort);
 
-    public static ReportDescription Describe(ReportDefinition<TRow> definition) => new(definition.Title, definition.One, definition.Many,
-        definition.Columns, definition.Search?.Label, definition.Filters, definition.Sort, definition.Totals.Count > 0, definition.Charts.Count > 0,
-        definition.Detail is { } detail ? new(detail.One, detail.Many, detail.Columns) : null, definition.Files) { Area = definition.Area };
+    /// <summary>The sheet of a tab without its rows. One that names a filter or a measure it does not have fails here and not the first time it is touched.</summary>
+    public static ReportTabDescription Describe(ReportDefinition<TRow> definition, string id, string name)
+    {
+        foreach (var total in definition.Totals)
+        {
+            Measure(definition, total.Measure);
+            if (total.Choice is { } choice) Look(definition, choice.Filter);
+        }
+
+        return new(id, name, definition.Title, definition.One, definition.Many, definition.Columns, definition.Search?.Label, definition.Filters, definition.Sort,
+            definition.Totals.Count, [.. definition.Charts.Select(chart => Describe(definition, chart))],
+            definition.Detail is { } detail ? new(detail.One, detail.Many, detail.Columns) : null, definition.Files, definition.Empty);
+    }
+
+    private static ReportChartInfo Describe(ReportDefinition<TRow> definition, ReportChart chart)
+    {
+        Look(definition, chart.Filter);
+        var (measure, filter) = (Measure(definition, chart.Measure), Filter(definition, chart.Filter));
+        var sign = (measure.Unit.Prefix + measure.Unit.Suffix).Trim();
+        var marked = chart.Highlight is { } highlight ? Filter(definition, highlight.Filter).Options!.Single(option => option.Value == highlight.Option).Label : null;
+        return new(chart.Filter, chart.Measure, $"{measure.Title} {filter.By}" + (sign.Length == 0 ? "" : $" ({sign})"), filter.ByPeriod,
+            chart.Highlight?.Rest is { } rest ? new(marked!, rest) : null);
+    }
+
+    private static ReportMeasure<TRow> Measure(ReportDefinition<TRow> definition, string id) => definition.Measures.Single(measure => measure.Id == id);
+    private static ReportFilter<TRow> Filter(ReportDefinition<TRow> definition, string id) => definition.Filters.Single(filter => filter.Id == id);
+
+    /// <summary>Where a filter looks in a row.</summary>
+    private static Func<TRow, IEnumerable<ReportOption>> Look(ReportDefinition<TRow> definition, string id) =>
+        Filter(definition, id).Of ?? throw new InvalidOperationException($"The filter '{id}' does not say where it looks.");
 
     /// <summary>Whether what was asked belongs to the sheet: its filters, how many options each one takes, its search and its order.</summary>
     public bool Accepts() =>
@@ -36,29 +63,39 @@ internal sealed class ReportCalculation<TRow>(ReportDefinition<TRow> definition,
 
     private IEnumerable<string> Sorts => definition.SourceSorts ?? definition.Columns.Select(column => column.Id);
 
-    public Result<ReportReading> Read(ReportRows<TRow> listed, CancellationToken cancellationToken)
+    public Result<ReportReading> Read(ReportRows<TRow> given, ReportDescription report, ReportTabDescription tab, CancellationToken cancellationToken)
     {
-        var matching = Matching(listed.Rows).ToList();
+        var matching = Matching(given.Rows).ToList();
         if (matching.Count > query.Limit) return ReportErrors.TooManyRecords;
         cancellationToken.ThrowIfCancellationRequested();
-        var options = definition.Filters.Where(filter => filter.Of is not null).Select(filter => new ReportFilterOptions(filter.Id, OptionsOf(filter, listed.Rows))).ToArray();
-        var ordered = Ordered(matching);
+        var options = definition.Filters.Select(filter => (filter.Id, Options: filter.Of is null ? given.Options.GetValueOrDefault(filter.Id) : OptionsOf(filter, given.Rows)))
+            .Where(filter => filter.Options is not null).ToDictionary(filter => filter.Id, filter => filter.Options!, StringComparer.Ordinal);
+        var ordered = Ordered(Listed(matching));
         cancellationToken.ThrowIfCancellationRequested();
-        return new ReportReading(Describe(definition), listed.ReadAtUtc, listed.FromOtherSystem,
-            new Records(ordered, row => new(definition.Key(row), [.. definition.Columns.Select(column => column.Value(row))],
+        return new ReportReading(report, tab, given.ReadAtUtc, given.FromOtherSystem,
+            new Records(ordered, row => new(definition.Key(row), definition.Name?.Invoke(row), [.. definition.Columns.Select(column => column.Value(row))],
                 definition.Detail is { } detail ? () => detail.Rows(row) : null)),
-            [.. Applied(listed, options)],
-            [.. definition.Totals.Select(total => Total(total, matching))],
-            [.. definition.Charts.Select(chart => Chart(chart, matching))],
-            options);
+            [.. Applied(given, options)],
+            [.. definition.Totals.Select(total => Total(total, Around(total.Choice?.Filter)))],
+            [.. definition.Charts.Zip(tab.Charts, (chart, info) => Chart(chart, info, Around(chart.Filter), options))],
+            [.. options.Select(filter => new ReportFilterOptions(filter.Key, filter.Value))]) { Note = definition.Note?.Invoke(matching) };
+
+        // On the screen, what filters by touching it is not narrowed by its own filter: the others stay in sight to go to them.
+        List<TRow> Around(string? filter) =>
+            query.ForScreen && filter is not null && query.ValuesOf(filter).Count > 0 ? [.. Matching(given.Rows, except: filter)] : matching;
     }
 
-    private IEnumerable<TRow> Matching(IReadOnlyList<TRow> rows)
+    /// <summary>How many records it lists.</summary>
+    public int Count(IReadOnlyList<TRow> rows) => Listed([.. Matching(rows)]).Count;
+
+    private List<TRow> Listed(List<TRow> rows) => definition.Listed is { } lists ? rows.FindAll(row => lists(row)) : rows;
+
+    private IEnumerable<TRow> Matching(IReadOnlyList<TRow> rows, string? except = null)
     {
         IEnumerable<TRow> matching = rows;
         foreach (var filter in definition.Filters)
         {
-            if (filter.Of is not { } of || query.ValuesOf(filter.Id) is not { Count: > 0 } chosen) continue;
+            if (filter.Id == except || filter.Of is not { } of || query.ValuesOf(filter.Id) is not { Count: > 0 } chosen) continue;
             var values = chosen.ToHashSet(StringComparer.Ordinal);
             matching = matching.Where(row => of(row).Any(option => values.Contains(option.Value)));
         }
@@ -90,20 +127,19 @@ internal sealed class ReportCalculation<TRow>(ReportDefinition<TRow> definition,
 
     private IReadOnlyList<ReportOption> OptionsOf(ReportFilter<TRow> filter, IReadOnlyList<TRow> rows)
     {
-        if (filter.Options is { } fixedOnes) return fixedOnes;
+        if ((filter.Options ?? filter.OptionsFrom?.Invoke(rows)) is { } own) return own;
         var options = rows.SelectMany(filter.Of!).DistinctBy(option => option.Value, StringComparer.Ordinal);
         // The last month is the one people look for; the rest, by name.
         return filter.ByPeriod ? [.. options.OrderByDescending(option => option.Value, StringComparer.Ordinal)]
             : [.. options.Order(Comparer<ReportOption>.Create((first, second) => texts.Compare(first.Label, second.Label, Loose)))];
     }
 
-    private IEnumerable<ReportAppliedFilter> Applied(ReportRows<TRow> listed, IReadOnlyList<ReportFilterOptions> options)
+    private IEnumerable<ReportAppliedFilter> Applied(ReportRows<TRow> given, Dictionary<string, IReadOnlyList<ReportOption>> options)
     {
         foreach (var filter in definition.Filters)
         {
             if (query.ValuesOf(filter.Id) is not { Count: > 0 } chosen) continue;
-            var names = filter.Of is null ? listed.Names.GetValueOrDefault(filter.Id) ?? chosen
-                : NamesOf(options.Single(option => option.Filter == filter.Id).Options, chosen);
+            var names = options.TryGetValue(filter.Id, out var known) ? NamesOf(known, chosen) : given.Names.GetValueOrDefault(filter.Id) ?? chosen;
             yield return new(filter.Id, filter.Title, names);
         }
 
@@ -117,17 +153,22 @@ internal sealed class ReportCalculation<TRow>(ReportDefinition<TRow> definition,
 
     private ReportFigure Total(ReportTotal<TRow> total, List<TRow> rows)
     {
-        var measure = MeasureOf(total.Measure);
-        var counted = total.Where is { } where ? rows.FindAll(row => where(row)) : rows;
-        return new(total.Title, measure.Of(counted), measure.Unit, counted.Count);
+        var measure = Measure(definition, total.Measure);
+        var where = total.Choice is { } choice ? Has(choice.Filter, choice.Option) : total.Where;
+        var counted = where is null ? rows : rows.FindAll(row => where(row));
+        return new(total.Title, measure.Over(counted), measure.Unit, counted.Count, total.Choice, total.Detail?.Invoke(rows));
     }
 
-    private ReportSeries Chart(ReportChart chart, List<TRow> rows)
+    private Func<TRow, bool> Has(string filter, string option)
     {
-        var measure = MeasureOf(chart.Measure);
-        var filter = definition.Filters.Single(filter => filter.Id == chart.Filter);
-        var sign = (measure.Unit.Prefix + measure.Unit.Suffix).Trim();
-        var title = $"{measure.Title} {filter.By}" + (sign.Length == 0 ? "" : $" ({sign})");
+        var of = Look(definition, filter);
+        return row => of(row).Any(own => own.Value == option);
+    }
+
+    private ReportSeries Chart(ReportChart chart, ReportChartInfo info, List<TRow> rows, Dictionary<string, IReadOnlyList<ReportOption>> options)
+    {
+        var (measure, filter) = (Measure(definition, chart.Measure), Filter(definition, chart.Filter));
+        var marks = chart.Highlight is { } highlight ? Has(highlight.Filter, highlight.Option) : null;
         var groups = new Dictionary<string, Group>(StringComparer.Ordinal);
         for (var index = 0; index < rows.Count; index++)
             foreach (var option in filter.Of!(rows[index]))
@@ -136,36 +177,38 @@ internal sealed class ReportCalculation<TRow>(ReportDefinition<TRow> definition,
                 group.Rows.Add(index);
             }
 
-        decimal Value(IEnumerable<int> of) => measure.Of([.. of.Select(index => rows[index])]);
+        decimal Value(IEnumerable<int> of) => measure.Over([.. of.Select(index => rows[index])]);
+        ReportBar Bar(ReportOption? option, IReadOnlyCollection<int> of, int rest = 0) =>
+            new(option, Value(of), 0, null, rest, marks is null ? 0 : Value(of.Where(index => marks(rows[index]))));
 
-        var whole = measure.Adds ? measure.Of(rows) : 0;
-        var bars = filter.ByPeriod ? Periods(groups, Value) : Distribution(filter, groups, Value);
+        var whole = measure.Adds ? measure.Over(rows) : 0;
+        var own = filter.Options is null && filter.OptionsFrom is null ? null : options[filter.Id];
+        var bars = filter.ByPeriod ? Periods(own, groups, Bar) : Distribution(own, groups, query.ValuesOf(filter.Id), Bar);
         var longest = bars.Select(bar => bar.Value).DefaultIfEmpty().Max();
         // A share says something only of parts that add up to the whole, all on the same side.
         var shared = !filter.ByPeriod && whole > 0 && bars.TrueForAll(bar => bar.Value >= 0);
-        return new(chart.Filter, chart.Measure, title, filter.ByPeriod, measure.Unit,
+        return new(info, measure.Unit,
             [.. bars.Select(bar => bar with { Size = longest > 0 && bar.Value > 0 ? (double)(bar.Value / longest) : 0, Share = shared ? bar.Value * 100 / whole : null })]);
     }
 
-    private static List<ReportBar> Periods(Dictionary<string, Group> groups, Func<IEnumerable<int>, decimal> value) =>
-        [.. ReportMonths.Between(groups.Keys, MaximumPeriods).Select(month =>
-            new ReportBar(month, groups.TryGetValue(month.Value, out var group) ? value(group.Rows) : 0, 0, null))];
+    private static List<ReportBar> Periods(IReadOnlyList<ReportOption>? own, Dictionary<string, Group> groups, Func<ReportOption?, IReadOnlyCollection<int>, int, ReportBar> bar) =>
+        [.. (own ?? ReportMonths.Between(groups.Keys, MaximumPeriods)).Select(period => bar(period, groups.TryGetValue(period.Value, out var group) ? group.Rows : [], 0))];
 
-    private List<ReportBar> Distribution(ReportFilter<TRow> filter, Dictionary<string, Group> groups, Func<IEnumerable<int>, decimal> value)
+    private List<ReportBar> Distribution(IReadOnlyList<ReportOption>? own, Dictionary<string, Group> groups, IReadOnlyList<string> chosen,
+        Func<ReportOption?, IReadOnlyCollection<int>, int, ReportBar> bar)
     {
-        var bars = groups.Values.Select(group => (group.Option, group.Rows, Value: value(group.Rows)));
+        var bars = groups.Values.Select(group => bar(group.Option, group.Rows, 0));
         // The options with an order of their own keep it; the rest go from the largest.
-        var ordered = filter.Options is { } order
-            ? bars.OrderBy(bar => order.TakeWhile(option => option.Value != bar.Option.Value).Count()).ToArray()
-            : [.. bars.OrderByDescending(bar => bar.Value).ThenBy(bar => bar.Option.Label, Comparer<string>.Create((first, second) => texts.Compare(first, second, Loose)))];
-        if (ordered.Length <= MaximumBars) return [.. ordered.Select(bar => new ReportBar(bar.Option, bar.Value, 0, null))];
+        var ordered = own is not null
+            ? bars.OrderBy(bar => own.TakeWhile(option => option.Value != bar.Option!.Value).Count()).ToArray()
+            : [.. bars.OrderByDescending(bar => bar.Value).ThenBy(bar => bar.Option!.Label, Comparer<string>.Create((first, second) => texts.Compare(first, second, Loose)))];
+        if (ordered.Length <= MaximumBars) return [.. ordered];
+        // What is chosen has its place, in the same order: on the screen it is what stands out among the others.
+        var shown = ordered.OrderByDescending(bar => chosen.Contains(bar.Option!.Value, StringComparer.Ordinal)).Take(MaximumBars - 1).ToHashSet();
         // What does not fit is measured over its rows, each one once: a row can be in several options.
-        var rest = ordered[(MaximumBars - 1)..];
-        return [.. ordered.Take(MaximumBars - 1).Select(bar => new ReportBar(bar.Option, bar.Value, 0, null)),
-            new ReportBar(null, value(rest.SelectMany(bar => bar.Rows).Distinct()), 0, null, rest.Length)];
+        var rest = ordered.Where(bar => !shown.Contains(bar)).ToArray();
+        return [.. ordered.Where(shown.Contains), bar(null, [.. rest.SelectMany(left => groups[left.Option!.Value].Rows).Distinct()], rest.Length)];
     }
-
-    private ReportMeasure<TRow> MeasureOf(string id) => definition.Measures.Single(measure => measure.Id == id);
 
     /// <summary>The records in their order, each one built when it is asked for: a page of the screen does not build the others.</summary>
     private sealed class Records(IReadOnlyList<TRow> rows, Func<TRow, ReportRecord> build) : IReadOnlyList<ReportRecord>

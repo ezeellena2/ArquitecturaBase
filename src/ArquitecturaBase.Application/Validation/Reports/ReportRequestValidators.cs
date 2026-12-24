@@ -26,6 +26,7 @@ internal abstract class ReportFilterRequestValidator<TRequest> : AbstractValidat
                     && values.All(value => !string.IsNullOrWhiteSpace(value) && value.Length <= MaximumValueLength) && values.Distinct(StringComparer.Ordinal).Count() == values.Count);
             })
             .WithMessage(_ => ValidationMessages.FilterValuesInvalid);
+        RuleFor(request => request.Tab).MaxLength(MaximumValueLength);
         RuleFor(request => request.Search).MaxLength(PagedRequest.MaxSearchLength);
         RuleFor(request => request.Sort).MaxLength(MaximumValueLength);
     }
@@ -38,6 +39,14 @@ internal sealed class SearchReportRequestValidator : ReportFilterRequestValidato
         RuleFor(request => request.Page).InclusiveBetween(1, PagedRequest.MaxPage).WithMessage(_ => ValidationMessages.PageInvalid);
         RuleFor(request => request.PageSize).InclusiveBetween(1, PagedRequest.MaxPageSize).WithMessage(_ => ValidationMessages.PageSizeInvalid);
     }
+}
+
+internal sealed class OpenReportRecordRequestValidator : ReportFilterRequestValidator<OpenReportRecordRequest>
+{
+    /// <summary>The key of a record can join several of its data.</summary>
+    private const int MaximumKeyLength = 1_000;
+
+    public OpenReportRecordRequestValidator() => RuleFor(request => request.Record).Required().MaxLength(MaximumKeyLength);
 }
 
 internal sealed class ExportReportRequestValidator : ReportFilterRequestValidator<ExportReportRequest>;

@@ -38,7 +38,7 @@ public sealed class ReportsEndpointsTests(ApiFactory factory)
         await using var api = Host(new SalesReport(), SalesReport.View);
         using var client = api.CreateClient();
         (HttpMethod Method, string Path, object? Body, bool Export)[] routes = [(HttpMethod.Get, "", null, false), (HttpMethod.Post, "/search", NoFilters, false),
-            (HttpMethod.Post, "/preview", new { File = "Pdf" }, true), (HttpMethod.Post, "/export", new { File = "Excel" }, true)];
+            (HttpMethod.Post, "/record", new { Record = SalesReport.Sample[0].Number }, false), (HttpMethod.Post, "/preview", new { File = "Pdf" }, true), (HttpMethod.Post, "/export", new { File = "Excel" }, true)];
 
         foreach (var (method, path, body, export) in routes)
         {
@@ -163,6 +163,62 @@ public sealed class ReportsEndpointsTests(ApiFactory factory)
         var rows = await excel.ReadJsonAsync();
         Assert.Equal((120, 240, 20), (rows.GetProperty("records").GetInt32(), rows.GetProperty("detailRows").GetInt32(), rows.GetProperty("rows").GetProperty("items").GetArrayLength()));
         Assert.EndsWith(".xlsx", rows.GetProperty("fileName").GetString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("es", "Datos del 23/12/2026, ", "2 de menos de $ 100 suman $ 80 y no se listan")]
+    [InlineData("en", "Data from 12/23/2026, ", "2 under $ 100 add $ 80 and are not listed")]
+    public async Task A_report_with_tabs_answers_each_one_with_the_filters_they_share(string culture, string dataFrom, string note)
+    {
+        await using var api = Host(new CollectionsReport(), SalesReport.View, SalesReport.Export);
+        using var client = api.CreateClient();
+        const string collections = List + "/" + CollectionsReport.ReportKey;
+        var filters = new { customer = new[] { "Taller Demo" }, state = new[] { "overdue" } };
+
+        using var sheet = await Send(client, HttpMethod.Get, collections, null, language: culture);
+        using var first = await Send(client, HttpMethod.Post, collections + "/search", NoFilters, language: culture);
+        using var boxes = await Send(client, HttpMethod.Post, collections + "/search", new { Tab = "boxes", Filters = new { year = new[] { "2026" } } }, language: culture);
+        using var chosen = await Send(client, HttpMethod.Post, collections + "/search", new { Filters = filters }, language: culture);
+        using var missing = await Send(client, HttpMethod.Post, collections + "/search", new { Tab = "missing", Filters = filters }, language: culture);
+        using var unknown = await Send(client, HttpMethod.Post, collections + "/search", new { Tab = "another" }, language: culture);
+        using var excel = await Send(client, HttpMethod.Post, collections + "/export", new { Tab = "missing", File = "Excel", Filters = filters }, language: culture);
+
+        foreach (var (response, name) in new[] { (sheet, "report-tabs"), (first, "report-tabs-search"), (boxes, "report-tabs-boxes"), (chosen, "report-tabs-chosen") })
+            await ResponseContractCapture.WriteAsync(response, name + "-" + culture, Ct, environment: Capture);
+        Assert.Equal(["pending", "customers", "boxes", "missing"], (await sheet.ReadJsonAsync()).GetProperty("tabs").EnumerateArray().Select(tab => tab.GetProperty("id").GetString()));
+        var opened = await first.ReadJsonAsync();
+        Assert.StartsWith(dataFrom, opened.GetProperty("dataFrom").GetString(), StringComparison.Ordinal);
+        Assert.Equal((note, 3), (opened.GetProperty("note").GetString(), opened.GetProperty("counts")[0].GetProperty("records").GetInt32()));
+        Assert.Equal(4, (await boxes.ReadJsonAsync()).GetProperty("page").GetProperty("totalCount").GetInt32());
+        // The tab without the filter by due date answers with the one they share and says how many it has with it.
+        var tab = await missing.ReadJsonAsync();
+        Assert.Equal((2, 2), (tab.GetProperty("page").GetProperty("totalCount").GetInt32(), tab.GetProperty("counts")[0].GetProperty("records").GetInt32()));
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        Assert.Equal("Reports.Report.RequestInvalid", (await unknown.ReadJsonAsync()).GetProperty("code").GetString());
+        using var workbook = new XLWorkbook(await excel.Content.ReadAsStreamAsync(Ct));
+        Assert.Equal(3, Assert.Single(workbook.Worksheets).LastRowUsed()!.RowNumber());
+    }
+
+    [Theory]
+    [InlineData("es", "Factura F-2004", "Recibos (6)")]
+    [InlineData("en", "Invoice F-2004", "Receipts (6)")]
+    public async Task A_record_of_the_list_opens_with_everything_it_has(string culture, string title, string inside)
+    {
+        await using var api = Host(new CollectionsReport(), SalesReport.View);
+        using var client = api.CreateClient();
+        const string route = List + "/" + CollectionsReport.ReportKey + "/record";
+
+        using var opened = await Send(client, HttpMethod.Post, route, new { Record = "F-2004", Filters = new { state = new[] { "overdue" } } }, language: culture);
+        using var gone = await Send(client, HttpMethod.Post, route, new { Record = "F-2004", Filters = new { state = new[] { "far" } } }, language: culture);
+        using var unnamed = await Send(client, HttpMethod.Post, route, new { Record = "" }, language: culture);
+
+        await ResponseContractCapture.WriteAsync(opened, "report-record-" + culture, Ct, environment: Capture);
+        var record = await opened.ReadJsonAsync();
+        Assert.Equal((title, inside, 6), (record.GetProperty("title").GetString(), record.GetProperty("inside").GetProperty("title").GetString(),
+            record.GetProperty("inside").GetProperty("rows").GetArrayLength()));
+        Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
+        Assert.Equal("Reports.Record.NotFound", (await gone.ReadJsonAsync()).GetProperty("code").GetString());
+        Assert.True((await unnamed.ReadJsonAsync()).GetProperty("errors").TryGetProperty("record", out _));
     }
 
     [Fact]

@@ -7,4 +7,7 @@ public enum ReportTone
     Success,
     Warning,
     Danger,
+
+    /// <summary>In grey: what is not there.</summary>
+    Muted,
 }

@@ -24,7 +24,7 @@ internal sealed class ReportFixture
         Grant(SalesReport.View, SalesReport.Export);
         var access = new ReportAccessGuard([source ?? new SalesReport(sales, fromOtherSystem), .. others ?? []], user, permissions);
         var queries = new ReportQueryPolicy(Accounts, Settings);
-        var validator = RequestValidators.For(new SearchReportRequestValidator(), new ExportReportRequestValidator());
+        var validator = RequestValidators.For(new SearchReportRequestValidator(), new OpenReportRecordRequestValidator(), new ExportReportRequestValidator());
         Reports = new(access, queries, validator, NullLogger<ReportService>.Instance);
         Exports = new(access, queries, new ReportPdfPolicy(Settings, Files), Workbooks, Renderer, validator, Clock, NullLogger<ReportExportService>.Instance);
     }

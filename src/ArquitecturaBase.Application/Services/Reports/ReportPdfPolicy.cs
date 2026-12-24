@@ -16,10 +16,10 @@ internal sealed class ReportPdfPolicy(ISystemSettingsReader settings, IPrivateFi
     public async Task<ReportPdf> OfAsync(ReportReading reading, IReadOnlyList<int> columns, IReadOnlyList<ReportPart> parts, ReportTextPolicy texts, string culture,
         CancellationToken cancellationToken)
     {
-        var report = reading.Report;
-        return new(await BrandAsync(cancellationToken), report.Title, texts.DataFrom(reading.ReadAtUtc),
+        var (report, tab) = (reading.Report, reading.Tab);
+        return new(await BrandAsync(cancellationToken), report.Tabs.Count > 1 ? report.Title + " · " + tab.Title : tab.Title, texts.DataFrom(reading.ReadAtUtc),
             [.. reading.Filters.Select(filter => new ReportPdfFilter(filter.Title, string.Join(", ", filter.Names)))],
-            parts.Contains(ReportPart.Totals) ? [.. reading.Totals.Select(total => texts.Total(total, report)).Select(total => new ReportPdfTotal(total.Title, total.Value, total.Detail))] : [],
+            parts.Contains(ReportPart.Totals) ? [.. reading.Totals.Select(total => texts.Total(total, tab)).Select(total => new ReportPdfTotal(total.Title, total.Value, total.Detail))] : [],
             parts.Contains(ReportPart.Charts) ? [.. reading.Charts.Select(chart => Chart(chart, texts.Chart(chart)))] : [],
             parts.Contains(ReportPart.Table) ? Table(reading, columns, texts) : null,
             (page, pages) => ReportTexts.Page(page, pages, culture));
@@ -27,18 +27,19 @@ internal sealed class ReportPdfPolicy(ISystemSettingsReader settings, IPrivateFi
 
     // Over a standing bar there is room for the short figure; beside a lying one, for the exact one.
     private static ReportPdfChart Chart(ReportSeries series, ReportChartResponse chart) => new(chart.Title, chart.ByPeriod,
-        [.. series.Bars.Zip(chart.Bars, (bar, text) => new ReportPdfBar(text.Label, bar.Size, chart.ByPeriod ? text.Brief : text.Exact, text.Share, bar.Rest > 0))]);
+        [.. series.Bars.Zip(chart.Bars, (bar, text) => new ReportPdfBar(text.Label, bar.Size, chart.ByPeriod ? text.Brief : text.Exact, text.Share, bar.Rest > 0)
+            { Marked = bar.Value > 0 ? (double)(bar.Marked / bar.Value) : 0 })]) { Legend = chart.Legend };
 
     private static ReportPdfTable Table(ReportReading reading, IReadOnlyList<int> columns, ReportTextPolicy texts)
     {
-        var infos = columns.Select(column => reading.Report.Columns[column]).ToArray();
+        var infos = columns.Select(column => reading.Tab.Columns[column]).ToArray();
         return new([.. infos.Select(info => new ReportPdfColumn(info.Title, info.Type switch
         {
             ReportColumnType.Number => ReportPdfColumnKind.Number,
             ReportColumnType.Text or ReportColumnType.State => ReportPdfColumnKind.Text,
             _ => ReportPdfColumnKind.Whole,
         }, info.Strong))], [.. reading.Records.Select(record => (IReadOnlyList<ReportPdfCell>)[.. columns.Select((column, index) =>
-            new ReportPdfCell(texts.Cell(record.Values[column], infos[index]) ?? Nothing, record.Values[column].Tone))])]);
+            texts.Cell(record.Values[column], infos[index])).Select(cell => new ReportPdfCell(cell.Text ?? Nothing, cell.Tone))])]) { Note = reading.Note };
     }
 
     private async Task<ReportPdfBrand> BrandAsync(CancellationToken cancellationToken)

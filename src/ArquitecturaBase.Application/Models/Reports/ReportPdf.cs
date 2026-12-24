@@ -29,7 +29,11 @@ public sealed record ReportPdfTotal(string Title, string Value, string? Detail)
 }
 
 /// <summary>A chart: standing bars, one per period in order, or a distribution, one row per option.</summary>
-public sealed record ReportPdfChart(string Title, bool ByPeriod, IReadOnlyList<ReportPdfBar> Bars);
+public sealed record ReportPdfChart(string Title, bool ByPeriod, IReadOnlyList<ReportPdfBar> Bars)
+{
+    /// <summary>How the two parts of its bars are called, when some of it stands out and the bars do not say it already.</summary>
+    public ReportLegend? Legend { get; init; }
+}
 
 /// <summary>
 /// A bar: how long it is against the longest of its chart, from 0 to 1, and its value written. <paramref name="Rest"/> is what is
@@ -37,11 +41,17 @@ public sealed record ReportPdfChart(string Title, bool ByPeriod, IReadOnlyList<R
 /// </summary>
 public sealed record ReportPdfBar(string Label, double Size, string Value, string? Share = null, bool Rest = false)
 {
+    /// <summary>How much of the bar stands out, from 0 to 1, from where it starts.</summary>
+    public double Marked { get; init; }
+
     public override string ToString() => "ReportPdfBar { Content = [REDACTED] }";
 }
 
 public sealed record ReportPdfTable(IReadOnlyList<ReportPdfColumn> Columns, IReadOnlyList<IReadOnlyList<ReportPdfCell>> Rows)
 {
+    /// <summary>The fact under it.</summary>
+    public string? Note { get; init; }
+
     public override string ToString() => "ReportPdfTable { Content = [REDACTED] }";
 }
 

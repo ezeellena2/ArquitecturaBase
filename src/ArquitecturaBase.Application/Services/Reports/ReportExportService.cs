@@ -39,10 +39,11 @@ internal sealed class ReportExportService(ReportAccessGuard access, ReportQueryP
                 var workbook = read.Workbook(request.Detail);
                 if (workbook.Count > MaximumRows) return ReportErrors.TooManyRows;
                 rows = new([.. workbook.Columns.Select(column => new ReportRowsColumnResponse(column.Title, column.Type == ReportColumnType.Number))],
-                    [.. workbook.Rows().Take(PreviewRows).Select(row => new ReportRowsRowResponse([.. row.Values.Select((value, index) => read.Texts.Cell(value, workbook.Columns[index]))], row.Starts))]);
+                    [.. workbook.Rows().Take(PreviewRows).Select(row => new ReportRowsRowResponse([.. row.Values.Select((value, index) => read.Texts.Cell(value, workbook.Columns[index], exact: true).Text)], row.Starts))],
+                    read.Reading.Note);
             }
 
-            return new ReportPreviewResponse(read.FileName, read.Reading.Records.Count, read.Reading.Report.Detail is null ? null : read.Workbook(detail: true).Count,
+            return new ReportPreviewResponse(read.FileName, read.Reading.Records.Count, read.Reading.Tab.Detail is null ? null : read.Workbook(detail: true).Count,
                 [.. read.Reading.Filters.Select(filter => new ReportAppliedFilterResponse(filter.Title, filter.Names))], sheet, rows);
         }, cancellationToken));
 
@@ -66,17 +67,17 @@ internal sealed class ReportExportService(ReportAccessGuard access, ReportQueryP
         var allowed = await access.CheckAsync(key, export: true, cancellationToken);
         if (allowed.IsFailure) return allowed.Error;
         if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
-        if (!Offers(allowed.Value.Source.Describe(ReportQueryPolicy.Culture), request)) return ReportErrors.RequestInvalid;
+        if (!Offers(allowed.Value.Source.Describe(ReportQueryPolicy.Culture).Tabs, request)) return ReportErrors.RequestInvalid;
         using var budget = new CancellationTokenSource(Budget, timeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
         try
         {
-            var query = await queries.OfAsync(allowed.Value.UserId, request, MaximumRecords, linked.Token);
+            var query = await queries.OfAsync(allowed.Value.UserId, request, MaximumRecords, forScreen: false, linked.Token);
             var read = await allowed.Value.Source.ReadAsync(query, linked.Token);
             if (read.IsFailure) return read.Error;
             if (read.Value.Records.Count == 0) return ReportErrors.Empty;
             var texts = new ReportTextPolicy(query);
-            var columns = read.Value.Report.Columns.Index().Where(column => request.Columns?.Contains(column.Item.Id, StringComparer.Ordinal) ?? !column.Item.Hidden).Select(column => column.Index).ToArray();
+            var columns = read.Value.Tab.Columns.Index().Where(column => request.Columns?.Contains(column.Item.Id, StringComparer.Ordinal) ?? !column.Item.Hidden).Select(column => column.Index).ToArray();
             var name = texts.FileName(read.Value, timeProvider.GetUtcNow().UtcDateTime, request.File == ReportFile.Pdf ? ".pdf" : ".xlsx");
             return await work(new(read.Value, columns, texts, name), linked.Token);
         }
@@ -86,16 +87,17 @@ internal sealed class ReportExportService(ReportAccessGuard access, ReportQueryP
         }
     }
 
-    /// <summary>Whether the report has the file, the columns, the detail and at least one of the parts that were asked for.</summary>
-    private static bool Offers(ReportDescription report, ExportReportRequest request) =>
-        report.Files.Contains(request.File)
+    /// <summary>Whether the tab has the file, the columns, the detail and at least one of the parts that were asked for.</summary>
+    private static bool Offers(IReadOnlyList<ReportTabDescription> tabs, ExportReportRequest request) =>
+        (request.Tab is null ? tabs[0] : tabs.FirstOrDefault(tab => tab.Id == request.Tab)) is { } tab
+        && tab.Files.Contains(request.File)
         && request.Columns is null or { Count: > 0 }
-        && (request.Columns ?? []).All(id => report.Columns.Any(column => column.Id == id))
-        && (!request.Detail || (request.File == ReportFile.Excel && report.Detail is not null))
+        && (request.Columns ?? []).All(id => tab.Columns.Any(column => column.Id == id))
+        && (!request.Detail || (request.File == ReportFile.Excel && tab.Detail is not null))
         && (request.File == ReportFile.Excel || request.Parts.Any(part => part switch
         {
-            ReportPart.Totals => report.HasTotals,
-            ReportPart.Charts => report.HasCharts,
+            ReportPart.Totals => tab.Totals > 0,
+            ReportPart.Charts => tab.Charts.Count > 0,
             _ => true,
         }));
 

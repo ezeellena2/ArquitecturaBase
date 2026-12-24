@@ -30,11 +30,15 @@ public sealed partial class ReportCompositionTests(ApiFactory factory)
     {
         string[] catalog = [SalesReport.View, SalesReport.Export];
 
-        Assert.Empty(Mistakes([new SalesReport()], catalog.Contains));
+        Assert.Empty(Mistakes([new SalesReport(), new CollectionsReport()], catalog.Contains));
         Assert.Equal(["test-sales: the key is repeated", "test-sales: 'test-reports.export' is not in the permission catalog"],
             Mistakes([new SalesReport(), new SalesReport()], code => code == SalesReport.View).Distinct());
         Assert.Equal("test-sales (es): the area 'Comercial' has another icon in 'dock'", Mistakes([new SalesReport(), new RenamedReport("dock", new("Comercial", "📦"))], catalog.Contains).First());
         Assert.Equal(["dock (es): an area is a name and an emoji", "dock (en): an area is a name and an emoji"], Mistakes([new RenamedReport("dock", new("Depósito", "box"))], catalog.Contains));
+        var tab = new SalesReport().Describe("es").Tabs[0];
+        Assert.Equal(["a tab is repeated"], Mistakes(new ReportDescription("Ventas", new("Comercial", "🛒"), [tab, tab])));
+        Assert.Equal(["Another tab: a tab goes in lower case, with digits and hyphens", "Another tab: it offers no file"],
+            Mistakes(new ReportDescription("Ventas", new("Comercial", "🛒"), [tab, tab with { Id = "Another tab", Files = [] }])));
     }
 
     internal static IEnumerable<string> Mistakes(IReadOnlyCollection<IReportSource> sources, Func<string, bool> permission)
@@ -50,21 +54,31 @@ public sealed partial class ReportCompositionTests(ApiFactory factory)
             {
                 var report = source.Describe(culture);
                 foreach (var mistake in Mistakes(report)) yield return $"{source.Key} ({culture}): {mistake}";
-                if (report.Area is { } area && sources.FirstOrDefault(other => other.Describe(culture).Area is { } same && same.Name == area.Name && same.Icon != area.Icon) is { } different)
-                    yield return $"{source.Key} ({culture}): the area '{area.Name}' has another icon in '{different.Key}'";
+                if (sources.FirstOrDefault(other => other.Describe(culture).Area is { } same && same.Name == report.Area.Name && same.Icon != report.Area.Icon) is { } different)
+                    yield return $"{source.Key} ({culture}): the area '{report.Area.Name}' has another icon in '{different.Key}'";
             }
         }
     }
 
     private static IEnumerable<string> Mistakes(ReportDescription report)
     {
-        if (report.Columns.Select(column => column.Id).Distinct().Count() != report.Columns.Count) yield return "a column is repeated";
-        if (report.Columns.All(column => column.Hidden)) yield return "it has no column in sight";
-        if (report.Filters.Select(filter => filter.Id).Distinct().Count() != report.Filters.Count) yield return "a filter is repeated";
-        if (report.Filters.Count(filter => filter.Pinned) > 3) yield return "the bar has room for three filters in sight";
-        if (report.Files.Count == 0) yield return "it offers no file";
-        if (new[] { report.Title, report.One, report.Many }.Any(string.IsNullOrWhiteSpace)) yield return "it has a text missing";
-        if (report.Area is { } area && (string.IsNullOrWhiteSpace(area.Name) || new StringInfo(area.Icon).LengthInTextElements != 1)) yield return "an area is a name and an emoji";
+        if (string.IsNullOrWhiteSpace(report.Title)) yield return "it has a text missing";
+        if (string.IsNullOrWhiteSpace(report.Area.Name) || new StringInfo(report.Area.Icon).LengthInTextElements != 1) yield return "an area is a name and an emoji";
+        if (report.Tabs.Count == 0) yield return "it has nothing to show";
+        if (report.Tabs.Select(tab => tab.Id).Distinct().Count() != report.Tabs.Count) yield return "a tab is repeated";
+        foreach (var tab in report.Tabs)
+            foreach (var mistake in Mistakes(tab)) yield return report.Tabs.Count == 1 ? mistake : $"{tab.Id}: {mistake}";
+    }
+
+    private static IEnumerable<string> Mistakes(ReportTabDescription tab)
+    {
+        if (!Key().IsMatch(tab.Id)) yield return "a tab goes in lower case, with digits and hyphens";
+        if (tab.Columns.Select(column => column.Id).Distinct().Count() != tab.Columns.Count) yield return "a column is repeated";
+        if (tab.Columns.All(column => column.Hidden)) yield return "it has no column in sight";
+        if (tab.Filters.Select(filter => filter.Id).Distinct().Count() != tab.Filters.Count) yield return "a filter is repeated";
+        if (tab.Filters.Count(filter => filter.Pinned) > 3) yield return "the bar has room for three filters in sight";
+        if (tab.Files.Count == 0) yield return "it offers no file";
+        if (new[] { tab.Name, tab.Title, tab.One, tab.Many }.Any(string.IsNullOrWhiteSpace)) yield return "it has a text missing";
     }
 
     /// <summary>The report of the tests with another key and another area.</summary>

@@ -10,6 +10,7 @@
   <data name="PermissionDescription.harbor.read" xml:space="preserve"><value>View the docks of the harbor.</value></data>
   <data name="PermissionDescription.harbor.export" xml:space="preserve"><value>Download the docks of the harbor.</value></data>
   <data name="Report.Title" xml:space="preserve"><value>Docks</value></data>
+  <data name="Report.Area" xml:space="preserve"><value>Port</value></data>
   <data name="Report.One" xml:space="preserve"><value>dock</value></data>
   <data name="Report.Many" xml:space="preserve"><value>docks</value></data>
   <data name="Report.Code" xml:space="preserve"><value>Code</value></data>

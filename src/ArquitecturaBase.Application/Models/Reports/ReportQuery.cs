@@ -5,6 +5,15 @@ public sealed record ReportQuery(Guid UserId, string Culture, TimeZoneInfo Zone,
 {
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> NoFilters = new Dictionary<string, IReadOnlyList<string>>();
 
+    /// <summary>Which tab is asked for, by its id; null for the first one.</summary>
+    public string? Tab { get; init; }
+
+    /// <summary>
+    /// For the screen, where touching a total or a bar filters: each one also shows what its own filter leaves out, so that another one
+    /// can be chosen. A file has only what matches, because it can go outside.
+    /// </summary>
+    public bool ForScreen { get; init; }
+
     /// <summary>What is chosen in each filter, by its id. A filter without anything chosen is not here.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Filters { get; init; } = NoFilters;
     public string? Search { get; init; }
@@ -26,8 +35,20 @@ public sealed record ReportRows<TRow>(IReadOnlyList<TRow> Rows, DateTime ReadAtU
     /// <summary>What was chosen in the filters the source applies, by its id, with the names a person reads.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Names { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
 
+    /// <summary>The options of those filters, by their id, when the screen of the report offers them. They also name what was chosen.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<ReportOption>> Options { get; init; } = new Dictionary<string, IReadOnlyList<ReportOption>>();
+
     /// <summary>The data belong to another system: each row of the Excel says when it was read.</summary>
     public bool FromOtherSystem { get; init; }
 
     public override string ToString() => "ReportRows { Content = [REDACTED] }";
+}
+
+/// <summary>What a report with several tabs read, once for all of them, and when it is from.</summary>
+public sealed record ReportData<TData>(TData Content, DateTime ReadAtUtc)
+{
+    /// <summary>The data belong to another system: each row of the Excel says when it was read.</summary>
+    public bool FromOtherSystem { get; init; }
+
+    public override string ToString() => "ReportData { Content = [REDACTED] }";
 }

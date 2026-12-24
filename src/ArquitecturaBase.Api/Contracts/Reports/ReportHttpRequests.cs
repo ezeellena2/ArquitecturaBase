@@ -2,9 +2,13 @@ using ArquitecturaBase.Application.Models.Reports;
 
 namespace ArquitecturaBase.Api.Contracts.Reports;
 
-/// <summary>What is filtered, searched and ordered in a report: a filter by its id with the options chosen.</summary>
+/// <summary>
+/// What is filtered, searched and ordered in a tab of a report: a filter by its id with the options chosen. Without <see cref="Tab"/>, the
+/// first one. The filters can be of any of its tabs: each one uses its own.
+/// </summary>
 public abstract record ReportFilterHttpRequest
 {
+    public string? Tab { get; init; }
     public IReadOnlyDictionary<string, IReadOnlyList<string?>?>? Filters { get; init; }
     public string? Search { get; init; }
     public string? Sort { get; init; }
@@ -21,6 +25,12 @@ public sealed record SearchReportHttpRequest : ReportFilterHttpRequest
 {
     public int? Page { get; init; }
     public int? PageSize { get; init; }
+}
+
+/// <summary>A record of the list, by the key of its row, with the filters the list has.</summary>
+public sealed record OpenReportRecordHttpRequest : ReportFilterHttpRequest
+{
+    public required string Record { get; init; }
 }
 
 /// <summary>A file of a report with what its screen shows. Without <see cref="Parts"/>, the PDF has all of them; without <see cref="Columns"/>, the ones in sight.</summary>

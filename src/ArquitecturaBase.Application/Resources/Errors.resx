@@ -826,6 +826,7 @@
   <data name="WhatsApp.ConversationalLoad.ConfirmFailed" xml:space="preserve"><value>La respuesta no se pudo guardar después de varios intentos y la sigue una persona.</value></data>
   <data name="WhatsApp.ConversationalLoad.OwnerUnavailable" xml:space="preserve"><value>Los formularios no pudieron guardar la respuesta ahora.</value></data>
   <data name="WhatsApp.ConversationalLoad.ReceiptInUse" xml:space="preserve"><value>El resumen sigue vigente con su recibo: se confirma como está.</value></data>
+  <data name="Reports.Record.NotFound" xml:space="preserve"><value>Este registro ya no está en la lista.</value></data>
   <data name="Reports.Report.NotFound" xml:space="preserve"><value>Este reporte no existe en esta instalación.</value></data>
   <data name="Reports.Report.Forbidden" xml:space="preserve"><value>No tenés permiso para ver o exportar este reporte.</value></data>
   <data name="Reports.Report.RequestInvalid" xml:space="preserve"><value>Los filtros, el orden o las columnas no son de este reporte. Volvé a abrirlo.</value></data>

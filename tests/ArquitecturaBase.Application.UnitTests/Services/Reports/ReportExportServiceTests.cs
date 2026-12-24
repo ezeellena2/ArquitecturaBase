@@ -221,6 +221,63 @@ public sealed class ReportExportServiceTests
         var fixture = new ReportFixture();
         foreach (var request in new[] { Excel() with { Columns = ["color"] }, Excel() with { Columns = [] }, Pdf() with { Parts = [] }, Pdf() with { Detail = true }, Pdf(Filters(("color", ["rojo"]))) })
             Assert.Equal(ReportErrors.RequestInvalid, (await fixture.Exports.ExportAsync(SalesReport.ReportKey, request, Ct)).Error);
+        // What another tab has does not count either.
+        var tabs = new ReportFixture(source: new CollectionsReport());
+        foreach (var request in new[] { Pdf() with { Tab = "another" }, Pdf() with { Tab = "customers", Parts = [ReportPart.Charts] }, Excel() with { Tab = "boxes", Detail = true }, Excel() with { Tab = "boxes", Columns = ["number"] } })
+            Assert.Equal(ReportErrors.RequestInvalid, (await tabs.Exports.ExportAsync(CollectionsReport.ReportKey, request, Ct)).Error);
+    }
+
+    [Fact]
+    public async Task A_tab_is_exported_with_its_name_its_marks_its_legend_and_its_line_below()
+    {
+        using var scope = new CultureScope("es");
+        var fixture = new ReportFixture(source: new CollectionsReport());
+
+        var pdf = (await fixture.Exports.ExportAsync(CollectionsReport.ReportKey, Pdf(), Ct)).Value;
+
+        var report = fixture.Renderer.Report!;
+        Assert.Equal(("Cobranzas · Facturas a cobrar", "Facturas a cobrar 23-12-2026.pdf"), (report.Title, pdf.FileName));
+        Assert.Equal((14, "2 de menos de $ 100 suman $ 80 y no se listan"), (report.Table!.Rows.Count, report.Table.Note));
+        Assert.Equal([null, new ReportLegend("Vencido", "Al día")], report.Charts.Select(chart => chart.Legend));
+        Assert.Equal([1, 0, 0, 0, 0, 0, 0, 0], report.Charts[0].Bars.Select(bar => bar.Marked));
+        var shop = report.Charts[1].Bars.Single(bar => bar.Label == "Taller Demo");
+        Assert.InRange(shop.Marked, .1, .2);
+    }
+
+    [Fact]
+    public async Task The_filters_of_a_tab_narrow_its_file_and_the_others_do_not_go_in_it()
+    {
+        using var scope = new CultureScope("es");
+        var fixture = new ReportFixture(source: new CollectionsReport());
+        var filters = Filters(("customer", ["Taller Demo"]), ("state", ["overdue"]));
+
+        var missing = (await fixture.Exports.ExportAsync(CollectionsReport.ReportKey, Excel(filters) with { Tab = "missing" }, Ct)).Value;
+        var pending = (await fixture.Exports.ExportAsync(CollectionsReport.ReportKey, Pdf(filters), Ct)).Value;
+
+        Assert.Equal("Facturas con recibos sin cargar 23-12-2026, Taller Demo.xlsx", missing.FileName);
+        Assert.Equal(["F-1005", "F-2004"], fixture.Workbooks.Request!.Sheets[0].Rows.Select(row => row[0].Value));
+        Assert.Equal("Facturas a cobrar 23-12-2026, Taller Demo, Vencido.pdf", pending.FileName);
+        // A file does not say what is outside the filters: nothing else is due and there is no other customer.
+        Assert.Equal(["$ 88.240", "$ 88.240", "$ 0"], fixture.Renderer.Report!.Totals.Take(3).Select(total => total.Value));
+        Assert.Equal(["Taller Demo"], fixture.Renderer.Report.Charts[1].Bars.Select(bar => bar.Label));
+    }
+
+    [Fact]
+    public async Task The_excel_of_a_tab_has_every_decimal_and_the_words_of_what_is_missing()
+    {
+        using var scope = new CultureScope("es");
+        var fixture = new ReportFixture(source: new CollectionsReport());
+
+        await fixture.Exports.ExportAsync(CollectionsReport.ReportKey, Excel() with { Tab = "boxes" }, Ct);
+
+        var sheet = fixture.Workbooks.Request!.Sheets[0];
+        Assert.Equal(("Saldo por caja", "#,##0.00"), (sheet.Name, sheet.Rows[0][1].Format));
+        Assert.All(sheet.Rows, row => Assert.Equal(new WorkbookCell("text", "Sin dato"), row[3]));
+        await fixture.Exports.ExportAsync(CollectionsReport.ReportKey, Pdf() with { Tab = "boxes" }, Ct);
+        Assert.Equal(("1.362.200", new ReportPdfCell("Sin dato", ReportTone.Muted)), (fixture.Renderer.Report!.Table!.Rows[0][1].Text, fixture.Renderer.Report.Table.Rows[0][3]));
+        // An Excel has only rows: what it leaves out is said before downloading it.
+        var preview = (await fixture.Exports.PreviewAsync(CollectionsReport.ReportKey, Excel(), 1, Ct)).Value;
+        Assert.Equal((14, "2 de menos de $ 100 suman $ 80 y no se listan"), (preview.Records, preview.Rows!.Note));
     }
 
     [Fact]

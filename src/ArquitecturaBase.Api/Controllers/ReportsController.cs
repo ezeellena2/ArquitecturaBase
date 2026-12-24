@@ -41,11 +41,18 @@ public sealed class ReportsController(IReportService reports, IReportExportServi
     public async Task<IActionResult> Search([FromRoute] string key, [FromBody] SearchReportHttpRequest request, CancellationToken cancellationToken) =>
         (await reports.SearchAsync(key, new(request.ChosenFilters())
         {
+            Tab = request.Tab,
             Search = request.Search,
             Sort = request.Sort,
             Page = request.Page ?? PagedRequest.DefaultPage,
             PageSize = request.PageSize ?? PagedRequest.DefaultPageSize,
         }, cancellationToken)).ToActionResult(this);
+
+    // The key of a record can also name a person.
+    [HttpPost("{key}/record")]
+    [ProducesResponseType<ReportRecordResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Open([FromRoute] string key, [FromBody] OpenReportRecordHttpRequest request, CancellationToken cancellationToken) =>
+        (await reports.OpenAsync(key, new(request.Record, request.ChosenFilters()) { Tab = request.Tab, Search = request.Search }, cancellationToken)).ToActionResult(this);
 
     [HttpPost("{key}/preview")]
     [EnableRateLimiting(RateLimitingExtensions.ReportFilesPolicy)]
@@ -69,7 +76,7 @@ public sealed class ReportsController(IReportService reports, IReportExportServi
 
     private static ExportReportRequest Map(ExportReportHttpRequest request)
     {
-        var mapped = new ExportReportRequest(request.File, request.ChosenFilters()) { Search = request.Search, Sort = request.Sort, Columns = request.Columns, Detail = request.Detail };
+        var mapped = new ExportReportRequest(request.File, request.ChosenFilters()) { Tab = request.Tab, Search = request.Search, Sort = request.Sort, Columns = request.Columns, Detail = request.Detail };
         return request.Parts is null ? mapped : mapped with { Parts = request.Parts };
     }
 }

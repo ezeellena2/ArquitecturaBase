@@ -24,5 +24,12 @@ internal static class ReportMonths
         return options;
     }
 
+    /// <summary>The months in a row from one to the one of the last date, also without any.</summary>
+    public static IEnumerable<ReportOption> From(DateOnly first, IEnumerable<DateOnly?> dates)
+    {
+        var last = dates.Max() ?? first;
+        for (var month = first; month <= last || month == first; month = month.AddMonths(1)) yield return Option(month);
+    }
+
     private static DateOnly Parse(string month) => DateOnly.ParseExact(month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture);
 }

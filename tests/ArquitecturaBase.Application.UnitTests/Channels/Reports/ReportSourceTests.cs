@@ -115,7 +115,7 @@ public sealed class ReportSourceTests
 
         var chart = (await Read(Query(), sales)).Charts[0];
 
-        Assert.Equal(("Ventas por mes ($)", true), (chart.Title, chart.ByPeriod));
+        Assert.Equal(("Ventas por mes ($)", true), (chart.Chart.Title, chart.Chart.ByPeriod));
         Assert.Equal(["09/2026", "10/2026", "11/2026", "12/2026"], chart.Bars.Select(bar => bar.Option!.Label));
         Assert.Equal([50m, 0, 0, 10], chart.Bars.Select(bar => bar.Value));
         Assert.Equal([1, 0, 0, .2], chart.Bars.Select(bar => bar.Size));
@@ -127,7 +127,7 @@ public sealed class ReportSourceTests
         var reading = await Read(Query());
 
         var chart = reading.Charts[1];
-        Assert.Equal(("Ventas por cliente ($)", false), (chart.Title, chart.ByPeriod));
+        Assert.Equal(("Ventas por cliente ($)", false), (chart.Chart.Title, chart.Chart.ByPeriod));
         Assert.Equal(8, chart.Bars.Count);
         var shown = chart.Bars.Take(7).ToArray();
         Assert.Equal(shown.Select(bar => bar.Value).OrderDescending(), shown.Select(bar => bar.Value));
@@ -206,7 +206,7 @@ public sealed class ReportSourceTests
         var record = reading.Records[1];
         var sale = SalesReport.Sample.Single(sale => sale.Number == record.Key);
         Assert.Equal(sale.Items.Select(item => (object?)item.Article), record.Detail!().Select(row => row[0].Raw));
-        Assert.Equal(("artículo", "artículos"), (reading.Report.Detail!.One, reading.Report.Detail.Many));
+        Assert.Equal(("artículo", "artículos"), (reading.Tab.Detail!.One, reading.Tab.Detail.Many));
     }
 
     [Fact]
@@ -228,12 +228,17 @@ public sealed class ReportSourceTests
     [Fact]
     public void The_description_carries_the_sheet_in_the_language_asked_for()
     {
-        var spanish = new SalesReport().Describe("es");
+        var report = new SalesReport().Describe("es");
         var english = new SalesReport().Describe("en");
 
-        Assert.Equal(("Ventas", "venta", "ventas", "Buscar número o cliente"), (spanish.Title, spanish.One, spanish.Many, spanish.SearchLabel));
-        Assert.Equal(("Sales", "sale", "sales"), (english.Title, english.One, english.Many));
-        Assert.Equal((true, true, "-date"), (spanish.HasTotals, spanish.HasCharts, spanish.Sort));
+        // Without tabs of its own it has a single one, with everything.
+        var spanish = Assert.Single(report.Tabs);
+        Assert.Equal(("Ventas", new ReportArea("Comercial", "🛒")), (report.Title, report.Area));
+        Assert.Equal((ReportDescription.OnlyTab, "Ventas", "Ventas", "venta", "ventas", "Buscar número o cliente"),
+            (spanish.Id, spanish.Name, spanish.Title, spanish.One, spanish.Many, spanish.SearchLabel));
+        Assert.Equal(("Sales", "Sales team", "sale", "sales"), (english.Title, english.Area.Name, english.Tabs[0].One, english.Tabs[0].Many));
+        Assert.Equal((4, "-date"), (spanish.Totals, spanish.Sort));
+        Assert.Equal([("month", "Ventas por mes ($)", true), ("customer", "Ventas por cliente ($)", false)], spanish.Charts.Select(chart => (chart.Filter, chart.Title, chart.ByPeriod)));
         Assert.Equal(["payment", "loadedAt"], spanish.Columns.Where(column => column.Hidden).Select(column => column.Id));
         Assert.Equal([ReportFile.Pdf, ReportFile.Excel], spanish.Files);
     }
@@ -253,7 +258,7 @@ public sealed class ReportSourceTests
     private static async Task<IEnumerable<string>> Numbers(string sort, Sale[] sales) => (await Read(Query() with { Sort = sort }, sales)).Records.Select(record => record.Key);
 
     private static object? Value(ReportReading reading, ReportRecord record, string column) =>
-        record.Values[reading.Report.Columns.Select((info, index) => (info.Id, index)).Single(pair => pair.Id == column).index].Raw;
+        record.Values[reading.Tab.Columns.Select((info, index) => (info.Id, index)).Single(pair => pair.Id == column).index].Raw;
 
     private static Sale Of(string number, decimal amount, string customer, DateOnly? date = null) => new(number, date ?? new(2026, 12, 1), customer, "Centro", "Carla Paz", "Efectivo",
         new(2027, 1, 1), SaleState.Paid, new(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc), [new("Silla", 1, amount)]);
@@ -264,6 +269,7 @@ public sealed class ReportSourceTests
         public override string Key => "test-average";
         public override string ViewPermission => "test-reports.read";
         public override string ExportPermission => "test-reports.export";
+        protected override ReportArea Area(string culture) => new("Comercial", "🛒");
 
         protected override ReportDefinition<(string Branch, decimal Value)> Define(string culture) => new()
         {
@@ -286,6 +292,7 @@ public sealed class ReportSourceTests
         public override string Key => "test-query";
         public override string ViewPermission => "test-reports.read";
         public override string ExportPermission => "test-reports.export";
+        protected override ReportArea Area(string culture) => new("Comercial", "🛒");
 
         protected override ReportDefinition<string> Define(string culture) => new()
         {

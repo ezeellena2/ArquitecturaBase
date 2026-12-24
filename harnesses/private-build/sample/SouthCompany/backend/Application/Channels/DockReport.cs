@@ -14,6 +14,8 @@ internal sealed class DockReport(TimeProvider clock) : ReportSource<DockRow>
     public override string ViewPermission => HarborPermissions.Read;
     public override string ExportPermission => HarborPermissions.Export;
 
+    protected override ReportArea Area(string culture) => new(HarborTexts.Get("Report.Area", culture), "⚓");
+
     protected override ReportDefinition<DockRow> Define(string culture)
     {
         string T(string key) => HarborTexts.Get("Report." + key, culture);

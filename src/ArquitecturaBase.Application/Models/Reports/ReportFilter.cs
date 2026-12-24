@@ -29,12 +29,16 @@ public sealed record ReportFilter<TRow>(string Id, string Title, string Any) : R
 {
     /// <summary>
     /// The options of a row, usually one; several when it can have more than one, such as the roles of an account. Null when the
-    /// source applies the filter in its own query: then it also names what was chosen (<see cref="ReportRows{TRow}.Names"/>).
+    /// source applies the filter in its own query: then it also gives its options (<see cref="ReportRows{TRow}.Options"/>) or, at
+    /// least, names what was chosen (<see cref="ReportRows{TRow}.Names"/>).
     /// </summary>
     public Func<TRow, IEnumerable<ReportOption>>? Of { get; init; }
 
     /// <summary>Its options in their own order, such as the states of a circuit. Without them, the ones the rows have.</summary>
     public IReadOnlyList<ReportOption>? Options { get; init; }
+
+    /// <summary>The same, when they depend on the rows, such as every month until the last due date. A chart shows all of them, also in zero.</summary>
+    public Func<IReadOnlyList<TRow>, IReadOnlyList<ReportOption>>? OptionsFrom { get; init; }
 }
 
 /// <summary>

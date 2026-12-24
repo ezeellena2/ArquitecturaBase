@@ -12,4 +12,7 @@ public interface IReportService
     Task<Result<ReportResponse>> GetAsync(string key, CancellationToken cancellationToken);
 
     Task<Result<ReportSearchResponse>> SearchAsync(string key, SearchReportRequest request, CancellationToken cancellationToken);
+
+    /// <summary>A record of that list with all its data and what it has inside.</summary>
+    Task<Result<ReportRecordResponse>> OpenAsync(string key, OpenReportRecordRequest request, CancellationToken cancellationToken);
 }

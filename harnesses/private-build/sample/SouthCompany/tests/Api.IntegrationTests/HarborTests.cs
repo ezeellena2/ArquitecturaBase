@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Infrastructure.Persistence.Seed;
 
@@ -29,7 +28,7 @@ public sealed class HarborTests(ApiFactory factory)
         Assert.Equal("Muelles", (await report.ReadJsonAsync()).GetProperty("title").GetString());
         using var reports = await client.GetWithTokenAsync("/api/reports", token);
         var listed = Assert.Single((await reports.ReadJsonAsync()).EnumerateArray());
-        Assert.Equal(("Muelles", JsonValueKind.Null), (listed.GetProperty("title").GetString(), listed.GetProperty("area").ValueKind));
+        Assert.Equal(("Muelles", "Puerto"), (listed.GetProperty("title").GetString(), listed.GetProperty("area").GetProperty("name").GetString()));
         using var catalog = await client.GetWithTokenAsync("/api/permissions", token);
         var permissions = await catalog.Content.ReadAsStringAsync(Ct);
         Assert.Contains("harbor.read", permissions, StringComparison.Ordinal);

@@ -30,6 +30,8 @@ internal sealed class SalesReport(IReadOnlyList<Sale>? sales = null, bool fromOt
     public override string ViewPermission => View;
     public override string ExportPermission => Export;
 
+    protected override ReportArea Area(string culture) => new(culture == "en" ? "Sales team" : "Comercial", "🛒");
+
     protected override ReportDefinition<Sale> Define(string culture)
     {
         string T(string spanish, string english) => culture == "en" ? english : spanish;
@@ -45,7 +47,6 @@ internal sealed class SalesReport(IReadOnlyList<Sale>? sales = null, bool fromOt
             Title = T("Ventas", "Sales"),
             One = T("venta", "sale"),
             Many = T("ventas", "sales"),
-            Area = new(T("Comercial", "Sales team"), "🛒"),
             Key = sale => sale.Number,
             Sort = "-date",
             Columns =

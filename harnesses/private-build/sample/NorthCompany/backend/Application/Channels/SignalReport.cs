@@ -14,6 +14,8 @@ internal sealed class SignalReport(ISignalReader signals, TimeProvider clock) : 
     public override string ViewPermission => LighthousePermissions.Read;
     public override string ExportPermission => LighthousePermissions.Export;
 
+    protected override ReportArea Area(string culture) => new(LighthouseTexts.Get("Report.Area", culture), "🧭");
+
     protected override ReportDefinition<SignalRow> Define(string culture)
     {
         string T(string key) => LighthouseTexts.Get("Report." + key, culture);
@@ -22,7 +24,6 @@ internal sealed class SignalReport(ISignalReader signals, TimeProvider clock) : 
             Title = T("Title"),
             One = T("One"),
             Many = T("Many"),
-            Area = new(T("Area"), "🧭"),
             Key = signal => signal.Code,
             Sort = "code",
             Columns =

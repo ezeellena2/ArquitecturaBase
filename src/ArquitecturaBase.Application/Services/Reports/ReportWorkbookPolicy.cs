@@ -24,9 +24,9 @@ internal sealed class ReportWorkbookPolicy
     {
         this.reading = reading;
         this.texts = texts;
-        this.detail = detail ? reading.Report.Detail : null;
-        this.columns = [.. columns.Where(column => this.detail is null || reading.Report.Columns[column].Type != ReportColumnType.Number)];
-        Columns = [.. this.columns.Select(column => reading.Report.Columns[column]), .. this.detail?.Columns ?? []];
+        this.detail = detail ? reading.Tab.Detail : null;
+        this.columns = [.. columns.Where(column => this.detail is null || reading.Tab.Columns[column].Type != ReportColumnType.Number)];
+        Columns = [.. this.columns.Select(column => reading.Tab.Columns[column]), .. this.detail?.Columns ?? []];
         if (reading.FromOtherSystem) Columns = [.. Columns, new ReportColumnInfo("readAt", ReportTexts.ReadAt(culture), ReportColumnType.Moment)];
     }
 
@@ -56,16 +56,16 @@ internal sealed class ReportWorkbookPolicy
 
     public WorkbookStreamSheet Sheet(string culture) => new([.. Columns.Select(column => column.Title)],
         Rows().Select(row => Domain.Results.Result.Success(new WorkbookRow([.. row.Values.Select((value, index) => Cell(value, Columns[index]))], row.Starts))).ToAsyncEnumerable(),
-        SheetName(reading.Report.Title), DisplayDates.WorkbookDay(culture), DisplayDates.WorkbookMoment(culture)) { DatesToTheLeft = true };
+        SheetName(reading.Tab.Title), DisplayDates.WorkbookDay(culture), DisplayDates.WorkbookMoment(culture)) { DatesToTheLeft = true };
 
     private WorkbookCell Cell(ReportValue value, ReportColumnInfo column) => value.Raw switch
     {
-        null or "" => new("text", null),
-        decimal number => new("decimal", number, DisplayNumbers.WorkbookFormat(column.Decimals)),
+        null or "" => new("text", column.Without),
+        decimal number => new("decimal", number, DisplayNumbers.WorkbookFormat(column.ExactDecimals ?? column.Decimals)),
         // Excel has no dates before 1900.
         DateOnly { Year: >= 1900 } day => new("date", day.ToDateTime(TimeOnly.MinValue)),
         DateTime moment => new("dateTime", texts.Local(moment)),
-        _ => new("text", texts.Cell(value, column)),
+        _ => new("text", texts.Cell(value, column).Text),
     };
 
     private static string SheetName(string title)
