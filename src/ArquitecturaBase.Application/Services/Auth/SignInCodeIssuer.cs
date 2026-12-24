@@ -40,6 +40,14 @@ internal sealed class SignInCodeIssuer(
             return AccountErrors.Disabled;
         }
 
+        var canCreateAccount = user is null && await accountCreation.AllowsNewAccountAsync(email, cancellationToken);
+        // Una cuenta borrada tampoco puede entrar: donde se le mandaría un código como a quien puede crear una, se avisa (AB-395).
+        // Donde no, sigue siendo un destino sin cuenta más y no se dice nada.
+        if (canCreateAccount && await users.ExistsDeletedByEmailAsync(email, cancellationToken))
+        {
+            return AccountErrors.Disabled;
+        }
+
         // N7: se mira con cualquier destino, antes de saber si el código sale; el de la dirección cuenta también los que no
         // salen (un correo sin cuenta en InviteOnly), así ningún tope dice qué correos tienen cuenta.
         if (await emailQuota.CheckCodeAsync(requestedByUserId: null, cancellationToken) is { } quotaError)
@@ -55,7 +63,7 @@ internal sealed class SignInCodeIssuer(
 
         // La fila también se guarda para un correo desconocido en InviteOnly: los límites no pueden revelar
         // si existe la cuenta. El administrador inicial puede recibir el email antes de crear su cuenta.
-        if (user is not null || await accountCreation.AllowsNewAccountAsync(email, cancellationToken))
+        if (user is not null || canCreateAccount)
         {
             var culture = user is null ? CultureInfo.CurrentUICulture : CultureInfo.GetCultureInfo(user.Culture);
 

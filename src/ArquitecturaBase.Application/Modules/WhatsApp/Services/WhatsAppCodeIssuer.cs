@@ -75,6 +75,15 @@ internal sealed class WhatsAppCodeIssuer(
             return AccountErrors.Disabled;
         }
 
+        // Con el registro abierto cualquiera pide un código para cualquier número: lo que sale gasta además un lugar de la dirección.
+        var registrationOpen = await accountCreation.AllowsNewAccountAsync(email: null, cancellationToken);
+        // Una cuenta borrada tampoco puede entrar: donde se le mandaría un código como a quien puede crear una, se avisa (AB-395).
+        // Donde no, sigue siendo un destino sin cuenta más y no se dice nada.
+        if (user is null && registrationOpen && await users.ExistsDeletedByPhoneAsync(phone, cancellationToken))
+        {
+            return AccountErrors.Disabled;
+        }
+
         if (await quota.CheckAsync(cancellationToken) is { } quotaError)
         {
             return quotaError;
@@ -86,8 +95,6 @@ internal sealed class WhatsAppCodeIssuer(
             return issued.Error;
         }
 
-        // Con el registro abierto cualquiera pide un código para cualquier número: lo que sale gasta además un lugar de la dirección.
-        var registrationOpen = await accountCreation.AllowsNewAccountAsync(email: null, cancellationToken);
         // La cola puede rechazar el mensaje. En ese caso se guarda el código como no enviado.
         if ((user is not null || registrationOpen) && await SendAsync(phone, UserCultures.Of(user), issued.Value, WhatsAppAccessEventKind.SignInCode, cancellationToken)
             && registrationOpen && quota.TakeAddress() is { } addressError)

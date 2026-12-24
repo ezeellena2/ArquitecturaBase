@@ -47,6 +47,22 @@ public sealed class RequestWhatsAppLoginCodeServiceTests
         Assert.Equal(0, fixture.UnitOfWork.Commits);
     }
 
+    // AB-395: the code of a deleted account would never sign in, so nobody waits for it.
+    [Fact]
+    public async Task Deleted_account_is_rejected_before_issuing_or_sending_a_code()
+    {
+        var fixture = new Fixture();
+        var deleted = fixture.Accounts.AddUser(email: null, phoneNumber: OtherPhone);
+        fixture.Accounts.DeletedUsers.Add(deleted with { Id = Guid.CreateVersion7(), PhoneNumber = Phone });
+
+        var result = await fixture.Service.RequestLoginCodeAsync(new("AR", Phone), Ct);
+
+        Assert.Equal(AccountErrors.DisabledCode, result.Error.Code);
+        Assert.Empty(fixture.Codes.Codes);
+        Assert.Empty(fixture.SendQueue.Messages);
+        Assert.Equal(0, fixture.UnitOfWork.Commits);
+    }
+
     [Fact]
     public async Task Success_uses_normalized_destination_and_enqueues_before_saving()
     {
