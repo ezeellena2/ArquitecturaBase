@@ -50,7 +50,6 @@ public sealed class WhatsAppInboundProcessingTests(ApiFactory factory)
         if (account is not null)
         {
             Assert.False((await FindAccountAsync(account.Id)).PhoneNumberConfirmed);
-            Assert.False(await factory.ExecuteDbContextAsync(db => db.LoginLinks.AnyAsync(link => link.UserId == account.Id, Ct)));
         }
         else
         {
@@ -160,7 +159,6 @@ public sealed class WhatsAppInboundProcessingTests(ApiFactory factory)
 
         Assert.Empty(factory.WhatsApp.SentTo(person.Phone));
         Assert.NotNull(Assert.Single(await InboundOfAsync(await FindContactAsync(person))).ProcessedAtUtc);
-        Assert.False(await factory.ExecuteDbContextAsync(db => db.LoginLinks.AnyAsync(link => link.UserId == account.Id, Ct)));
     }
 
     [Fact]

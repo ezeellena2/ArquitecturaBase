@@ -48,8 +48,8 @@ public interface ISignInService
     /// <summary>
     /// Renueva el security stamp, con lo que la cookie de Identity deja de valer en la próxima petición (ValidationInterval
     /// en cero), y revoca primero las autorizaciones y después los tokens de OpenIddict de la cuenta. Exige la transacción:
-    /// las revocaciones son UPDATE inmediatos y, sin ella, se confirmarían sueltas. Los enlaces pendientes los invalida
-    /// <c>AccountAccessRevoker</c>, que es su único llamador.
+    /// las revocaciones son UPDATE inmediatos y, sin ella, se confirmarían sueltas.
+    /// <c>AccountAccessRevoker</c> es su único llamador.
     /// </summary>
     Task RevokeSessionsAsync(Guid userId, CancellationToken cancellationToken);
 

@@ -36,7 +36,7 @@ internal static class IdentityRetentionPolicy
     }
 }
 
-/// <param name="LoginCodesBeforeUtc">Los códigos y los enlaces creados antes se borran.</param>
+/// <param name="LoginCodesBeforeUtc">Los códigos creados antes se borran.</param>
 /// <param name="LoginAuditsBeforeUtc">Los ingresos anteriores quedan sin la IP ni el navegador.</param>
 /// <param name="InvitationsBeforeUtc">Las invitaciones mandadas antes se borran, salvo la última de cada cuenta.</param>
 /// <param name="SessionsExpiredBeforeUtc">Las autorizaciones y los tokens de OpenIddict vencidos antes se podan.</param>

@@ -1,6 +1,5 @@
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Users;
-using ArquitecturaBase.Domain.Authentication;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Users;
 
@@ -13,32 +12,27 @@ public sealed class WhatsAppProfilePhoneServiceTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Refusing_to_unlink_the_only_login_method_keeps_the_contact_and_links()
+    public async Task Refusing_to_unlink_the_only_login_method_keeps_the_contact()
     {
         var host = new WhatsAppUserServiceTestHost();
         var user = host.Accounts.AddUser(email: null, phoneNumber: Phone);
         host.CurrentUser.UserId = user.Id;
         var contact = AddContact(host, user.Id);
-        var link = AddLink(host, user.Id);
 
         var result = await host.ProfilePhone.UnlinkOwnPhoneAsync(new UnlinkOwnPhoneRequest(null), Ct);
 
         Assert.Equal(UserErrors.LastLoginMethod, result.Error);
         Assert.Equal(user.Id, contact.UserId);
-        Assert.Null(link.InvalidatedAtUtc);
         Assert.Equal(CommitPolicy.OnAnyResult, host.UnitOfWork.LastPolicy);
     }
 
     [Fact]
-    public async Task Unlink_locks_the_contacts_then_the_account_links_and_voids_only_the_active_links()
+    public async Task Unlink_locks_the_contacts_then_the_account()
     {
         var host = new WhatsAppUserServiceTestHost();
         var user = host.Accounts.AddUser("ana@example.com", phoneNumber: Phone);
         host.CurrentUser.UserId = user.Id;
         var contact = AddContact(host, user.Id);
-        var active = AddLink(host, user.Id);
-        var expired = LoginLink.Issue(user.Id, "hash-expired", host.Clock.GetUtcNow().UtcDateTime.AddHours(-1));
-        host.Links.Links.Add(expired);
         host.Links.WhileWaitingForTheLock = userId =>
         {
             host.MessagesLog.Lock(["login-link:" + userId]);
@@ -54,8 +48,6 @@ public sealed class WhatsAppProfilePhoneServiceTests
         Assert.Null(updated!.PhoneNumber);
         Assert.False(updated.PhoneNumberConfirmed);
         Assert.Null(contact.UserId);
-        Assert.NotNull(active.InvalidatedAtUtc);
-        Assert.Null(expired.InvalidatedAtUtc);
         Assert.Equal(1, host.UnitOfWork.Commits);
         Assert.Equal(CommitPolicy.OnAnyResult, host.UnitOfWork.LastPolicy);
         Assert.Equal(["Handling UnlinkOwnPhone", "Handled UnlinkOwnPhone"],
@@ -63,19 +55,17 @@ public sealed class WhatsAppProfilePhoneServiceTests
     }
 
     [Fact]
-    public async Task Unlink_without_a_number_still_releases_the_contact_and_voids_the_links()
+    public async Task Unlink_without_a_number_still_releases_the_contact()
     {
         var host = new WhatsAppUserServiceTestHost();
         var user = host.Accounts.AddUser(email: null);
         host.CurrentUser.UserId = user.Id;
         var contact = AddContact(host, user.Id);
-        var link = AddLink(host, user.Id);
 
         var result = await host.ProfilePhone.UnlinkOwnPhoneAsync(new UnlinkOwnPhoneRequest(null), Ct);
 
         Assert.True(result.IsSuccess);
         Assert.Null(contact.UserId);
-        Assert.NotNull(link.InvalidatedAtUtc);
         Assert.Equal([user.Id], host.Links.LockedAccounts);
         Assert.Equal(1, host.UnitOfWork.Commits);
     }
@@ -86,12 +76,5 @@ public sealed class WhatsAppProfilePhoneServiceTests
         contact.LinkUser(userId);
         host.Contacts.Contacts.Add(contact);
         return contact;
-    }
-
-    private static LoginLink AddLink(WhatsAppUserServiceTestHost host, Guid userId)
-    {
-        var link = LoginLink.Issue(userId, "hash", host.Clock.GetUtcNow().UtcDateTime);
-        host.Links.Links.Add(link);
-        return link;
     }
 }

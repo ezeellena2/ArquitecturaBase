@@ -20,13 +20,11 @@ public sealed class ProfilePhoneServiceTests
         var host = new UserServiceTestHost();
         var user = host.Accounts.AddUser(email: null, phoneNumber: Phone);
         host.CurrentUser.UserId = user.Id;
-        var link = AddLink(host, user.Id);
 
         var result = await host.ProfilePhone.UnlinkOwnPhoneAsync(NoCode, Ct);
 
         Assert.Equal(UserErrors.LastLoginMethod, result.Error);
         Assert.Equal(Phone, (await host.Accounts.FindByIdAsync(user.Id, Ct))!.PhoneNumber);
-        Assert.Null(link.InvalidatedAtUtc);
         Assert.Empty(host.Destinations.LockedDestinations);
         Assert.Equal(CommitPolicy.OnAnyResult, host.UnitOfWork.LastPolicy);
         Assert.Equal("UnlinkOwnPhone failed with " + UserErrors.LastLoginMethodCode,
@@ -48,14 +46,11 @@ public sealed class ProfilePhoneServiceTests
     }
 
     [Fact]
-    public async Task Unlink_locks_the_participants_then_the_account_links_and_voids_only_the_active_links()
+    public async Task Unlink_locks_the_participants_then_the_account()
     {
         var host = new UserServiceTestHost();
         var user = host.Accounts.AddUser("ana@example.com", phoneNumber: Phone);
         host.CurrentUser.UserId = user.Id;
-        var active = AddLink(host, user.Id);
-        var expired = LoginLink.Issue(user.Id, "hash-expired", host.Clock.GetUtcNow().UtcDateTime.AddHours(-1));
-        host.Links.Links.Add(expired);
         var code = host.IssueUnlinkCode(user);
 
         var result = await host.ProfilePhone.UnlinkOwnPhoneAsync(new UnlinkOwnPhoneRequest(code), Ct);
@@ -66,8 +61,6 @@ public sealed class ProfilePhoneServiceTests
         var updated = await host.Accounts.FindByIdAsync(user.Id, Ct);
         Assert.Null(updated!.PhoneNumber);
         Assert.False(updated.PhoneNumberConfirmed);
-        Assert.NotNull(active.InvalidatedAtUtc);
-        Assert.Null(expired.InvalidatedAtUtc);
         Assert.Equal(1, host.UnitOfWork.Transactions);
         Assert.Equal(1, host.UnitOfWork.Commits);
         Assert.Equal(CommitPolicy.OnAnyResult, host.UnitOfWork.LastPolicy);
@@ -77,17 +70,15 @@ public sealed class ProfilePhoneServiceTests
     }
 
     [Fact]
-    public async Task Unlink_without_a_number_still_notifies_the_participants_and_voids_the_links()
+    public async Task Unlink_without_a_number_still_notifies_the_participants()
     {
         var host = new UserServiceTestHost();
         var user = host.Accounts.AddUser(email: null);
         host.CurrentUser.UserId = user.Id;
-        var link = AddLink(host, user.Id);
 
         var result = await host.ProfilePhone.UnlinkOwnPhoneAsync(NoCode, Ct);
 
         Assert.True(result.IsSuccess);
-        Assert.NotNull(link.InvalidatedAtUtc);
         Assert.Equal([user.Id], host.Links.LockedAccounts);
         Assert.Contains("participant-released:" + user.Id, host.PhoneEvents);
         Assert.Equal(1, host.UnitOfWork.Commits);
@@ -131,7 +122,6 @@ public sealed class ProfilePhoneServiceTests
         var host = new UserServiceTestHost();
         var user = host.Accounts.AddUser("ana@example.com", phoneNumber: Phone);
         host.CurrentUser.UserId = user.Id;
-        var link = AddLink(host, user.Id);
 
         var result = await host.ProfilePhone.UnlinkOwnPhoneAsync(NoCode, Ct);
 
@@ -139,7 +129,6 @@ public sealed class ProfilePhoneServiceTests
         Assert.Equal(UserErrors.ConfirmationCodeRequiredCode, error.Code);
         Assert.Equal(["code"], error.Errors.Keys);
         Assert.Equal(Phone, (await host.Accounts.FindByIdAsync(user.Id, Ct))!.PhoneNumber);
-        Assert.Null(link.InvalidatedAtUtc);
         Assert.DoesNotContain("participant-released:" + user.Id, host.PhoneEvents);
     }
 
@@ -223,12 +212,5 @@ public sealed class ProfilePhoneServiceTests
 
         Assert.Contains("code", Assert.IsType<ValidationError>(result.Error).Errors.Keys);
         Assert.Equal(0, host.UnitOfWork.Transactions);
-    }
-
-    private static LoginLink AddLink(UserServiceTestHost host, Guid userId)
-    {
-        var link = LoginLink.Issue(userId, "hash", host.Clock.GetUtcNow().UtcDateTime);
-        host.Links.Links.Add(link);
-        return link;
     }
 }

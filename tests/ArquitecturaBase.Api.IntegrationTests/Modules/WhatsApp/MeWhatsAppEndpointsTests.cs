@@ -359,14 +359,13 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Replacing_an_unverified_number_voids_the_links_already_sent_to_the_chat_of_the_previous_one()
+    public async Task Replacing_an_unverified_number_releases_the_chat_of_the_previous_one()
     {
         using var client = factory.CreateClient();
         var (previousPhone, newPhone) = (TestPhones.Unique(), TestPhones.Unique());
         var user = await CreateAccountAsync(email: TestEmails.Unique("cambia"), phone: previousPhone, phoneConfirmed: false);
 
-        await ArrangeHistoricalContactAsync(client, previousPhone);
-        var pendingLink = await TestLoginLinks.AddPendingAsync(factory, user.Id);
+        var previousChat = await ArrangeHistoricalContactAsync(client, previousPhone);
 
         using var replace = await ConfirmAsync(client, user, newPhone, await RequestCodeAsync(client, user, newPhone));
 
@@ -374,7 +373,7 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
         Assert.Equal(newPhone.Value, (await AccountAsync(user.Id)).PhoneNumber);
 
         // Para el número anterior es lo mismo que desvincularlo: su chat puede no ser más de esta persona.
-        Assert.False(await TestLoginLinks.IsActiveAsync(factory, pendingLink));
+        Assert.Null((await ContactAsync(previousChat)).UserId);
     }
 
     [Fact]
@@ -443,23 +442,22 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Confirming_the_number_the_account_already_has_keeps_the_links_sent_to_its_chat()
+    public async Task Confirming_the_number_the_account_already_has_keeps_its_chat()
     {
         using var client = factory.CreateClient();
         var phone = TestPhones.Unique();
         var user = await CreateAccountAsync(email: TestEmails.Unique("mismo"), phone: phone);
-        await ArrangeHistoricalContactAsync(client, phone);
-        var pendingLink = await TestLoginLinks.AddPendingAsync(factory, user.Id);
+        var chat = await ArrangeHistoricalContactAsync(client, phone);
 
         using var confirm = await ConfirmAsync(client, user, phone, await RequestCodeAsync(client, user, phone));
 
         // El chat es el mismo: no hay número que soltar.
         Assert.Equal(HttpStatusCode.NoContent, confirm.StatusCode);
-        Assert.True(await TestLoginLinks.IsActiveAsync(factory, pendingLink));
+        Assert.Equal(user.Id, (await ContactAsync(chat)).UserId);
     }
 
     [Fact]
-    public async Task Replacing_an_unverified_number_while_inbound_processing_holds_the_previous_chat_waits_for_it_and_voids_pending_links()
+    public async Task Replacing_an_unverified_number_while_inbound_processing_holds_the_previous_chat_waits_for_it()
     {
         using var client = factory.CreateClient();
         var (previousPhone, newPhone) = (TestPhones.Unique(), TestPhones.Unique());
@@ -467,7 +465,6 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
         var bsuid = await ArrangeHistoricalContactAsync(client, previousPhone);
         var code = await RequestCodeAsync(client, user, newPhone);
         var emailCode = await LinkEmailCodeAsync(user, newPhone);
-        var pendingLink = await TestLoginLinks.AddPendingAsync(factory, user.Id);
         var sentBefore = factory.WhatsApp.CountFor(previousPhone);
 
         await SayHelloAsync(client, previousPhone, bsuid);
@@ -479,7 +476,6 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal(sentBefore, factory.WhatsApp.CountFor(previousPhone));
-        Assert.False(await TestLoginLinks.IsActiveAsync(factory, pendingLink));
         Assert.Equal(newPhone.Value, (await AccountAsync(user.Id)).PhoneNumber);
         Assert.Null((await ContactAsync(bsuid)).UserId);
     }
@@ -502,7 +498,6 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
         Assert.Empty(factory.WhatsApp.SentTo(previousPhone));
         Assert.Null((await ContactAsync(bsuid)).UserId);
         Assert.Equal(user.Id, (await ContactAsync(newContact)).UserId);
-        Assert.False(await HasActiveLinkAsync(user.Id));
     }
 
     [Fact]
@@ -512,7 +507,6 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
         var phone = TestPhones.Unique();
         var user = await factory.InTransactionAsync(services => services.GetRequiredService<IUserRepository>().CreateAsync(
             Email.Create(TestEmails.Unique("verifican")).Value, phone, phoneConfirmed: false, displayName: null, "es", Ct));
-        var pendingLink = await TestLoginLinks.AddPendingAsync(factory, user.Id);
         var code = await RequestCodeAsync(client, user, phone);
         var emailCode = await LinkEmailCodeAsync(user, phone);
         var bsuid = MetaWebhook.UniqueBsuid();
@@ -531,8 +525,6 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
         Assert.Equal(phone.Value, account.PhoneNumber);
         Assert.True(account.PhoneNumberConfirmed);
         Assert.Equal(user.Id, (await ContactAsync(bsuid)).UserId);
-
-        Assert.True(await TestLoginLinks.IsActiveAsync(factory, pendingLink));
     }
 
     [Fact]
@@ -729,7 +721,7 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task With_a_verified_email_unlinking_removes_the_number_releases_the_contact_and_voids_pending_links_but_keeps_the_session()
+    public async Task With_a_verified_email_unlinking_removes_the_number_releases_the_contact_but_keeps_the_session()
     {
         using var client = factory.CreateClient();
         var email = TestEmails.Unique("desvincula");
@@ -742,7 +734,6 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
         });
 
         var bsuid = await ArrangeHistoricalContactAsync(client, phone);
-        var pendingLink = await TestLoginLinks.AddPendingAsync(factory, userId);
         Assert.Equal(userId, (await ContactAsync(bsuid)).UserId);
         var previous = factory.EmailSender.CountFor(email);
         using var ask = await client.SendWithTokenAsync(
@@ -761,18 +752,15 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
         Assert.Equal(JsonValueKind.Null, profile.GetProperty("phoneNumber").ValueKind);
         Assert.False(profile.GetProperty("phoneNumberConfirmed").GetBoolean());
         Assert.Null((await ContactAsync(bsuid)).UserId);
-
-        Assert.False(await TestLoginLinks.IsActiveAsync(factory, pendingLink));
     }
 
     [Fact]
-    public async Task Unlinking_while_inbound_processing_holds_the_same_chat_waits_for_it_and_voids_pending_links()
+    public async Task Unlinking_while_inbound_processing_holds_the_same_chat_waits_for_it()
     {
         using var client = factory.CreateClient();
         var phone = TestPhones.Unique();
         var user = await CreateAccountAsync(email: TestEmails.Unique("cruza"), phone: phone);
         var bsuid = await ArrangeHistoricalContactAsync(client, phone);
-        var pendingLink = await TestLoginLinks.AddPendingAsync(factory, user.Id);
         var sentBefore = factory.WhatsApp.CountFor(phone);
 
         await SayHelloAsync(client, phone, bsuid);
@@ -784,7 +772,6 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal(sentBefore, factory.WhatsApp.CountFor(phone));
-        Assert.False(await TestLoginLinks.IsActiveAsync(factory, pendingLink));
         Assert.Null((await AccountAsync(user.Id)).PhoneNumber);
         Assert.Null((await ContactAsync(bsuid)).UserId);
     }
@@ -801,7 +788,6 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
         {
             await services.GetRequiredService<IUserRepository>().SetPhoneAsync(user.Id, phone, confirmed: false, Ct);
         });
-        var pendingLink = await TestLoginLinks.AddPendingAsync(factory, user.Id);
         var sentBefore = factory.WhatsApp.CountFor(phone);
 
         await SayHelloAsync(client, phone, bsuid);
@@ -813,7 +799,6 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal(sentBefore, factory.WhatsApp.CountFor(phone));
-        Assert.False(await TestLoginLinks.IsActiveAsync(factory, pendingLink));
         Assert.Null((await AccountAsync(user.Id)).PhoneNumber);
         Assert.Null((await ContactAsync(bsuid)).UserId);
     }
@@ -833,7 +818,6 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
         Assert.Null((await AccountAsync(user.Id)).PhoneNumber);
         Assert.Empty(factory.WhatsApp.SentTo(phone));
         Assert.Null((await ContactAsync(bsuid)).UserId);
-        Assert.False(await HasActiveLinkAsync(user.Id));
     }
 
     [Fact]
@@ -854,18 +838,16 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
         Assert.Null((await AccountAsync(user.Id)).PhoneNumber);
         Assert.Null((await ContactAsync(linked)).UserId);
         Assert.Null((await ContactAsync(newcomer)).UserId);
-        Assert.False(await HasActiveLinkAsync(user.Id));
     }
 
     [Fact]
-    public async Task Unlinking_without_a_number_still_releases_a_chat_left_linked_and_voids_its_links()
+    public async Task Unlinking_without_a_number_still_releases_a_chat_left_linked()
     {
         // todavía sirve.
         using var client = factory.CreateClient();
         var phone = TestPhones.Unique();
         var user = await CreateAccountAsync(email: TestEmails.Unique("residuo"), phone: phone);
         var bsuid = await ArrangeHistoricalContactAsync(client, phone);
-        var pendingLink = await TestLoginLinks.AddPendingAsync(factory, user.Id);
         await factory.InTransactionAsync(async services =>
         {
             await services.GetRequiredService<IUserRepository>().RemovePhoneAsync(user.Id, Ct);
@@ -876,7 +858,6 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
         // Desvincular también lo limpia: si no, la persona no tendría cómo cortar ese chat.
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Null((await ContactAsync(bsuid)).UserId);
-        Assert.False(await TestLoginLinks.IsActiveAsync(factory, pendingLink));
     }
 
     /// <summary>
@@ -1239,19 +1220,6 @@ public sealed class MeWhatsAppEndpointsTests(ApiFactory factory)
         await hold.Taken.WaitAsync(TimeSpan.FromSeconds(30), Ct);
 
         return bot;
-    }
-
-    /// <summary>Si la cuenta tiene un enlace de ingreso que todavía sirve.</summary>
-    private Task<bool> HasActiveLinkAsync(Guid userId)
-    {
-        var nowUtc = factory.Clock.GetUtcNow().UtcDateTime;
-
-        return factory.ExecuteDbContextAsync(db => db.LoginLinks.AnyAsync(
-            link => link.UserId == userId
-                && link.ConsumedAtUtc == null
-                && link.InvalidatedAtUtc == null
-                && link.ExpiresAtUtc > nowUtc,
-            Ct));
     }
 
     /// <summary>El primer mensaje de validación de <paramref name="field"/> en un 400.</summary>

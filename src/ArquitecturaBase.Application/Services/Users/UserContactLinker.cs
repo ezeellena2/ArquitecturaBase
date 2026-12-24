@@ -104,7 +104,7 @@ internal sealed class UserContactLinker(
 
     /// <summary>
     /// Los locks de la edición: los destinos (<see cref="LockDestinationsAsync"/>), con número los de los participantes y
-    /// después los enlaces de la cuenta (<see cref="PhoneNumberLinker.LockAsync"/>), y al final la fila de la cuenta
+    /// después el de la cuenta (<see cref="PhoneNumberLinker.LockAsync"/>), y al final la fila de la cuenta
     /// (<see cref="IUserRepository.LockAsync"/>): el mismo orden del bot y del perfil. Devuelve la cuenta leída bajo todos
     /// ellos, o null si no existe: dos ediciones, el perfil, la activación o el borrado pasan de a uno, y la revisión se
     /// compara con lo que confirmó el anterior (N2).
@@ -195,8 +195,7 @@ internal sealed class UserContactLinker(
 
     /// <summary>
     /// Guarda sin verificar el correo y el número nuevos (null es que no cambia). Con número nuevo, avisa a los
-    /// participantes que la cuenta soltó el anterior (con WhatsApp, se suelta su contacto) e invalida los enlaces que el
-    /// bot pudo haber mandado al chat de ese número.
+    /// participantes que la cuenta soltó el anterior (con WhatsApp, se suelta su contacto).
     /// </summary>
     public async Task<Result> ChangeAsync(
         Guid userId, Email? email, PhoneNumber? phone, CancellationToken cancellationToken)
@@ -225,7 +224,6 @@ internal sealed class UserContactLinker(
             }
 
             await phoneLinker.ReleasePhoneAsync(userId, cancellationToken);
-            await phoneLinker.VoidPendingLinksAsync(userId, cancellationToken);
         }
 
         return Result.Success();
@@ -255,14 +253,14 @@ internal sealed class UserContactLinker(
     /// lo de la persona nueva. En este orden, dentro del límite del alta:
     /// <list type="number">
     /// <item>después de los locks de los destinos, los de los participantes del número (los de la cuenta y, con número
-    /// en el alta, los de ese número) y el de los enlaces de la cuenta (<see cref="PhoneNumberLinker.LockAsync"/>): el
+    /// en el alta, los de ese número) y el de la cuenta (<see cref="PhoneNumberLinker.LockAsync"/>): el
     /// mismo orden que la edición, y el lock que pide <see cref="AccountAccessRevoker"/>;</item>
     /// <item>el borrado, el nombre, el estado, el idioma y la zona horaria con los que nace una cuenta, y sin logins
     /// externos (<see cref="IUserRepository.RestoreAsync"/>: el alta nunca trae uno);</item>
     /// <item>el correo del alta, o ninguno;</item>
     /// <item>el número del alta, o ninguno: si la cuenta tenía otro, sus participantes lo sueltan, como al
     /// reemplazarlo o desvincularlo;</item>
-    /// <item>los enlaces de ingreso, el security stamp, las autorizaciones y los tokens
+    /// <item>el security stamp, las autorizaciones y los tokens
     /// (<see cref="AccountAccessRevoker"/>): el borrado ya los cortó, pero uno que se haya salvado (un refresh token dura
     /// 30 días, y la renovación sólo mira que la cuenta esté activa) volvería a valer.</item>
     /// </list>

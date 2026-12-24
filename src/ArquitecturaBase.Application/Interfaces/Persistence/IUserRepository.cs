@@ -110,7 +110,7 @@ public interface IUserRepository
     /// <summary>
     /// Le pone el número a la cuenta, verificado o no. Solo escribe el dato: no renueva el security stamp, que le cortaría
     /// la cookie a quien vincula su propio número desde el perfil. Si hay que cortar el acceso, lo decide quien llama con
-    /// <c>AccountAccessRevoker</c>, que además de cerrar las sesiones invalida los enlaces pendientes. El número tiene
+    /// <c>AccountAccessRevoker</c>, que cierra las sesiones. El número tiene
     /// índice único: quien llama se fija antes con <see cref="IUserReader.FindByPhoneAsync"/> e
     /// <see cref="IUserReader.ExistsDeletedByPhoneAsync"/>. Si igual choca, porque otra cuenta lo guardó entre esa búsqueda y
     /// este guardado, lanza <see cref="UniqueConstraintViolationException"/> y la cuenta queda como estaba: la

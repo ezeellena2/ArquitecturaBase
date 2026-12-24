@@ -11,7 +11,7 @@ namespace ArquitecturaBase.Application.Interfaces.Services;
 public interface IIdentityRetentionService
 {
     /// <summary>
-    /// Un lote de cada paso: borra los códigos, los enlaces y las invitaciones viejas y deja sin la IP ni el navegador (y,
+    /// Un lote de cada paso: borra los códigos y las invitaciones viejas y deja sin la IP ni el navegador (y,
     /// si fallaron, sin lo que la persona escribió) los ingresos viejos. True si algún paso llenó el lote: puede haber más.
     /// </summary>
     Task<Result<bool>> PurgeBatchAsync(CancellationToken cancellationToken);

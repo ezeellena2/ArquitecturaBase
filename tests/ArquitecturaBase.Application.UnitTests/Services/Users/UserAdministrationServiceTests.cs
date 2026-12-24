@@ -3,7 +3,6 @@ using ArquitecturaBase.Application.Models.Identity;
 using ArquitecturaBase.Application.Models.Users;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Channels;
-using ArquitecturaBase.Domain.Authentication;
 using ArquitecturaBase.Domain.Authorization;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.Users;
@@ -226,23 +225,17 @@ public sealed class UserAdministrationServiceTests
     [Fact]
     public async Task Create_restoring_cuts_again_every_access_the_account_had_after_taking_its_locks()
     {
-        // Una sesión o un enlace que se salvó del corte del borrado (un refresh token dura 30 días) no vuelve a valer al
-        // restaurar: se corta todo otra vez, con el lock de los enlaces de la cuenta ya tomado.
+        // Una sesión que se salvó del corte del borrado (un refresh token dura 30 días) no vuelve a valer al
+        // restaurar: se corta todo otra vez, con el lock de la cuenta ya tomado.
         var host = new UserServiceTestHost();
         var deleted = host.Accounts.AddUser("diego@example.com", phoneNumber: "+5493515550101");
         await host.Accounts.ArrangeAsync(accounts => accounts.DeleteAsync(deleted.Id, Ct));
-        var now = host.Clock.GetUtcNow().UtcDateTime;
-        var expired = LoginLink.Issue(deleted.Id, "hash-expired", now.AddHours(-1));
-        var active = LoginLink.Issue(deleted.Id, "hash-active", now.AddMinutes(-1));
-        host.Links.Links.AddRange([expired, active]);
 
         var result = await host.Administration.CreateUserAsync(
             new CreateUserRequest(null, "Nora", null, new PhoneNumberInput("AR", deleted.PhoneNumber)), Ct);
 
         Assert.True(result.Value.Restored);
         Assert.Equal([deleted.Id], host.SignIn.RevokedUsers);
-        Assert.Equal(now, expired.InvalidatedAtUtc);
-        Assert.Equal(now, active.InvalidatedAtUtc);
         Assert.Equal([deleted.Id], host.Links.LockedAccounts);
         Assert.Equal(1, host.UnitOfWork.Commits);
     }
@@ -649,13 +642,11 @@ public sealed class UserAdministrationServiceTests
     }
 
     [Fact]
-    public async Task Update_replacing_phone_invalidates_pending_link_after_the_participants_release_the_previous_one()
+    public async Task Update_replacing_phone_makes_the_participants_release_the_previous_one()
     {
         var host = new UserServiceTestHost();
         var user = host.Accounts.AddUser("ana@example.com", phoneNumber: "+5493515550101");
         host.Accounts.SetRoles(user.Id, SystemRoles.User);
-        var link = LoginLink.Issue(user.Id, "hash", host.Clock.GetUtcNow().UtcDateTime);
-        host.Links.Links.Add(link);
 
         var result = await host.Administration.UpdateUserAsync(new UpdateUserRequest(user.Id, "Ana", [SystemRoles.User], 1,
             Phone: new PhoneNumberInput("AR", "+5493515550202")), Ct);
@@ -663,7 +654,6 @@ public sealed class UserAdministrationServiceTests
         Assert.True(result.IsSuccess);
         Assert.Equal("+5493515550202", Assert.Single(host.Accounts.Users).PhoneNumber);
         Assert.False(Assert.Single(host.Accounts.Users).PhoneNumberConfirmed);
-        Assert.NotNull(link.InvalidatedAtUtc);
         Assert.Equal(1, host.UnitOfWork.Commits);
         Assert.Equal(
             ["participant-lock:" + user.Id, "login-link:" + user.Id, "participant-released:" + user.Id], host.PhoneEvents);

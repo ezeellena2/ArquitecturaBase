@@ -27,7 +27,7 @@ internal sealed partial class IdentityRetentionService(
     public async Task<Result<bool>> PurgeBatchAsync(CancellationToken cancellationToken)
     {
         var run = options.Value;
-        var (codes, links, invitations, audits) = (0, 0, 0, 0);
+        var (codes, invitations, audits) = (0, 0, 0);
 
         var result = await unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
@@ -42,7 +42,6 @@ internal sealed partial class IdentityRetentionService(
             var cutoffs = IdentityRetentionPolicy.CutoffsAt(timeProvider.GetUtcNow().UtcDateTime, periods, run);
 
             codes = await retention.RemoveLoginCodesAsync(cutoffs.LoginCodesBeforeUtc, run.BatchSize, ct);
-            links = await retention.RemoveLoginLinksAsync(cutoffs.LoginCodesBeforeUtc, run.BatchSize, ct);
             invitations = await retention.RemoveUserInvitationsAsync(cutoffs.InvitationsBeforeUtc, run.BatchSize, ct);
 
             var withRequestInfo = await retention.ListLoginAuditsWithRequestInfoAsync(
@@ -50,11 +49,11 @@ internal sealed partial class IdentityRetentionService(
             foreach (var audit in withRequestInfo) audit.ForgetRequestInfo();
             audits = withRequestInfo.Count;
 
-            return Result.Success(Math.Max(Math.Max(codes, links), Math.Max(invitations, audits)) >= run.BatchSize);
+            return Result.Success(Math.Max(codes, Math.Max(invitations, audits)) >= run.BatchSize);
         }, CommitPolicy.OnSuccess, cancellationToken);
 
         // Después del commit: el log dice lo que quedó guardado. Cuántas filas, nunca cuáles.
-        if (result.IsSuccess && codes + links + invitations + audits > 0) LogPurged(logger, codes, links, invitations, audits);
+        if (result.IsSuccess && codes + invitations + audits > 0) LogPurged(logger, codes, invitations, audits);
 
         return result;
     }
@@ -83,8 +82,8 @@ internal sealed partial class IdentityRetentionService(
         return result;
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Identity retention removed {LoginCodes} login codes, {LoginLinks} login links and {Invitations} invitations, and cleared the request info of {LoginAudits} sign-ins")]
-    private static partial void LogPurged(ILogger logger, int loginCodes, int loginLinks, int invitations, int loginAudits);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Identity retention removed {LoginCodes} login codes and {Invitations} invitations, and cleared the request info of {LoginAudits} sign-ins")]
+    private static partial void LogPurged(ILogger logger, int loginCodes, int invitations, int loginAudits);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Identity retention pruned {Tokens} OpenIddict tokens and {Authorizations} authorizations")]
     private static partial void LogPruned(ILogger logger, long tokens, long authorizations);

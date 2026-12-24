@@ -1,34 +1,24 @@
 using ArquitecturaBase.Application.Services.Users;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
-using ArquitecturaBase.Domain.Authentication;
-using Microsoft.Extensions.Time.Testing;
 
 namespace ArquitecturaBase.Application.UnitTests.Services.Users;
 
 public sealed class AccountAccessRevokerTests
 {
-    private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 9, 26, 12, 0, 0, TimeSpan.Zero));
-    private readonly InMemoryLoginLinkRepository _links = new();
-    private readonly FakeSignInService _signIn = new();
-
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private DateTime Now => _clock.GetUtcNow().UtcDateTime;
-
     [Fact]
-    public async Task Invalidates_every_pending_link_of_the_account_including_expired_ones_and_revokes_the_sessions()
+    public async Task Locks_the_account_and_revokes_its_sessions()
     {
+        var locks = new InMemoryLoginLinkRepository();
+        var signIn = new FakeSignInService();
+        var revoker = new AccountAccessRevoker(locks, signIn);
         var userId = Guid.CreateVersion7();
-        var expired = LoginLink.Issue(userId, "hash-expired", Now.AddHours(-1));
-        var active = LoginLink.Issue(userId, "hash-active", Now.AddMinutes(-1));
-        var ofAnotherAccount = LoginLink.Issue(Guid.CreateVersion7(), "hash-other", Now.AddMinutes(-1));
-        _links.Links.AddRange([expired, active, ofAnotherAccount]);
 
-        await new AccountAccessRevoker(_links, _signIn, _clock).RevokeAsync(userId, Ct);
+        await revoker.LockAsync(userId, Ct);
+        await revoker.RevokeAsync(userId, Ct);
 
-        Assert.Equal(Now, expired.InvalidatedAtUtc);
-        Assert.Equal(Now, active.InvalidatedAtUtc);
-        Assert.Null(ofAnotherAccount.InvalidatedAtUtc);
-        Assert.Equal([userId], _signIn.RevokedUsers);
+        Assert.Equal([userId], locks.LockedAccounts);
+        Assert.Equal([userId], signIn.RevokedUsers);
     }
 }

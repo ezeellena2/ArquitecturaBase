@@ -47,8 +47,7 @@ internal sealed class SignInService(
     public async Task RevokeSessionsAsync(Guid userId, CancellationToken cancellationToken)
     {
         // El stamp y las dos revocaciones tienen que ir juntos. Las revocaciones de OpenIddict son UPDATE inmediatos, y
-        // sin la transacción del caso de uso se confirmarían sueltas. Los enlaces pendientes los invalida
-        // AccountAccessRevoker, que es quien llama.
+        // sin la transacción del caso de uso se confirmarían sueltas.
         dbContext.RequireTransaction();
         var user = await userManager.RequireUserAsync(userId, cancellationToken);
 

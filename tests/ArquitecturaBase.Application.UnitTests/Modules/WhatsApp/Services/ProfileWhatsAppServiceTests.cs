@@ -337,10 +337,10 @@ public sealed class ProfileWhatsAppServiceTests
     }
 
     [Theory]
-    [InlineData("+5493517654321", true)]
-    [InlineData(Phone, false)]
-    [InlineData(null, false)]
-    public async Task Confirm_voids_the_pending_links_only_when_the_number_changes(string? previous, bool voided)
+    [InlineData("+5493517654321")]
+    [InlineData(Phone)]
+    [InlineData(null)]
+    public async Task Confirm_leaves_the_new_number_over_none_the_same_or_an_unverified_one(string? previous)
     {
         // Un número distinto sólo se reemplaza sin verificar (lo cargó un administrador): uno verificado no se reemplaza
         // desde el perfil.
@@ -352,13 +352,11 @@ public sealed class ProfileWhatsAppServiceTests
                 accounts.SetPhoneAsync(user.Id, PhoneNumber.Create(previous).Value, confirmed: false, Ct));
         }
 
-        var link = fixture.AddLink(user.Id);
         fixture.Issue(user.Id);
 
         var result = await fixture.Service(user.Id).ConfirmPhoneLinkAsync(new ConfirmPhoneLinkRequest(Phone, Code), Ct);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(voided, link.InvalidatedAtUtc is not null);
         Assert.Equal(Phone, (await fixture.Accounts.FindByIdAsync(user.Id, Ct))!.PhoneNumber);
     }
 
@@ -455,8 +453,7 @@ public sealed class ProfileWhatsAppServiceTests
                 Repository ?? Accounts,
                 new DestinationCodeVerifier(codes, hasher, Clock),
                 [new WhatsAppPhoneLinkParticipant(linker)],
-                Links,
-                Clock);
+                Links);
 
             return new ProfileWhatsAppService(
                 currentUser, Accounts, issuer, phoneLinker, Validator(), UnitOfWork,
@@ -502,12 +499,6 @@ public sealed class ProfileWhatsAppServiceTests
             return contact;
         }
 
-        public LoginLink AddLink(Guid userId)
-        {
-            var link = LoginLink.Issue(userId, "hash-" + Links.Links.Count, Clock.GetUtcNow().UtcDateTime);
-            Links.Links.Add(link);
-            return link;
-        }
     }
 
     /// <summary>Anota el lock de cada destino en el mismo registro que los contactos y los enlaces, para ver el orden.</summary>

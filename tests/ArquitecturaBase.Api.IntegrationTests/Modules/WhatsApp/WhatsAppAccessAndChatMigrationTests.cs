@@ -1,6 +1,5 @@
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
-using ArquitecturaBase.Domain.Authentication;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -44,8 +43,6 @@ public sealed class WhatsAppAccessAndChatMigrationTests(ApiFactory factory)
                 """, Ct);
             // Seed legacy rows before the upgrade, then use the current EF model only after all additive migrations ran.
             await db.Database.MigrateAsync(Ct);
-            var pendingLink = LoginLink.Issue(user, new string('A', 64), now);
-            db.Add(pendingLink);
             var read = WhatsAppReadState.Create(actor, bot);
             read.Advance(1);
             db.Add(read);
@@ -87,11 +84,6 @@ public sealed class WhatsAppAccessAndChatMigrationTests(ApiFactory factory)
             Assert.Equal(WhatsAppMessagePurpose.Unclassified, legacy.Purpose);
             Assert.Null(legacy.Body);
             Assert.Equal(WhatsAppMessageStatus.Delivered, legacy.Status);
-            var preservedLink = await db.LoginLinks.SingleAsync(Ct);
-            Assert.Equal(pendingLink.Id, preservedLink.Id);
-            Assert.Equal(pendingLink.TokenHash, preservedLink.TokenHash);
-            Assert.Equal(pendingLink.ExpiresAtUtc, preservedLink.ExpiresAtUtc);
-            Assert.True(preservedLink.IsActive(now));
             Assert.Equal(1, (await db.Set<WhatsAppReadState>().SingleAsync(Ct)).LastReadSequence);
             Assert.Equal(WhatsAppMessageStatus.Delivered, (await db.Set<WhatsAppDeliveryReceipt>().SingleAsync(Ct)).Status);
             var operations = await db.Set<WhatsAppOutgoingMessage>().ToListAsync(Ct);

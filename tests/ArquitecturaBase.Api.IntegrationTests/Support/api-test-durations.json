@@ -411,7 +411,6 @@
   "Persistence.FieldPaletteMigrationTests": 28,
   "Persistence.IdentityModelTests": 0,
   "Persistence.LoginCodeRepositoryTests": 0,
-  "Persistence.LoginLinkRepositoryTests": 0,
   "Persistence.MigrationsTests": 12,
   "Persistence.PersonalDataRetentionTests": 0,
   "Persistence.QueryableExtensionsTests": 0,

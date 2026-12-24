@@ -7,6 +7,7 @@ using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Identity;
 using ArquitecturaBase.Domain.Authentication;
+using ArquitecturaBase.Domain.Files;
 using ArquitecturaBase.Domain.Authorization;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Domain.ValueObjects;
@@ -358,11 +359,11 @@ public sealed class UnitOfWorkTransactionTests(ApiFactory factory)
     [Fact]
     public async Task A_unique_violation_in_the_final_flush_is_translated_after_rolling_back()
     {
-        var tokenHash = "uow-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
+        var storageKey = "uow-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
         await factory.ExecuteScopeAsync(async services =>
         {
             var context = services.GetRequiredService<ApplicationDbContext>();
-            context.LoginLinks.Add(Link(tokenHash));
+            context.Set<StoredFile>().Add(File(storageKey));
 
             return await context.SaveChangesAsync(Ct);
         });
@@ -374,12 +375,12 @@ public sealed class UnitOfWorkTransactionTests(ApiFactory factory)
         var exception = await Assert.ThrowsAsync<UniqueConstraintViolationException>(() =>
             unitOfWork.ExecuteInTransactionAsync(_ =>
             {
-                db.LoginLinks.Add(Link(tokenHash));
+                db.Set<StoredFile>().Add(File(storageKey));
 
                 return Task.FromResult(Result.Success());
             }, CommitPolicy.OnSuccess, Ct));
 
-        Assert.Equal("IX_LoginLinks_TokenHash", exception.ConstraintName);
+        Assert.Equal("IX_StoredFiles_StorageKey", exception.ConstraintName);
         Assert.IsAssignableFrom<DbUpdateException>(exception.InnerException);
         Assert.Null(db.Database.CurrentTransaction);
         Assert.Empty(db.ChangeTracker.Entries());
@@ -625,8 +626,8 @@ public sealed class UnitOfWorkTransactionTests(ApiFactory factory)
 
     private static string WidgetName() => "uow-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture)[..12];
 
-    private LoginLink Link(string tokenHash) =>
-        LoginLink.Issue(Guid.CreateVersion7(), tokenHash, factory.Clock.GetUtcNow().UtcDateTime);
+    private static StoredFile File(string storageKey) =>
+        StoredFile.Create(Guid.CreateVersion7(), "file.txt", "text/plain", 1, new string('a', 64), storageKey, thumbnailKey: null);
 
     private Task<UserAccount> CreateAccountAsync(string? email = null) =>
         factory.InTransactionAsync(services => services.GetRequiredService<IUserRepository>().CreateAsync(

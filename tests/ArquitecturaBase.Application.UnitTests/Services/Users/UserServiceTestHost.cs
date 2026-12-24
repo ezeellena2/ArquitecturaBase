@@ -113,8 +113,7 @@ internal class UserServiceTestHost
             Accounts,
             new DestinationCodeVerifier(Destinations, new FakeLoginCodeHasher(), Clock),
             [Participant, .. moduleParticipants],
-            Links,
-            Clock);
+            Links);
         var guard = new UserGuard(
             CurrentUser,
             Accounts,
@@ -136,7 +135,7 @@ internal class UserServiceTestHost
         var invitationIssuer = new UserInvitationIssuer(
             Invitations, Accounts, invitationChannels, CurrentUser, EmailQuotaGuards.For(Destinations, Clock, Invitations), Clock);
         var changes = new AdministrativeChangeRecorder(Changes, CurrentUser, Clock);
-        var revoker = new AccountAccessRevoker(Links, SignIn, Clock);
+        var revoker = new AccountAccessRevoker(Links, SignIn);
         var contacts = new UserContactLinker(
             Accounts,
             Accounts,

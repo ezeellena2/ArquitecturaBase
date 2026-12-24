@@ -16,8 +16,8 @@ public sealed class IdentityRetentionOptions
     public int SessionDaysAfterExpiry { get; init; } = 14;
 
     /// <summary>
-    /// Cuántas filas de cada tabla borra o limpia un lote, cada uno en su transacción. Como mucho mil: los enlaces del lote
-    /// toman un lock por cuenta, y la tabla de locks de PostgreSQL es chica (64 por conexión).
+    /// Cuántas filas de cada tabla borra o limpia un lote, cada uno en su transacción. Como mucho mil: el lote se carga
+    /// en memoria.
     /// </summary>
     [Range(1, 1000, ErrorMessage = "IdentityRetention:BatchSize must be between {1} and {2}.")]
     public int BatchSize { get; init; } = 500;
