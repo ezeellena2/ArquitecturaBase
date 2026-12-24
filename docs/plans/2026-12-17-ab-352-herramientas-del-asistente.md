@@ -447,6 +447,9 @@ crean 0 tablas, 0 tareas de fondo, 0 variables de entorno y 0 pantallas; como c�
 cambia ninguna respuesta: es el commit donde termina la tarea 1A, y sale sola. La segunda lleva el resto (1B, 2, 3 y 4). Ningún commit
 de la 1B en adelante se sube antes de que la primera esté publicada en todas las instalaciones.
 
+**Dos tareas a la vez** (el titular, 2026-12-24): una en el back y otra en el front, con las reglas del skill. La 4 empieza apenas el
+titular elija su tablero, aunque el back siga con otra. Sus commits tampoco se suben antes de la primera publicación.
+
 - [ ] **1A. Leer lo nuevo** (back, **riesgo**, primera publicación).
   - Cuando un mensaje llega a esta versión, entonces se ofrecen las mismas capacidades, con las mismas instrucciones, y se contesta igual
     que en `694d0c6a0`.
@@ -474,7 +477,8 @@ de la 1B en adelante se sube antes de que la primera esté publicada en todas la
 - [ ] **3. Casos de calificación** (back, `harnesses/assistant-qualification`).
   - Cuando corre `--self-test`, entonces los cuatro `agent-unknown-*` y los dos `agent-off-topic-*` esperan una respuesta.
   - Cuando corre `--self-test`, entonces también están una pregunta del negocio sin caso y el pedido de una persona sin caso.
-- [ ] **4. Textos de la pantalla Asistente** (front). Antes, el titular elige el tablero del «no sé» en Probar.
+- [ ] **4. Textos de la pantalla Asistente** (front). Antes, el titular elige el tablero del «no sé» en Probar: NS1, en la página
+  «Probar» del lienzo [Asistente · ordenar los casos](https://claude.ai/artifact/2fc81XvqQ9sw6eYxhsvyNu).
   - Cuando se abre la ayuda de Casos y la de Límites, entonces ya no dicen «no responde» ni «si no sabe, deriva».
   - Cuando el motivo es el pedido de una persona, entonces se lee «Pidió hablar con una persona»; `unknown` se conserva para el historial.
 
