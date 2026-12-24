@@ -92,7 +92,7 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
 
     /// <summary>AB-437: whether the turn goes with the saved agent, which its context preloads (Casos del asistente).</summary>
     public static bool WithSavedAgent(AssistantChannelContext context) =>
-        context.PreloadedCapabilities?.Contains(new(WhatsAppAssistantAgentCapabilitySource.AgentId, 1)) == true;
+        context.PreloadedCapabilities?.Any(WhatsAppAssistantAgentCapabilitySource.IsAgent) == true;
 
     /// <summary>The documents' candidates and proposal (task 9 of the documents): what loads a read document into a form.</summary>
     public static readonly AssistantCapabilityReference[] DocumentCapabilities = [new("forms.documents.candidates", 1), new("forms.documents.propose-entry", 1)];

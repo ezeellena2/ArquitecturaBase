@@ -86,6 +86,7 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
     [InlineData(2, 1, "cannotHelp")]
     [InlineData(2, 1, "greeting")]
     [InlineData(1, 2, "noReply")]
+    [InlineData(2, 1, "draft")]
     public async Task A_whatsapp_reply_sealed_by_either_copy_is_run_closed_and_read_by_the_other(int sealedVersion, int offeredVersion, string kind)
     {
         var provider = new ReplyProvider(kind);
@@ -100,7 +101,7 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
         var now = factory.Clock.GetUtcNow().UtcDateTime;
         AssistantChannelContext Context(int version) => new("whatsapp-assistant", actor, actor, "es", "UTC", new([], []),
             [new("whatsapp.reply", version), new("whatsapp.draft-reply", version)], [new("assistant_proposal", 2)])
-            { InteractionMode = AssistantInteractionMode.Assistant, PreloadedCapabilities = [new("whatsapp.agent", 1)] };
+            { InteractionMode = AssistantInteractionMode.Assistant, PreloadedCapabilities = [new("whatsapp.agent", version)] };
         var request = new AssistantOperationRequest(Guid.NewGuid(), Context(sealedVersion), "¿Quién ganó el partido?", now.AddMinutes(-1), now.AddHours(1));
 
         var accepted = await scenario.ScopeAsync(services => services.GetRequiredService<IAssistantOperations>().SubmitAsync(request, Ct));
@@ -112,11 +113,17 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
         Assert.True(read.IsSuccess, read.IsFailure ? read.Error.Code : null);
         Assert.Equal(("completed", (string?)null), (read.Value.State, read.Value.FailureCode));
         var proposal = Assert.Single(read.Value.Proposals);
-        Assert.Equal(new AssistantCapabilityReference("whatsapp.reply", sealedVersion), proposal.Capability);
-        Assert.Equal(kind, JsonSerializer.SerializeToElement(proposal.Payload, proposal.Payload.GetType(), JsonSerializerOptions.Web).GetProperty("kind").GetString());
+        var draft = kind == "draft";
+        Assert.Equal(new AssistantCapabilityReference(draft ? "whatsapp.draft-reply" : "whatsapp.reply", sealedVersion), proposal.Capability);
+        var payload = JsonSerializer.SerializeToElement(proposal.Payload, proposal.Payload.GetType(), JsonSerializerOptions.Web);
+        Assert.Equal((draft ? DraftedText : kind, "fallback"), (payload.GetProperty(draft ? "text" : "kind").GetString(), payload.GetProperty("caseSource").GetString()));
+        // And the instructions of the agent it sealed: the first one leaves without a reply what no case covers.
+        Assert.Equal(sealedVersion == 1, provider.Preloaded!.Contains("anything else gets noReply", StringComparison.Ordinal));
         // The model got the tools of the version its turn sealed: only the second one knows these kinds.
         Assert.Equal(sealedVersion == 2, provider.OfferedSchema!.Contains("cannotHelp", StringComparison.Ordinal));
     }
+
+    private const string DraftedText = "No sé quién ganó el partido. Te puedo pasar con una persona.";
 
     private static object Agent() => new
     {
@@ -133,12 +140,20 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
     private sealed class ReplyProvider(string kind) : ILlmConversationClient
     {
         public string? OfferedSchema { get; private set; }
+        public string? Preloaded { get; private set; }
 
         public Task<Result<LlmConversationResponse>> SendAsync(LlmConversationRequest request, CancellationToken cancellationToken)
         {
             if (OfferedSchema is null)
             {
                 OfferedSchema = Assert.Single(request.Tools, tool => tool.Name == "whatsapp.reply").ParametersJson;
+                Preloaded = request.Messages[0].Text;
+                if (kind == "draft")
+                {
+                    var draft = JsonSerializer.Serialize(new { caseSource = "fallback", caseId = (Guid?)null, text = DraftedText, reason = "Ningún caso encaja.", usedFactIds = Array.Empty<string>() });
+                    return Task.FromResult<Result<LlmConversationResponse>>(new LlmConversationResponse("tools", [new("draft", "whatsapp.draft-reply", draft)], "opaque", new(10, 2)));
+                }
+
                 var reply = JsonSerializer.Serialize(new { caseSource = "fallback", caseId = (Guid?)null, kind, handoffReason = (string?)null, reason = "Ningún caso encaja." });
                 return Task.FromResult<Result<LlmConversationResponse>>(new LlmConversationResponse("tools", [new("reply", "whatsapp.reply", reply)], "opaque", new(10, 2)));
             }

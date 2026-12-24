@@ -10,7 +10,7 @@ using ArquitecturaBase.Domain.Modules.WhatsApp;
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
 /// <summary>
-/// I4 (AB-352): this version reads whatsapp.reply@2 and whatsapp.draft-reply@2 and offers neither. What each channel offers, and every
+/// I4 (AB-352): this version reads whatsapp.agent@2, whatsapp.reply@2 and whatsapp.draft-reply@2 and offers none. What each channel offers, and every
 /// word the model reads of it, is what it was before; the next deployment offers the new ones and changes these values on purpose.
 /// </summary>
 public sealed class WhatsAppAssistantOfferTests
@@ -53,10 +53,23 @@ public sealed class WhatsAppAssistantOfferTests
     public void What_the_model_reads_of_each_offered_capability_did_not_change(string id, string fingerprint)
     {
         // Taken from commit 694d0c6a0, before the new versions were registered.
-        var definition = Assert.Single(new WhatsAppAssistantAgentCapabilitySource(null!, null!, null!, null!, null!).Definitions,
-            item => item.Id == id && item.Version == 1);
+        Assert.Equal(fingerprint, Fingerprint(id, 1));
+    }
 
-        Assert.Equal(fingerprint, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(definition, JsonSerializerOptions.Web))))[..16]);
+    // While both deployments live together, each copy tells the model its own text of the version a turn sealed: a change here has to
+    // work next to the copies that still have the other text.
+    [Theory]
+    [InlineData(WhatsAppAssistantAgentCapabilitySource.AgentId, "1ADDAFDC8C7C6323")]
+    [InlineData(WhatsAppAssistantAgentCapabilitySource.ReplyId, "D47E7233AA577C14")]
+    [InlineData(WhatsAppAssistantAgentCapabilitySource.DraftId, "17F44A3348C158DD")]
+    public void What_the_model_reads_of_each_second_version_changes_only_on_purpose(string id, string fingerprint) =>
+        Assert.Equal(fingerprint, Fingerprint(id, 2));
+
+    private static string Fingerprint(string id, int version)
+    {
+        var definition = Assert.Single(new WhatsAppAssistantAgentCapabilitySource(null!, null!, null!, null!, null!).Definitions,
+            item => item.Id == id && item.Version == version);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(definition, JsonSerializerOptions.Web))))[..16];
     }
 
     private static WhatsAppAssistantAgentTestPolicy TestPolicy(WhatsAppAssistantContextFixture fixture) => new(fixture.Recipients, fixture.Settings,

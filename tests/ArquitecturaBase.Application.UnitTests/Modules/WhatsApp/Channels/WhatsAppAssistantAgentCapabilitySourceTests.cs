@@ -38,10 +38,11 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
 
         Assert.Equal([WhatsAppAssistantAgentCapabilitySource.AgentId, WhatsAppAssistantAgentCapabilitySource.KnowledgeId,
             WhatsAppAssistantAgentCapabilitySource.HistoryId, WhatsAppAssistantAgentCapabilitySource.ReplyId, WhatsAppAssistantAgentCapabilitySource.DraftId,
-            WhatsAppAssistantAgentCapabilitySource.ReplyId, WhatsAppAssistantAgentCapabilitySource.DraftId], definitions.Select(definition => definition.Id));
-        Assert.Equal([1, 1, 1, 1, 1, 2, 2], definitions.Select(definition => definition.Version));
+            WhatsAppAssistantAgentCapabilitySource.AgentId, WhatsAppAssistantAgentCapabilitySource.ReplyId, WhatsAppAssistantAgentCapabilitySource.DraftId],
+            definitions.Select(definition => definition.Id));
+        Assert.Equal([1, 1, 1, 1, 1, 2, 2, 2], definitions.Select(definition => definition.Version));
         Assert.Equal([AssistantCapabilityKind.Read, AssistantCapabilityKind.Read, AssistantCapabilityKind.Read, AssistantCapabilityKind.Proposal,
-            AssistantCapabilityKind.Proposal, AssistantCapabilityKind.Proposal, AssistantCapabilityKind.Proposal], definitions.Select(definition => definition.Kind));
+            AssistantCapabilityKind.Proposal, AssistantCapabilityKind.Read, AssistantCapabilityKind.Proposal, AssistantCapabilityKind.Proposal], definitions.Select(definition => definition.Kind));
         Assert.All(definitions, definition =>
         {
             Assert.Empty(definition.RequiredPermissions.Actor);
@@ -66,13 +67,15 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
         Assert.Equal([WhatsAppAssistantAgentCapabilitySource.DraftId, WhatsAppAssistantAgentCapabilitySource.DraftId], definitions.Where(definition => definition.DraftsText).Select(definition => definition.Id));
     }
 
-    [Fact]
-    public void The_agent_never_tells_the_model_to_drop_a_support_request_asked_together_with_something_else()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void The_agent_never_tells_the_model_to_drop_a_support_request_asked_together_with_something_else(int version)
     {
         // AB-268: «a form or a support request always goes alone» made the model send the form of a message that also reported an app
         // bug, and the request was lost. The reply only carries the request alone (ADR 0034), so the model proposes an action for each
         // thing and the server hands the conversation to a person.
-        var agent = Assert.Single(new Host().Source.Definitions, definition => definition.Id == WhatsAppAssistantAgentCapabilitySource.AgentId);
+        var agent = Definition(WhatsAppAssistantAgentCapabilitySource.AgentId, version);
 
         Assert.DoesNotContain("or a support request which always goes alone", agent.Description, StringComparison.Ordinal);
         Assert.Contains("never leave it out", agent.Description, StringComparison.Ordinal);
@@ -441,7 +444,7 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
             Assert.True(parsed.IsSuccess, id);
             Assert.Equal(json, JsonSerializer.Serialize(parsed.Value, parsed.Value.GetType(), Web));
             Assert.True(host.Source.ParseOutput(new(id, 1), json[..^1] + ""","extra":1}""").IsFailure, id);
-            Assert.Equal(id is WhatsAppAssistantAgentCapabilitySource.ReplyId or WhatsAppAssistantAgentCapabilitySource.DraftId,
+            Assert.Equal(id is WhatsAppAssistantAgentCapabilitySource.AgentId or WhatsAppAssistantAgentCapabilitySource.ReplyId or WhatsAppAssistantAgentCapabilitySource.DraftId,
                 host.Source.ParseOutput(new(id, 2), json).IsSuccess);
             Assert.True(host.Source.ParseOutput(new(id, 3), json).IsFailure, id);
         }

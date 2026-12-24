@@ -14,7 +14,7 @@ public sealed record WhatsAppAssistantCaseView(Guid Id, int Order, string When, 
 /// <summary>«De Soporte»: active built-in case when Support is installed.</summary>
 public sealed record WhatsAppAssistantSupportCaseView(string When, string Input, string Action);
 
-/// <summary>whatsapp.agent@1: the profile, the own cases in order, the limits and the allowed actions.</summary>
+/// <summary>whatsapp.agent@1 and @2: the profile, the own cases in order, the limits and the allowed actions.</summary>
 public sealed record WhatsAppAssistantAgentPayload(string Name, string Introduction, string Tone, string Does, string DoesNot,
     IReadOnlyList<WhatsAppAssistantCaseView> Cases, IReadOnlyList<string> BlockedTopics,
     string CannotPromise, int MaxReplyLength, IReadOnlyList<string> AllowedActions,

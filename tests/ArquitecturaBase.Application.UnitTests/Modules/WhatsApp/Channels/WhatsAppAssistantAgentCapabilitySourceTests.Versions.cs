@@ -7,12 +7,78 @@ using ArquitecturaBase.Domain.Modules.WhatsApp;
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Channels;
 
 /// <summary>
-/// I4 (AB-352): whatsapp.reply@2 and whatsapp.draft-reply@2, which this version reads and does not offer yet, next to the first ones.
+/// I4 (AB-352): whatsapp.agent@2, whatsapp.reply@2 and whatsapp.draft-reply@2, which this version reads and does not offer yet, next to
+/// the first ones.
 /// </summary>
 public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
 {
     private const string ReplyCapability = WhatsAppAssistantAgentCapabilitySource.ReplyId;
     private const string DraftCapability = WhatsAppAssistantAgentCapabilitySource.DraftId;
+    private const string AgentCapability = WhatsAppAssistantAgentCapabilitySource.AgentId;
+
+    // The second agent changes only what the model is told to do with it: the read, its budget and its schemas are the first one's.
+    [Fact]
+    public async Task Both_versions_of_the_agent_read_the_same()
+    {
+        var host = new Host();
+
+        var first = await host.Source.ExecuteAsync(Request(AgentCapability, "{}"), Ct);
+        var second = await host.Source.ExecuteAsync(Request(AgentCapability, "{}", version: 2), Ct);
+
+        var output = JsonSerializer.Serialize(second.Value.Payload, second.Value.Payload!.GetType(), Web);
+        Assert.Equal(JsonSerializer.Serialize(first.Value.Payload, first.Value.Payload!.GetType(), Web), output);
+        Assert.True(host.Source.ParseOutput(new(AgentCapability, 2), output).IsSuccess);
+        Assert.Equal(Definition(AgentCapability, 1), Definition(AgentCapability, 2) with { Version = 1, Description = Definition(AgentCapability, 1).Description },
+            (left, right) => JsonSerializer.Serialize(left, Web) == JsonSerializer.Serialize(right, Web));
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    [InlineData(2, 2)]
+    public async Task A_reply_and_a_draft_take_either_version_of_the_agent_read_in_this_turn(int agentVersion, int version)
+    {
+        var host = new Host();
+        AssistantObservedRead[] reads = [AgentRead(Turn) with { Capability = new(AgentCapability, agentVersion) }];
+
+        Assert.True((await host.Source.ExecuteAsync(Request(ReplyCapability, Reply("own", Hours, "exactText", null, "Motivo."), reads: reads, version: version), Ct)).IsSuccess);
+        Assert.True((await host.Source.ExecuteAsync(Request(DraftCapability, Draft(Drafted, "Abrimos de 9 a 18.", "hours-1"), reads: reads, version: version), Ct)).IsSuccess);
+    }
+
+    // What the assistant can help with is named the same way everywhere, and none of the three sends the model somewhere another rejects.
+    [Fact]
+    public void The_second_versions_tell_the_model_the_same()
+    {
+        string agent = Definition(AgentCapability, 2).Description, reply = Definition(ReplyCapability, 2).Description, draft = Definition(DraftCapability, 2).Description;
+
+        const string help = "the form candidates by name, data questions when the business query is available, the business information when it has confirmed facts, "
+            + "and talking to a person when handoff is in allowedActions";
+        Assert.Contains(help, agent, StringComparison.Ordinal);
+        Assert.Contains(help, draft, StringComparison.Ordinal);
+        foreach (var text in new[] { agent, draft })
+        {
+            Assert.Contains("say that you do not have it", text, StringComparison.Ordinal);
+            Assert.Contains("offers nothing and never says that you do not know", text, StringComparison.Ordinal);
+            Assert.Contains("A blocked topic is never answered", text, StringComparison.Ordinal);
+        }
+
+        foreach (var text in new[] { agent, reply })
+        {
+            Assert.Contains("handoff with reason requested", text, StringComparison.Ordinal);
+            Assert.Contains("Not knowing is never a reason for a handoff or noReply", text, StringComparison.Ordinal);
+            Assert.Contains("cannotHelp", text, StringComparison.Ordinal);
+            Assert.Contains("greeting", text, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain("anything else gets noReply", agent, StringComparison.Ordinal);
+        Assert.DoesNotContain("If information is missing", draft, StringComparison.Ordinal);
+        Assert.All(new[] { agent, reply, draft }, text =>
+        {
+            Assert.Contains("only gives thanks or asks for nothing", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("unknown", text, StringComparison.Ordinal);
+        });
+    }
 
     // Its fixed texts depend on the person, so the proposal carries none: the channel writes them when it answers.
     [Theory]
