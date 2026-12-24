@@ -380,7 +380,7 @@ por fecha. Si no existe o quien llama no puede verlo ([abajo](#quién-abre-un-pe
   en `HelpdeskReplies`, despierta al worker y responde 202 con la respuesta «Enviando» (`authorName`, si la cuenta tiene
   nombre, e `isMine: true`). Sin capturas.
 - **El envío** lo hace el worker del pedido, con la misma cola ([ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md)):
-  la reserva con dueño y vencimiento (10 minutos), el comentario sin transacción y la confirmación. El comentario lleva
+  la reserva con dueño y vencimiento (30 minutos), el comentario sin transacción y la confirmación. El comentario lleva
   arriba quién respondió y la marca `respuesta-<id>`; si el alta quedó incierta, el intento siguiente lee los comentarios
   del ticket y la busca antes de comentar otra vez. El id del comentario se guarda aunque la reserva haya vencido, porque
   el comentario existe. Lo que falla espera como el pedido y desde el 5.º intento se ve «No se pudo enviar», sin dejar de
@@ -528,7 +528,7 @@ y SO40-A, SO41, SO42 y SO43 del diseño del front) y programada en el back con A
   el nombre y el correo de la cuenta y la versión de `IHelpdeskAppVersion`, despierta al worker después del commit y responde
   202 (`ToAcceptedResult`) con la adhesión «Enviando» (`HelpdeskMessageResponse` con `kind: "meToo"`, `authorName` si la
   cuenta tiene nombre, e `isMine: true`).
-- **El comentario en Jira:** viaja por `HelpdeskReplyDispatchService` con la misma reserva de 10 minutos, la marca
+- **El comentario en Jira:** viaja por `HelpdeskReplyDispatchService` con la misma reserva de 30 minutos, la marca
   `respuesta-<id>`, la búsqueda antes de reintentar un alta incierta y los reintentos. Para `Kind = MeToo`,
   `JiraDocument.OfComment` escribe arriba en español «Se sumó: ‹nombre› (‹correo›)», «Pantalla: ‹nombre› (‹ruta›)»,
   «Versión: ‹versión›», «Último error: ‹traceId›» cuando vino y «Marca: respuesta-‹id›», y debajo de la línea divisoria
@@ -859,7 +859,7 @@ abuso por persona van en `appsettings.json`, y las reglas ajustables, en [Config
 | Reintentos | Espera creciente de 1 minuto hasta 1 hora; «No se pudo enviar» después del 5.º intento fallido, sin dejar de reintentar |
 | Pedidos por persona | 10 por hora (`Helpdesk:RequestsPerHour`): 429 en HTTP (`helpdesk-create`) y conteo horario en la base bajo `helpdesk:requester:<id>` desde un canal, sumando ambos orígenes |
 | Consulta a Jira | Una por minuto en cada instalación, desde la anterior con 5 minutos de margen; páginas de 100 tickets o comentarios |
-| Respuesta | 4.000 caracteres, sin capturas; su reserva vence a los 10 minutos |
+| Respuesta | 4.000 caracteres, sin capturas; su reserva vence a los 30 minutos |
 | Pedidos parecidos y adhesión | Título de 3 a 120 caracteres; hasta 8 palabras de al menos 3 letras o dígitos ASCII como prefijos; hasta 3 pedidos abiertos devueltos; una adhesión por persona y pedido (sin tope horario), texto opcional hasta 4.000 caracteres |
 | Espera de la clasificación | 1 minuto desde que se pide, y después se cancela; la vuelve a mirar cada 3 s, sin contar un intento; su contenido dura 5 minutos más, para leer una propuesta que llegó a tiempo |
 | Pedido a la IA | Texto de hasta 4.000 caracteres (menos si el despliegue baja `QuestionCharacters`), cortando la descripción; hasta 50 componentes y 50 prioridades guardados, con el nombre hasta 255 y la descripción hasta 300; motivo de hasta 200; la capacidad, 16 KiB de entrada, 2 KiB de salida, 1 ítem y 10 s |
