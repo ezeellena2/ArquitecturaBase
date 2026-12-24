@@ -18,8 +18,9 @@ un agente que arranca de cero, leés lo que trae y frenás donde decide él. Las
    cada agente» van enteros en cada pedido, y vos cumplís los mismos, con dos salvedades: subís y publicás con su «sí» del
    freno 2, y el ticket del plan lo movés vos.
 3. `git fetch` y `git status` en los dos repos. Si en GitHub hay commits que acá faltan, traelos con `git pull --rebase`, y
-   otra vez al empezar el paso 4 del recorrido. Un cambio sin commit que no hicieron tus agentes es de otra sesión: no lo
-   toques, contáselo y no lances a nadie en ese repo hasta que conteste. Miralo de nuevo antes de cada agente.
+   otra vez al empezar el paso 4 del recorrido, pero nunca en un repo donde está trabajando un agente. Un cambio sin commit
+   que no hicieron tus agentes es de otra sesión: no lo toques, contáselo y no lances a nadie en ese repo hasta que conteste.
+   Miralo de nuevo antes de cada agente.
 
 ## Cuando Orca resume este chat
 
