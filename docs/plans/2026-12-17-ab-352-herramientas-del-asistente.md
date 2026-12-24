@@ -468,7 +468,8 @@ elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se sub
     4. Las pruebas que faltan: dos pedidos de una persona en una respuesta, y un redactado sin caso por el motor con PostgreSQL.
   - En las versiones nuevas, un tema bloqueado con Derivar apagado contesta el «no sé» con lo que puede hacer, sin tratar el tema. Con
     Derivar permitido sigue derivando. `PersonalReads` prestado por una propiedad queda para el paso 3, por el tope de 8 dependencias.
-  - **La revisión del arreglo no encontró errores.** Falta una segunda vuelta corta, y vuelve al revisor:
+  - **La revisión del arreglo no encontró errores.** Va una segunda vuelta corta, con partida `36b9d31d8`, y
+    vuelve al revisor:
     1. `whatsapp.agent@2` tiene que decir que el pedido de una persona va solo, como ya dice `reply@2`.
     2. Una prueba con dos pedidos de una persona y un texto exacto, con Derivar apagado: sale un solo aviso, y el texto exacto.
   - **Para el cierre:** `docs/features/inteligencia-artificial.md` todavía dice que `WhatsAppAssistantReplyPolicy` compara la versión exacta.
