@@ -10,9 +10,9 @@ internal sealed class FormConditionChoicePolicy(IFormCatalogReader catalogs,IFor
         IReadOnlyList<CanonicalFormField> questions, IReadOnlyList<FormRecordCondition> saved, string culture, CancellationToken cancellationToken)
     {
         var fields = questions.Where(field => field.Type is ("choice" or "multiChoice") && field.Source?.Catalog is not null).ToArray();
-        var catalogsById = new Dictionary<Guid, FormCatalogStoredRow?>();
+        var catalogsById = new Dictionary<Guid, FormCatalogSourceRow?>();
         foreach (var catalogId in fields.Select(field => field.Source!.Catalog!.Value).Distinct())
-            catalogsById.Add(catalogId, await catalogs.FindAsync(catalogId, cancellationToken));
+            catalogsById.Add(catalogId, await catalogs.FindSourceAsync(catalogId, cancellationToken));
 
         var idsByField = saved.SelectMany(condition => (condition.Values ?? []).Select(value => (condition.FieldId,
                 Id: Guid.TryParse(value, out var id) ? (Guid?)id : null)))
@@ -45,7 +45,7 @@ internal sealed class FormConditionChoicePolicy(IFormCatalogReader catalogs,IFor
         IReadOnlyList<CanonicalFormField> questions, ListFormCatalogItemsRequest request, CancellationToken cancellationToken)
     {
         var question = questions.FirstOrDefault(field => field.FieldId == fieldId && field.Type is ("choice" or "multiChoice"));
-        if (question?.Source?.Catalog is not { } catalogId || await catalogs.FindAsync(catalogId, cancellationToken) is not { } catalog)
+        if (question?.Source?.Catalog is not { } catalogId || await catalogs.FindSourceAsync(catalogId, cancellationToken) is not { } catalog)
             return FormEntryErrors.QuestionNotFound;
         if (catalog.Kind == "Filters")
         {
@@ -89,7 +89,7 @@ internal sealed class FormConditionChoicePolicy(IFormCatalogReader catalogs,IFor
                 if (field?.Type is not ("choice" or "multiChoice") || field.Source?.Catalog is not { } catalogId) continue;
                 if (!withItems.TryGetValue(catalogId, out var has))
                 {
-                    var catalog = await catalogs.FindAsync(catalogId, cancellationToken);
+                    var catalog = await catalogs.FindSourceAsync(catalogId, cancellationToken);
                     withItems[catalogId] = has = catalog is null || FormCatalogKindPolicy.HasItems(catalog.Kind);
                 }
                 if (has) relevant.Add((group, index, catalogId, condition.Values));
@@ -108,7 +108,7 @@ internal sealed class FormConditionChoicePolicy(IFormCatalogReader catalogs,IFor
         }
         return null;
     }
-    private async Task<IReadOnlyList<FormRuleConditionChoiceResponse>> ReadFiltersAsync(Guid actor, FormCatalogStoredRow catalog,
+    private async Task<IReadOnlyList<FormRuleConditionChoiceResponse>> ReadFiltersAsync(Guid actor, FormCatalogSourceRow catalog,
         string culture, CancellationToken cancellationToken)
     {
         if (catalog.FiltersJson is null) return [];

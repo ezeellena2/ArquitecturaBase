@@ -122,8 +122,7 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
         var offers = new List<StructuredFormCatalogOffer>();
         foreach (var question in schema.Questions.Where(question => question.Source?.Catalog is not null))
         {
-            if (await catalogs.FindAsync(question.Source!.Catalog!.Value, ct) is not { IsActive: true } stored) continue;
-            var catalog = FormCatalogSourceRow.From(stored);
+            if (await catalogs.FindSourceAsync(question.Source!.Catalog!.Value, ct) is not { IsActive: true } catalog) continue;
             IReadOnlyList<StructuredFormCatalogOption> options;
             if (FormCatalogKindPolicy.HasItems(catalog.Kind))
             {
@@ -195,8 +194,8 @@ internal sealed class FormCatalogOptionsPolicy(IFormCatalogReader catalogs, IFor
     public async Task<FormCatalogQuestionSource> ResolveAsync(Guid recipient, CanonicalFormField question,
         FormPersonRecipientDataRow? personData, CancellationToken ct, IReadOnlyDictionary<Guid, Guid>? answers = null)
     {
-        var catalog = await catalogs.FindAsync(question.Source!.Catalog!.Value, ct);
-        return await ResolveAsync(recipient, question, catalog is null ? null : FormCatalogSourceRow.From(catalog), personData, ct, answers);
+        var catalog = await catalogs.FindSourceAsync(question.Source!.Catalog!.Value, ct);
+        return await ResolveAsync(recipient, question, catalog, personData, ct, answers);
     }
 
     public async Task<FormCatalogQuestionSource> ResolveAsync(Guid recipient, CanonicalFormField question, FormCatalogSourceRow? catalog,

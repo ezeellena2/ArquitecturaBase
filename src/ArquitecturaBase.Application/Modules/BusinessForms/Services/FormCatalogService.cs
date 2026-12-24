@@ -117,7 +117,7 @@ internal sealed class FormCatalogService(IFormCatalogRepository repository, IFor
         var access = await accessGuard.CheckAsync(false, cancellationToken);
         if (access.IsFailure) return access.Error;
         if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
-        var row = await reader.FindAsync(id, cancellationToken);
+        var row = await reader.FindSourceAsync(id, cancellationToken);
         if (row is null) return FormCatalogErrors.NotFound;
         var fields = FormCatalogFieldPolicy.ReadFields(row.FieldsJson);
         if (row.Kind != "Manual" || !FormCatalogPresentationPolicy.ValidConfiguration(request.Presentation, fields, row.ValueType))
