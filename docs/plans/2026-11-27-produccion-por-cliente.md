@@ -340,6 +340,10 @@ prender uno ajeno, o que el paquete no trae, corta el arranque.
 
 - **Épica AB-7.** CE-P2. Dibujar estados y validar la experiencia antes de implementar.
 - **Leer.** Front: AGENTS.md, src/AGENTS.md, src/app/AGENTS.md, src/features/AGENTS.md, src/locales/AGENTS.md, src/test/AGENTS.md. Back: AGENTS.md, src/ArquitecturaBase.Api/AGENTS.md, src/ArquitecturaBase.Api/Hosting/AGENTS.md, tests/AGENTS.md y tests/ArquitecturaBase.Api.IntegrationTests/AGENTS.md.
+- **El menú se separa por área, no por tipo de pantalla** (pedido del titular, 24/12/2026). Una pantalla propia dice su área, igual que un
+  reporte ([AB-455](../features/reportes.md#en-el-menú)), y comparte el menú con los reportes y los formularios de esa área. Falta que un
+  área admita grupos, como «Despachos» adentro de «Depósito», y que cada módulo diga el orden y el dibujo de sus pantallas. El área de un
+  reporte pasa a ser obligatoria, así ninguno queda en «Reportes».
 - **Prueba inicial.** Primero cubrir featureDependencies, URL profunda y descarga directa de archivos de un módulo apagado, incluidos mapas y caché.
 - **Implementar.** Integrar rutas y navegación mediante el punto explícito del SPA. Separar paquetes, recursos e idiomas por identificador opaco. Servirlos con control del servidor antes de estáticos y fallback. Reutilizar diseño, sesión y región de la instalación.
 - **Verificar.** Probar dos instalaciones y una vacía con el mismo paquete. Verificar menú, permisos y rutas con Playwright y Vitest. Inspeccionar precargas, traducciones y errores para descartar filtraciones.
