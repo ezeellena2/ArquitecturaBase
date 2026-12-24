@@ -47,8 +47,11 @@ internal sealed class FormActionDispatchService(IFormActionRunRepository runs,IF
                 return Result.Success<FormActionWorkResponse?>(null);
             }
             // B3: a task nobody can decide is not opened: the action fails with its own reason, and retries once the role has someone.
-            // Whoever loaded the response and whoever corrected it cannot decide it, so they do not count, unless the approval lets them (RC4-A).
-            if(!(await roles.MembersAsync(snapshot.ApprovalRoleId!.Value,ct)).Any(member=>snapshot.ApprovalAuthorMayDecide||member!=target.ActorUserId&&member!=target.CorrectedByUserId))
+            // Whoever loaded the response and whoever set the values of any of its versions cannot decide it, so they do not count, unless
+            // the approval lets them (RC4-A).
+            var approvers=await roles.MembersAsync(snapshot.ApprovalRoleId!.Value,ct);
+            IReadOnlyList<Guid> excluded=snapshot.ApprovalAuthorMayDecide?[]:[target.ActorUserId,..await runs.ListValueSettersAsync(target,ct)];
+            if(approvers.All(excluded.Contains))
             {
                 run.RecordOutcome(reserved.Value.Fence,now,FormActionRunState.Failed,FormRuleErrors.RoleWithoutMembers.Code,true);
                 return Result.Success<FormActionWorkResponse?>(null);

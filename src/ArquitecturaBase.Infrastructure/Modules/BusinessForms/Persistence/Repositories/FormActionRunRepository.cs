@@ -2,6 +2,7 @@ using ArquitecturaBase.Application.Interfaces.Integrations.Messaging;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
+using ArquitecturaBase.Domain.Modules.BusinessForms.Documents;
 using ArquitecturaBase.Infrastructure.Persistence;
 using ArquitecturaBase.Infrastructure.Persistence.Extensions;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +16,17 @@ internal sealed class FormActionRunRepository(ApplicationDbContext db, IMessageO
 
     public Task<BusinessFormRecord?> GetRecordAsync(Guid recordId, CancellationToken cancellationToken) =>
         db.Set<BusinessFormRecord>().SingleOrDefaultAsync(record => record.Id == recordId, cancellationToken);
+
+    public async Task<IReadOnlyList<Guid>> ListValueSettersAsync(BusinessFormRecord record, CancellationToken cancellationToken)
+    {
+        // The versions of a response share its form and its number.
+        var versions = db.Set<BusinessFormRecord>().Where(version => version.DefinitionId == record.DefinitionId && version.Number == record.Number);
+        var correctors = await versions.Where(version => version.CorrectedByUserId != null).Select(version => version.CorrectedByUserId!.Value)
+            .ToArrayAsync(cancellationToken);
+        var reviewers = await db.Set<FormReceivedDocument>().Where(document => document.ReviewedByUserId != null && versions.Any(version => version.Id == document.RecordId))
+            .Select(document => document.ReviewedByUserId!.Value).ToArrayAsync(cancellationToken);
+        return [.. correctors, .. reviewers];
+    }
 
     public Task<BusinessFormActionRun?> GetAsync(Guid id, CancellationToken cancellationToken) =>
         db.Set<BusinessFormActionRun>().SingleOrDefaultAsync(run => run.Id == id, cancellationToken);
