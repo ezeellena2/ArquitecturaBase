@@ -38,18 +38,19 @@ una versión vieja del plan. Por eso:
 | Una copia de trabajo nueva para código nuevo | La carpeta de siempre, en `main`: `--worktree path:<carpeta del repo>`. Nunca `new-child`, `new-top-level` ni `worktree create` |
 | Hasta cuatro agentes a la vez | [Dos tareas a la vez](#dos-tareas-a-la-vez): una del back y otra del front. En un mismo repo, una sola, contando los otros chats del titular |
 | Seguir con `send` al que ya terminó | Un agente nuevo para corregir y otro para revisar. `send` y `reply` son para el que está trabajando |
-| Encadenar tareas con `--deps` | Cada una la lanzás vos, cuando el verificador de la que necesita dio bien |
+| Encadenar tareas con `--deps` | Cada una la lanzás vos, cuando la que necesita quedó terminada |
 | Elegir la máquina y anotar `Placement:` si es otro proyecto | Siempre esta PC, con `--environment local`: no hay nada que elegir ni anotar |
 
 ## Los tres frenos
 
-En cada uno le escribís en palabras simples, hacés una sola pregunta y terminás el turno. Un «sí» vale sólo para lo que le
+En cada uno le escribís en palabras simples, hacés una sola pregunta (en el freno 1, todas juntas) y terminás el
+turno. Un «sí» vale sólo para lo que le
 mostraste, y su apuro no saltea ninguno.
 
 | Freno | Qué le mostrás | Qué espera su «sí» |
 |---|---|---|
-| 1. El plan | Las tareas en orden y cuáles van a la vez; el árbol de archivos (ya está, nuevo, se muda); cuántas tablas, tareas de fondo y variables de entorno se crean y por qué; y qué supusiste | Cualquier agente que escriba |
-| 2. Subir | Qué cambia para la gente, qué quedó afuera, qué dieron las pruebas y qué va a notar cada instalación | El push y la publicación |
+| 1. El plan | Las tareas en orden, cuáles van a la vez y cuáles tienen **riesgo**; el árbol de archivos (ya está, nuevo, se muda); cuántas tablas, tareas de fondo y variables de entorno se crean y por qué; cómo se publica; qué reglas y decisiones toca; qué supusiste; y todas las preguntas para él, juntas | Cualquier agente que escriba |
+| 2. Subir | Qué cambia para la gente, qué quedó afuera, qué se probó, que falta la corrida completa de GitHub y qué va a notar cada instalación | El push, los arreglos que pida GitHub sin cambiar lo que le mostraste, y la publicación con todo en verde |
 | 3. La prueba a mano | Los pasos de a uno, con lo que tiene que ver en cada uno. No cargues datos por él | Dar el plan por cerrado y mover su ticket |
 
 También frenás si falta el tablero elegido de una pantalla (se dibuja y se elige antes de esa tarea), si algo choca con una
@@ -62,30 +63,34 @@ Si pregunta cómo viene, contestale en tres líneas qué va en cada repo, qué f
 
 1. **Planificar.** Lo hacés vos, leyendo el plan, `docs/features`, `docs/decisions` y los `AGENTS.md` de las carpetas. Cada
    tarea es de un solo repo, entra en unos 150 pasos, deja el repo andando y trae sus criterios, «cuando…, entonces…», cada
-   uno con su prueba. Marcá con **riesgo** las que tocan datos, permisos o efectos fuera del sistema. Freno 1.
-2. **Cada tarea, de a una por repo.** Lanzá al programador. Después va el revisor, también en las tareas chicas, y al final
-   el verificador, cuando el revisor no deja errores ni criterios sin cumplir o sin prueba: así las pruebas no se corren dos
-   veces. Lo que marque cualquiera de los dos va a un arreglador, y el arreglo hace el mismo camino: revisor y verificador.
-   Hasta dos vueltas por tarea. Cada informe lo comparás con `git log` y `git diff --stat`.
+   uno con su prueba. Marcá con **riesgo** las que tocan datos, permisos o efectos fuera del sistema.
+   El plan se muestra cuando está listo de verdad. Antes, buscá en `docs/features` y `docs/decisions` las reglas que lo
+   condicionan, y resolvé cómo se publica: durante un despliegue conviven la versión vieja y la nueva, así que un formato que
+   la vieja no sabe leer va en dos publicaciones. Una pregunta que se podía hacer acá no se deja para después. Freno 1.
+2. **Cada tarea, de a una por repo.** Lanzá al programador, que prueba sólo lo que tocó. Compará su informe con `git log` y
+   `git diff --stat`. El revisor va sólo en las tareas con **riesgo**: lo que marque, también un criterio sin cumplir o sin
+   prueba, va a un arreglador, y el arreglo vuelve al revisor, hasta dos vueltas. Sin riesgo, la tarea termina con el
+   programador. Si el cambio tocó datos, permisos o efectos fuera del sistema sin estar marcado, lleva revisor igual.
 3. **Lo que anotás en el plan:** el commit de partida de cada tarea (`git rev-parse HEAD`), antes de lanzarla; que quedó
    terminada; y lo que el titular decide en el camino. Va en un commit que lleve sólo ese archivo,
-   `git commit -m '…' -- <plan>`, porque está en el back, donde un agente puede tener cambios sin terminar.
-4. **Con todas las de la publicación hechas.** Si hubo más de una, un revisor final mira el cambio entero, back y front
-   juntos. Un verificador compila el arnés de calificación y corre su `--self-test`: es lo único de la corrida completa que
-   no hace GitHub. Freno 2.
-5. **Subir.** Con el skill `publicar-en-azure`, en todas las instalaciones de clientes. El push se lleva todos los commits de
-   ese repo: antes, que no quede ningún agente trabajando ahí. El resto de la corrida completa la hace GitHub con el push: no
-   la repitas acá. Si el plan sale en varias publicaciones, los pasos 4 y 5 van en cada una. Con la última, freno 3.
-6. **Cerrar.** La documentación que pide `AGENTS.md` y el ticket del plan, si tiene. Uno nuevo, sólo si el titular lo pide.
+   `git commit -m '…' -- <plan>`, porque está en el back, donde un agente puede tener cambios sin
+   terminar. Juntá en uno solo el cierre de una tarea y la partida de la siguiente.
+4. **Con todas las de la publicación hechas.** Si hubo más de una y alguna tenía riesgo, un revisor final mira el cambio
+   entero, back y front juntos. No hay verificador local. Freno 2.
+5. **Subir.** Con el skill `publicar-en-azure`. El push se lleva todos los commits de ese repo: antes, que no quede ningún
+   agente trabajando ahí. La corrida completa la hace GitHub con el push, una sola vez. Si algo falla, no se publica: va a un
+   arreglador, que repite sólo lo que falló, y se vuelve a subir. Con todo en verde, se publica en todas las instalaciones de
+   clientes. Si el plan sale en varias publicaciones, los pasos 4 y 5 van en cada una. Con la última, freno 3.
+6. **Cerrar.** La documentación que pide `AGENTS.md`, toda junta y en un commit, y el ticket del plan, si tiene. Uno nuevo,
+   sólo si el titular lo pide.
 
 - Si el back cambió un contrato, el programador del front trae los ejemplos exportados antes de empezar.
-- Una falla ajena confirmada no se arregla dentro de la tarea, pero contásela enseguida al titular: con una prueba en rojo
-  GitHub no arma el paquete, así que se arregla aparte, antes de subir.
+- Una falla ajena, que da igual en el commit de partida, no se arregla dentro de la tarea, pero contásela enseguida al
+  titular: con una prueba en rojo GitHub no arma el paquete, así que se arregla aparte, antes de subir.
 
 ## Dos tareas a la vez
 
-El titular lo aprobó el 24/12/2026: una en el back y otra en el front, cada una con su programador, su revisor y su
-verificador en fila. En un mismo repo, nunca: comparten la carpeta, y quien prueba compilaría lo que el otro tiene a medias.
+El titular lo aprobó el 24/12/2026: una en el back y otra en el front, cada una con sus agentes en fila. En un mismo repo, nunca: comparten la carpeta, y quien prueba compilaría lo que el otro tiene a medias.
 
 - **Cuándo:** si ninguna necesita algo que la otra todavía no terminó, como un contrato o sus ejemplos exportados. Con dudas,
   una después de la otra.
@@ -120,7 +125,9 @@ leas ni cambies los user-secrets, ni uses una base que no sea de esta PC. No bor
 tampoco con `git reset --hard`, `git clean` o `git checkout --`. No cierres programas que no abriste. Si la tarea pide algo de
 esto, preguntá con `ask`.
 
-- **Programador:** la tarea con sus criterios, el plan y el diseño elegido. TDD, y prueba sólo lo que tocó. Commits chicos,
+- **Programador:** la tarea con sus criterios, el plan y el diseño elegido. TDD, y prueba sólo lo que tocó, como dice
+  [Verificación y cierre](../../../docs/guides/validar-un-cambio.md#verificación-y-cierre). No escribe documentación, salvo un
+  `AGENTS.md` que su cambio deja falso. Commits chicos,
   en español, con conventional commits y la clave del ticket, si hay. Informa los commits, qué prueba cubre cada criterio y
   qué supuso.
 - **Revisor:** la tarea con sus criterios y `git diff <partida>..HEAD`, sin las explicaciones de quien programó. Sólo lee.
@@ -129,9 +136,6 @@ esto, preguntá con `ask`.
   concurrencia, efectos externos repetidos o inciertos y datos personales que se filtran.
 - **Arreglador:** los errores tal cual los escribieron. Cada uno con su prueba en rojo primero. Si uno no corresponde, lo
   explica y no lo toca.
-- **Verificador:** no cambia archivos. Corre lo que pide [Verificación y cierre](../../../docs/guides/validar-un-cambio.md#verificación-y-cierre)
-  al terminar una tarea, lo pesado por el carril, e informa qué corrió y qué dio. Una falla se repite una vez. Para decir
-  que es ajena, tiene que fallar igual en el commit de partida, en un clon temporal que después borra.
 - **Revisor final:** como el revisor, con el cambio entero de los dos repos: que encajen contratos, rutas, permisos y textos,
   y que no queden restos de lo que se reemplazó.
 

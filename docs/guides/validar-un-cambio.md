@@ -107,18 +107,21 @@ apliquen al cambio:
 
 ## Verificación y cierre
 
-En cada corte, alcanza con el build y los tests rápidos del área afectada (en backend, unitarios y de
-arquitectura con `--filter-class`, sin los de integración con Docker; en front, `tsc`, `lint` y los tests
-de la feature, sin `test:visual`). Al terminar una tarea o una etapa: el build sin advertencias, los
-proyectos unitarios y `ArchitectureTests` enteros (hay controles que recorren todos los módulos) y los
-tests de integración de lo que cambió, con `--filter-class`. En front, `tsc`, `lint` y solo los tests que
-el cambio afecta: `npx vitest related --run <archivos tocados>` elige los que importan esos archivos,
-directa o indirectamente. Si cambió una pantalla, sus escenas visuales (`npx playwright test <spec>`), con
-revisión de capturas y recorrido en el navegador. Dos casos piden la suite entera en la misma tarea: si
-se tocó la configuración o el arnés de los tests (`vite.config.ts`, `src/test/setup.ts`, `src/test/mocks`,
-`package.json`), `npm run test`; si se tocó una pieza compartida (`src/shared/ui`, `src/index.css`),
-`npm run test:visual`, porque cambia capturas de muchas pantallas. Lo que toca `src/shared` hace que
-`related` elija buena parte de la suite: eso va por el carril.
+Mientras se programa se prueba sólo lo que se tocó, y todo junto se comprueba una vez, en GitHub, al subir (decisión del
+usuario del 2026-12-24, [ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md#enmiendas)).
+
+- **Backend, en cada corte y al terminar una tarea:** el build sin advertencias y las clases de tests de lo que cambió,
+  con `--filter-class`: unitarias, de arquitectura y, si cambió una ruta, una consulta o el guardado, de integración. Si
+  tocaste una guía, también `InstructionChainSizeTests`. No se corren proyectos de tests enteros.
+- **Front:** `tsc`, `lint` y los tests que el cambio afecta: `npx vitest related --run <archivos tocados>` elige los que
+  importan esos archivos, directa o indirectamente. Si cambió una pantalla, sus escenas visuales
+  (`npx playwright test <spec>`), con revisión de capturas y recorrido en el navegador. Dos casos piden la suite entera en
+  la misma tarea: si se tocó la configuración o el arnés de los tests (`vite.config.ts`, `src/test/setup.ts`,
+  `src/test/mocks`, `package.json`), `npm run test`; si se tocó una pieza compartida (`src/shared/ui`, `src/index.css`),
+  `npm run test:visual`, porque cambia capturas de muchas pantallas. Lo que toca `src/shared` hace que `related` elija
+  buena parte de la suite: eso va por el carril.
+- **Arnés de calificación:** está fuera de la solución y GitHub no lo compila. Si el cambio toca el asistente o el
+  [arnés](../../harnesses/assistant-qualification/README.md), la tarea lo compila y corre su `--self-test`.
 
 **Con varias sesiones a la vez, lo pesado va por el [carril](../../harnesses/carril/README.md)**, de a una
 corrida por vez en toda la PC y en segundo plano: compilar la solución, `dotnet test` de un proyecto entero,
@@ -126,21 +129,21 @@ la integración, `vitest` y Playwright completos, los arneses y las bisecciones,
 `pwsh -NoProfile -File harnesses/carril/carril.ps1 -- <comando>`. Lo liviano va libre: una clase, un archivo,
 `tsc`, `oxlint`.
 
-La corrida completa va una vez por día, o antes de publicar, para todo lo que entró
-([ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md)): build sin advertencias y `dotnet test`
-completo para backend, con integración Docker, más el build y el `--self-test` del
-[arnés de calificación](../../harnesses/assistant-qualification/README.md), que está fuera de la solución y
-no lo compila ningún otro paso; `npm run build`, `npm run lint`, `npm run test` y
-`npm run test:visual` para front. No se corre una por chat, por tarea ni por desarrollo: la corre una sola
-sesión, por el carril y con la PC quieta. Un desarrollo se cierra cuando lo incluye una corrida completa en
-verde. Lo que se usa desde el celular (cámara, toque, fotos sobre una red lenta) se prueba además una vez
-en un teléfono real, con [probar en el celular](probar-en-el-celular.md). Si levantaste Aspire, terminá con
-`aspire stop`; los servidores de pruebas también deben cerrarse.
+**La corrida completa la hace GitHub** con el push a `main`
+([`deploy.yml`](../../.github/workflows/deploy.yml)): compila todo y corre los unitarios, arquitectura, la integración, el
+lint y los tests del front y las capturas, repartidos en varias máquinas. No se repite en esta PC, ni antes ni después de
+subir. Un desarrollo se cierra cuando lo incluye una corrida de GitHub en verde, y sin ella no se publica. Lo que se usa
+desde el celular (cámara, toque, fotos sobre una red lenta) se prueba además una vez en un teléfono real, con
+[probar en el celular](probar-en-el-celular.md). Si levantaste Aspire, terminá con `aspire stop`; los servidores de pruebas
+también deben cerrarse.
 
-**Si la corrida completa falla:** se corrige y se repite solo lo que falló, con `--filter-class` o el
-test del front, y lo confirma la corrida completa siguiente. Vale la última corrida completa en verde. Las
-corridas intermedias no se registran, no se nombran («adicional», «única») ni se discuten entre chats.
-Un test que falla solo junto con los demás es un problema de aislamiento de datos del test, no de la app.
+**Si GitHub falla:** se corrige antes de publicar, se repite acá sólo lo que falló, con `--filter-class` o el test del
+front, y lo confirma la corrida del push siguiente. Vale la última en verde; las intermedias no se registran ni se
+discuten entre chats. Un test que falla solo junto con los demás es un problema de aislamiento de datos del test, no de
+la app.
+
+**La documentación va una vez, al cerrar el plan,** y no en cada tarea. La excepción es un `AGENTS.md` que el cambio deja
+falso: se corrige en el mismo commit. Una tarea se revisa aparte sólo si toca datos, permisos o efectos fuera del sistema.
 
 Un aviso inesperado del arnés se investiga. No silenciar consolas, quitar handlers estrictos,
 aumentar tolerancias ni actualizar capturas solo para obtener verde. Si no se resuelve en el momento,

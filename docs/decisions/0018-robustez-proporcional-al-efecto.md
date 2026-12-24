@@ -31,7 +31,7 @@ vino de tres prácticas que ninguna fuente prohibía:
    tocado; en el front, `tsc`, `lint` y los tests de la feature). Al cerrar un paso o un desarrollo: la suite completa
    con Docker, `npm run build`, `lint` y `test` completos y, si hay cambios visuales, el recorrido en el navegador.
    Enmendado el 2026-11-13: la suite completa va una sola vez, al cerrar el desarrollo; y el 2026-11-25: cada tarea
-   corre solo los tests que su cambio afecta, y la suite completa va una vez por día (ver [Enmiendas](#enmiendas)).
+   corre solo los tests que su cambio afecta, y la suite completa va una vez por día; y el 2026-12-24: la suite completa la hace GitHub al subir (ver [Enmiendas](#enmiendas)).
 3. **El contrato es el código.** Entre backend y front, el contrato son los DTO, el OpenAPI y los ejemplos de respuesta
    que exporta el backend para el front; no se escriben contratos en Markdown antes del código. Planes, arranques y
    revisiones se actualizan al cerrar cada paso, con un resumen corto: qué quedó, cómo se probó y qué falta.
@@ -74,3 +74,11 @@ que va al terminar una tarea en el backend no cambia. Un desarrollo se cierra cu
 verde; el detalle está en [validar un cambio](../guides/validar-un-cambio.md#verificación-y-cierre). El motivo: la
 suite del front pasó de 1.542 tests a 6.436 y corre en serie, unos 100 minutos solo en Vitest, más 1.395 capturas;
 con una corrida completa por desarrollo, cada cambio esperaba horas en el carril.
+
+**Enmienda (2026-12-24, a pedido del usuario):** la corrida completa la hace GitHub con el push, una sola vez, y ya no se
+repite en la PC ni la corre un verificador. Al terminar una tarea, el backend corre el build sin advertencias y las clases
+de tests de lo que cambió, sin proyectos enteros; el front no cambia. La revisión aparte va sólo en las tareas que tocan
+datos, permisos o efectos fuera del sistema, y la documentación se escribe al cerrar el plan. Un desarrollo se cierra
+cuando lo incluye una corrida de GitHub en verde, y sin ella no se publica. El motivo: en una tarea medida el 2026-12-23,
+de 2 h 30 min de programación, la última tanda de pruebas llevó 50, y después GitHub repite todo en unos 22. Se acepta que un error
+en otra área aparezca recién ahí, antes de llegar a un cliente.
