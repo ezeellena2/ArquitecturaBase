@@ -71,6 +71,11 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
             Assert.Contains("greeting", text, StringComparison.Ordinal);
         }
 
+        // Asking for a person goes alone in both, and a support request asked with it is still never left out.
+        Assert.Contains("The handoff for a person who asks to talk to one also goes alone: propose only that handoff, whatever else the message asks, a form included, "
+            + "unless it also asks for a support request.", agent, StringComparison.Ordinal);
+        Assert.Contains("A handoff or noReply goes alone", reply, StringComparison.Ordinal);
+
         Assert.DoesNotContain("anything else gets noReply", agent, StringComparison.Ordinal);
         Assert.DoesNotContain("If information is missing", draft, StringComparison.Ordinal);
         Assert.All(new[] { agent, reply, draft }, text =>
