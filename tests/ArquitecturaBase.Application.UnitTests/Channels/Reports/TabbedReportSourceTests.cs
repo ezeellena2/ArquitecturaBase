@@ -59,6 +59,17 @@ public sealed class TabbedReportSourceTests
     }
 
     [Fact]
+    public async Task An_option_chosen_in_a_tab_keeps_its_name_in_another_one_that_has_nothing_of_it()
+    {
+        var reading = await Read(Query("missing") with { Filters = Filters(("branch", ["norte", "centro", "nowhere"])) });
+
+        // No invoice of Norte has receipts missing, so the tab by itself would not know how it is called. What nobody knows goes as it was asked.
+        Assert.Equal(["Centro", "Norte", "nowhere"], Assert.Single(reading.Filters).Names);
+        Assert.Equal(["Centro", "Norte", "Oeste"], reading.Options.Single(options => options.Filter == "branch").Options.Select(option => option.Label));
+        Assert.Equal(["Centro", "Oeste"], (await Read(Query("missing"))).Options.Single(options => options.Filter == "branch").Options.Select(option => option.Label));
+    }
+
+    [Fact]
     public async Task What_is_searched_stays_in_its_tab()
     {
         var reading = await Read(Query() with { Search = "librería", ForScreen = true });

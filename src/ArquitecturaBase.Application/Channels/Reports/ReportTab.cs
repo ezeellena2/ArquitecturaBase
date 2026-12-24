@@ -17,7 +17,11 @@ public interface IReportTab<TData>
     /// <summary>Whether what was asked belongs to its sheet.</summary>
     bool Accepts(ReportQuery query);
 
-    Result<ReportReading> Read(ReportData<TData> data, ReportDescription report, ReportQuery query, CancellationToken cancellationToken);
+    /// <summary>What it says, with <paramref name="known"/> to name an option chosen in another tab, by its filter and its value.</summary>
+    Result<ReportReading> Read(ReportData<TData> data, ReportDescription report, ReportQuery query, Func<string, string, ReportOption?> known, CancellationToken cancellationToken);
+
+    /// <summary>An option of one of its filters, by its value, if it has something of it.</summary>
+    ReportOption? Find(TData content, ReportQuery query, string filter, string value);
 
     /// <summary>How many records it lists with those filters.</summary>
     int Count(TData content, ReportQuery query);
@@ -50,11 +54,14 @@ public abstract class ReportTab<TData, TRow> : ReportSheet<TRow>, IReportTab<TDa
 
     bool IReportTab<TData>.Accepts(ReportQuery query) => Calculation(query).Accepts();
 
-    Result<ReportReading> IReportTab<TData>.Read(ReportData<TData> data, ReportDescription report, ReportQuery query, CancellationToken cancellationToken) =>
-        Calculation(query).Read(new(Rows(data.Content, query), data.ReadAtUtc) { FromOtherSystem = data.FromOtherSystem, Options = Options(data.Content, query.Culture) },
+    Result<ReportReading> IReportTab<TData>.Read(ReportData<TData> data, ReportDescription report, ReportQuery query, Func<string, string, ReportOption?> known,
+        CancellationToken cancellationToken) =>
+        Calculation(query, known).Read(new(Rows(data.Content, query), data.ReadAtUtc) { FromOtherSystem = data.FromOtherSystem, Options = Options(data.Content, query.Culture) },
             report, report.Tabs.Single(tab => tab.Id == Id), cancellationToken);
+
+    ReportOption? IReportTab<TData>.Find(TData content, ReportQuery query, string filter, string value) => Calculation(query).Find(Rows(content, query), filter, value);
 
     int IReportTab<TData>.Count(TData content, ReportQuery query) => Calculation(query).Count(Rows(content, query));
 
-    private ReportCalculation<TRow> Calculation(ReportQuery query) => new(Define(query.Culture), query);
+    private ReportCalculation<TRow> Calculation(ReportQuery query, Func<string, string, ReportOption?>? known = null) => new(Define(query.Culture), query, known);
 }

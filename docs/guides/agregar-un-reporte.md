@@ -93,6 +93,7 @@ internal sealed class MissingTab : ReportTab<Ledger, Invoice>
 - **La primera es la que se abre.** `Name` es lo que dice la solapa («Sin cargar») y `Title`, lo que se lista («Facturas con recibos sin
   cargar»), que es también el nombre del archivo.
 - **El mismo `Id` de filtro en dos solapas es el mismo filtro:** lo elegido queda al pasar de una a otra. Escribilo una vez y usalo en las dos.
+  Va en la dirección de la pantalla, así que no puede ser `tab`, `record`, `page`, `pageSize`, `search` ni `sort`.
 - **`Counted`** muestra cuántos registros tiene al lado del nombre. Dejalo para lo que espera a alguien.
 - **Un filtro que cambia lo que suma cada fila,** y no qué filas hay, lo aplica `Rows` con `query.ValuesOf("year")`: se declara sin `Of` y sus
   opciones van en `Options`.

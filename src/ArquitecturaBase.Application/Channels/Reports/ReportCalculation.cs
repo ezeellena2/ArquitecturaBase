@@ -12,9 +12,10 @@ namespace ArquitecturaBase.Application.Channels.Reports;
 
 /// <summary>
 /// What a report calculates from its rows, in one pass and in one place: which ones match, in which order, their totals and their
-/// charts. Nobody else adds up a report.
+/// charts. Nobody else adds up a report. <paramref name="known"/> finds an option of a filter this tab has no rows of, by its filter and
+/// its value, in the tabs that share it.
 /// </summary>
-internal sealed class ReportCalculation<TRow>(ReportDefinition<TRow> definition, ReportQuery query)
+internal sealed class ReportCalculation<TRow>(ReportDefinition<TRow> definition, ReportQuery query, Func<string, string, ReportOption?>? known = null)
 {
     private const int MaximumBars = 8;
     private const int MaximumPeriods = 36;
@@ -85,6 +86,10 @@ internal sealed class ReportCalculation<TRow>(ReportDefinition<TRow> definition,
             query.ForScreen && filter is not null && query.ValuesOf(filter).Count > 0 ? [.. Matching(given.Rows, except: filter)] : matching;
     }
 
+    /// <summary>An option of a filter, by its value, if some row has it.</summary>
+    public ReportOption? Find(IReadOnlyList<TRow> rows, string id, string value) =>
+        definition.Filters.FirstOrDefault(filter => filter.Id == id) is { Of: not null } filter ? OptionsOf(filter, rows).FirstOrDefault(option => option.Value == value) : null;
+
     /// <summary>How many records it lists.</summary>
     public int Count(IReadOnlyList<TRow> rows) => Listed([.. Matching(rows)]).Count;
 
@@ -128,7 +133,9 @@ internal sealed class ReportCalculation<TRow>(ReportDefinition<TRow> definition,
     private IReadOnlyList<ReportOption> OptionsOf(ReportFilter<TRow> filter, IReadOnlyList<TRow> rows)
     {
         if ((filter.Options ?? filter.OptionsFrom?.Invoke(rows)) is { } own) return own;
-        var options = rows.SelectMany(filter.Of!).DistinctBy(option => option.Value, StringComparer.Ordinal);
+        var options = rows.SelectMany(filter.Of!).DistinctBy(option => option.Value, StringComparer.Ordinal).ToList();
+        // What was chosen in another tab is an option here too, with its name, although this one has nothing of it.
+        options.AddRange(query.ValuesOf(filter.Id).Where(value => options.TrueForAll(option => option.Value != value)).Select(value => known?.Invoke(filter.Id, value)).OfType<ReportOption>());
         // The last month is the one people look for; the rest, by name.
         return filter.ByPeriod ? [.. options.OrderByDescending(option => option.Value, StringComparer.Ordinal)]
             : [.. options.Order(Comparer<ReportOption>.Create((first, second) => texts.Compare(first.Label, second.Label, Loose)))];

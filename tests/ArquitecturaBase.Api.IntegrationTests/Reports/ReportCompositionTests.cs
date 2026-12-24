@@ -39,7 +39,11 @@ public sealed partial class ReportCompositionTests(ApiFactory factory)
         Assert.Equal(["a tab is repeated"], Mistakes(new ReportDescription("Ventas", new("Comercial", "🛒"), [tab, tab])));
         Assert.Equal(["Another tab: a tab goes in lower case, with digits and hyphens", "Another tab: it offers no file"],
             Mistakes(new ReportDescription("Ventas", new("Comercial", "🛒"), [tab, tab with { Id = "Another tab", Files = [] }])));
+        Assert.Equal(["the address already has something called 'page'"], Mistakes(tab with { Filters = [new ReportFilterInfo("page", "Hoja", "Cualquiera")] }));
     }
+
+    /// <summary>What the screen writes in the address besides the filters, which go there by their id.</summary>
+    private static readonly string[] AddressNames = ["tab", "record", "page", "pageSize", "search", "sort"];
 
     internal static IEnumerable<string> Mistakes(IReadOnlyCollection<IReportSource> sources, Func<string, bool> permission)
     {
@@ -77,6 +81,7 @@ public sealed partial class ReportCompositionTests(ApiFactory factory)
         if (tab.Columns.All(column => column.Hidden)) yield return "it has no column in sight";
         if (tab.Filters.Select(filter => filter.Id).Distinct().Count() != tab.Filters.Count) yield return "a filter is repeated";
         if (tab.Filters.Count(filter => filter.Pinned) > 3) yield return "the bar has room for three filters in sight";
+        foreach (var filter in tab.Filters.Where(filter => AddressNames.Contains(filter.Id))) yield return $"the address already has something called '{filter.Id}'";
         if (tab.Files.Count == 0) yield return "it offers no file";
         if (new[] { tab.Name, tab.Title, tab.One, tab.Many }.Any(string.IsNullOrWhiteSpace)) yield return "it has a text missing";
     }

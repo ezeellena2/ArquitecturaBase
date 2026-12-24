@@ -45,10 +45,14 @@ public abstract class TabbedReportSource<TData> : IReportSource
         if (!tab.Accepts(own)) return ReportErrors.RequestInvalid;
         var data = await LoadAsync(own, cancellationToken);
         if (data.IsFailure) return data.Error;
-        var read = tab.Read(data.Value, report, own, cancellationToken);
+        var content = data.Value.Content;
+        var read = tab.Read(data.Value, report, own, Known, cancellationToken);
         if (read.IsFailure || !query.ForScreen) return read;
         // Each one with its own filters, which are the ones it opens with; what is searched stays in its tab.
-        return read.Value with { Counts = tabs.Where(other => other.Counted).ToDictionary(other => other.Id, other => other.Count(data.Value.Content, Own(other) with { Search = null })) };
+        return read.Value with { Counts = tabs.Where(other => other.Counted).ToDictionary(other => other.Id, other => other.Count(content, Own(other) with { Search = null })) };
+
+        ReportOption? Known(string filter, string value) =>
+            tabs.Where(other => other.Id != tab.Id).Select(other => other.Find(content, Own(other), filter, value)).FirstOrDefault(found => found is not null);
 
         ReportQuery Own(IReportTab<TData> asked)
         {
