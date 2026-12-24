@@ -198,6 +198,19 @@ public sealed partial class WhatsAppAssistantReplyTests
         Assert.Equal("requested", arranged.Host.Context.Contact.HandoffReasonCode);
     }
 
+    [Fact]
+    public async Task With_handoff_turned_off_a_person_asked_for_twice_gets_one_notice_and_the_rest_of_the_reply()
+    {
+        var arranged = await PendingAsync(Without(WhatsAppAssistantActionKind.Handoff));
+
+        await CompleteManyAsync(arranged, (ReplyV2, Requested), (ReplyV2, ExactHours), (ReplyV2, Requested));
+
+        var outgoing = arranged.Host.Conversation.Outgoing;
+        Assert.Equal([NoHandoffNotice, "Abrimos de 9 a 18."], outgoing.Select(message => message.Body));
+        Assert.Equal([(1, 2), (2, 2)], outgoing.Select(message => (Record(message).Ordinal, Record(message).Count)));
+        Assert.Equal(WhatsAppConversationMode.Assistant, arranged.Host.Context.Contact.Mode);
+    }
+
     // Asking for a person wins over a greeting or a «no sé» of the same reply, in any order.
     [Theory]
     [InlineData("greeting", true, true)]
