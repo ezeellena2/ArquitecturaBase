@@ -459,7 +459,7 @@ elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se sub
   - Cuando un turno trae `whatsapp.reply@2`, entonces se lee y se cierra entero: el «no sé», el saludo y el pedido de una persona.
   - Cuando un turno trae un redactado sin caso, entonces se lee y se manda, sin derivar.
   - **Avance (partida `694d0c6a0`):** programada hasta `7e13feb39` y revisada. No cambia ninguna respuesta de hoy. Va la primera vuelta
-    de arreglo, con partida `f835df576`, hecha en `96719f7f9` y `d57b7767d` y otra vez en revisión:
+    de arreglo, con partida `f835df576`, hecha en `96719f7f9` y `d57b7767d`:
     1. La descripción de `whatsapp.draft-reply@2` tiene que dejar nombrar en qué puede ayudar, decir que el negocio no cargó un dato en
        vez de repreguntarlo, y contestar corto un «gracias».
     2. Se registra también `whatsapp.agent@2`, sin ofrecerla: las instrucciones nuevas para la IA se empiezan a usar en la segunda
@@ -468,6 +468,9 @@ elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se sub
     4. Las pruebas que faltan: dos pedidos de una persona en una respuesta, y un redactado sin caso por el motor con PostgreSQL.
   - En las versiones nuevas, un tema bloqueado con Derivar apagado contesta el «no sé» con lo que puede hacer, sin tratar el tema. Con
     Derivar permitido sigue derivando. `PersonalReads` prestado por una propiedad queda para el paso 3, por el tope de 8 dependencias.
+  - **La revisión del arreglo no encontró errores.** Falta una segunda vuelta corta, y vuelve al revisor:
+    1. `whatsapp.agent@2` tiene que decir que el pedido de una persona va solo, como ya dice `reply@2`.
+    2. Una prueba con dos pedidos de una persona y un texto exacto, con Derivar apagado: sale un solo aviso, y el texto exacto.
   - **Para el cierre:** `docs/features/inteligencia-artificial.md` todavía dice que `WhatsAppAssistantReplyPolicy` compara la versión exacta.
 - [ ] **1B. Contestar sin caso** (back, **riesgo**: manda mensajes reales).
   - Cuando el mensaje no encaja en ningún caso, entonces contesta con la información del negocio o dice que no sabe y qué sabe hacer.
@@ -481,6 +484,8 @@ elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se sub
   - Cuando una consulta de datos no se puede entregar, entonces deriva, como antes.
   - Cuando una respuesta trae dos «no sé», entonces sale un solo mensaje.
   - Cuando encaja un caso «No responder», entonces sigue en silencio.
+  - Cuando el pedido de una persona llega junto con otra acción que no pasa los controles, entonces vale el pedido: deriva, o avisa que
+    no puede si Derivar está apagado (lo marcó la revisión de la 1A).
   - Cuando un caso encajó y sale un texto fijo en su lugar, como pedir más detalle, entonces Probar y el chat no dicen «Ninguno encajó».
     Hoy `WhatsAppAssistantReplyPolicy.Recovery` guarda esos textos siempre como sin caso (lo encontró la tarea 4).
   - `docs/deploy/produccion-por-cliente.md` y `docs/sitio/despliegue/asistente-whatsapp.mdx` cuentan el recorrido nuevo.
