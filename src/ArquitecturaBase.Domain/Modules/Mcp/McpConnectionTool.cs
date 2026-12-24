@@ -36,7 +36,9 @@ public sealed class McpConnectionTool : Entity, IAuditable
     public DateTime? ModifiedAtUtc { get; private set; }
     public Guid? ModifiedBy { get; private set; }
 
+    // A review can start with the approved schema, as after a change of key: only another schema says that it changed.
     public McpCompatibility DisplayCompatibility => State == McpToolState.RequiresReview && Compatibility == McpCompatibility.Compatible
+        && SchemaSha256 != ApprovedSchemaSha256
         ? McpCompatibility.SchemaChanged : Compatibility;
 
     public void Refresh(string? title, string? description, McpCompatibility compatibility, McpToolSchema? schema)

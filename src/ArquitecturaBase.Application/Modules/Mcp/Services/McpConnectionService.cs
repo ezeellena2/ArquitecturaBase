@@ -99,7 +99,7 @@ internal sealed class McpConnectionService(IMcpReader reader, IMcpRepository rep
                     }
                     else
                     {
-                        previous.Refresh(previous.Title, previous.ServerDescription, McpCompatibility.NonScalarSchema, null);
+                        previous.Refresh(previous.Title, previous.ServerDescription, McpCompatibility.MissingOnServer, null);
                     }
                 }
 
@@ -166,7 +166,7 @@ internal sealed class McpConnectionService(IMcpReader reader, IMcpRepository rep
         }
 
         var id = connection?.Id ?? Guid.CreateVersion7();
-        var replacement = hasSecret ? secrets.Protect(id, request.Secret!) : null;
+        var replacement = hasSecret ? secrets.Protect(id, request.Secret!.Trim()) : null;
         if (connection is null)
         {
             repository.Add(new McpConnection(id, request.Name.Trim(), address, request.AuthMode, header, replacement, request.IsEnabled));
@@ -175,7 +175,7 @@ internal sealed class McpConnectionService(IMcpReader reader, IMcpRepository rep
         {
             foreach (var tool in await repository.ListToolsAsync(id, cancellationToken))
             {
-                tool.Refresh(tool.Title, tool.ServerDescription, McpCompatibility.NonScalarSchema, null);
+                tool.Refresh(tool.Title, tool.ServerDescription, McpCompatibility.ConnectionChanged, null);
             }
         }
 

@@ -15,6 +15,7 @@
   <data name="AuthModeInvalid" xml:space="preserve"><value>Elegí un modo de autenticación.</value></data>
   <data name="HeaderInvalid" xml:space="preserve"><value>Ingresá un nombre permitido para el encabezado.</value></data>
   <data name="SecretInvalid" xml:space="preserve"><value>Ingresá un secreto con caracteres válidos.</value></data>
+  <data name="SecretWithBearer" xml:space="preserve"><value>Pegá sólo el token, sin la palabra «Bearer»: la aplicación la agrega.</value></data>
   <data name="SecretRequired" xml:space="preserve"><value>Ingresá el secreto para esta dirección y modo de autenticación.</value></data>
   <data name="DescriptionInvalid" xml:space="preserve"><value>Ingresá una descripción de 10 a 300 caracteres.</value></data>
   <data name="SchemaInvalid" xml:space="preserve"><value>Volvé a cargar la herramienta para revisar su esquema actual.</value></data>
