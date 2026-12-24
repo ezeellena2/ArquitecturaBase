@@ -15,7 +15,8 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// proposals, checked like a conversation checks them (without spending its daily limit).
 /// </summary>
 internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientReader recipients, ISystemSettingsReader settings, IStructuredFormSource forms,
-    IStructuredRecordSource records, WhatsAppAssistantCapabilityPolicy capabilities, ISupportRequestChannel support)
+    IStructuredRecordSource records, WhatsAppAssistantCapabilityPolicy capabilities, ISupportRequestChannel support,
+    WhatsAppAssistantCannotHelpPolicy cannotHelp)
 {
     public const string ChannelId = "whatsapp-assistant-test";
 
@@ -71,7 +72,8 @@ internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientRea
         if (proposals is [var single] && !WhatsAppAssistantReplyPolicy.IsAgent(single))
             return await NonAgentAsync(single, agent, context, ct) is { } action ? [action] : [];
         var (steps, failure) = proposals.All(WhatsAppAssistantReplyPolicy.IsAgent)
-            ? WhatsAppAssistantReplyPolicy.Check(proposals, agent, context.Culture) : ([], "replyNotAllowed");
+            ? WhatsAppAssistantReplyPolicy.Check(proposals, agent, context.Culture,
+                await cannotHelp.ListTextsAsync(proposals, context.SubjectUserId!.Value, context.Culture, ct)) : ([], "replyNotAllowed");
         if (failure is not null)
             return [.. WhatsAppAssistantReplyPolicy.HandOff(proposals.FirstOrDefault(WhatsAppAssistantReplyPolicy.IsAgent) ?? proposals[0], agent,
                 context.Culture, failure).Steps.Select(Action)];

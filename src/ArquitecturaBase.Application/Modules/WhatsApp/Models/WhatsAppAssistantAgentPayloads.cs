@@ -41,14 +41,21 @@ public sealed record WhatsAppAssistantHistoryPayload(IReadOnlyList<WhatsAppAssis
     : AssistantCapabilityPayload;
 
 /// <summary>
-/// whatsapp.reply@1, validated by the server: the case it follows and what goes out, taken from the saved configuration (the
-/// exact text, the question with its buttons or the handoff message), never written by the model.
+/// whatsapp.reply@1 and @2, validated by the server: the case it follows and what goes out, taken from the saved configuration (the
+/// exact text, the question with its buttons or the handoff message), never written by the model. The second version adds, without a
+/// case, <see cref="CannotHelp"/> and <see cref="Greeting"/>, whose text the channel writes for the person when it answers, and a
+/// handoff because the person asked for it (<see cref="Requested"/>), which carries no text when handing off is turned off.
 /// </summary>
 public sealed record WhatsAppAssistantReplyPayload(string Kind, string CaseSource, Guid? CaseId, string? CaseTitle, string Reason,
-    string? Text, IReadOnlyList<WhatsAppAssistantCaseButtonView>? Buttons, string? HandoffReasonCode, string? HandoffReason) : AssistantCapabilityPayload;
+    string? Text, IReadOnlyList<WhatsAppAssistantCaseButtonView>? Buttons, string? HandoffReasonCode, string? HandoffReason) : AssistantCapabilityPayload
+{
+    public const string CannotHelp = "cannotHelp";
+    public const string Greeting = "greeting";
+    public const string Requested = "requested";
+}
 
 /// <summary>
-/// whatsapp.draft-reply@1, validated by the server (ADR 0021): the case, the drafted text, why and what it used. A draft that does
+/// whatsapp.draft-reply@1 and @2 (which also answers without a case), validated by the server (ADR 0021): the case, the drafted text, why and what it used. A draft that does
 /// not pass comes back to the model with its problems (empty when it passes) and is never selected.
 /// </summary>
 public sealed record WhatsAppAssistantDraftPayload(string CaseSource, Guid? CaseId, string? CaseTitle, string Text, string Reason,

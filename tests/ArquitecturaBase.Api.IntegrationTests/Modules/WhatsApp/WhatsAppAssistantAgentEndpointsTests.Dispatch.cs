@@ -77,6 +77,52 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
         Assert.Equal(WhatsAppOutgoingMessageState.Accepted, Assert.Single(await host.OutgoingAsync(contactId)).State);
     }
 
+    // I4 and CO4-B (AB-352): a turn sealed with whatsapp.reply@2 closes here, with what this person can use now, and stays with the assistant.
+    [Theory]
+    [InlineData("cannotHelp", "No sé contestarte sobre eso.")]
+    [InlineData("greeting", "¡Hola!")]
+    public async Task A_fixed_text_of_the_second_reply_goes_out_through_the_queue_and_the_worker(string kind, string opening)
+    {
+        var meta = new FakeMetaHandler(_ => FakeMetaHandler.Success(MetaWebhook.UniqueWaMessageId()));
+        await using var host = await Host.CreateAsync(factory, Ct, meta);
+        var manager = await host.OperatorAsync(WhatsAppPermissions.ConfigureAssistant);
+        using (var saved = await host.SendAsync("PUT", Route, manager, CasesAgent())) Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var contactId = await host.AutomaticContactAsync($"ana.{kind.ToLowerInvariant()}@example.com", "¿Quién ganó el partido?");
+
+        await host.ReplyAsync(contactId, new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 2),
+            new WhatsAppAssistantReplyPayload(kind, "fallback", null, null, "No encaja en ningún caso.", null, null, null, null)));
+        var sent = Assert.Single(await host.DispatchAsync(meta, 1));
+
+        // This person has no permission for the data, no form to load, and nobody confirmed the business information.
+        Assert.Equal(opening + " Te puedo ayudar con:\n• Hablar con una persona", sent.GetProperty("text").GetProperty("body").GetString());
+        Assert.Equal(WhatsAppOutgoingMessageState.Accepted, Assert.Single(await host.OutgoingAsync(contactId)).State);
+        Assert.Equal((WhatsAppConversationMode.Assistant, false, (string?)null), await StateAsync(host, contactId));
+    }
+
+    [Fact]
+    public async Task A_person_asked_with_the_second_reply_marks_the_conversation_with_its_own_reason()
+    {
+        var meta = new FakeMetaHandler(_ => FakeMetaHandler.Success(MetaWebhook.UniqueWaMessageId()));
+        await using var host = await Host.CreateAsync(factory, Ct, meta);
+        var manager = await host.OperatorAsync(WhatsAppPermissions.ConfigureAssistant);
+        using (var saved = await host.SendAsync("PUT", Route, manager, CasesAgent())) Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var contactId = await host.AutomaticContactAsync("ana.requested@example.com", "Pasame con alguien.");
+
+        await host.ReplyAsync(contactId, new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 2),
+            new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Pide una persona.", null, null, "requested", null)));
+        Assert.Single(await host.DispatchAsync(meta, 1));
+
+        Assert.Equal((WhatsAppConversationMode.Manual, true, "requested"), await StateAsync(host, contactId));
+    }
+
+    private static async Task<(WhatsAppConversationMode, bool, string?)> StateAsync(Host host, Guid contactId)
+    {
+        await using var scope = host.App.Services.CreateAsyncScope();
+        var contact = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Set<WhatsAppContact>().AsNoTracking()
+            .SingleAsync(item => item.Id == contactId, Ct);
+        return (contact.Mode, contact.NeedsPerson, contact.HandoffReasonCode);
+    }
+
     [Fact]
     public async Task A_database_failure_replies_once_without_transferring_the_conversation_when_handoff_is_disabled()
     {
