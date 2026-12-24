@@ -447,6 +447,9 @@ crean 0 tablas, 0 tareas de fondo, 0 variables de entorno y 0 pantallas; como c�
 cambia ninguna respuesta: es el commit donde termina la tarea 1A, y sale sola. La segunda lleva el resto (1B, 2, 3 y 4). Ningún commit
 de la 1B en adelante se sube antes de que la primera esté publicada en todas las instalaciones.
 
+**Con la primera publicación salen juntos dos arreglos de otra sesión** (el titular, 2026-12-24): `fd07f4f31` en el back y `5e66bf45` en el
+front (AB-383, AB-384 y AB-406). Del front se sube sólo hasta `5e66bf45`: lo que sigue es de la tarea 4 y espera a la segunda.
+
 **Dos tareas a la vez** (el titular, 2026-12-24): una en el back y otra en el front, con las reglas del skill. La 4 ya tiene su tablero
 elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se suben antes de la primera publicación.
 
@@ -463,6 +466,8 @@ elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se sub
        publicación, y `agent@1` no cambia. Sin ella, mientras conviven las dos, un turno nuevo puede quedar sin respuesta.
     3. Un pedido de una persona junto con un saludo o un «no sé» deriva por el pedido.
     4. Las pruebas que faltan: dos pedidos de una persona en una respuesta, y un redactado sin caso por el motor con PostgreSQL.
+  - En las versiones nuevas, un tema bloqueado con Derivar apagado contesta el «no sé» con lo que puede hacer, sin tratar el tema. Con
+    Derivar permitido sigue derivando. `PersonalReads` prestado por una propiedad queda para el paso 3, por el tope de 8 dependencias.
   - **Para el cierre:** `docs/features/inteligencia-artificial.md` todavía dice que `WhatsAppAssistantReplyPolicy` compara la versión exacta.
 - [ ] **1B. Contestar sin caso** (back, **riesgo**: manda mensajes reales).
   - Cuando el mensaje no encaja en ningún caso, entonces contesta con la información del negocio o dice que no sabe y qué sabe hacer.
@@ -493,6 +498,7 @@ elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se sub
   - Cuando esa respuesta se mira en el chat, en «Por qué respondió esto» o en la sugerencia al operador, entonces se lee igual.
   - Cuando se abre la ayuda de Casos y la de Límites, entonces ya no dicen «no responde» ni «si no sabe, deriva».
   - Cuando el motivo es el pedido de una persona, entonces se lee «Pidió hablar con una persona»; `unknown` se conserva para el historial.
+  - **Avance:** en curso desde el 2026-12-24, con partida `5e66bf45` (front). Sin riesgo: termina con el programador.
 
 **Lo que decidió el titular.** Estas derivaciones automáticas quedan como están: los topes del día, un botón que cambió, un documento de
 alguien sin permiso, una carga trabada y un pedido a Soporte mezclado con otra cosa. Los casos y los temas de Límites configurados para
