@@ -448,6 +448,16 @@ crean 0 tablas, 0 tareas de fondo, 0 variables de entorno y 0 pantallas; como c�
     información del negocio».
   - Cuando una respuesta no pasa los controles, entonces pide más detalle y no deriva.
   - Cuando encaja un caso «No responder», entonces sigue en silencio.
+  - **Avance (partida `694d0c6a0`):** programada en `83b8114bf`, `f9c0bc0a8` y `cf9e79317`, y revisada. Falta la primera vuelta de
+    arreglo, su revisión y el verificador, que corre `ArchitectureTests` entera (el programador no llegó a terminarla). A corregir:
+    1. El pedido de detalle por una respuesta rechazada tiene que contar contra el tope del día, también con un formulario mezclado
+       (`WhatsAppAssistantReplyPolicy.PrepareAsync`).
+    2. Una consulta de datos que no se puede entregar vuelve a derivar, como antes: las consultas de datos no cambian.
+    3. Dos `cannotHelp` en una respuesta mandan un solo mensaje.
+    4. `docs/deploy/produccion-por-cliente.md` y `docs/sitio/despliegue/asistente-whatsapp.mdx` todavía dicen que sin caso no se responde.
+  - **Por decidir, frena el arreglo:** `whatsapp.reply@2` se registra y se ofrece en el mismo despliegue, y eso choca con
+    [I4](../features/inteligencia-artificial.md#motor-único-y-propuestas-por-canal--etapa-5). El titular elige entre dos publicaciones
+    seguidas o una excepción.
 - [ ] **2. Derivar sólo si lo piden** (back, **riesgo**).
   - Cuando falta un dato, entonces lo dice y no deriva: se va el motivo `unknown`.
   - Cuando piden una persona, entonces deriva aunque no haya un caso para eso, si Límites lo permite.
