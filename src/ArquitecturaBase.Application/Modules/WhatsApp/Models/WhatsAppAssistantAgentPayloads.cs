@@ -41,15 +41,11 @@ public sealed record WhatsAppAssistantHistoryPayload(IReadOnlyList<WhatsAppAssis
     : AssistantCapabilityPayload;
 
 /// <summary>
-/// whatsapp.reply@1 and @2, validated by the server: the case it follows and what goes out, taken from the saved configuration (the
-/// exact text, the question with its buttons or the handoff message), never written by the model. The second version adds
-/// <see cref="CannotHelp"/>, without a case nor a text: the channel writes it for the person when it answers (CO4-B).
+/// whatsapp.reply@1, validated by the server: the case it follows and what goes out, taken from the saved configuration (the
+/// exact text, the question with its buttons or the handoff message), never written by the model.
 /// </summary>
 public sealed record WhatsAppAssistantReplyPayload(string Kind, string CaseSource, Guid? CaseId, string? CaseTitle, string Reason,
-    string? Text, IReadOnlyList<WhatsAppAssistantCaseButtonView>? Buttons, string? HandoffReasonCode, string? HandoffReason) : AssistantCapabilityPayload
-{
-    public const string CannotHelp = "cannotHelp";
-}
+    string? Text, IReadOnlyList<WhatsAppAssistantCaseButtonView>? Buttons, string? HandoffReasonCode, string? HandoffReason) : AssistantCapabilityPayload;
 
 /// <summary>
 /// whatsapp.draft-reply@1, validated by the server (ADR 0021): the case, the drafted text, why and what it used. A draft that does

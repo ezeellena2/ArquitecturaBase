@@ -10,7 +10,7 @@ using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Channels;
 
-internal sealed class BusinessFormSource(IFormSelectionReader reader, IPermissionService permissions, IFormDraftRepository drafts, FormCatalogPreparationPolicy preparation, FormAssistantPrefillPolicy prefill, FormAssistantClarificationPolicy clarification, FormSuggestionRuntimePolicy suggestions, FormAssistantCandidatePolicy candidates, FormConversationGuard? conversationGuard = null) : IStructuredFormSource
+internal sealed class BusinessFormSource(IFormSelectionReader reader, IPermissionService permissions, IFormDraftRepository drafts, FormCatalogPreparationPolicy preparation, FormAssistantPrefillPolicy prefill, FormAssistantClarificationPolicy clarification, FormSuggestionRuntimePolicy suggestions, FormConversationGuard? conversationGuard = null) : IStructuredFormSource
 {
     public Task<Result<StructuredFormSuggestionsResponse>> ListSuggestionsAsync(Guid recipientUserId, string recipientCulture, Guid sourceRecordId, CancellationToken cancellationToken) =>
         suggestions.ListAsync(recipientUserId, recipientCulture, sourceRecordId, cancellationToken);
@@ -54,18 +54,6 @@ internal sealed class BusinessFormSource(IFormSelectionReader reader, IPermissio
             .Select(row => new StructuredAssistantFormRow(row.DefinitionId, Name(row.NameJson, row.Culture, culture),
                 string.IsNullOrWhiteSpace(row.OfferWhen) ? null : row.OfferWhen.Trim()))
             .OrderBy(form => form.Name, order)];
-    }
-
-    public async Task<IReadOnlyList<StructuredAssistantFormRow>> ListOfferableFormsAsync(Guid recipientUserId, string recipientCulture, CancellationToken cancellationToken)
-    {
-        // The same candidates the model reads: their permission, «when to offer» and options the account can choose.
-        var prepared = await candidates.ListAsync(recipientUserId, recipientCulture, cancellationToken);
-        if (prepared.IsFailure) return [];
-        var order = StringComparer.Create(CultureInfo.GetCultureInfo(recipientCulture), ignoreCase: true);
-        return [.. prepared.Value.Forms.Select(candidate => (candidate.Form,
-                Name: FormAssistantCandidatePolicy.Text(candidate.Form.Name, recipientCulture, candidate.OriginalCulture), candidate.OfferWhen))
-            .OrderBy(form => form.Name, order)
-            .Select(form => new StructuredAssistantFormRow(form.Form.DefinitionId, StructuredFormTitle.With(form.Form.Icon, form.Name), form.OfferWhen))];
     }
 
     private static string Name(string json, string original, string culture)

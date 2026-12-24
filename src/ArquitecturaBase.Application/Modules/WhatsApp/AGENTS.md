@@ -25,7 +25,7 @@ Antes de tocar esto, leé [`docs/features/whatsapp.md`](../../../../docs/feature
 - Códigos, invitaciones y orientación se encolan con `IWhatsAppSendQueue` en la transacción del llamador y despiertan su vuelta con `WhatsAppAccessPending` (MW3). Texto manual, Flows, avisos y asistente comparten una única salida durable, que corre por contacto con su aviso (MW2d): un chat no espera a otro, la espera de 6 s de una persona la hace su vuelta y dentro de un chat se mantiene el orden. No agregues otra cola.
 - Responder sin plantilla exige la ventana de 24 h (`WhatsAppChatService.IsReplyWindowOpen`) al aceptar y otra vez al despachar.
 - Un método público que escribe abre una sola UoW. Policies, guards, issuers y codecs no guardan. Meta, medios, almacenamiento, IA y las escrituras de otro dueño (capturas, propuestas) van fuera del límite.
-- Al subir la versión de una capacidad o terminal del asistente, lo que lee su resultado (`Handles` de documentos y planillas, `WhatsAppAssistantAccessPolicy`, `WhatsAppAssistantReplyPolicy`) sigue reconociendo la anterior mientras esté registrada (I4), como `whatsapp.reply@1`.
+- Al subir la versión de una capacidad o terminal del asistente, lo que lee su resultado (`Handles` de documentos y planillas, `WhatsAppAssistantAccessPolicy`, `WhatsAppAssistantReplyPolicy`) sigue reconociendo la anterior mientras esté registrada; hoy compara la exacta (I4).
 - Los límites de reserva, efecto y cierre usan `OperationLog`; los logs usan `[LoggerMessage]` y nunca llevan teléfonos enteros, BSUID, códigos, tokens, enlaces, cuerpos ni valores de respuestas.
 
 ## Referencias

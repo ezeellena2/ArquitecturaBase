@@ -168,7 +168,7 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
         var submitted = Assert.Single(host.Operations.Submitted);
         Assert.Equal(("whatsapp-assistant-test", manager, (Guid?)contactId, "Hola\n¿A qué hora abren?"),
             (submitted.Context.ChannelId, submitted.Context.ActorUserId, submitted.Context.ChannelConversationId, submitted.Text));
-        Assert.Contains(new AssistantCapabilityReference("whatsapp.reply", 2), submitted.Context.AllowedCapabilities);
+        Assert.Contains(new AssistantCapabilityReference("whatsapp.reply", 1), submitted.Context.AllowedCapabilities);
         Assert.Contains(WhatsAppPermissions.Read, submitted.Context.RequiredPermissions.Actor);
 
         using var pending = await host.SendAsync("GET", Route + $"/tests/{requestId}?contactId={contactId}", manager);

@@ -43,26 +43,6 @@ public sealed partial class WhatsAppAssistantSuggestionPolicyTests
         Assert.Null(rejected.Value.Response.TextProposal);
     }
 
-    // CO4-B: a message without a case suggests the same text the conversation would send, and nothing goes out on its own.
-    [Fact]
-    public async Task A_message_without_a_case_suggests_the_fixed_text_of_what_the_person_can_use()
-    {
-        var (host, reference) = await ReferenceAsync();
-        host.Context.Agents.Agent = new(1, "es", new("Asistente", "", "", "", "", new("Te paso con una persona.", null)), [], WhatsAppAssistantAgentLimits.DefaultLimits);
-        host.Forms.Offerable[host.Context.Subject.Id] = [new(Guid.NewGuid(), "Registro de visita", "Cuando cuenta una visita.")];
-        host.Assistant.Outcome = Completed(reference.RequestId, new(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 2),
-            new WhatsAppAssistantReplyPayload("cannotHelp", "fallback", null, null, "Pregunta por el clima.", null, null, null, null)));
-
-        var result = await new WhatsAppAssistantSuggestionPolicy(host.Reader, host.Assistant, host.Forms, host.Context.Clock, host.Presentation,
-            cannotHelp: host.Context.CannotHelp(host.Forms)).ReadAsync(reference, TestContext.Current.CancellationToken);
-
-        Assert.Equal(WhatsAppAssistantRequestState.Ready, result.Value.Response.State);
-        var text = result.Value.Response.TextProposal!;
-        Assert.Equal(("No sé contestarte sobre eso. Te puedo ayudar con:\n• Registro de visita\n• Hablar con una persona", WhatsAppAssistantCaseSource.Fallback, (string?)null),
-            (text.Text, text.CaseSource, text.CaseTitle));
-        Assert.Empty(host.Conversation.Outgoing);
-    }
-
     [Fact]
     public async Task A_handoff_leaves_nothing_to_suggest_in_atencion_manual()
     {

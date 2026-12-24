@@ -6,7 +6,7 @@ namespace ArquitecturaBase.Domain.Modules.WhatsApp;
 
 /// <summary>
 /// Casos del asistente: the agent that answers the conversations in Asistente mode, with its profile, own cases, limits and
-/// allowed actions. A message that matches no case is answered with what the assistant has, or with what it can help with (CO4-B). It is a row, not a single setting, so the Agents stage adds more rows; today there is only
+/// allowed actions. A message that matches no case gets no reply (<see cref="NoCase"/>). It is a row, not a single setting, so the Agents stage adds more rows; today there is only
 /// the main one. Saved whole, with a revision and 409, like the rest of the internal configuration (ADR 0018). Until it is saved
 /// the assistant does what it did before: it offers forms and answers nothing else.
 /// </summary>
@@ -30,8 +30,8 @@ public sealed partial class WhatsAppAssistantAgent : Entity, IAuditable
     public Guid? ModifiedBy { get; private set; }
 
     /// <summary>
-    /// The action of what the model marks as «No responder» without a case. It is not what a message without a case gets: since
-    /// CO4-B (2026-12-23) that one is answered. «Cualquier otra cosa» left the product on 2026-12-21, so nobody configures it.
+    /// What the assistant does when no case matches: it does not reply. It is fixed: «Cualquier otra cosa» left the product on
+    /// 2026-12-21, so a business that wants an answer for something writes its own case.
     /// </summary>
     public static WhatsAppAssistantAction NoCase { get; } = new(WhatsAppAssistantActionKind.NoReply);
 

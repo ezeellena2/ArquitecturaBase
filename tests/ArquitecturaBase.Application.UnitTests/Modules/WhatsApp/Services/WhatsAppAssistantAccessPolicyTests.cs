@@ -128,10 +128,8 @@ public sealed class WhatsAppAssistantAccessPolicyTests
             context.PreloadedCapabilities);
         Assert.DoesNotContain(context.AllowedCapabilities, capability => capability.Id is "whatsapp.no-reply" or "whatsapp.offered-forms"
             or "forms.assistant-candidates" or "whatsapp.agent" or "whatsapp.agent-history");
-        foreach (var id in new[] { "whatsapp.draft-reply", "whatsapp.agent-knowledge", "whatsapp.decline-form", "forms.propose-registration" })
+        foreach (var id in new[] { "whatsapp.reply", "whatsapp.draft-reply", "whatsapp.agent-knowledge", "whatsapp.decline-form", "forms.propose-registration" })
             Assert.Contains(new AssistantCapabilityReference(id, 1), context.AllowedCapabilities);
-        // CO4-B: the second version of the reply takes the place of the first, within the same cap.
-        Assert.Equal(new AssistantCapabilityReference("whatsapp.reply", 2), Assert.Single(context.AllowedCapabilities, capability => capability.Id == "whatsapp.reply"));
         Assert.Equal(new[] { new AssistantTerminalReference("assistant_proposal", automatic ? 2 : 1) }, context.AllowedTerminals);
         // With a spreadsheet (the import) and a profile qualified to draft, the automatic channel reaches the cap of sixteen definitions.
         Assert.Equal(automatic ? 16 : 8, context.AllowedCapabilities.Count + context.AllowedTerminals.Count);

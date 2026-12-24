@@ -118,8 +118,6 @@ internal sealed class WhatsAppAssistantFormSource : IStructuredFormSource
     public Task<bool> HasEligibleAsync(Guid recipientUserId, string recipientCulture, CancellationToken ct) => Task.FromResult(IsPublished);
     public Task<PagedResult<StructuredFormSelectionRow>> ListAsync(Guid recipientUserId, string recipientCulture, ListStructuredFormsRequest request, CancellationToken ct) =>
         Task.FromResult(new PagedResult<StructuredFormSelectionRow>(IsPublished ? [Form, AlternativeForm] : [], request.Page, request.PageSize, IsPublished ? 2 : 0));
-    public Task<IReadOnlyList<StructuredAssistantFormRow>> ListOfferableFormsAsync(Guid recipientUserId, string recipientCulture, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<StructuredAssistantFormRow>>([]);
     public Task<IReadOnlyList<StructuredAssistantFormRow>> ListAssistantFormsAsync(string culture, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<StructuredAssistantFormRow>>([]);
     public async Task<Result<StructuredFormSuggestionsResponse>> ListSuggestionsAsync(Guid recipientUserId,string recipientCulture,Guid sourceRecordId,CancellationToken ct)

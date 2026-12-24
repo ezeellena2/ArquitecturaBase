@@ -1,6 +1,5 @@
 using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Interfaces.Channels;
-using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.Identity;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
@@ -30,11 +29,6 @@ internal sealed class WhatsAppAssistantContextFixture
     /// <summary>The saved agent and the owners installed with WhatsApp (B5): Formularios by default; a test without it passes none.</summary>
     public WhatsAppAssistantCapabilityPolicy Capabilities { get; }
     public List<IAssistantCapabilitySource> Sources { get; } = [];
-    /// <summary>The confirmed facts of the business, none unless the test loads them.</summary>
-    public BusinessFacts Knowledge { get; } = new();
-    /// <summary>CO4-B: the fixed text of a message without a case, for this account and the forms the test gives.</summary>
-    public WhatsAppAssistantCannotHelpPolicy CannotHelp(IStructuredFormSource? forms = null, IWhatsAppAssistantAgentReader? agents = null) =>
-        new(agents ?? Agents, forms ?? new FakeAssistantForms(), Knowledge, Permissions, Capabilities);
     public WhatsAppAssistantContextFixture(bool withForms = true, ISupportRequestChannel? support = null)
     {
         Subject = Users.AddUser("assistant-subject@example.test",phoneNumber:"+5493413654813");
@@ -48,13 +42,6 @@ internal sealed class WhatsAppAssistantContextFixture
             support ?? new UnavailableSupportRequestChannel());
         Policy = new(Users,Permissions,Current,Recipients,
             new WhatsAppFormActionPolicy(Users,new FakePhoneNumberParser(),new FakeWhatsAppAvailability(true,true),Clock),Settings,Clock,Capabilities);
-    }
-    public sealed class BusinessFacts : IBusinessKnowledgeSource
-    {
-        public List<BusinessKnowledgeFact> Facts { get; } = [];
-        public Task<BusinessKnowledge> ReadAsync(string culture, CancellationToken ct) => Task.FromResult(new BusinessKnowledge(
-            BusinessKnowledgeAvailability.Available, 1, [new(BusinessKnowledgeSectionKey.Hours,
-                Facts.Count == 0 ? BusinessKnowledgeSectionState.Empty : BusinessKnowledgeSectionState.Loaded, Facts.ToArray())], 0));
     }
     private sealed class Recipient(WhatsAppAssistantContextFixture host) : IWhatsAppFormRecipientReader
     {

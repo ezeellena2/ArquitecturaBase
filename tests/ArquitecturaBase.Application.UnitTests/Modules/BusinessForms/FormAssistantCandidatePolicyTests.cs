@@ -1,4 +1,3 @@
-using ArquitecturaBase.Application.Modules.BusinessForms.Channels;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Application.Modules.BusinessForms.Services;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.BusinessForms;
@@ -63,24 +62,6 @@ public sealed class FormAssistantCandidatePolicyTests
         Assert.Single(Assert.Single((await fixture.Candidates.ListAsync(fixture.UserId, "es", Ct)).Value.Forms).Questions);
         fixture.Rows[0] = fixture.Rows[0] with { OfferWhen = "" };
         Assert.Empty((await fixture.Candidates.ListAsync(fixture.UserId, "es", Ct)).Value.Forms);
-    }
-    // CO4-B: what a channel tells a person it can help with is what the model could offer them, and nothing else.
-    [Fact]
-    public async Task The_offerable_forms_of_an_account_are_its_candidates_with_their_name()
-    {
-        var fixture = new FormAssistantFixture();
-        fixture.Rows[0] = fixture.Rows[0] with { Icon = "🌧️" };
-        var source = new BusinessFormSource(null!, null!, null!, null!, null!, null!, null!, fixture.Candidates);
-
-        var form = Assert.Single(await source.ListOfferableFormsAsync(fixture.UserId, "es", Ct));
-        var stranger = await source.ListOfferableFormsAsync(Guid.CreateVersion7(), "es", Ct);
-        fixture.Catalog.Items.Clear();
-        var unprepared = await source.ListOfferableFormsAsync(fixture.UserId, "es", Ct);
-
-        Assert.Equal(fixture.Rows[0].DefinitionId, form.DefinitionId);
-        Assert.StartsWith("🌧️ ", form.Name, StringComparison.Ordinal);
-        Assert.Empty(stranger);
-        Assert.Empty(unprepared);
     }
     [Fact]
     public async Task A_form_that_cannot_be_prepared_is_not_accessible_to_the_recipient()
