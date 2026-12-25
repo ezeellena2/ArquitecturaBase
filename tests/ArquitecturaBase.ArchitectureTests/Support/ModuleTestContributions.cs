@@ -61,6 +61,18 @@ internal interface IModuleArchitectureContribution
     /// regulares, con su ticket (<c>BoundedReaderQueryTests</c>): salen de la lista al arreglarse.
     /// </summary>
     IReadOnlyDictionary<string, string> UnboundedSqlReaders => new Dictionary<string, string>();
+
+    /// <summary>
+    /// R3: los casos de uso del módulo que alcanzan un <c>ListAll*</c>, que trae una tabla entera (<c>BoundedReaderQueryTests</c>).
+    /// Clave: FullName del tipo y método; valor: por qué necesita todas las filas.
+    /// </summary>
+    IReadOnlyDictionary<string, string> FullLoadUseCases => new Dictionary<string, string>();
+
+    /// <summary>
+    /// N2: los PUT o PATCH del módulo cuyo cuerpo no lleva <c>ExpectedRevision</c> (<c>RevisionContractTests</c>). Clave:
+    /// «Controller.Acción»; valor: qué compara en su lugar o por qué no pisa a nadie.
+    /// </summary>
+    IReadOnlyDictionary<string, string> WritesWithoutRevision => new Dictionary<string, string>();
 }
 
 /// <summary>Las entradas «clave ← Tipo.Método» de <see cref="IModuleArchitectureContribution.GlobalLockUseCases"/>.</summary>

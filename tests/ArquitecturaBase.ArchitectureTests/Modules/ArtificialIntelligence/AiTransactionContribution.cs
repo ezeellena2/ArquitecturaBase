@@ -49,6 +49,11 @@ internal sealed class AiTransactionContribution : IModuleArchitectureContributio
     public IReadOnlyCollection<string> AdditionalUseCaseEntryPoints =>
         ["ArquitecturaBase.Application.Modules.ArtificialIntelligence.Channels.AiAssistantOperations"];
 
+    public IReadOnlyDictionary<string, string> WritesWithoutRevision { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["AiUsageController.UpdatePrice"] = "Lleva la revisión en Revision, null la primera vez que se carga el precio, y responde 409.",
+    };
+
     public IReadOnlyDictionary<string, string> BoundedTechnicalWaitTypes { get; } =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {

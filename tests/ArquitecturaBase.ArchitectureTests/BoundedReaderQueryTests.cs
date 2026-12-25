@@ -7,22 +7,15 @@ namespace ArquitecturaBase.ArchitectureTests;
 /// <summary>
 /// R3, sin JSON ni tablas enteras al leer (paso 16 de la revisión integral del 12/12), lo que se ve sin correr nada:
 /// el SQL de los lectores y repositorios no recorre JSON con un camino recursivo (<c>$.**</c>, <c>jsonb_path_query</c>) ni
-/// compara con expresiones regulares, que leen y evalúan cada fila; y un método <c>ListAll*</c> del núcleo, que trae una tabla
-/// entera, sólo lo alcanzan, por cualquier ayudante, los casos de uso declarados. Las opciones de un catálogo las cuida
-/// <see cref="Modules.BusinessForms.CatalogFullLoadBoundaryTests"/>. Lo que se lee de más en la base lo mide
+/// compara con expresiones regulares, que leen y evalúan cada fila; y un método <c>ListAll*</c>, del núcleo o de un módulo, que trae
+/// una tabla entera, sólo lo alcanzan, por cualquier ayudante, los casos de uso que declara su módulo en
+/// <see cref="IModuleArchitectureContribution.FullLoadUseCases"/>; el núcleo hoy no tiene ninguno. Lo que se lee de más en la base lo mide
 /// <c>RowReadBudgetTests</c>, en la integración.
 /// </summary>
 public sealed partial class BoundedReaderQueryTests
 {
     private static readonly Assembly Application = Assembly.Load("ArquitecturaBase.Application");
     private static readonly Assembly Infrastructure = Assembly.Load("ArquitecturaBase.Infrastructure");
-
-    // Los casos de uso que traen todos los roles, con su motivo.
-    private static readonly Dictionary<string, string> AllRolesUseCases = new(StringComparer.Ordinal)
-    {
-        ["ArquitecturaBase.Application.Services.Roles.RoleService.GetRolesAsync"] =
-            "GET /api/roles es el catálogo completo de roles, sin paginar, de una sola proyección: los roles son pocos y los arma el administrador.",
-    };
 
     [Fact]
     public void A_recursive_json_path_or_a_regular_expression_is_found_and_a_containment_is_not()
@@ -52,11 +45,10 @@ public sealed partial class BoundedReaderQueryTests
     public void Only_declared_use_cases_reach_a_load_of_every_row_through_any_helper()
     {
         var fullLoads = Application.GetTypes()
-            .Where(type => type.IsInterface && type.Namespace == "ArquitecturaBase.Application.Interfaces.Persistence")
+            .Where(type => type.IsInterface && IsPersistencePort(type.Namespace))
             .SelectMany(type => type.GetMethods().Where(method => method.Name.StartsWith("ListAll", StringComparison.Ordinal))
                 .Select(method => (type.FullName!, method.Name)))
             .ToArray();
-        Assert.NotEmpty(fullLoads);
 
         var calls = CallSites.ProjectCallsOnPublicPaths(Application);
         var reached = new HashSet<(string Owner, string Method)>(fullLoads);
@@ -80,9 +72,22 @@ public sealed partial class BoundedReaderQueryTests
 
         var useCases = reached.Where(path => IsUseCase(path.Owner, path.Method)).Select(path => $"{path.Owner}.{path.Method}")
             .Order(StringComparer.Ordinal).ToArray();
-        Assert.True(useCases.SequenceEqual(AllRolesUseCases.Keys.Order(StringComparer.Ordinal), StringComparer.Ordinal),
+        // La igualdad también falla si la búsqueda deja de encontrar los declarados o si uno ya no carga todo.
+        var declared = ModuleTestContributions.All.SelectMany(contribution => contribution.FullLoadUseCases.Keys)
+            .Order(StringComparer.Ordinal).ToArray();
+        Assert.True(useCases.SequenceEqual(declared, StringComparer.Ordinal),
             $"The use cases that load every row are:{Environment.NewLine}{string.Join(Environment.NewLine, useCases)}");
     }
+
+    [Theory]
+    [InlineData("ArquitecturaBase.Application.Interfaces.Persistence", true)]
+    [InlineData("ArquitecturaBase.Application.Modules.Control.Interfaces.Persistence", true)]
+    [InlineData("ArquitecturaBase.Application.Modules.Control.Interfaces.Services", false)]
+    public void A_full_load_is_searched_in_the_core_and_in_every_module(string space, bool searched) =>
+        Assert.Equal(searched, IsPersistencePort(space));
+
+    private static bool IsPersistencePort(string? space) =>
+        space is not null && ModuleNamespaces.Canonical(space) == "ArquitecturaBase.Application.Interfaces.Persistence";
 
     // El SQL fijo de los lectores y repositorios: también el de un tipo auxiliar de su carpeta (FormCatalogFilterSql).
     private static bool IsPersistenceOwner(string owner) =>

@@ -74,6 +74,27 @@ internal sealed class FormsTransactionContribution : IModuleArchitectureContribu
         "ArquitecturaBase.Application.Modules.BusinessForms.Channels.BusinessFormAuthoringProposalChannel",
     ];
 
+    public IReadOnlyDictionary<string, string> FullLoadUseCases { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [FormServices + "FormCatalogExportService.ExportAsync"] = "Una planilla lleva todas las opciones y las etiquetas de sus fuentes.",
+        [FormServices + "FormCatalogImportService.PreviewAsync"] = "Una importación compara cada fila.",
+        [FormServices + "FormCatalogImportService.ApplyAsync"] = "Una importación compara cada fila.",
+        [FormServices + "FormCatalogImportService.PreviewFromAssistantAsync"] = "Una importación compara cada fila.",
+        [FormServices + "FormCatalogImportService.ApplyFromAssistantAsync"] = "Una importación compara cada fila.",
+        [FormServices + "FormCatalogService.UpdateManualAsync"] = "Cambiar el tipo de un campo convierte cualquier valor contra sus fuentes.",
+        [FormServices + "FormActionDispatchService.CompleteAsync"] = "El receptor de un comprobante se compara con todas las opciones.",
+    };
+
+    // CP2-A e IW1-B: comparan el dato que se leyó, no la revisión del formulario, para no chocar con quien edita sus preguntas.
+    public IReadOnlyDictionary<string, string> WritesWithoutRevision { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["FormFolderItemsController.SetForm"] = "Compara las carpetas que se leyeron (ExpectedFolderIds) y responde 409.",
+        ["FormFolderItemsController.SetCatalog"] = "Compara las carpetas que se leyeron (ExpectedFolderIds) y responde 409.",
+        ["FormFoldersController.SetForms"] = "Compara los formularios que se leyeron (ExpectedFormIds) y responde 409.",
+        ["FormItemIconsController.SetForm"] = "Compara el emoji que se leyó (ExpectedIcon) y responde 409.",
+        ["FormItemIconsController.SetCatalog"] = "Compara el emoji que se leyó (ExpectedIcon) y responde 409.",
+    };
+
     public IReadOnlyDictionary<string, string> BoundedTechnicalWaitTypes { get; } =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {

@@ -21,6 +21,12 @@ internal sealed class WhatsAppTransactionContribution : IModuleArchitectureContr
             typeof(ArquitecturaBase.Application.Interfaces.Channels.IStructuredConversationProposalSource)];
     public IReadOnlyCollection<string> LockOwners => [WhatsAppLockKeys];
 
+    public IReadOnlyDictionary<string, string> WritesWithoutRevision { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["MeWhatsAppController.ConfirmPhoneLink"] = "Lo confirma un código, no edita un borrador.",
+        ["WhatsAppChatsController.Read"] = "Sólo avanza hasta el último mensaje leído (ThroughSequence).",
+    };
+
     // R8 (ResourceLockKeyTests).
     private const string WhatsAppServices = "ArquitecturaBase.Application.Modules.WhatsApp.Services.";
 
