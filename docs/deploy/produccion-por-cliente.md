@@ -155,8 +155,10 @@ Después, el administrador del cliente entra con su correo y queda como Admin. D
 - **Configuración › Información del negocio:** los datos reales del cliente (qué hace, horario, ubicación, servicios y
   políticas), con los que el asistente contesta por WhatsApp.
 - **WhatsApp › Asistente:** el perfil del agente principal (sin él no contesta) y sus casos: uno propio para las consultas
-  sobre la empresa con «Responder con la información del negocio». Lo que no entra en ningún caso no se responde;
-  para derivarlo, un caso propio con «Derivar a una persona». El asistente atiende sólo a quien tiene cuenta y el número vinculado; los demás
+  sobre la empresa con «Responder con la información del negocio». Lo que no entra en ningún caso también se contesta: los
+  datos, con la consulta habilitada; lo del negocio, con esa información; y si no, el asistente dice que no sabe y en qué
+  puede ayudar. Pasa a una persona si se la piden o por un tema bloqueado, con «Derivar a una persona» permitido en Límites;
+  para derivar algo más, un caso propio con esa acción, y para no contestar algo, uno con «No responder». El asistente atiende sólo a quien tiene cuenta y el número vinculado; los demás
   le llegan a una persona en el chat.
 
 ## Actualizar un cliente
