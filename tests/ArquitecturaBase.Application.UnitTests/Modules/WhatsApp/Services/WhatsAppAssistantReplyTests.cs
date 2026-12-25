@@ -2,6 +2,8 @@ using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Channels;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
+using ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.TestDoubles;
+using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
@@ -723,8 +725,10 @@ public sealed partial class WhatsAppAssistantReplyTests
         var host = await WhatsAppAssistantSuggestionFixture.ReadyAsync();
         var agents = new FakeWhatsAppAssistantAgentReader { Agent = agent ?? Agent() };
         var history = new FakeWhatsAppAssistantHistoryReader();
+        var support = new WhatsAppAssistantSupportPolicy(host.Reader, agents, host.Context.Support, host.Assistant, new WhatsAppAssistantTerminalFixture(),
+            host.Context.Clock, new FakePhoneNumberParser(), new FakeWhatsAppSendQueue());
         var automatic = new WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptanceFixture.Create(host), host.Reader, host.Context.Clock, host.Conversation,
-            host.Messages, new WhatsAppAssistantTerminalFixture().Policy, new(host.Reader, agents, host.Context.Clock),
+            host.Messages, new WhatsAppAssistantTerminalFixture { Support = support }.Policy, new(host.Reader, agents, host.Context.Clock),
             WhatsAppAssistantAcceptanceFixture.CreateReply(host, agents, history));
         var dispatch = new WhatsAppAssistantDispatchService(host.Context.Policy, new(host.Reader, host.Assistant, host.Forms, host.Context.Clock, host.Presentation),
             host.Reader, host.Requests, host.Conversation, host.UnitOfWork, automatic, NullLogger<WhatsAppAssistantDispatchService>.Instance);

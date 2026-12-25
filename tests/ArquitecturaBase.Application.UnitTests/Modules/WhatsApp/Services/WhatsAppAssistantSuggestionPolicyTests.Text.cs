@@ -52,6 +52,9 @@ public sealed partial class WhatsAppAssistantSuggestionPolicyTests
     {
         var (host, reference) = await ReferenceAsync();
         var policy = WithFixedTexts(host);
+        // The person may ask for support in their own conversation, but Atención manual does not offer it, so it is not named.
+        host.Context.Support.Installed = true;
+        host.Context.Support.Requesters.Add(host.Context.Subject.Id);
         host.Assistant.Outcome = Completed(reference.RequestId, new(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 2),
             new WhatsAppAssistantReplyPayload(kind, "fallback", null, null, "Motivo.", null, null, null, null)));
 

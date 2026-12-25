@@ -402,7 +402,7 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
     public Task<Result> CompleteAsync(Guid contactId, Guid requestId, Result<AssistantOperationResponse> outcome, CancellationToken ct) =>
         OperationLog.RunAsync<Result>(logger, "CompleteWhatsAppAssistant", async () =>
         {
-            var result = await CompleteCoreAsync(contactId, requestId, outcome, ct);
+            var result = await CompleteCoreAsync(contactId, requestId, await automatic.SettleAsync(outcome, ct), ct);
             if (result.IsSuccess && await reader.FindAsync(contactId, requestId, ct) is { State: WhatsAppAssistantRequestState.Blocked } blocked)
                 await proposals.CancelAsync(blocked, ct);
             return result;

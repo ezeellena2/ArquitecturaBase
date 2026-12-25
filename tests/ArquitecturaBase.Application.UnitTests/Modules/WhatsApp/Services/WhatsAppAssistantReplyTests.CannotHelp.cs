@@ -81,7 +81,8 @@ public sealed partial class WhatsAppAssistantReplyTests
         var context = arranged.Host.Context;
         var proposal = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), ReplyV2, Fixed(kind));
 
-        var texts = await context.CannotHelp(arranged.Host.Forms, arranged.Agents).ListTextsAsync([proposal], context.Subject.Id, "en", Ct);
+        var texts = await context.CannotHelp(arranged.Host.Forms, arranged.Agents).ListTextsAsync([proposal],
+            (await context.Policy.CaptureAsync(context.Contact, null, Ct)).Value.Context with { Culture = "en" }, Ct);
 
         Assert.Equal(opening + "\n• Registro de visita\n• Parte diario\n• Data questions\n• Business information\n• Talking to a person", texts[kind]);
     }

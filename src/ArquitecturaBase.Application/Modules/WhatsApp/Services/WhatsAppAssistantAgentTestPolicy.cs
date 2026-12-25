@@ -66,14 +66,14 @@ internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientRea
     private async Task<IReadOnlyList<WhatsAppAssistantAgentTestAction>> StepsAsync(AssistantOperationResponse operation, WhatsAppAssistantAgentRow agent,
         AssistantChannelContext context, CancellationToken ct)
     {
-        var proposals = WhatsAppAssistantReplyPolicy.Proposals(operation);
+        var proposals = WhatsAppAssistantReplyPolicy.Proposals(WhatsAppAssistantReplyPolicy.Settle(operation, agent));
         if (proposals.Count == 0) return [];
         // A form, a question about which form or a support request goes alone, as in a conversation; mixed with other actions nothing of it goes out.
         if (proposals is [var single] && !WhatsAppAssistantReplyPolicy.IsAgent(single))
             return await NonAgentAsync(single, agent, context, ct) is { } action ? [action] : [];
         var (steps, failure) = proposals.All(WhatsAppAssistantReplyPolicy.IsAgent)
             ? WhatsAppAssistantReplyPolicy.Check(proposals, agent, context.Culture,
-                await cannotHelp.ListTextsAsync(proposals, context.SubjectUserId!.Value, context.Culture, ct)) : ([], "replyNotAllowed");
+                await cannotHelp.ListTextsAsync(proposals, context, ct)) : ([], "replyNotAllowed");
         if (failure is not null)
             return [.. WhatsAppAssistantUnsentReplyPolicy.Answer(proposals, agent, context.Culture, failure).Steps.Select(Action)];
         return [.. steps.Select(Action)];

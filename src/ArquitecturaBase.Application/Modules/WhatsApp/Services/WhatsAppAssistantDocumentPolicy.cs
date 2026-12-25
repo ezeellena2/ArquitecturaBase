@@ -110,7 +110,7 @@ internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel
                 return new(reference, NotPrepared(proposalId, culture), null);
             if (expiresAtUtc <= clock.GetUtcNow().UtcDateTime) return new(reference, Expired(proposalId, culture), null);
             var operation = await operations.GetAsync(context, requestId, ct);
-            if (operation.IsFailure || operation.Value is not { Proposal: { } proposal, Provenance: { } provenance } || proposal.Id != proposalId
+            if (operation.IsFailure || operation.Value.Provenance is not { } provenance || WhatsAppAssistantReplyPolicy.Chosen(operation.Value, proposalId) is not { } proposal
                 || !Handles(proposal.Capability)) return new(reference, NotPrepared(proposalId, culture), null);
             var send = await SendAsync(reference, document, documentId, form, new(proposal.Id, proposal.Capability.Id, proposal.Capability.Version, provenance),
                 proposalId, Text("DocumentChosen", culture), culture, expiresAtUtc, ct);

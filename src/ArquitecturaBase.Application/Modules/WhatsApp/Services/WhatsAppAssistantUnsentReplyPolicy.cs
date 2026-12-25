@@ -8,7 +8,8 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// <summary>
 /// CO4-B (AB-352): what answers when a reply of the assistant cannot go out, the same in a conversation and in Probar. It asks for more
 /// detail and the conversation stays with the assistant, unless something of the reply already went to a person: the person asked for one,
-/// the business hands that off (a blocked topic, a case), or it is a data question or a support request. It decides without saving.
+/// the business hands that off (a blocked topic, a case), or it is a data question or a support request (with Derivar off that request
+/// goes out alone before it gets here: WhatsAppAssistantSupportPolicy.Alone). It decides without saving.
 /// </summary>
 internal static class WhatsAppAssistantUnsentReplyPolicy
 {

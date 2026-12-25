@@ -2,6 +2,7 @@ using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
+using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
@@ -18,7 +19,7 @@ public sealed class WhatsAppAssistantAuthoringTests
     private sealed record Arranged(WhatsAppAssistantSuggestionFixture Host, WhatsAppAssistantDispatchService Dispatch,
         WhatsAppAssistantAuthoringService Taps, Owner Owner, WhatsAppAssistantRequest Summary);
 
-    private static async Task<Arranged> SummarizedAsync(string capability = "forms.authoring.propose-form")
+    private static async Task<Arranged> SummarizedAsync(string capability = "forms.authoring.propose-form", bool afterNoReply = false)
     {
         var host = await WhatsAppAssistantSuggestionFixture.ReadyAsync();
         var owner = new Owner(host);
@@ -36,6 +37,14 @@ public sealed class WhatsAppAssistantAuthoringTests
         host.Assistant.Outcome = host.Assistant.Outcome.Value with { RequestId = id,
             Proposal = host.Assistant.Outcome.Value.Proposal! with { Capability = new(capability, 1) },
             Provenance = host.Assistant.Outcome.Value.Provenance! with { ChannelId = "whatsapp-assistant" } };
+        if (afterNoReply)
+        {
+            var made = host.Assistant.Outcome.Value.Proposal!;
+            var quiet = made with { Id = Guid.NewGuid(), Capability = new("whatsapp.reply", 2),
+                Payload = new WhatsAppAssistantReplyPayload("noReply", "fallback", null, null, "Saludo", null, null, null, null) };
+            host.Assistant.Outcome = host.Assistant.Outcome.Value with { Proposal = quiet, Proposals = [quiet, made] };
+        }
+
         Assert.True((await dispatch.CompleteAsync(host.Context.Contact.Id, id, host.Assistant.Outcome, Ct)).IsSuccess);
         var summary = Assert.Single(host.Requests.Rows);
         Assert.Equal(WhatsAppAssistantRequestState.Sent, summary.State);
@@ -47,10 +56,13 @@ public sealed class WhatsAppAssistantAuthoringTests
         new(Guid.NewGuid(), "wamid.fictitious-tap", WhatsAppAssistantAuthoringReplyCodec.Encode(requestId ?? arranged.Summary.RequestId, arranged.Summary.ProposalId!.Value, action),
             arranged.Host.Context.Clock.GetUtcNow().UtcDateTime);
 
-    [Fact]
-    public async Task Creating_lets_the_owner_create_it_outside_the_channel_transaction_and_replies_with_its_link()
+    // AB-352: next to a «No responder» the proposal is not the first one the operation keeps, and its button still finds it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Creating_lets_the_owner_create_it_outside_the_channel_transaction_and_replies_with_its_link(bool afterNoReply)
     {
-        var arranged = await SummarizedAsync();
+        var arranged = await SummarizedAsync(afterNoReply: afterNoReply);
         Tap(arranged, WhatsAppAssistantAuthoringReplyCodec.Create);
         Assert.True((await arranged.Taps.ProcessTapAsync(arranged.Host.Context.Contact.Id, Ct)).IsSuccess);
         var request = Assert.Single(arranged.Owner.Created);

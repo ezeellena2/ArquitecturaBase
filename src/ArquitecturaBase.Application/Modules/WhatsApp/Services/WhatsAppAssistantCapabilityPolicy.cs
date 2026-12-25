@@ -1,6 +1,7 @@
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
+using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
@@ -35,35 +36,30 @@ internal sealed class WhatsAppAssistantCapabilityPolicy(
     {
         var agent = await agents.FindMainAsync(ct);
         if (agent is not null) context = WhatsAppAssistantAccessPolicy.WithAgent(context, automatic);
-        if (automatic && !spreadsheet && context.SubjectUserId is { } subject && WhatsAppAssistantSupportPolicy.HasActiveSupportCase(agent))
-        {
-            var access = await support.FindAccessAsync(subject, ct);
-            if (access is { IsEnabled: true, CanRequest: true, ProposeCapability: { } capability }
-                && !context.AllowedCapabilities.Contains(capability))
-            {
-                context = context with { AllowedCapabilities = [.. context.AllowedCapabilities, capability] };
-            }
-        }
-
-        return Installed(context);
+        return Installed(automatic && !spreadsheet ? await WithSupportAsync(context, agent, ct) : context);
     }
 
     /// <summary>Probar (AS3): includes the support capability when the saved agent has an active support case and the subject may request support.</summary>
     public async Task<AssistantChannelContext> ForTestAsync(AssistantChannelContext context, CancellationToken ct)
     {
-        var agent = await agents.FindMainAsync(ct);
-        if (context.SubjectUserId is { } subject && WhatsAppAssistantSupportPolicy.HasActiveSupportCase(agent))
-        {
-            var access = await support.FindAccessAsync(subject, ct);
-            if (access is { IsEnabled: true, CanRequest: true, ProposeCapability: { } capability }
-                && !context.AllowedCapabilities.Contains(capability))
-            {
-                context = context with { AllowedCapabilities = [.. context.AllowedCapabilities, capability] };
-            }
-        }
-
-        return Installed(context);
+        return Installed(await WithSupportAsync(context, await agents.FindMainAsync(ct), ct));
     }
+
+    /// <summary>
+    /// AB-352: whether the person can make a support request in this turn: its context offers the function, and what decides to offer it
+    /// (<see cref="FindSupportAsync"/>) still holds. The support case alone is not enough: the model also sees it for who cannot.
+    /// </summary>
+    public async Task<bool> OffersSupportAsync(AssistantChannelContext context, WhatsAppAssistantAgentRow agent, CancellationToken ct) =>
+        await FindSupportAsync(context, agent, ct) is { } capability && context.AllowedCapabilities.Contains(capability);
+
+    private async Task<AssistantChannelContext> WithSupportAsync(AssistantChannelContext context, WhatsAppAssistantAgentRow? agent, CancellationToken ct) =>
+        await FindSupportAsync(context, agent, ct) is { } capability && !context.AllowedCapabilities.Contains(capability)
+            ? context with { AllowedCapabilities = [.. context.AllowedCapabilities, capability] } : context;
+
+    // The support case is active and this person may make a request: the capability that proposes it.
+    private async Task<AssistantCapabilityReference?> FindSupportAsync(AssistantChannelContext context, WhatsAppAssistantAgentRow? agent, CancellationToken ct) =>
+        context.SubjectUserId is { } subject && WhatsAppAssistantSupportPolicy.HasActiveSupportCase(agent)
+            && await support.FindAccessAsync(subject, ct) is { IsEnabled: true, CanRequest: true, ProposeCapability: { } capability } ? capability : null;
 
     public AssistantChannelContext Installed(AssistantChannelContext context) => context with
     {

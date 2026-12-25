@@ -294,8 +294,8 @@ public sealed class WhatsAppAssistantSupportTests
         var replyProposal = new AssistantObservedProposal(
             turn,
             Guid.CreateVersion7(),
-            new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 1),
-            new WhatsAppAssistantReplyPayload("noReply", "fallback", null, null, "Saludo", null, null, null, null));
+            new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 2),
+            new WhatsAppAssistantReplyPayload("cannotHelp", "fallback", null, null, "También pregunta otra cosa", null, null, null, null));
         var mixedOp = new AssistantOperationResponse(Guid.CreateVersion7(), "completed", proposal, null, null) { Proposals = [proposal, replyProposal] };
         var mixed = Assert.Single(await policy.ActionsAsync(mixedOp, agent, context, Ct));
         Assert.Equal((WhatsAppAssistantActionKind.Handoff, "replyNotAllowed"), (mixed.Kind, mixed.HandoffReasonCode));
@@ -354,8 +354,11 @@ public sealed class WhatsAppAssistantSupportTests
             (staleOutcome.Body, staleOutcome.ChangeRequestId, staleOutcome.StaleNotice));
     }
 
-    [Fact]
-    public async Task Create_tap_sends_proposal_and_eligible_photos_to_port_and_formats_each_fixed_reply()
+    // AB-352: the request can come second of what the model proposed (Derivar off, or next to a «No responder»): its button still finds it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Create_tap_sends_proposal_and_eligible_photos_to_port_and_formats_each_fixed_reply(bool second)
     {
         var reader = new FakeWhatsAppAssistantReader();
         var agents = new FakeWhatsAppAssistantAgentReader();
@@ -406,6 +409,13 @@ public sealed class WhatsAppAssistantSupportTests
         // Proposal preview counts only the 2 valid unique photos <= 5 MiB.
         var prepared = (await policy.PrepareProposalAsync(reference, operations.Completed[requestId], context, Ct)).Value!;
         Assert.Contains("\nFotos: 2\n", prepared.Body, StringComparison.Ordinal);
+
+        if (second)
+        {
+            var other = new AssistantObservedProposal(proposal.TurnId, Guid.CreateVersion7(), new("whatsapp.reply", 2),
+                new WhatsAppAssistantReplyPayload("noReply", "fallback", null, null, "Saludo", null, null, null, null));
+            operations.Completed[requestId] = operations.Completed[requestId] with { Proposal = other, Proposals = [other, proposal] };
+        }
 
         var createTap = new WhatsAppAssistantChoiceRow(
             Guid.CreateVersion7(), "wamid.create", WhatsAppAssistantSupportReplyCodec.Encode(requestId, proposalId, WhatsAppAssistantSupportReplyCodec.Create), NowUtc);

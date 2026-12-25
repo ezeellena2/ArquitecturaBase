@@ -74,7 +74,7 @@ internal sealed class WhatsAppAssistantSuggestionPolicy(IWhatsAppAssistantReader
         {
             // Without a case (CO4-B) the operator gets the same fixed text the conversation would send.
             if(cannotHelp is not null && WhatsAppAssistantCannotHelpPolicy.Handles(proposal) && proposal.Payload is WhatsAppAssistantReplyPayload unmatched
-                && (await cannotHelp.ListTextsAsync([proposal],reference.SubjectUserId,Context(reference).Culture,ct)).TryGetValue(unmatched.Kind,out var fixedText))
+                && (await cannotHelp.ListTextsAsync([proposal],Context(reference),ct)).TryGetValue(unmatched.Kind,out var fixedText))
                 return Text(reference,operation,new(fixedText,WhatsAppAssistantCaseSource.Fallback,null,[]));
             return proposal.Payload switch
             {

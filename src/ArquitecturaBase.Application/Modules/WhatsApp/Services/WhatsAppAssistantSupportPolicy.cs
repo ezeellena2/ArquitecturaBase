@@ -31,6 +31,16 @@ internal sealed class WhatsAppAssistantSupportPolicy(
         || agent.SupportCaseActive
         || agent.Cases.Any(item => item.IsActive && item.Action.Kind == WhatsAppAssistantActionKind.SupportRequest);
 
+    /// <summary>
+    /// AB-352: with Derivar off nobody takes the conversation, so a support request asked with something else is what the turn closes with,
+    /// in a conversation and in Probar. With Derivar allowed the mix stays as it came, and hands off (WhatsAppAssistantUnsentReplyPolicy).
+    /// </summary>
+    public static AssistantOperationResponse Alone(AssistantOperationResponse operation, WhatsAppAssistantAgentRow? agent) =>
+        IsMixed(operation) && !WhatsAppAssistantHandoffPolicy.Allowed(agent) && operation.Proposals.First(Handles) is var request
+            ? operation with { Proposal = request, Proposals = [request] } : operation;
+
+    public static bool IsMixed(AssistantOperationResponse operation) => operation.Proposals.Count > 1 && operation.Proposals.Any(Handles);
+
     public static WhatsAppAssistantReplyRecord CaseRecord(WhatsAppAssistantAgentRow agent, string culture)
     {
         var own = agent.Cases.FirstOrDefault(item => item.IsActive && item.Action.Kind == WhatsAppAssistantActionKind.SupportRequest);
@@ -205,8 +215,7 @@ internal sealed class WhatsAppAssistantSupportPolicy(
             ?? throw new InvalidOperationException("Authentication:Issuer, the public origin, is required to answer a support request.");
         var operation = await operations.GetAsync(context, requestId, ct);
         if (operation.IsFailure
-            || operation.Value.Proposal is not { } proposal
-            || proposal.Id != proposalId
+            || WhatsAppAssistantReplyPolicy.Chosen(operation.Value, proposalId) is not { } proposal
             || proposal.Payload is not SupportRequestProposalPayload payload
             || !payload.IsComplete
             || !payload.TryGetKind(out var kind)

@@ -237,6 +237,27 @@ public sealed partial class WhatsAppAssistantSupportIntegrationTests(ApiFactory 
             .Where(row => row.ContactId == mixedContact.ContactId && row.Kind == WhatsAppOutgoingMessageKind.QuickReplies).ToListAsync(Ct)));
     }
 
+    // AB-352: what comes with a «No responder» goes out as if it had come alone, and its button finds it although it was not the first.
+    [Fact]
+    public async Task A_request_next_to_a_case_that_does_not_reply_goes_out_and_its_button_creates_it()
+    {
+        var port = new NeutralSupportChannel();
+        await using var host = await CreateHostAsync(port);
+        var contact = await host.ContactAsync(Ct, automatic: true);
+
+        var turn = await ProposeAsync(host, contact.ContactId, new SupportRequestProposalPayload("problem", "No guarda", "No guarda el borrador.", null), afterNoReply: true);
+
+        var reference = await ReferenceAsync(host, turn.RequestId);
+        var proposal = await OutgoingAsync(host, reference.OutgoingId!.Value);
+        Assert.Equal(["Crear pedido", "Cambiar algo"], proposal.QuickReplies.Select(reply => reply.Title));
+        var createdId = Guid.Parse("0193a5c2-0000-7000-8000-000000000140");
+        port.NextResult = _ => Result.Success(new SupportRequestCreatedResponse(createdId, "SOP-140"));
+        var tap = await TapAsync(host, contact.ContactId, proposal.QuickReplies[0].Id);
+        await ProcessSupportTapAsync(host, contact.ContactId);
+        Assert.StartsWith("Listo: tu pedido es SOP-140.", (await TapReplyAsync(host, contact.ContactId, tap)).Body, StringComparison.Ordinal);
+        Assert.Equal(reference.ProposalId, Assert.Single(port.CreatedRequests).ProposalId);
+    }
+
     [Fact]
     public async Task Audio_creates_the_request_and_handles_with_and_without_ticket_key_double_tap_rate_limit_lost_permission_and_unlinked_number()
     {
@@ -447,7 +468,8 @@ public sealed partial class WhatsAppAssistantSupportIntegrationTests(ApiFactory 
     private static async Task<WhatsAppAssistantWorkResponse> ProposeAsync(
         WhatsAppAssistantScenario host,
         Guid contactId,
-        SupportRequestProposalPayload payload)
+        SupportRequestProposalPayload payload,
+        bool afterNoReply = false)
     {
         var work = await host.ScopeAsync(async services => (await services.GetRequiredService<IWhatsAppAssistantDispatchService>().PrepareAsync(contactId, Ct)).Value);
         Assert.NotNull(work);
@@ -458,6 +480,13 @@ public sealed partial class WhatsAppAssistantSupportIntegrationTests(ApiFactory 
             new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), SupportCapability, payload),
             new("http-fixture", 1, "http-fixture", 1, operation.OccurredAtUtc, operation.Context.ChannelId),
             null);
+        if (afterNoReply)
+        {
+            var quiet = new AssistantObservedProposal(outcome.Proposal!.TurnId, Guid.NewGuid(), new("whatsapp.reply", 2),
+                new WhatsAppAssistantReplyPayload("noReply", "fallback", null, null, "Es un saludo.", null, null, null, null));
+            outcome = outcome with { Proposal = quiet, Proposals = [quiet, outcome.Proposal] };
+        }
+
         host.Operations.Complete(outcome);
         await host.CompleteOutcomeAsync(contactId, outcome, Ct);
         return work;

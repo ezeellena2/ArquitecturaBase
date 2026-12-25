@@ -32,6 +32,8 @@ internal sealed class WhatsAppAssistantTerminalFixture : IStructuredAuthoringPro
     public Result<StructuredMissingFormRequestCaptureResponse> MissingResult { get; set; } = Result.Success(new StructuredMissingFormRequestCaptureResponse(Guid.NewGuid(), Guid.NewGuid(), false));
     /// <summary>The references a question walks to know whether its conversation has a spreadsheet (IA, Stage 2).</summary>
     public FakeWhatsAppAssistantReader Reader { get; } = new();
+    /// <summary>The support proposals, none unless the test gives their policy.</summary>
+    public WhatsAppAssistantSupportPolicy? Support { get; init; }
     public WhatsAppAssistantTerminalPolicy Policy
     {
         get
@@ -40,7 +42,7 @@ internal sealed class WhatsAppAssistantTerminalFixture : IStructuredAuthoringPro
                 new ArquitecturaBase.Application.Channels.UnavailableStructuredDocumentChannel(), null!, null!, null!, Reader, TimeProvider.System,
                 new FakeWhatsAppAssistantAgentReader());
             return new(this, this, this, Reader, new WhatsAppAssistantDocumentPolicy(new ArquitecturaBase.Application.Channels.UnavailableStructuredDocumentChannel(),
-                null!, null!, null!, Reader, TimeProvider.System, spreadsheets), spreadsheets, null!);
+                null!, null!, null!, Reader, TimeProvider.System, spreadsheets), spreadsheets, null!, Support);
         }
     }
     public AssistantChannelContext Context => new(Kind == WhatsAppAssistantRequestKind.Manual ? "whatsapp-manual" : "whatsapp-assistant",

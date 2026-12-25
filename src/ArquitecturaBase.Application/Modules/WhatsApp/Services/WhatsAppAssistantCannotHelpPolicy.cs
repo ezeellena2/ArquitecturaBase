@@ -12,8 +12,8 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 /// <summary>
 /// CO4-B (AB-352): the fixed texts of whatsapp.reply@2 for a message without a case, «I cannot answer that» and the greeting. Both name
-/// only what this person can use now: the forms the assistant can offer them, the data questions, the business information and talking
-/// to a person. The conversation, Probar and the operator's suggestion build them here; it only reads.
+/// only what this person can use now: the forms the assistant can offer them, the data questions, the business information, the support
+/// request when this turn offers it and talking to a person. The conversation, Probar and the operator's suggestion build them here; it only reads.
 /// </summary>
 internal sealed class WhatsAppAssistantCannotHelpPolicy(IWhatsAppAssistantAgentReader agents, IStructuredFormSource forms,
     IBusinessKnowledgeSource knowledge, IPermissionService permissions, WhatsAppAssistantCapabilityPolicy capabilities)
@@ -30,16 +30,18 @@ internal sealed class WhatsAppAssistantCannotHelpPolicy(IWhatsAppAssistantAgentR
             CaseSource: "fallback", CaseId: null };
 
     /// <summary>The texts for the person by the kind that asks for them; empty when no proposal does (then nothing is read) or no agent is saved.</summary>
-    public async Task<IReadOnlyDictionary<string, string>> ListTextsAsync(IReadOnlyList<AssistantObservedProposal> proposals, Guid subjectUserId,
-        string culture, CancellationToken ct)
+    public async Task<IReadOnlyDictionary<string, string>> ListTextsAsync(IReadOnlyList<AssistantObservedProposal> proposals,
+        AssistantChannelContext context, CancellationToken ct)
     {
-        if (!proposals.Any(Handles) || await agents.FindMainAsync(ct) is not { } agent) return None;
+        if (!proposals.Any(Handles) || context.SubjectUserId is not { } subjectUserId || await agents.FindMainAsync(ct) is not { } agent) return None;
+        var culture = context.Culture;
         // A data answer and one with the business information both go out as a drafted reply: turned off in Límites, neither is offered.
         var drafts = agent.Limits.AllowedActions.Contains(WhatsAppAssistantActionKind.DraftedReply);
         var others = new List<string>();
         if (drafts && await AnswersDataAsync(subjectUserId, ct)) others.Add("AssistantHelpsData");
         if (drafts && WhatsAppAssistantAgentViewPolicy.Knowledge(await knowledge.ReadAsync(culture, ct)) is { Available: true, Facts.Count: > 0 })
             others.Add("AssistantHelpsBusiness");
+        if (await capabilities.OffersSupportAsync(context, agent, ct)) others.Add("AssistantHelpsSupport");
         if (WhatsAppAssistantHandoffPolicy.Allowed(agent)) others.Add("AssistantHelpsPerson");
         var offered = await forms.ListOfferableFormsAsync(subjectUserId, culture, ct);
         return new Dictionary<string, string>(StringComparer.Ordinal)

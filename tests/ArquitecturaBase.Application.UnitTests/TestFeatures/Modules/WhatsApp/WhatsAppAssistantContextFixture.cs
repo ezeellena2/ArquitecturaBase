@@ -1,4 +1,3 @@
-using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.Identity;
@@ -32,6 +31,8 @@ internal sealed class WhatsAppAssistantContextFixture
     public List<IAssistantCapabilitySource> Sources { get; } = [];
     /// <summary>The confirmed facts of the business, none unless the test loads them.</summary>
     public BusinessFacts Knowledge { get; } = new();
+    /// <summary>The support owner, not installed unless the test turns it on (or gives its own).</summary>
+    public FakeSupportRequestChannel Support { get; } = new();
     /// <summary>CO4-B: the fixed texts with what this account can use, for the forms the test gives.</summary>
     public WhatsAppAssistantCannotHelpPolicy CannotHelp(IStructuredFormSource? forms = null, IWhatsAppAssistantAgentReader? agents = null) =>
         new(agents ?? Agents, forms ?? new FakeAssistantForms(), Knowledge, Permissions, Capabilities);
@@ -45,7 +46,7 @@ internal sealed class WhatsAppAssistantContextFixture
         Recipients = new Recipient(this);
         if (withForms) Sources.Add(new FakeInstalledAssistantCapabilities(FakeInstalledAssistantCapabilities.Forms));
         Capabilities = new(Agents, Sources,
-            support ?? new UnavailableSupportRequestChannel());
+            support ?? Support);
         Policy = new(Users,Permissions,Current,Recipients,
             new WhatsAppFormActionPolicy(Users,new FakePhoneNumberParser(),new FakeWhatsAppAvailability(true,true),Clock),Settings,Clock,Capabilities);
     }

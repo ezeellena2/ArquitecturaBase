@@ -29,7 +29,7 @@ internal sealed class WhatsAppAssistantAuthoringPolicy(IWhatsAppAssistantReader 
         var failed = WhatsAppAssistantAuthoringText.Text(review ? "AuthoringImportUnavailable" : "AuthoringNotCreated", culture);
         var context = WhatsAppAssistantSuggestionPolicy.Context(reference);
         var operation = await operations.GetAsync(context, requestId, ct);
-        if (operation.IsFailure || operation.Value is not { Proposal: {} proposal, Provenance: {} provenance } || proposal.Id != proposalId
+        if (operation.IsFailure || operation.Value.Provenance is not {} provenance || WhatsAppAssistantReplyPolicy.Chosen(operation.Value, proposalId) is not {} proposal
             || origin.Value is not {} publicOrigin)
             return new(reference, failed, culture, null);
         if (review)

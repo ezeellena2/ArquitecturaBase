@@ -213,6 +213,7 @@
   <data name="AssistantGreetingAlone" xml:space="preserve"><value>Hi! How can I help you?</value></data>
   <data name="AssistantHelpsData" xml:space="preserve"><value>Data questions</value></data>
   <data name="AssistantHelpsBusiness" xml:space="preserve"><value>Business information</value></data>
+  <data name="AssistantHelpsSupport" xml:space="preserve"><value>Reporting a problem with the app or asking for an improvement</value></data>
   <data name="AssistantHelpsPerson" xml:space="preserve"><value>Talking to a person</value></data>
   <data name="AssistantNoHandoff" xml:space="preserve"><value>I can't pass you to a person from here. Tell me what you need and I'll see if I can help.</value></data>
 </root>

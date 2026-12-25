@@ -116,6 +116,132 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
             await ShownAsync(WhatsAppAssistantAgentCapabilitySource.DraftId, new WhatsAppAssistantDraftPayload("fallback", null, null, "No sé contestarte sobre el clima.", "Motivo.", [], [])));
     }
 
+    // AB-352: the support request is named for the chosen account, only when the test offers its function.
+    [Theory]
+    [InlineData("cannotHelp", true)]
+    [InlineData("cannotHelp", false)]
+    [InlineData("greeting", true)]
+    [InlineData("greeting", false)]
+    public async Task A_test_names_the_support_request_only_for_an_account_that_can_make_it(string kind, bool can)
+    {
+        var fixture = new WhatsAppAssistantContextFixture();
+        fixture.Agents.Agent = Agent();
+        fixture.Support.Installed = true;
+        // Who tests can always make one: it is the chosen account that counts.
+        fixture.Support.Requesters.UnionWith(can ? [fixture.Operator.Id, fixture.Subject.Id] : [fixture.Operator.Id]);
+        var policy = SupportPolicy(fixture);
+        var context = (await policy.ContextAsync(fixture.Operator.Id, fixture.Contact.Id, Ct)).Value;
+        Assert.Equal(can, context.AllowedCapabilities.Contains(FakeSupportRequestChannel.Capability));
+
+        var action = Assert.Single(await policy.ActionsAsync(Completed(new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 2),
+            new WhatsAppAssistantReplyPayload(kind, "fallback", null, null, "Motivo.", null, null, null, null))), Agent(), context, Ct));
+
+        Assert.Equal((kind == "greeting" ? "¡Hola!" : "No sé contestarte sobre eso.") + " Te puedo ayudar con:"
+            + (can ? "\n• Contar un problema con la app o pedir una mejora" : "") + "\n• Hablar con una persona", action.Text);
+    }
+
+    // AB-352: with Derivar off a support request with something else goes out, as in a conversation.
+    [Theory]
+    [InlineData(true, WhatsAppAssistantActionKind.SupportRequest)]
+    [InlineData(false, WhatsAppAssistantActionKind.Handoff)]
+    public async Task A_test_shows_what_a_support_request_with_a_person_asked_sends(bool off, WhatsAppAssistantActionKind expected)
+    {
+        var fixture = new WhatsAppAssistantContextFixture();
+        fixture.Support.Installed = true;
+        fixture.Support.Requesters.Add(fixture.Subject.Id);
+        var agent = off ? WithoutHandoff() : Agent();
+        fixture.Agents.Agent = agent;
+        var policy = SupportPolicy(fixture);
+        var context = (await policy.ContextAsync(fixture.Operator.Id, fixture.Contact.Id, Ct)).Value;
+
+        var action = Assert.Single(await policy.ActionsAsync(Completed(new(Guid.NewGuid(), Guid.NewGuid(), new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 2),
+            new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Motivo.", null, null, "requested", null)), Support()), agent, context, Ct));
+
+        Assert.Equal(expected, action.Kind);
+    }
+
+    // Criterion 10: the support case matched, so a test that asks for more detail in its place does not say that none did.
+    [Fact]
+    public async Task A_test_that_asks_for_more_detail_in_the_place_of_a_support_request_keeps_its_case()
+    {
+        var fixture = new WhatsAppAssistantContextFixture();
+        fixture.Support.Installed = true;
+        fixture.Support.Requesters.Add(fixture.Subject.Id);
+        var agent = WithoutHandoff() with { SupportCaseActive = false };
+        var policy = SupportPolicy(fixture);
+        var context = (await policy.ContextAsync(fixture.Operator.Id, fixture.Contact.Id, Ct)).Value;
+
+        var action = Assert.Single(await policy.ActionsAsync(Completed(Support()), agent, context, Ct));
+
+        Assert.Equal((WhatsAppAssistantActionKind.ExactText, WhatsAppAssistantCaseSource.Own, "Cuenta un problema con la app o pide una mejora.",
+            "¿Me contás un poco más sobre qué necesitás saber?"), (action.Kind, action.CaseSource, action.CaseTitle, action.Text));
+    }
+
+    // AB-352 (the owner, 2026-12-25): what comes with a «No responder» shows as if it had come alone; with only the fixed texts, the silence.
+    [Theory]
+    [InlineData("question")]
+    [InlineData("case")]
+    [InlineData("form")]
+    [InlineData("support")]
+    [InlineData("person")]
+    [InlineData("cannotHelp")]
+    [InlineData("greeting")]
+    public async Task A_test_shows_what_comes_with_a_case_that_does_not_reply_as_if_it_had_come_alone(string what)
+    {
+        var form = (await WhatsAppAssistantSuggestionFixture.ReadyAsync()).Forms;
+        foreach (var handoff in new[] { true, false })
+        {
+            var fixture = new WhatsAppAssistantContextFixture();
+            fixture.Support.Installed = true;
+            fixture.Support.Requesters.Add(fixture.Subject.Id);
+            var agent = Agent();
+            if (!handoff) agent = agent with { Limits = agent.Limits with { AllowedActions = [.. agent.Limits.AllowedActions.Where(action => action != WhatsAppAssistantActionKind.Handoff)] } };
+            var quietId = Guid.NewGuid();
+            agent = agent with { Cases = [new(quietId, "Saluda", WhatsAppAssistantInputType.Any, true, new(WhatsAppAssistantActionKind.NoReply)), .. agent.Cases] };
+            fixture.Agents.Agent = agent;
+            var policy = SupportPolicy(fixture, form);
+            var context = (await policy.ContextAsync(fixture.Operator.Id, fixture.Contact.Id, Ct)).Value;
+            var quiet = Reply(new("noReply", "own", quietId, "Saluda", "Es un saludo.", null, null, null, null));
+            var asked = what switch
+            {
+                "question" => new(Guid.NewGuid(), Guid.NewGuid(), new(WhatsAppAssistantAgentCapabilitySource.DraftId, 2),
+                    new WhatsAppAssistantDraftPayload("fallback", null, null, "Sí, tenemos estacionamiento.", "No encaja en ningún caso.", [], [])),
+                "case" => Reply(ExactHours),
+                "form" => new(Guid.NewGuid(), Guid.NewGuid(), new("forms.propose-registration", 1), new WhatsAppAssistantNoReplyPayload("not_form")),
+                "support" => Support(),
+                "person" => Reply(new("handoff", "fallback", null, null, "Motivo.", null, null, "requested", null)),
+                _ => Reply(new(what, "fallback", null, null, "Motivo.", null, null, null, null)),
+            };
+
+            var alone = await policy.ActionsAsync(Completed(asked), agent, context, Ct);
+            Assert.NotEmpty(alone);
+            foreach (var together in new[] { Completed(quiet, asked), Completed(asked, quiet) })
+            {
+                var shown = await policy.ActionsAsync(together, agent, context, Ct);
+                if (what is "cannotHelp" or "greeting") Assert.Equal((WhatsAppAssistantActionKind.NoReply, "Saluda"), (Assert.Single(shown).Kind, shown[0].CaseTitle));
+                else Assert.Equivalent(alone, shown, strict: true);
+            }
+        }
+    }
+
+    private static AssistantObservedProposal Reply(WhatsAppAssistantReplyPayload payload) =>
+        new(Guid.NewGuid(), Guid.NewGuid(), new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 2), payload);
+
+    private static WhatsAppAssistantAgentTestPolicy SupportPolicy(WhatsAppAssistantContextFixture fixture, FakeAssistantForms? forms = null) => new(fixture.Recipients, fixture.Settings,
+        forms ?? new FakeAssistantForms(), new WhatsAppAssistantPresentationFixture.RecordSource(), fixture.Capabilities, fixture.Support, fixture.CannotHelp());
+
+    private static AssistantObservedProposal Support() => new(Guid.NewGuid(), Guid.NewGuid(), FakeSupportRequestChannel.Capability,
+        new SupportRequestProposalPayload("problem", "No abre", "La app no abre.", null));
+
+    private static AssistantOperationResponse Completed(params AssistantObservedProposal[] proposals) =>
+        new(Guid.NewGuid(), "completed", proposals[0], null, null) { Proposals = proposals };
+
+    private static WhatsAppAssistantAgentRow WithoutHandoff()
+    {
+        var agent = Agent();
+        return agent with { Limits = agent.Limits with { AllowedActions = [WhatsAppAssistantActionKind.ExactText] } };
+    }
+
     // H4: the model reads the real chat, so the engine only runs a test for someone who reads WhatsApp chats.
     [Fact]
     public async Task A_test_reads_the_real_chat_only_for_someone_who_reads_whatsapp_chats()

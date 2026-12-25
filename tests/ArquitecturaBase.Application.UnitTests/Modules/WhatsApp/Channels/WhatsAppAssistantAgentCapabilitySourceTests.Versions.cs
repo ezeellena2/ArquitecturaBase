@@ -53,6 +53,7 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
         string agent = Definition(AgentCapability, 2).Description, reply = Definition(ReplyCapability, 2).Description, draft = Definition(DraftCapability, 2).Description;
 
         const string help = "the form candidates by name (leave out any link, phone, email or price in it), data questions when the business query is available, the business information when it has confirmed facts, "
+            + "telling about a problem with the app or asking for an improvement when you have the tool that proposes a support request (in those words, not as support), "
             + "and talking to a person when handoff is in allowedActions";
         Assert.Contains(help, agent, StringComparison.Ordinal);
         Assert.Contains(help, draft, StringComparison.Ordinal);
@@ -71,16 +72,40 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
             Assert.Contains("greeting", text, StringComparison.Ordinal);
         }
 
-        // A handoff goes alone in both, and a support request asked with it is still never left out. With Derivar off, asking for a person
-        // is only told that it cannot be done, so it goes with the answer to the rest, except a form (the owner, 2026-12-25).
-        Assert.Contains("A handoff also goes alone, for a person who asks to talk to one, for a blocked topic or of a case: propose only that handoff, "
-            + "whatever else the message asks, a form included, unless it also asks for a support request.", agent, StringComparison.Ordinal);
-        Assert.Contains("A handoff or noReply goes alone", reply, StringComparison.Ordinal);
+        // The agent shows supportCase also when this person cannot ask for support: the tool decides.
+        Assert.Contains("supportCase, and a case whose action is supportRequest, can be there without that tool: then this person cannot make a support request here, "
+            + "so go on as if that case were not there and never offer it", agent, StringComparison.Ordinal);
+
+        // The engine takes the business query only alone and first, and rejects the whole turn otherwise.
         foreach (var text in new[] { agent, reply })
         {
-            Assert.Contains("When handoff is not in allowedActions, the handoff with reason requested only tells the person that it cannot be done, so it does not go alone: "
-                + "propose it together with one action for each other thing the message asks, in the same order and up to three in all; "
-                + "when one of those things is a form, propose only that handoff.", text, StringComparison.Ordinal);
+            Assert.Contains("the business query must be the first and only call, because with any other one before it or next to it, a read or a draft included, the whole turn fails",
+                text, StringComparison.Ordinal);
+            Assert.Contains("propose only the support request, whatever else it asks", text, StringComparison.Ordinal);
+            Assert.Contains("with the reply cannotHelp in the place of a data question", text, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("A data question goes to the business query, alone", draft, StringComparison.Ordinal);
+
+        // Everything it does not know is one message, which lists once what it can help with.
+        foreach (var text in new[] { agent, reply, draft })
+        {
+            Assert.Contains("Everything that you do not know about, blocked topics included, goes in one single answer for the whole message: one draft, "
+                + "or one cannotHelp when you cannot draft, never both", text, StringComparison.Ordinal);
+            // «No responder» gives way only to what it can do; the drafted «no sé», greeting or thanks depend on this text alone.
+            Assert.Contains("a support request, a person, or a blocked topic when handoff is in allowedActions), do only that, as if it had come alone, without a noReply", text,
+                StringComparison.Ordinal);
+            Assert.Contains("if the rest is only a greeting, a thanks or something that you do not know, propose only noReply with that case, without a draft, a greeting or a cannotHelp",
+                text, StringComparison.Ordinal);
+        }
+
+        // A handoff goes alone in both, and a support request asked with it is still never left out. With Derivar off, asking for a person
+        // is only told that it cannot be done, so it goes with the answer to the rest, except a form (the owner, 2026-12-25).
+        foreach (var text in new[] { agent, reply })
+        {
+            Assert.Contains("a person who asks to talk to one, a blocked topic or a case that hands off: propose only that handoff, whatever else it asks", text, StringComparison.Ordinal);
+            Assert.Contains("the handoff with reason requested only tells the person that it cannot be done, so it is one more of those actions", text, StringComparison.Ordinal);
+            Assert.Contains("asking to talk to a person together with a form: propose only the handoff with reason requested", text, StringComparison.Ordinal);
         }
 
         Assert.Contains("leave that to the reply handoff with reason requested", draft, StringComparison.Ordinal);

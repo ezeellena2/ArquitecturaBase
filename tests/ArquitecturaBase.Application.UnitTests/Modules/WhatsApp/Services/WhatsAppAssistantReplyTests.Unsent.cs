@@ -90,7 +90,6 @@ public sealed partial class WhatsAppAssistantReplyTests
     [InlineData("paused")]
     [InlineData("link")]
     [InlineData("form")]
-    [InlineData("support")]
     public async Task With_handoff_turned_off_a_person_asked_with_what_does_not_pass_is_told_that_it_cannot(string other)
     {
         foreach (var personFirst in new[] { true, false })

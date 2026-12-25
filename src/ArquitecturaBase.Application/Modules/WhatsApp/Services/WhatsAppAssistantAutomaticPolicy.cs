@@ -32,6 +32,7 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
         return await terminals.RegisterSpreadsheetOverQuotaAsync(reference,source,ct);
     }
 
+    public Task<Result<AssistantOperationResponse>> SettleAsync(Result<AssistantOperationResponse> outcome,CancellationToken ct)=>replies.SettleAsync(outcome,ct);
     // Casos del asistente: the actions of a reply are checked outside the unit of work and queued inside it, in order.
     public Task<Result<WhatsAppAssistantReplyPlan>> PrepareReplyAsync(WhatsAppAssistantReferenceRow reference,AssistantOperationResponse operation,CancellationToken ct)=>
         replies.PrepareAsync(reference,operation,ct);

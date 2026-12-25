@@ -120,8 +120,8 @@ internal sealed class WhatsAppAssistantSpreadsheetPolicy(IStructuredDocumentRows
             || sheet.MessageId != messageId || Prepared(sheet) is not { DataRowCount: not null } prepared) return null;
         var operation = await operations.GetAsync(context, reference.RequestId, ct);
         // A spreadsheet alone that closed without a proposal asked with its reference's own request.
-        var proposal = operation.IsSuccess ? operation.Value?.Proposal : null;
-        if (operation.IsFailure || operation.Value is null
+        var proposal = operation.IsSuccess ? WhatsAppAssistantReplyPolicy.Chosen(operation.Value, proposalId) ?? operation.Value.Proposal : null;
+        if (operation.IsFailure
             || (proposal is null ? proposalId != reference.RequestId : proposal.Id != proposalId || !Handles(proposal.Capability)))
             return new(reference, NotPrepared(proposalId, culture), null);
         var registration = await rows.RegisterRowsAsync(Request(reference, source, sheet, prepared, culture, proposal, await ReplyExpiresAtUtcAsync(reference, ct),
