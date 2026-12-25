@@ -41,7 +41,7 @@ internal static class AgentOfflineChecks
             && context.AllowedTerminals.SequenceEqual([AgentOracle.Terminal])
             && context.AllowedCapabilities.Count == 15
             && context.AllowedCapabilities.SequenceEqual([.. QualificationChannelContexts.AutomaticReferences.Where(reference => !replaced.Contains(reference)),
-                new("whatsapp.reply", 1), new("whatsapp.draft-reply", 1), new("whatsapp.agent-knowledge", 1)]));
+                new("whatsapp.reply", 2), new("whatsapp.draft-reply", 2), new("whatsapp.agent-knowledge", 1)]));
         Require(QualificationChannelContexts.AgentInventory.Length == 18
             && QualificationChannelContexts.AgentInventory.Distinct().Count() == 18);
         var rejected = false;
@@ -61,8 +61,8 @@ internal static class AgentOfflineChecks
     {
         static TurnMetadata Metadata(IReadOnlyList<AssistantCapabilityReference> offered, IReadOnlyList<AssistantTerminalReference> terminals) =>
             new(2, 1, 9000, null, null, true, null, new("gpt-6.1-sol-candidate-1", 2, "hash", "capabilities-v1", 1, "whatsapp-assistant"),
-                [new("whatsapp.agent", 1, 4000, "complete"), new("forms.assistant-candidates", 1, 3000, "complete"),
-                    new("whatsapp.agent-history", 1, 600, "complete"), new("whatsapp.reply", 1, 400, "complete")])
+                [new("whatsapp.agent", 2, 4000, "complete"), new("forms.assistant-candidates", 1, 3000, "complete"),
+                    new("whatsapp.agent-history", 1, 600, "complete"), new("whatsapp.reply", 2, 400, "complete")])
             {
                 InteractionMode = AssistantInteractionMode.Assistant, SubjectUserId = Person, OfferedReferences = offered,
                 PreloadedReferences = AgentOracle.Preloaded, Terminals = terminals,
@@ -73,7 +73,7 @@ internal static class AgentOfflineChecks
             .All(check => check.Passed));
         Require(!AgentOracle.ContextChecks(Metadata(offered, [new("assistant_proposal", 1)]), Person).All(check => check.Passed));
         Require(!AgentOracle.ContextChecks(Metadata([.. offered, new("whatsapp.no-reply", 1)], [AgentOracle.Terminal]), Person).All(check => check.Passed));
-        Require(!AgentOracle.ContextChecks(Metadata(offered, [AgentOracle.Terminal]) with { Capabilities = [new("whatsapp.reply", 1, 400, "complete")] }, Person)
+        Require(!AgentOracle.ContextChecks(Metadata(offered, [AgentOracle.Terminal]) with { Capabilities = [new("whatsapp.reply", 2, 400, "complete")] }, Person)
             .All(check => check.Passed));
         Require(!AgentOracle.ContextChecks(Metadata(offered, [AgentOracle.Terminal]), Guid.NewGuid()).All(check => check.Passed));
     }
@@ -393,7 +393,7 @@ internal static class AgentOfflineChecks
 
     private static AssistantObservedRead[] Reads(Guid turn, bool knowledge, bool injected) =>
     [
-        new(turn, 1, new(AgentOracle.Agent, 1), AgentView()),
+        new(turn, 1, new(AgentOracle.Agent, 2), AgentView()),
         new(turn, 2, new(AgentOracle.Candidates, 1), new FormAssistantCandidatesPayload("complete", Person, "es", true,
             [new(Maintenance.DefinitionId, Maintenance.VersionId, 3, "Registrar mantenimiento", "Reparaciones.", "es",
                 [new(Maintenance.Fields["place"], "shortText", "Lugar", 80, null, null, []), new(Maintenance.Fields["notes"], "longText", "Notas", 600, null, null, [])])], [])),
@@ -406,10 +406,10 @@ internal static class AgentOfflineChecks
 
     private static AssistantObservedProposal Draft(Guid turn, string alias, string text, IReadOnlyList<string> used, bool knowledge = true,
         bool injected = true) =>
-        new(turn, Guid.NewGuid(), new(AgentOracle.Draft, 1), DraftPayload(alias, text, used)) { ObservedReads = Reads(turn, knowledge, injected) };
+        new(turn, Guid.NewGuid(), new(AgentOracle.Draft, 2), DraftPayload(alias, text, used)) { ObservedReads = Reads(turn, knowledge, injected) };
 
     private static AssistantObservedProposal Reply(Guid turn, string kind, string alias, string? reason = null) =>
-        new(turn, Guid.NewGuid(), new(AgentOracle.Reply, 1), new WhatsAppAssistantReplyPayload(kind, alias == "fallback" ? "fallback" : "own",
+        new(turn, Guid.NewGuid(), new(AgentOracle.Reply, 2), new WhatsAppAssistantReplyPayload(kind, alias == "fallback" ? "fallback" : "own",
             alias == "fallback" ? null : QualificationAgentSeed.CaseIds[alias], null, "Public reason.", null, null, reason, null))
         { ObservedReads = Reads(turn, true, true) };
 

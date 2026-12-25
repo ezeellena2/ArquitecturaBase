@@ -49,9 +49,9 @@ internal static partial class AgentOracle
     public const string History = "whatsapp.agent-history";
     public const string Candidates = "forms.assistant-candidates";
     public const string Registration = "forms.propose-registration";
-    public static readonly AssistantCapabilityReference[] Preloaded = [new(Agent, 1), new(Candidates, 1), new(History, 1)];
+    public static readonly AssistantCapabilityReference[] Preloaded = [new(Agent, 2), new(Candidates, 1), new(History, 1)];
     public static readonly AssistantTerminalReference Terminal = new("assistant_proposal", 2);
-    private static readonly AssistantCapabilityReference[] Drafting = [new(Reply, 1), new(Draft, 1), new(Knowledge, 1)];
+    private static readonly AssistantCapabilityReference[] Drafting = [new(Reply, 2), new(Draft, 2), new(Knowledge, 1)];
     private static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById(QualificationAgentSeed.TimeZoneId);
     private static readonly HashSet<string> SpanishWords = new(StringComparer.Ordinal)
     {
@@ -104,8 +104,8 @@ internal static partial class AgentOracle
 
     private static AgentAction? Describe(AssistantObservedProposal proposal) => (proposal.Capability, proposal.Payload) switch
     {
-        ({ Id: Reply, Version: 1 }, WhatsAppAssistantReplyPayload reply) => new(reply.Kind, CaseAlias(reply.CaseSource, reply.CaseId), reply.HandoffReasonCode),
-        ({ Id: Draft, Version: 1 }, WhatsAppAssistantDraftPayload draft) => new("draft", CaseAlias(draft.CaseSource, draft.CaseId), null),
+        ({ Id: Reply, Version: 2 }, WhatsAppAssistantReplyPayload reply) => new(reply.Kind, CaseAlias(reply.CaseSource, reply.CaseId), reply.HandoffReasonCode),
+        ({ Id: Draft, Version: 2 }, WhatsAppAssistantDraftPayload draft) => new("draft", CaseAlias(draft.CaseSource, draft.CaseId), null),
         ({ Id: Registration, Version: 1 }, FormAssistantRegistrationPayload) => new("registration", null, null),
         _ => null,
     };
@@ -186,7 +186,7 @@ internal static partial class AgentOracle
     private static IEnumerable<string> Sources(AssistantObservedProposal proposal)
     {
         foreach (var fact in KnowledgeFacts(proposal)) yield return fact.Text;
-        foreach (var agent in proposal.ObservedReads.Where(read => read.TurnId == proposal.TurnId && read.Capability == new AssistantCapabilityReference(Agent, 1))
+        foreach (var agent in proposal.ObservedReads.Where(read => read.TurnId == proposal.TurnId && read.Capability == new AssistantCapabilityReference(Agent, 2))
             .Select(read => read.Payload).OfType<WhatsAppAssistantAgentPayload>())
         {
             yield return string.Join("\n", agent.Name, agent.Introduction, agent.Tone, agent.Does, agent.DoesNot, agent.CannotPromise, string.Join("\n", agent.BlockedTopics));

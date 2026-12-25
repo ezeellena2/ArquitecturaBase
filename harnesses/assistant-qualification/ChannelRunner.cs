@@ -44,10 +44,10 @@ internal static class QualificationChannelContexts
     // Casos del asistente: the automatic conversation with a saved agent, as WhatsAppAssistantAccessPolicy.WithAgent turns it. The agent,
     // the form candidates and the history are preloaded (never tools); the reply, the draft and the knowledge replace «No responder»
     // and the offers, and the terminal chooses up to three proposals.
-    public static readonly AssistantCapabilityReference[] AgentPreloaded = [new("whatsapp.agent",1), new("forms.assistant-candidates",1), new("whatsapp.agent-history",1)];
+    public static readonly AssistantCapabilityReference[] AgentPreloaded = [new("whatsapp.agent",2), new("forms.assistant-candidates",1), new("whatsapp.agent-history",1)];
     private static readonly AssistantCapabilityReference[] AgentReplaced = [new("whatsapp.no-reply",1), new("whatsapp.offered-forms",1), ..AgentPreloaded];
     public static readonly AssistantCapabilityReference[] AgentReferences = [..AutomaticReferences.Where(reference => !AgentReplaced.Contains(reference)),
-        new("whatsapp.reply",1), new("whatsapp.draft-reply",1), new("whatsapp.agent-knowledge",1)];
+        new("whatsapp.reply",2), new("whatsapp.draft-reply",2), new("whatsapp.agent-knowledge",1)];
     // The stamps of channel-agent: what the context offers plus what it preloads.
     public static readonly AssistantCapabilityReference[] AgentInventory = [..AgentReferences, ..AgentPreloaded];
     // "author" is the automatic conversation of a recipient who may build forms and catalogs (Actor equal to Subject); "agent", the
