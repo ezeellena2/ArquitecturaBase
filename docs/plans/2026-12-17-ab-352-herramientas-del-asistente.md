@@ -450,21 +450,21 @@ crean 0 tablas, 0 tareas de fondo, 0 variables de entorno y 0 pantallas; como c�
 
 **Dos publicaciones seguidas** (el titular, 2026-12-24), por
 [I4](../features/inteligencia-artificial.md#motor-único-y-propuestas-por-canal--etapa-5). La primera sólo aprende a leer lo nuevo y no
-cambia ninguna respuesta: es el commit donde termina la tarea 1A, y sale sola. La segunda lleva el resto (1B, 2, 3 y 4). Ningún commit
+cambia ninguna respuesta: lleva la tarea 1A y los textos de la 4. La segunda lleva el resto (1B, 2 y 3). Ningún commit
 de la 1B en adelante se sube antes de que la primera esté publicada en todas las instalaciones.
 
 **Con la primera publicación salen los arreglos de otra sesión** (el titular, 2026-12-24): `fd07f4f31` en el back y `5e66bf45` en el front
 (AB-383, AB-384 y AB-406) van juntos, y también los que esa sesión guardó en el front encima de la tarea 4: `12839430` (AB-386, que
 necesita salir con su mitad del back, `341375151`), `13fa82f6` (AB-406) y `638663f2` (AB-383 y AB-408).
 
-**La tarea 4 pasa al final de la fila del front** (el titular, 2026-12-24), sin cambiarla. Se hace una sola vez, justo antes de subir la
-primera publicación y con los dos repos sin cambios sueltos, porque esa sesión puede guardar más. Del front se sube todo menos la tarea 4,
-que espera a la segunda. Al traer los commits de GitHub y al reordenar cambian los hashes locales: guiarse por el título de cada commit.
-**Hecho el 2026-12-24:** los dos repos tienen lo de GitHub y la tarea 4 es el último commit del front, `a7793eb2`. Se sube el front hasta el
-anterior, `3f825708`, y el back entero, con el «sí» del titular a la lista.
+**La tarea 4 sale en la primera publicación** (el titular, 2026-12-25). Se había dejado para la segunda, pero ya está en `main` de GitHub
+con todo lo demás. Hasta la segunda, esos textos se adelantan a lo que hace el asistente: dicen que contesta sin caso, y todavía deriva.
+
+**El paquete de la primera** es el de la corrida `51801131256`, en verde: back `0043cf484` y front `a7793eb2`. Se publica con las corridas
+`51804331510` y `51804359154`, una por instalación, que aprueba el titular en GitHub. Hasta que terminen las dos no se sube nada de la 1B.
 
 **Dos tareas a la vez** (el titular, 2026-12-24): una en el back y otra en el front, con las reglas del skill. La 4 ya tiene su tablero
-elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se suben antes de la primera publicación.
+elegido y puede empezar aunque el back siga con otra.
 
 - [x] **1A. Leer lo nuevo** (back, **riesgo**, primera publicación).
   - Cuando un mensaje llega a esta versión, entonces se ofrecen las mismas capacidades, con las mismas instrucciones, y se contesta igual
@@ -485,7 +485,8 @@ elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se sub
     en `17c638583` y `691077d66`:
     1. `whatsapp.agent@2` tiene que decir que el pedido de una persona va solo, como ya dice `reply@2`.
     2. Una prueba con dos pedidos de una persona y un texto exacto, con Derivar apagado: sale un solo aviso, y el texto exacto.
-  - **Terminada el 2026-12-24:** el revisor no encontró errores en la segunda vuelta. Falta la corrida completa de GitHub.
+  - **Terminada el 2026-12-24:** el revisor no encontró errores en la segunda vuelta. La corrida completa de GitHub dio en verde
+    el 2026-12-25 (`51801131256`).
   - **Para el cierre:** `docs/features/inteligencia-artificial.md` todavía dice que `WhatsAppAssistantReplyPolicy` compara la versión exacta,
     y a `docs/features/whatsapp.md` le falta nombrar `whatsapp.agent@2` entre lo que se lee y no se ofrece.
 - [ ] **1B. Contestar sin caso** (back, **riesgo**: manda mensajes reales).
@@ -504,9 +505,11 @@ elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se sub
     no puede si Derivar está apagado (lo marcó la revisión de la 1A).
   - Cuando un caso encajó y sale un texto fijo en su lugar, como pedir más detalle, entonces Probar y el chat no dicen «Ninguno encajó».
     Hoy `WhatsAppAssistantReplyPolicy.Recovery` guarda esos textos siempre como sin caso (lo encontró la tarea 4).
-  - **Por confirmar con el titular:** con Derivar apagado, «¿A qué hora abren? Y pasame con una persona» recibe sólo el aviso de que no
-    puede, y se pierde el horario. El revisor recomienda contestar las dos cosas. El servidor ya sabe hacerlo: cambian los textos de
-    `agent@2` y `reply@2`, y sus huellas. Con un formulario mezclado sigue yendo sólo el pedido.
+  - Cuando Derivar está apagado y llega «¿A qué hora abren? Y pasame con una persona», entonces contesta las dos cosas: el horario y que
+    no puede derivar (el titular, 2026-12-25). Cambian los textos de `agent@2` y `reply@2`, y sus huellas. Con un formulario mezclado
+    sigue yendo sólo el pedido.
+  - **Tope:** `WhatsAppAssistantReplyPolicy.PrepareAsync` ya está en 25 caminos, el límite de CA1502, y la 1B no puede pasarlo. Lo que sume
+    va en una pieza con nombre propio, sin excepción ni supresión, y el informe dice en cuántos caminos quedó.
   - **Por comprobar:** una pregunta junto con un tema bloqueado, o con un caso que deriva, hoy deriva porque la mezcla se rechaza. Con la
     1B pediría más detalle, sin el dato ni la derivación. `agent@2` no dice que esas derivaciones van solas; `reply@2`, sí.
   - `docs/deploy/produccion-por-cliente.md` y `docs/sitio/despliegue/asistente-whatsapp.mdx` cuentan el recorrido nuevo.
@@ -526,19 +529,31 @@ elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se sub
   - Cuando esa respuesta se mira en el chat, en «Por qué respondió esto» o en la sugerencia al operador, entonces se lee igual.
   - Cuando se abre la ayuda de Casos y la de Límites, entonces ya no dicen «no responde» ni «si no sabe, deriva».
   - Cuando el motivo es el pedido de una persona, entonces se lee «Pidió hablar con una persona»; `unknown` se conserva para el historial.
-  - **Terminada el 2026-12-24** en `852b89ff` (front, partida `5e66bf45`), sin subir: pasa al final de la fila y espera
-    a la segunda publicación.
+  - **Terminada el 2026-12-24** en `a7793eb2` (front). Sale en la primera publicación.
   - **Para el cierre:** `docs/features/whatsapp-componentes.md` del front todavía dice que sin caso no hay respuesta ni renglón «Caso».
 
 **Lo que decidió el titular.** Estas derivaciones automáticas quedan como están: los topes del día, un botón que cambió, un documento de
 alguien sin permiso, una carga trabada y un pedido a Soporte mezclado con otra cosa. Los casos y los temas de Límites configurados para
 derivar tampoco cambian, ni las consultas de datos, ni una instalación sin agente guardado.
 
+**Cuándo se saca la versión 1** de `whatsapp.reply`, `whatsapp.draft-reply` y `whatsapp.agent`: en una publicación posterior a la segunda,
+nunca en la segunda, y con las tres condiciones cumplidas:
+1. la segunda está publicada en todas las instalaciones y no se va a volver a la primera, que todavía ofrece la versión 1;
+2. no queda ninguna consulta guardada con la versión 1. Como mucho se guardan 30 días (`Limits:RetentionDays`), que se cuentan desde que la
+   segunda terminó de publicarse en la última instalación;
+3. nada en el código la ofrece, tampoco Probar, las sugerencias al operador ni el arnés de calificación.
+
+Hasta entonces se sigue leyendo ([I4](../features/inteligencia-artificial.md#motor-único-y-propuestas-por-canal--etapa-5)). Se saca con
+todo lo que sólo existe para ella.
+
+**El examen con la IA real se repite completo antes de la segunda publicación,** no sólo los casos nuevos, y con el visto bueno del titular
+en ese momento, porque tiene costo.
+
 **Para después, un error anterior a este cambio:** con «Responder con la información del negocio» apagado en Límites, el contexto igual
 ofrece la consulta de datos (`WhatsAppAssistantAccessPolicy.CaptureAsync`), la IA acepta la pregunta y la entrega siempre se rechaza.
 No se arregla en este paso.
 
-**Afuera:** CO1-E, CO2-C y los circuitos (paso 5). La calificación real tiene costo y se pide aparte, antes de subir. Codex no revisa:
+**Afuera:** CO1-E, CO2-C y los circuitos (paso 5). Codex no revisa:
 no se propuso en este plan.
 
 #### Dónde queda cada cosa
