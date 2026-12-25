@@ -460,8 +460,8 @@ necesita salir con su mitad del back, `341375151`), `13fa82f6` (AB-406) y `63866
 **La tarea 4 sale en la primera publicación** (el titular, 2026-12-25). Se había dejado para la segunda, pero ya está en `main` de GitHub
 con todo lo demás. Hasta la segunda, esos textos se adelantan a lo que hace el asistente: dicen que contesta sin caso, y todavía deriva.
 
-**El paquete de la primera** es el de la corrida `51801131256`, en verde: back `0043cf484` y front `a7793eb2`. Se publica con las corridas
-`51804331510` y `51804359154`, una por instalación, que aprueba el titular en GitHub. Hasta que terminen las dos no se sube nada de la 1B.
+**El paquete de la primera** es el de la corrida `51801131256`, en verde: back `0043cf484` y front `a7793eb2`. **Publicada el
+2026-12-25 en todas las instalaciones de clientes**, con las corridas `51804331510` y `51804359154`: revisiones sanas, `/health` y la web en 200.
 
 **Dos tareas a la vez** (el titular, 2026-12-24): una en el back y otra en el front, con las reglas del skill. La 4 ya tiene su tablero
 elegido y puede empezar aunque el back siga con otra.
@@ -513,8 +513,8 @@ elegido y puede empezar aunque el back siga con otra.
   - **Por comprobar:** una pregunta junto con un tema bloqueado, o con un caso que deriva, hoy deriva porque la mezcla se rechaza. Con la
     1B pediría más detalle, sin el dato ni la derivación. `agent@2` no dice que esas derivaciones van solas; `reply@2`, sí.
   - `docs/deploy/produccion-por-cliente.md` y `docs/sitio/despliegue/asistente-whatsapp.mdx` cuentan el recorrido nuevo.
-  - **Avance:** hay una primera versión en `83b8114bf`, `f9c0bc0a8` y `cf9e79317` (partida `694d0c6a0`), ya revisada. La 1A la saca de
-    `main` con commits que la revierten, y la 1B la recupera con lo de arriba corregido.
+  - **Avance:** empezó el 2026-12-25, con partida `f0361a970`. Hay una primera versión en `55bc3677e`, `cf5dadee4` y `f45b304b4`, ya revisada
+    y revertida por la 1A. La 1B recupera lo que sirva, con lo de arriba corregido.
 - [ ] **2. Derivar sólo si lo piden** (back, **riesgo**).
   - Cuando falta un dato, entonces lo dice y no deriva: se va el motivo `unknown`.
   - Cuando piden una persona, entonces deriva aunque no haya un caso para eso, si Límites lo permite.
