@@ -168,14 +168,14 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
         var submitted = Assert.Single(host.Operations.Submitted);
         Assert.Equal(("whatsapp-assistant-test", manager, (Guid?)contactId, "Hola\n¿A qué hora abren?"),
             (submitted.Context.ChannelId, submitted.Context.ActorUserId, submitted.Context.ChannelConversationId, submitted.Text));
-        Assert.Contains(new AssistantCapabilityReference("whatsapp.reply", 1), submitted.Context.AllowedCapabilities);
+        Assert.Contains(new AssistantCapabilityReference("whatsapp.reply", 2), submitted.Context.AllowedCapabilities);
         Assert.Contains(WhatsAppPermissions.Read, submitted.Context.RequiredPermissions.Actor);
 
         using var pending = await host.SendAsync("GET", Route + $"/tests/{requestId}?contactId={contactId}", manager);
         Assert.Equal("pending", (await pending.ReadJsonAsync()).GetProperty("state").GetString());
         await WhatsAppAssistantAgentContractCapture.WriteAsync(pending, "test-pending", Ct);
 
-        host.Operations.Complete(requestId, new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 1),
+        host.Operations.Complete(requestId, new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 2),
             new WhatsAppAssistantReplyPayload("exactText", "own", Hours, "Pregunta por el horario", "Pregunta el horario.", "Abrimos de 9 a 18.", null, null, null)));
         using var completed = await host.SendAsync("GET", Route + $"/tests/{requestId}?contactId={contactId}", manager);
         Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
@@ -251,7 +251,7 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
 
         using var started = await host.SendAsync("POST", Route + "/tests", tester, new { requestId, contactId, messages = new[] { "¿A qué hora abren?" } });
         Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
-        host.Operations.Complete(requestId, new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 1),
+        host.Operations.Complete(requestId, new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 2),
             new WhatsAppAssistantReplyPayload("exactText", "own", Hours, "Pregunta por el horario", "Leyó el aviso con el total.", "Abrimos de 9 a 18.", null, null, null)));
         using var completed = await host.SendAsync("GET", Route + $"/tests/{requestId}?contactId={contactId}", tester);
         var action = Assert.Single((await completed.ReadJsonAsync()).GetProperty("actions").EnumerateArray());
@@ -316,10 +316,10 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
             var work = (await dispatch.PrepareAsync(contactId, Ct)).Value;
             Assert.Equal(requestId, work!.RequestId);
             var operation = Assert.IsType<AssistantOperationRequest>(work.Operation);
-            Assert.Equal(new AssistantCapabilityReference[] { new("whatsapp.agent", 1), new("forms.assistant-candidates", 1), new("whatsapp.agent-history", 1) },
+            Assert.Equal(new AssistantCapabilityReference[] { new("whatsapp.agent", 2), new("forms.assistant-candidates", 1), new("whatsapp.agent-history", 1) },
                 operation.Context.PreloadedCapabilities);
             Assert.True((await host.Operations.SubmitAsync(operation, Ct)).IsSuccess);
-            host.Operations.Complete(requestId, new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 1),
+            host.Operations.Complete(requestId, new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 2),
                 new WhatsAppAssistantReplyPayload("exactText", "own", Hours, "Pregunta por el horario", "Pregunta el horario.", "Abrimos de 9 a 18.", null, null, null)));
             Assert.True((await dispatch.CompleteAsync(contactId, requestId, await host.Operations.GetAsync(operation.Context, requestId, Ct), Ct)).IsSuccess);
         }

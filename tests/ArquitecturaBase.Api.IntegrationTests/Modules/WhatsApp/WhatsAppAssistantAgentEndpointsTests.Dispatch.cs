@@ -77,7 +77,7 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
         Assert.Equal(WhatsAppOutgoingMessageState.Accepted, Assert.Single(await host.OutgoingAsync(contactId)).State);
     }
 
-    // I4 and CO4-B (AB-352): a turn sealed with whatsapp.reply@2 closes here, with what this person can use now, and stays with the assistant.
+    // CO4-B (AB-352): a message without a case is answered with what this person can use now, and stays with the assistant.
     [Theory]
     [InlineData("cannotHelp", "No sé contestarte sobre eso.")]
     [InlineData("greeting", "¡Hola!")]
@@ -113,6 +113,34 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
         Assert.Single(await host.DispatchAsync(meta, 1));
 
         Assert.Equal((WhatsAppConversationMode.Manual, true, "requested"), await StateAsync(host, contactId));
+    }
+
+    // CO4-B (AB-352): what does not pass asks for more detail and stays; with a blocked topic in the same message a person still answers.
+    // A turn sealed with the first version ends the same way (I4).
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    public async Task A_reply_that_does_not_pass_asks_for_more_detail_unless_the_business_hands_part_of_it_off(int version, bool blockedTopic)
+    {
+        var meta = new FakeMetaHandler(_ => FakeMetaHandler.Success(MetaWebhook.UniqueWaMessageId()));
+        await using var host = await Host.CreateAsync(factory, Ct, meta);
+        var manager = await host.OperatorAsync(WhatsAppPermissions.ConfigureAssistant);
+        using (var saved = await host.SendAsync("PUT", Route, manager, CasesAgent())) Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var contactId = await host.AutomaticContactAsync($"ana.detalle{version}{(blockedTopic ? "tema" : "")}@example.com", "¿A qué hora abren? ¿Y de política?");
+        var hours = Reply("exactText", Hours, "Pregunta por el horario") with { Capability = new("whatsapp.reply", version) };
+        // A case that is not in the agent any more does not pass; the blocked topic, alone, would.
+        var other = new AssistantObservedProposal(hours.TurnId, Guid.NewGuid(), new("whatsapp.reply", version), blockedTopic
+            ? new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Es un tema bloqueado.", null, null, "blockedTopic", null)
+            : new WhatsAppAssistantReplyPayload("exactText", "own", Guid.NewGuid(), "Un caso borrado", "Lo pidió.", "No sale.", null, null, null));
+
+        await host.ReplyAsync(contactId, hours, other);
+        var sent = Assert.Single(await host.DispatchAsync(meta, 1)).GetProperty("text").GetProperty("body").GetString();
+
+        Assert.Equal(blockedTopic ? "Te paso con una persona del equipo." : "¿Me contás un poco más sobre qué necesitás saber?", sent);
+        Assert.Equal(blockedTopic ? (WhatsAppConversationMode.Manual, true, "blockedTopic") : (WhatsAppConversationMode.Assistant, false, (string?)null),
+            await StateAsync(host, contactId));
     }
 
     private static async Task<(WhatsAppConversationMode, bool, string?)> StateAsync(Host host, Guid contactId)

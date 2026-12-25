@@ -36,14 +36,14 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
         var fixture = new WhatsAppAssistantContextFixture();
         var policy = new WhatsAppAssistantAgentTestPolicy(fixture.Recipients, fixture.Settings, new FakeAssistantForms(), new WhatsAppAssistantPresentationFixture.RecordSource(), fixture.Capabilities, new UnavailableSupportRequestChannel(), fixture.CannotHelp());
         var context = (await policy.ContextAsync(fixture.Operator.Id, fixture.Contact.Id, Ct)).Value;
-        Assert.Equal(new AssistantCapabilityReference[] { new(WhatsAppAssistantAgentCapabilitySource.AgentId, 1), new("forms.assistant-candidates", 1),
+        Assert.Equal(new AssistantCapabilityReference[] { new(WhatsAppAssistantAgentCapabilitySource.AgentId, 2), new("forms.assistant-candidates", 1),
             new(WhatsAppAssistantAgentCapabilitySource.HistoryId, 1) }, context.PreloadedCapabilities);
         Assert.DoesNotContain(context.AllowedCapabilities, capability => context.PreloadedCapabilities!.Contains(capability));
         Assert.Equal(new[] { new AssistantTerminalReference("assistant_proposal", 2) }, context.AllowedTerminals);
     }
 
     [Fact]
-    public async Task Several_actions_are_shown_in_order_and_a_form_mixed_with_them_shows_the_handoff()
+    public async Task Several_actions_are_shown_in_order_and_a_form_mixed_with_them_shows_that_it_asks_for_more_detail()
     {
         var fixture = new WhatsAppAssistantContextFixture();
         var policy = new WhatsAppAssistantAgentTestPolicy(fixture.Recipients, fixture.Settings, new FakeAssistantForms(), new WhatsAppAssistantPresentationFixture.RecordSource(), fixture.Capabilities, new UnavailableSupportRequestChannel(), fixture.CannotHelp());
@@ -55,12 +55,38 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
 
         var mixed = await policy.ActionsAsync(Operation((WhatsAppAssistantAgentCapabilitySource.ReplyId, ExactHours),
             ("forms.propose-registration", new WhatsAppAssistantNoReplyPayload("not_form"))), Agent(), context, Ct);
-        var handoff = Assert.Single(mixed);
-        Assert.Equal((WhatsAppAssistantActionKind.Handoff, "replyNotAllowed", "Te paso con una persona del equipo."),
-            (handoff.Kind, handoff.HandoffReasonCode, handoff.Text));
+        // Criterion 10: the case matched, so the test does not say that none did.
+        var detail = Assert.Single(mixed);
+        Assert.Equal((WhatsAppAssistantActionKind.ExactText, WhatsAppAssistantCaseSource.Own, "Pregunta por el horario", "¿Me contás un poco más sobre qué necesitás saber?"),
+            (detail.Kind, detail.CaseSource, detail.CaseTitle, detail.Text));
     }
 
-    // I4 and CO4-B: Probar shows whole what the next version's proposals would send, for the chosen account and not for who tests.
+    // AB-352: what a conversation would answer when the reply does not pass, also in a test.
+    [Theory]
+    [InlineData("requested", true, "Te paso con una persona del equipo.")]
+    [InlineData("requested", false, "Desde acá no puedo pasarte con una persona. Contame qué necesitás y veo si te puedo ayudar.")]
+    [InlineData("blockedTopic", true, "Te paso con una persona del equipo.")]
+    public async Task A_test_shows_the_person_or_the_topic_that_hands_off_when_it_comes_with_a_form(string code, bool allowed, string text)
+    {
+        var fixture = new WhatsAppAssistantContextFixture();
+        var policy = new WhatsAppAssistantAgentTestPolicy(fixture.Recipients, fixture.Settings, new FakeAssistantForms(), new WhatsAppAssistantPresentationFixture.RecordSource(), fixture.Capabilities, new UnavailableSupportRequestChannel(), fixture.CannotHelp());
+        var context = (await policy.ContextAsync(fixture.Operator.Id, fixture.Contact.Id, Ct)).Value;
+        var agent = Agent();
+        if (!allowed) agent = agent with { Limits = agent.Limits with { AllowedActions = [WhatsAppAssistantActionKind.ExactText] } };
+        AssistantObservedProposal[] proposals =
+        [
+            new(Guid.NewGuid(), Guid.NewGuid(), new("forms.propose-registration", 1), new WhatsAppAssistantNoReplyPayload("not_form")),
+            new(Guid.NewGuid(), Guid.NewGuid(), new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 2),
+                new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Motivo.", null, null, code, null)),
+        ];
+
+        var action = Assert.Single(await policy.ActionsAsync(new(Guid.NewGuid(), "completed", proposals[0], null, null) { Proposals = proposals }, agent, context, Ct));
+
+        Assert.Equal((allowed ? WhatsAppAssistantActionKind.Handoff : WhatsAppAssistantActionKind.ExactText, allowed ? code : null, text),
+            (action.Kind, action.HandoffReasonCode, action.Text));
+    }
+
+    // I4 and CO4-B: Probar shows whole what the proposals would send, for the chosen account and not for who tests.
     [Fact]
     public async Task A_test_sealed_with_the_second_versions_shows_what_the_conversation_would_send()
     {

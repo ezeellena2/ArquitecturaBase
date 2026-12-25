@@ -124,12 +124,14 @@ public sealed class WhatsAppAssistantAccessPolicyTests
             WhatsAppAssistantAgentLimits.DefaultLimits);
         if (automatic) h.Contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);
         var context = (await h.Policy.CaptureAsync(h.Contact, automatic ? null : h.Operator.Id, Ct)).Value.Context;
-        Assert.Equal(new AssistantCapabilityReference[] { new("whatsapp.agent", 1), new("forms.assistant-candidates", 1), new("whatsapp.agent-history", 1) },
+        Assert.Equal(new AssistantCapabilityReference[] { new("whatsapp.agent", 2), new("forms.assistant-candidates", 1), new("whatsapp.agent-history", 1) },
             context.PreloadedCapabilities);
         Assert.DoesNotContain(context.AllowedCapabilities, capability => capability.Id is "whatsapp.no-reply" or "whatsapp.offered-forms"
             or "forms.assistant-candidates" or "whatsapp.agent" or "whatsapp.agent-history");
-        foreach (var id in new[] { "whatsapp.reply", "whatsapp.draft-reply", "whatsapp.agent-knowledge", "whatsapp.decline-form", "forms.propose-registration" })
-            Assert.Contains(new AssistantCapabilityReference(id, 1), context.AllowedCapabilities);
+        foreach (var (id, version) in new[] { ("whatsapp.reply", 2), ("whatsapp.draft-reply", 2), ("whatsapp.agent-knowledge", 1), ("whatsapp.decline-form", 1), ("forms.propose-registration", 1) })
+            Assert.Contains(new AssistantCapabilityReference(id, version), context.AllowedCapabilities);
+        // The second versions take the place of the first ones: both at once would go past the cap of sixteen.
+        Assert.DoesNotContain(context.AllowedCapabilities, capability => capability is { Id: "whatsapp.reply" or "whatsapp.draft-reply", Version: 1 });
         Assert.Equal(new[] { new AssistantTerminalReference("assistant_proposal", automatic ? 2 : 1) }, context.AllowedTerminals);
         // With a spreadsheet (the import) and a profile qualified to draft, the automatic channel reaches the cap of sixteen definitions.
         Assert.Equal(automatic ? 16 : 8, context.AllowedCapabilities.Count + context.AllowedTerminals.Count);

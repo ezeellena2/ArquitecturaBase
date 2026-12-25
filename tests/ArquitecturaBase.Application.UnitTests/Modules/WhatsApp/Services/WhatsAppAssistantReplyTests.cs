@@ -11,7 +11,7 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
 /// <summary>
 /// Casos del asistente (ADR 0021, point 5): an automatic reply goes out with the business's saved texts, checked again before it
-/// is queued; what does not pass, or the daily limit of replies, hands the conversation off to a person.
+/// is queued; what does not pass asks for more detail (CO4-B), and the daily limit of replies hands the conversation off to a person.
 /// </summary>
 public sealed partial class WhatsAppAssistantReplyTests
 {
@@ -48,7 +48,12 @@ public sealed partial class WhatsAppAssistantReplyTests
         await CompleteAsync(arranged with { RequestId = work.Value!.RequestId }, report.Id,
             new AssistantReadProposal(Guid.NewGuid(), 7, []));
         if (deliver) Assert.Equal(text, Assert.Single(arranged.Host.Conversation.Outgoing).Body);
-        else Assert.DoesNotContain(arranged.Host.Conversation.Outgoing, message => message.Body == text || message.Body == "People = 42");
+        else
+        {
+            Assert.DoesNotContain(arranged.Host.Conversation.Outgoing, message => message.Body == text || message.Body == "People = 42");
+            // Without an answer it hands off; without the permission the proposal is not even accepted.
+            Assert.Equal(revoke ? 0 : 1, arranged.Host.Conversation.Outgoing.Count(message => message.IsAssistantHandoff));
+        }
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -167,9 +172,9 @@ public sealed partial class WhatsAppAssistantReplyTests
         Assert.Equal(outgoing.Select(message => message.Id), outgoing.OrderBy(message => message.RequestedAtUtc).ThenBy(message => message.Id).Select(message => message.Id));
     }
 
-    // A form or a question about which form goes alone: mixed with the agent's actions, nothing of the reply goes out and it hands off.
+    // A form or a question about which form goes alone: mixed with the agent's actions, nothing of the reply goes out and the person is asked for more.
     [Fact]
-    public async Task A_form_mixed_with_other_actions_does_not_go_out_and_hands_off()
+    public async Task A_form_mixed_with_other_actions_does_not_go_out_and_asks_for_more_detail()
     {
         var arranged = await PendingAsync();
 
@@ -178,10 +183,7 @@ public sealed partial class WhatsAppAssistantReplyTests
                 "Pregunta el horario.", "Un texto anterior", null, null, null)),
             ("forms.propose-registration", new WhatsAppAssistantNoReplyPayload("not_form")));
 
-        var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
-        Assert.True(outgoing.IsAssistantHandoff);
-        Assert.Equal("Te paso con una persona del equipo.", outgoing.Body);
-        Assert.Equal((WhatsAppConversationMode.Manual, "replyNotAllowed"), (arranged.Host.Context.Contact.Mode, arranged.Host.Context.Contact.HandoffReasonCode));
+        AssertStays(arranged, MoreDetail);
     }
 
     [Fact]
@@ -216,7 +218,7 @@ public sealed partial class WhatsAppAssistantReplyTests
     }
 
     [Fact]
-    public async Task A_draft_that_no_longer_fits_the_limits_is_not_sent_and_hands_off()
+    public async Task A_draft_that_no_longer_fits_the_limits_is_not_sent_and_asks_for_more_detail()
     {
         var arranged = await PendingAsync(Agent() with { Limits = WhatsAppAssistantAgentLimits.DefaultLimits with { MaxReplyLength = 100 } });
 
@@ -225,11 +227,8 @@ public sealed partial class WhatsAppAssistantReplyTests
                 "con turnos que se piden por este mismo chat con un día de anticipación.", "Pregunta el horario.", ["Horario"], []),
             Knowledge("Lunes a viernes de 9 a 18."));
 
-        var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
-        Assert.True(outgoing.IsAssistantHandoff);
-        Assert.Equal("Te paso con una persona del equipo.", outgoing.Body);
-        Assert.Equal("replyTooLong", arranged.Host.Context.Contact.HandoffReasonCode);
-        Assert.Equal("replyTooLong", WhatsAppAssistantReplyRecordCodec.Parse(outgoing.AssistantReplyJson)!.HandoffReasonCode);
+        AssertStays(arranged, MoreDetail);
+        Assert.Equal("Consultas generales", Record(Assert.Single(arranged.Host.Conversation.Outgoing)).CaseTitle);
     }
 
     [Fact]
@@ -247,15 +246,14 @@ public sealed partial class WhatsAppAssistantReplyTests
     }
 
     [Fact]
-    public async Task A_case_paused_after_the_proposal_is_not_followed_and_hands_off()
+    public async Task A_case_paused_after_the_proposal_is_not_followed_and_asks_for_more_detail()
     {
         var arranged = await PendingAsync();
 
         await CompleteAsync(arranged, WhatsAppAssistantAgentCapabilitySource.ReplyId,
             new WhatsAppAssistantReplyPayload("exactText", "own", Paused, "Caso en pausa", "Lo pidió.", "No sale.", null, null, null));
 
-        Assert.DoesNotContain(arranged.Host.Conversation.Outgoing, outgoing => outgoing.Body == "No sale.");
-        Assert.Equal("replyNotAllowed", arranged.Host.Context.Contact.HandoffReasonCode);
+        AssertStays(arranged, MoreDetail);
     }
 
     [Fact]

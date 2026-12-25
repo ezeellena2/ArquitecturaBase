@@ -10,8 +10,8 @@ using ArquitecturaBase.Domain.Modules.WhatsApp;
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
 /// <summary>
-/// I4 (AB-352): this version reads whatsapp.agent@2, whatsapp.reply@2 and whatsapp.draft-reply@2 and offers none. What each channel offers, and every
-/// word the model reads of it, is what it was before; the next deployment offers the new ones and changes these values on purpose.
+/// I4 (AB-352): each channel offers whatsapp.agent@2, whatsapp.reply@2 and whatsapp.draft-reply@2 in the place of the first ones, which stay
+/// registered as they were while a turn sealed with them may be read. Every word the model reads changes only on purpose.
 /// </summary>
 public sealed class WhatsAppAssistantOfferTests
 {
@@ -19,15 +19,15 @@ public sealed class WhatsAppAssistantOfferTests
 
     private const string Automatic = "forms.propose-registration@1 forms.clarify-registration@1 whatsapp.decline-form@1 forms.missing-request.propose@1 "
         + "forms.catalog-filters.metadata@1 forms.catalog-filters.propose@1 forms.authoring.forms@1 forms.authoring.catalogs@1 forms.authoring.propose-form@2 "
-        + "forms.authoring.propose-catalog@2 forms.authoring.propose-import@1 forms.authoring.decline@1 whatsapp.reply@1 whatsapp.draft-reply@1 whatsapp.agent-knowledge@1";
+        + "forms.authoring.propose-catalog@2 forms.authoring.propose-import@1 forms.authoring.decline@1 whatsapp.reply@2 whatsapp.draft-reply@2 whatsapp.agent-knowledge@1";
 
     [Theory]
     [InlineData("automatic", Automatic, "assistant_proposal@2")]
     [InlineData("manual", "forms.propose-registration@1 forms.clarify-registration@1 whatsapp.decline-form@1 forms.missing-request.propose@1 "
-        + "whatsapp.reply@1 whatsapp.draft-reply@1 whatsapp.agent-knowledge@1", "assistant_proposal@1")]
-    [InlineData("test", "whatsapp.agent-knowledge@1 forms.propose-registration@1 forms.clarify-registration@1 whatsapp.reply@1 whatsapp.draft-reply@1",
+        + "whatsapp.reply@2 whatsapp.draft-reply@2 whatsapp.agent-knowledge@1", "assistant_proposal@1")]
+    [InlineData("test", "whatsapp.agent-knowledge@1 forms.propose-registration@1 forms.clarify-registration@1 whatsapp.reply@2 whatsapp.draft-reply@2",
         "assistant_proposal@2")]
-    public async Task Each_channel_offers_the_versions_it_offered_before(string channel, string offered, string terminal)
+    public async Task Each_channel_offers_the_second_versions_in_the_place_of_the_first(string channel, string offered, string terminal)
     {
         var fixture = new WhatsAppAssistantContextFixture();
         fixture.Agents.Agent = new(1, "es", new("Asistente", "", "", "", "", new("Te paso con una persona.", null)), [],
@@ -38,7 +38,7 @@ public sealed class WhatsAppAssistantOfferTests
             : (await fixture.Policy.CaptureAsync(fixture.Contact, channel == "manual" ? fixture.Operator.Id : null, Ct)).Value.Context;
 
         Assert.Equal(offered, string.Join(' ', context.AllowedCapabilities.Select(item => $"{item.Id}@{item.Version}")));
-        Assert.Equal("whatsapp.agent@1 forms.assistant-candidates@1 whatsapp.agent-history@1",
+        Assert.Equal("whatsapp.agent@2 forms.assistant-candidates@1 whatsapp.agent-history@1",
             string.Join(' ', context.PreloadedCapabilities!.Select(item => $"{item.Id}@{item.Version}")));
         Assert.Equal(terminal, string.Join(' ', context.AllowedTerminals.Select(item => $"{item.Id}@{item.Version}")));
     }
@@ -50,7 +50,7 @@ public sealed class WhatsAppAssistantOfferTests
     [InlineData(WhatsAppAssistantAgentCapabilitySource.HistoryId, "A85E5F2EB99F1987")]
     [InlineData(WhatsAppAssistantAgentCapabilitySource.ReplyId, "B030EAC402AC002D")]
     [InlineData(WhatsAppAssistantAgentCapabilitySource.DraftId, "F9739F7EB2CF27C0")]
-    public void What_the_model_reads_of_each_offered_capability_did_not_change(string id, string fingerprint)
+    public void What_the_model_reads_of_each_first_version_did_not_change(string id, string fingerprint)
     {
         // Taken from commit 694d0c6a0, before the new versions were registered.
         Assert.Equal(fingerprint, Fingerprint(id, 1));
@@ -59,9 +59,9 @@ public sealed class WhatsAppAssistantOfferTests
     // While both deployments live together, each copy tells the model its own text of the version a turn sealed: a change here has to
     // work next to the copies that still have the other text.
     [Theory]
-    [InlineData(WhatsAppAssistantAgentCapabilitySource.AgentId, "82E390BD0FB4713A")]
-    [InlineData(WhatsAppAssistantAgentCapabilitySource.ReplyId, "D47E7233AA577C14")]
-    [InlineData(WhatsAppAssistantAgentCapabilitySource.DraftId, "17F44A3348C158DD")]
+    [InlineData(WhatsAppAssistantAgentCapabilitySource.AgentId, "CEDCDEF6C06830B4")]
+    [InlineData(WhatsAppAssistantAgentCapabilitySource.ReplyId, "A3795C1C75EAF7C3")]
+    [InlineData(WhatsAppAssistantAgentCapabilitySource.DraftId, "EA2E8522F8A990A9")]
     public void What_the_model_reads_of_each_second_version_changes_only_on_purpose(string id, string fingerprint) =>
         Assert.Equal(fingerprint, Fingerprint(id, 2));
 

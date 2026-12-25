@@ -9,8 +9,8 @@ using ArquitecturaBase.Domain.Modules.WhatsApp;
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
 /// <summary>
-/// I4 and CO4-B (AB-352): a turn sealed with whatsapp.reply@2 or whatsapp.draft-reply@2, which the next version offers, closes whole
-/// here; one sealed with the first versions closes as it always did.
+/// I4 and CO4-B (AB-352): a message without a case is answered with whatsapp.reply@2 or whatsapp.draft-reply@2; a turn sealed with the
+/// first versions, which are no longer offered, still closes whole.
 /// </summary>
 public sealed partial class WhatsAppAssistantReplyTests
 {
@@ -39,20 +39,19 @@ public sealed partial class WhatsAppAssistantReplyTests
         Assert.Equal(WhatsAppConversationMode.Assistant, arranged.Host.Context.Contact.Mode);
     }
 
-    // The first draft without a case was never valid; a second one that fails its checks, or with drafting turned off, hands off as today.
+    // The first draft without a case was never valid; a second one that fails its checks, or with drafting turned off, asks for more detail.
     [Theory]
     [InlineData(1, "Abrimos de 9 a 18.", true)]
     [InlineData(2, "Escribinos a https://otro.example.com.", true)]
     [InlineData(2, "Abrimos de 9 a 18.", false)]
-    public async Task A_draft_without_a_case_that_does_not_pass_hands_off(int version, string text, bool drafts)
+    public async Task A_draft_without_a_case_that_does_not_pass_asks_for_more_detail(int version, string text, bool drafts)
     {
         var arranged = await PendingAsync(drafts ? null : Without(WhatsAppAssistantActionKind.DraftedReply));
 
         await CompleteAsync(arranged, DraftV2 with { Version = version },
             new WhatsAppAssistantDraftPayload("fallback", null, null, text, "No encaja en ningún caso.", [], []));
 
-        Assert.True(Assert.Single(arranged.Host.Conversation.Outgoing).IsAssistantHandoff);
-        Assert.Equal("replyNotAllowed", arranged.Host.Context.Contact.HandoffReasonCode);
+        AssertStays(arranged, MoreDetail);
     }
 
     [Theory]
@@ -233,14 +232,14 @@ public sealed partial class WhatsAppAssistantReplyTests
     }
 
     [Fact]
-    public async Task A_person_asked_with_another_action_still_does_not_pass()
+    public async Task A_person_asked_with_another_action_is_the_whole_reply()
     {
         var arranged = await PendingAsync();
 
         await CompleteManyAsync(arranged, (ReplyV2, Fixed("greeting")), (ReplyV2, Requested), (ReplyV2, ExactHours));
 
         Assert.True(Assert.Single(arranged.Host.Conversation.Outgoing).IsAssistantHandoff);
-        Assert.Equal("replyNotAllowed", arranged.Host.Context.Contact.HandoffReasonCode);
+        Assert.Equal("requested", arranged.Host.Context.Contact.HandoffReasonCode);
     }
 
     [Theory]
@@ -304,19 +303,19 @@ public sealed partial class WhatsAppAssistantReplyTests
     // «unknown» left with the first version, which still closes with it; what only the second one has does not pass as the first.
     [Theory]
     [InlineData(1, "handoff", "unknown", "unknown")]
-    [InlineData(2, "handoff", "unknown", "replyNotAllowed")]
-    [InlineData(1, "handoff", "requested", "replyNotAllowed")]
-    [InlineData(1, "cannotHelp", null, "replyNotAllowed")]
-    [InlineData(1, "greeting", null, "replyNotAllowed")]
-    public async Task Each_version_closes_only_with_what_it_has(int version, string kind, string? code, string expected)
+    [InlineData(2, "handoff", "unknown", null)]
+    [InlineData(1, "handoff", "requested", null)]
+    [InlineData(1, "cannotHelp", null, null)]
+    [InlineData(1, "greeting", null, null)]
+    public async Task Each_version_closes_only_with_what_it_has(int version, string kind, string? code, string? expected)
     {
         var arranged = await PendingAsync();
 
         await CompleteAsync(arranged, ReplyV2 with { Version = version },
             new WhatsAppAssistantReplyPayload(kind, "fallback", null, null, "Motivo.", null, null, code, null));
 
-        Assert.True(Assert.Single(arranged.Host.Conversation.Outgoing).IsAssistantHandoff);
-        Assert.Equal(expected, arranged.Host.Context.Contact.HandoffReasonCode);
+        if (expected is null) AssertStays(arranged, MoreDetail);
+        else Assert.Equal((true, expected), (Assert.Single(arranged.Host.Conversation.Outgoing).IsAssistantHandoff, arranged.Host.Context.Contact.HandoffReasonCode));
     }
 
     private static WhatsAppAssistantReplyPayload Fixed(string kind) => new(kind, "fallback", null, null, "No encaja en ningún caso.", null, null, null, null);

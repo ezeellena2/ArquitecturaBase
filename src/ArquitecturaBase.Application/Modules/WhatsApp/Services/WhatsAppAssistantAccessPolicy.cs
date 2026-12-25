@@ -79,13 +79,13 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
     /// </summary>
     public static AssistantChannelContext WithAgent(AssistantChannelContext context, bool automatic)
     {
-        AssistantCapabilityReference[] preloaded = [new("whatsapp.agent", 1), new("forms.assistant-candidates", 1), new("whatsapp.agent-history", 1)];
+        AssistantCapabilityReference[] preloaded = [new("whatsapp.agent", 2), new("forms.assistant-candidates", 1), new("whatsapp.agent-history", 1)];
         AssistantCapabilityReference[] replaced = [new("whatsapp.no-reply", 1), new("whatsapp.offered-forms", 1), .. preloaded];
         return context with
         {
             PreloadedCapabilities = preloaded,
             AllowedCapabilities = [.. context.AllowedCapabilities.Where(capability => !replaced.Contains(capability)),
-                new("whatsapp.reply", 1), new("whatsapp.draft-reply", 1), new("whatsapp.agent-knowledge", 1)],
+                new("whatsapp.reply", 2), new("whatsapp.draft-reply", 2), new("whatsapp.agent-knowledge", 1)],
             AllowedTerminals = [new("assistant_proposal", automatic ? 2 : 1)],
         };
     }

@@ -23,7 +23,7 @@ internal sealed record WhatsAppAssistantReplyPlan(IReadOnlyList<WhatsAppAssistan
 /// Casos del asistente (ADR 0021, point 5): the actions of an automatic reply are checked before they are queued. Each one follows
 /// a case that still exists, is active and allowed, with the text saved now; a draft passes the length, the language and what the
 /// business loaded; a handoff or «No responder» goes alone; and the replies of a conversation have their own daily limit. A reply
-/// that does not pass sends nothing of its own and hands off with the reason. It prepares outside the unit of work and queues
+/// that does not pass sends nothing of its own (<see cref="WhatsAppAssistantUnsentReplyPolicy"/>). It prepares outside the unit of work and queues
 /// inside the caller's, under its locks of the contact and the reference; it never saves.
 /// </summary>
 internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader agents, IWhatsAppAssistantHistoryReader history,
@@ -75,7 +75,7 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
 
     /// <summary>
     /// Whether the operation answers with the agent's proposals (a text, buttons, a handoff, «No responder» or a draft). Several
-    /// proposals are a reply too: a form goes alone, so a reply that mixes one with others does not pass and hands off.
+    /// proposals are a reply too: a form goes alone, so a reply that mixes one with others does not pass.
     /// </summary>
     public static bool Handles(AssistantOperationResponse operation) =>
         operation.State == "completed" && (Proposals(operation).Any(IsAgent) || Proposals(operation).Count > 1);
@@ -83,7 +83,7 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
     public static bool IsAgent(AssistantObservedProposal proposal) => IsReply(proposal.Capability) || IsDraft(proposal.Capability) ||
         proposal.Capability == AssistantReadProposal.Reference;
 
-    // I4: both versions close here, the offered one and the one the next deployment offers.
+    // I4: both versions close here: the offered one, and the first for the turns that were sealed with it.
     private static bool IsReply(AssistantCapabilityReference capability) =>
         capability is { Id: WhatsAppAssistantAgentCapabilitySource.ReplyId, Version: 1 or 2 };
 
@@ -134,6 +134,7 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
     private static IReadOnlyList<AssistantObservedProposal> Once(IReadOnlyList<AssistantObservedProposal> proposals)
     {
         static bool CannotHelp(AssistantObservedProposal proposal) => proposal.Payload is WhatsAppAssistantReplyPayload { Kind: WhatsAppAssistantReplyPayload.CannotHelp };
+        if (Silent(proposals) is { } silent) return [silent];
         var person = proposals.FirstOrDefault(AsksForPerson);
         if (person is not null && proposals.All(proposal => AsksForPerson(proposal) || WhatsAppAssistantCannotHelpPolicy.Handles(proposal))) return [person];
         var list = proposals.Where(WhatsAppAssistantCannotHelpPolicy.Handles).ToArray();
@@ -141,34 +142,23 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
         return [.. proposals.Where(proposal => WhatsAppAssistantCannotHelpPolicy.Handles(proposal) ? proposal == kept : !AsksForPerson(proposal) || proposal == person)];
     }
 
-    private static bool AsksForPerson(AssistantObservedProposal proposal) =>
+    // «No responder» repeated, or with only those fixed texts: a case of the business that says it stays silent; what the model marks
+    // without a case gives way to the text that answers something.
+    private static AssistantObservedProposal? Silent(IReadOnlyList<AssistantObservedProposal> proposals)
+    {
+        static bool NoReply(AssistantObservedProposal proposal) => IsReply(proposal.Capability) && proposal.Payload is WhatsAppAssistantReplyPayload { Kind: "noReply" };
+        var silent = proposals.Where(NoReply).ToArray();
+        if (silent.Length == 0 || !proposals.All(proposal => NoReply(proposal) || WhatsAppAssistantCannotHelpPolicy.Handles(proposal))) return null;
+        return silent.FirstOrDefault(proposal => proposal.Payload is WhatsAppAssistantReplyPayload { CaseSource: "own" })
+            ?? (silent.Length == proposals.Count ? silent[0] : null);
+    }
+
+    public static bool AsksForPerson(AssistantObservedProposal proposal) =>
         proposal.Capability is { Id: WhatsAppAssistantAgentCapabilitySource.ReplyId, Version: 2 } && proposal.Payload is WhatsAppAssistantReplyPayload
             { Kind: "handoff", HandoffReasonCode: WhatsAppAssistantReplyPayload.Requested, CaseSource: "fallback", CaseId: null };
 
     private static WhatsAppAssistantReplyStep FixedText(Guid proposalId, string reason, string text) => new(proposalId,
         new(WhatsAppAssistantActionKind.ExactText, WhatsAppAssistantCaseSource.Fallback, null, null, reason, [], 1, 1), text, null);
-
-    /// <summary>An invalid proposal never goes out. The agent decides whether a person may take over.</summary>
-    public static WhatsAppAssistantReplyPlan HandOff(AssistantObservedProposal first, WhatsAppAssistantAgentRow agent, string culture, string failure)
-    {
-        var (source, caseId, title) = First(first.Payload);
-        if (!WhatsAppAssistantHandoffPolicy.Allowed(agent)) return Recovery(first.Id, culture, failure);
-        return new([new(first.Id, new(WhatsAppAssistantActionKind.Handoff, source, caseId, title, "", [], 1, 1, failure),
-            agent.Profile.HandoffMessage.For(culture, agent.OriginalCulture), null)]);
-    }
-
-    private static WhatsAppAssistantReplyPlan Recovery(Guid id, string culture, string code)
-    {
-        var key = code switch
-        {
-            "dailyReplyLimit" or OfferLimitCode => "AssistantLimitReached",
-            "replyNotAllowed" or "replyTooLong" or "button" => "AssistantClarify",
-            TurnLimitCode => "AssistantNarrower",
-            _ => "AssistantRetry",
-        };
-        return new([new(id, new(WhatsAppAssistantActionKind.ExactText, WhatsAppAssistantCaseSource.Fallback, null, null,
-            "", [], 1, 1), AssistantTerminalTexts.Get(key, culture), null)]);
-    }
 
     /// <summary>The code of a handoff because the engine did not answer (H5): «El asistente no pudo responder».</summary>
     public const string AssistantFailedCode = "assistantFailed";
@@ -264,10 +254,14 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
         var culture = WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(row)).Culture;
         if (contact.Mode == WhatsAppConversationMode.Assistant && !row.IsAlways
             && WhatsAppChatService.IsReplyWindowOpen(contact, clock.GetUtcNow().UtcDateTime)
-            && (await ApplyAsync(contact, row, Recovery(row.RequestId, culture, code), ct)).IsSuccess) return;
+            && (await ApplyAsync(contact, row, WhatsAppAssistantUnsentReplyPolicy.FixedText(row.RequestId, culture, code, Matched(code)), ct)).IsSuccess) return;
         if (!row.FinishWithoutReply(true, clock.GetUtcNow().UtcDateTime))
             throw new InvalidOperationException("A failed request could not finish.");
     }
+
+    // When the engine did not answer nobody knows whether a case matched; a load, or a form over the day's offers, is of a form.
+    private static WhatsAppAssistantMatchedCase Matched(string code) =>
+        new(code is AssistantFailedCode or TurnLimitCode ? WhatsAppAssistantCaseSource.Fallback : WhatsAppAssistantCaseSource.Form, null, null);
 
     public static int Replies(IReadOnlyList<WhatsAppAssistantReplyStep> steps) => steps.Count(step => step.Record.Kind
         is WhatsAppAssistantActionKind.ExactText or WhatsAppAssistantActionKind.DraftedReply or WhatsAppAssistantActionKind.AskButtons);
@@ -280,10 +274,10 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
             || proposals.Count is 0 or > WhatsAppAssistantRequest.MaxActions) return WhatsAppAssistantErrors.InvalidProposal;
         if (await agents.FindMainAsync(ct) is not { } agent) return WhatsAppAssistantErrors.Unavailable;
         var context = WhatsAppAssistantSuggestionPolicy.Context(reference);
-        // A form or a question about which form goes alone: mixed with other actions, nothing of the reply goes out and it hands off.
-        if (proposals.Any(proposal => !IsAgent(proposal))) return HandOff(proposals.FirstOrDefault(IsAgent) ?? proposals[0], agent, context.Culture, "replyNotAllowed");
-        var (steps, failure) = Check(proposals, agent, context.Culture,
-            await cannotHelp.ListTextsAsync(proposals, reference.SubjectUserId, context.Culture, ct));
+        // A form or a question about which form goes alone: mixed with other actions, nothing of the reply goes out.
+        var (steps, failure) = proposals.All(IsAgent)
+            ? Check(proposals, agent, context.Culture, await cannotHelp.ListTextsAsync(proposals, reference.SubjectUserId, context.Culture, ct))
+            : ([], "replyNotAllowed");
         if (proposals is [{ Payload: AssistantReadProposal read } selected] && selected.Capability == AssistantReadProposal.Reference)
         {
             if (context.ChannelId != "whatsapp-assistant" || reference.AttachmentMessageId is not null || context.ActorUserId != context.SubjectUserId ||
@@ -300,15 +294,19 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
                 failure = null;
             }
         }
-        var replies = Replies(steps);
-        if (failure is null && replies > 0)
-        {
-            var zone = TimeZoneInfo.FindSystemTimeZoneById(context.TimeZoneId);
-            var dayStartUtc = BusinessDay.StartUtc(BusinessDay.LocalDay(clock.GetUtcNow(), zone), zone);
-            if (await history.CountRepliesAsync(reference.ContactId, dayStartUtc, ct) + replies > agent.Limits.DailyReplyLimit) failure = "dailyReplyLimit";
-        }
+        var plan = failure is null ? new WhatsAppAssistantReplyPlan(steps) : WhatsAppAssistantUnsentReplyPolicy.Answer(proposals, agent, context.Culture, failure);
+        return await FitsDayAsync(reference.ContactId, context.TimeZoneId, Replies(plan.Steps), agent, ct)
+            ? plan
+            : WhatsAppAssistantUnsentReplyPolicy.HandOff(proposals, agent, context.Culture, "dailyReplyLimit");
+    }
 
-        return failure is null ? new WhatsAppAssistantReplyPlan(steps) : HandOff(proposals[0], agent, context.Culture, failure);
+    // The daily replies count what goes out in the end, also the text that asks for more detail (criterion 7 of CO4-B).
+    private async Task<bool> FitsDayAsync(Guid contactId, string timeZoneId, int replies, WhatsAppAssistantAgentRow agent, CancellationToken ct)
+    {
+        if (replies == 0) return true;
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+        var dayStartUtc = BusinessDay.StartUtc(BusinessDay.LocalDay(clock.GetUtcNow(), zone), zone);
+        return await history.CountRepliesAsync(contactId, dayStartUtc, ct) + replies <= agent.Limits.DailyReplyLimit;
     }
 
     public async Task<Result> ApplyAsync(WhatsAppContact contact, WhatsAppAssistantRequest first, WhatsAppAssistantReplyPlan plan, CancellationToken ct)
@@ -415,16 +413,16 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
         string? code = text is null ? "button" : null;
         if (text is not null)
         {
-            var zone = TimeZoneInfo.FindSystemTimeZoneById(WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(original)).TimeZoneId);
-            var dayStartUtc = BusinessDay.StartUtc(BusinessDay.LocalDay(clock.GetUtcNow(), zone), zone);
-            if (await history.CountRepliesAsync(contact.Id, dayStartUtc, ct) + 1 > agent.Limits.DailyReplyLimit) (text, code) = (null, "dailyReplyLimit");
+            var zoneId = WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(original)).TimeZoneId;
+            if (!await FitsDayAsync(contact.Id, zoneId, 1, agent, ct)) (text, code) = (null, "dailyReplyLimit");
         }
 
         var row = WhatsAppAssistantRequest.Create(Guid.CreateVersion7(), contact.Id, tap.Id, actor, original.SubjectUserId, WhatsAppAssistantRequestKind.Automatic,
             contact.ModeRevision, contact.LinkRevision, contextJson, nowUtc, nowUtc.AddDays(1));
         requests.Add(row);
         if (text is null && !WhatsAppAssistantHandoffPolicy.Allowed(agent))
-            return (await ApplyAsync(contact, row, Recovery(row.RequestId, culture, code!), ct)).IsSuccess;
+            return (await ApplyAsync(contact, row, WhatsAppAssistantUnsentReplyPolicy.FixedText(row.RequestId, culture, code!,
+                new(WhatsAppAssistantCaseSource.Own, caseId, record.CaseTitle)), ct)).IsSuccess;
         var why = WhatsAppAssistantReplyRecordCodec.Serialize(new(text is null ? WhatsAppAssistantActionKind.Handoff : WhatsAppAssistantActionKind.ExactText,
             WhatsAppAssistantCaseSource.Own, caseId, record.CaseTitle, "", [], 1, 1, code, code == "button" ? sent.Title : null, sent.Title));
         var reply = text is not null
@@ -513,13 +511,6 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
         return found is null || !agent.Limits.AllowedActions.Contains(found.Action.Kind) ? null
             : (WhatsAppAssistantCaseSource.Own, found.Id, found.When, found.Action);
     }
-
-    private static (WhatsAppAssistantCaseSource Source, Guid? CaseId, string? Title) First(AssistantCapabilityPayload payload) => payload switch
-    {
-        WhatsAppAssistantReplyPayload { CaseSource: "own" } reply => (WhatsAppAssistantCaseSource.Own, reply.CaseId, reply.CaseTitle),
-        WhatsAppAssistantDraftPayload { CaseSource: "own" } draft => (WhatsAppAssistantCaseSource.Own, draft.CaseId, draft.CaseTitle),
-        _ => (WhatsAppAssistantCaseSource.Fallback, null, null),
-    };
 
     private static string Fingerprint(Guid requestId, Guid proposalId) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(requestId.ToString("N") + proposalId.ToString("N"))));

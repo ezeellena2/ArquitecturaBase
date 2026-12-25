@@ -7,8 +7,8 @@ using ArquitecturaBase.Domain.Modules.WhatsApp;
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Channels;
 
 /// <summary>
-/// I4 (AB-352): whatsapp.agent@2, whatsapp.reply@2 and whatsapp.draft-reply@2, which this version reads and does not offer yet, next to
-/// the first ones.
+/// I4 (AB-352): whatsapp.agent@2, whatsapp.reply@2 and whatsapp.draft-reply@2, which every channel offers, next to the first ones, which
+/// are only read.
 /// </summary>
 public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
 {
@@ -52,7 +52,7 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
     {
         string agent = Definition(AgentCapability, 2).Description, reply = Definition(ReplyCapability, 2).Description, draft = Definition(DraftCapability, 2).Description;
 
-        const string help = "the form candidates by name, data questions when the business query is available, the business information when it has confirmed facts, "
+        const string help = "the form candidates by name (leave out any link, phone, email or price in it), data questions when the business query is available, the business information when it has confirmed facts, "
             + "and talking to a person when handoff is in allowedActions";
         Assert.Contains(help, agent, StringComparison.Ordinal);
         Assert.Contains(help, draft, StringComparison.Ordinal);
@@ -71,10 +71,19 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
             Assert.Contains("greeting", text, StringComparison.Ordinal);
         }
 
-        // Asking for a person goes alone in both, and a support request asked with it is still never left out.
-        Assert.Contains("The handoff for a person who asks to talk to one also goes alone: propose only that handoff, whatever else the message asks, a form included, "
-            + "unless it also asks for a support request.", agent, StringComparison.Ordinal);
+        // A handoff goes alone in both, and a support request asked with it is still never left out. With Derivar off, asking for a person
+        // is only told that it cannot be done, so it goes with the answer to the rest, except a form (the owner, 2026-12-25).
+        Assert.Contains("A handoff also goes alone, for a person who asks to talk to one, for a blocked topic or of a case: propose only that handoff, "
+            + "whatever else the message asks, a form included, unless it also asks for a support request.", agent, StringComparison.Ordinal);
         Assert.Contains("A handoff or noReply goes alone", reply, StringComparison.Ordinal);
+        foreach (var text in new[] { agent, reply })
+        {
+            Assert.Contains("When handoff is not in allowedActions, the handoff with reason requested only tells the person that it cannot be done, so it does not go alone: "
+                + "propose it together with one action for each other thing the message asks, in the same order and up to three in all; "
+                + "when one of those things is a form, propose only that handoff.", text, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("leave that to the reply handoff with reason requested", draft, StringComparison.Ordinal);
 
         Assert.DoesNotContain("anything else gets noReply", agent, StringComparison.Ordinal);
         Assert.DoesNotContain("If information is missing", draft, StringComparison.Ordinal);
