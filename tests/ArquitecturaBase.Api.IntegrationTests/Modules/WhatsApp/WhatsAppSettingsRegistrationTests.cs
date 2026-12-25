@@ -3,7 +3,6 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
@@ -21,22 +20,5 @@ public sealed class WhatsAppSettingsRegistrationTests
         Assert.Contains(services, service => service.ServiceType == typeof(IWhatsAppSettingsRepository) && service.Lifetime == ServiceLifetime.Scoped);
         // Even off, the time to answer a form is the settings' one: the environment is scoped to read it.
         Assert.Contains(services, service => service.ServiceType == typeof(IWhatsAppFlowEnvironment) && service.Lifetime == ServiceLifetime.Scoped);
-    }
-
-    [Theory]
-    [InlineData("0")]
-    [InlineData("3651")]
-    public void A_retention_left_in_appsettings_neither_counts_nor_stops_the_start(string configured)
-    {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["WhatsApp:MessageRetentionDays"] = configured,
-            ["WhatsApp:ApplyMessageRetentionInBackground"] = "false",
-        }).Build();
-        var services = new ServiceCollection();
-        services.AddWhatsAppInfrastructure(configuration);
-        using var provider = services.BuildServiceProvider();
-
-        Assert.False(provider.GetRequiredService<IOptions<WhatsAppMessageRetentionOptions>>().Value.ApplyMessageRetentionInBackground);
     }
 }

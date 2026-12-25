@@ -34,8 +34,6 @@ internal sealed class WhatsAppSpreadsheetPreparationPolicy(IWhatsAppMediaClient 
         return name.Length > 32 && name[32..] is ".xlsx" or ".csv" && Guid.TryParseExact(name[..32], "N", out messageId) && messageId != Guid.Empty;
     }
 
-    public async Task<bool> CanDownloadAsync(WhatsAppSpreadsheetSourceRow source, CancellationToken ct) => (await AccessAsync(source, ct)).Downloads;
-
     /// <summary>Who downloads it: whoever may attach spreadsheets builds with it; whoever can load while some form reads documents loads it.</summary>
     public async Task<WhatsAppSpreadsheetAccess> AccessAsync(WhatsAppSpreadsheetSourceRow source, CancellationToken ct)
     {

@@ -118,7 +118,6 @@ public sealed class WhatsAppLogPrivacyTests
             {
                 ["WhatsApp:PhoneNumberId"] = "1234567890",
                 ["WhatsApp:AccessToken"] = AccessToken,
-                ["WhatsApp:ApplyMessageRetentionInBackground"] = "false",
                 ["WhatsApp:ProcessOutgoingInBackground"] = "false",
                 ["WhatsApp:ProcessAccessInBackground"] = "false",
             })

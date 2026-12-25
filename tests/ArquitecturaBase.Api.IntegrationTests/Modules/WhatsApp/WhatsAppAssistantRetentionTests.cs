@@ -8,7 +8,6 @@ using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
@@ -36,8 +35,8 @@ public sealed class WhatsAppAssistantRetentionTests
             .AddSingleton<IWhatsAppAssistantContentRetentionService>(new WhatsAppAssistantContentRetentionService(repository,transaction,new FakeTimeProvider(now),
                 new FixedWhatsAppSettingsReader(),NullLogger<WhatsAppAssistantContentRetentionService>.Instance))
             .AddSingleton<IWhatsAppConversationalLoadMaintenanceService>(new NoExpiredLoads()).BuildServiceProvider();
-        using var service=new WhatsAppMessageRetentionService(provider.GetRequiredService<IServiceScopeFactory>(),
-            Options.Create(new WhatsAppMessageRetentionOptions{ApplyMessageRetentionInBackground=false}),new FakeTimeProvider(now),
+        var service=new WhatsAppMessageRetentionService(provider.GetRequiredService<IServiceScopeFactory>(),
+            new FakeTimeProvider(now),
             NullLogger<WhatsAppMessageRetentionService>.Instance);
         Assert.Equal(1,await service.ClearExpiredTextsAsync(TestContext.Current.CancellationToken));
         Assert.Empty(session.ProtectedAssistantContent);Assert.Equal(new byte[]{8},session.ProtectedPayload);

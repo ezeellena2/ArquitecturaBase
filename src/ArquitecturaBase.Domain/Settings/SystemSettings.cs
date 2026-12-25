@@ -104,43 +104,6 @@ public sealed class SystemSettings : Entity, IAuditable
         return Result.Success();
     }
 
-    public void SetRegistrationMode(RegistrationMode registrationMode)
-    {
-        RegistrationMode = registrationMode;
-        Revision++;
-    }
-
-    public Result SetDefaultCulture(string culture)
-    {
-        if (!IsSupportedCulture(culture))
-        {
-            return SettingsErrors.CultureInvalid;
-        }
-
-        DefaultCulture = culture;
-        Revision++;
-        return Result.Success();
-    }
-
-    public Result SetDefaultPageSize(int size)
-    {
-        if (!IsSupportedPageSize(size))
-        {
-            return SettingsErrors.PageSizeInvalid;
-        }
-
-        DefaultPageSize = size;
-        Revision++;
-        return Result.Success();
-    }
-
-    /// <summary>The application validates the IANA identifier before changing it.</summary>
-    public void SetDefaultTimeZoneId(string timeZoneId)
-    {
-        DefaultTimeZoneId = timeZoneId;
-        Revision++;
-    }
-
     /// <summary>Validates the pure rules before applying a group of settings with one revision.
     /// The application validates the IANA identifier and registration enum before calling this method.</summary>
     public Result Update(string? culture, string? timeZoneId, int? pageSize, RegistrationMode? registrationMode,

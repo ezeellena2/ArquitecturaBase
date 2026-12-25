@@ -23,9 +23,6 @@ internal static class FormPdfSecurity
 
     public readonly record struct Resolution(Outcome Outcome, StreamDecryptor? Decryptor = null);
 
-    // Whether some dictionary names /Encrypt (also with #xx escapes): the file asks for a password, empty or not.
-    public static bool IsEncrypted(byte[] pdf) => LastEncrypt(pdf) >= 0;
-
     public static Resolution Resolve(byte[] pdf)
     {
         ArgumentNullException.ThrowIfNull(pdf);
@@ -42,7 +39,7 @@ internal static class FormPdfSecurity
         }
     }
 
-    // The position after the last /Encrypt name.
+    // The position after the last /Encrypt name (also with #xx escapes): with one, the file asks for a password, empty or not.
     private static int LastEncrypt(byte[] pdf)
     {
         var span = pdf.AsSpan();

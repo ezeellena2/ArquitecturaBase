@@ -152,7 +152,7 @@ public static class WhatsAppInfrastructureRegistration
         services.AddScoped<ISaveChangesInterceptor, WhatsAppTraceInterceptor>();
         services.AddScoped<ISaveChangesInterceptor, WhatsAppChatLiveNoticeInterceptor>();
 
-        AddMessageRetention(services, section);
+        AddMessageRetention(services);
 
         // Los adaptadores del webhook, siempre, como los servicios de Application que los usan: son baratos y sin estado,
         // y con el webhook apagado nadie los resuelve, porque sus rutas no existen. El validador de la firma lanza en el
@@ -265,14 +265,10 @@ public static class WhatsAppInfrastructureRegistration
 
     /// <summary>
     /// La retención de los mensajes (sección 6.5 del spec). Se registra siempre, esté WhatsApp prendido o no: la tabla
-    /// puede tener mensajes de antes de apagarlo, y la política de privacidad promete borrarles el texto igual. Sus
-    /// opciones se validan al arrancar sin depender de las de WhatsApp, que solo existen con WhatsApp prendido.
+    /// puede tener mensajes de antes de apagarlo, y la política de privacidad promete borrarles el texto igual.
     /// </summary>
-    private static void AddMessageRetention(IServiceCollection services, IConfigurationSection section)
+    private static void AddMessageRetention(IServiceCollection services)
     {
-        services.AddOptions<WhatsAppMessageRetentionOptions>()
-            .Bind(section);
-
         // Uno solo, con su propio tipo, como el procesador: los tests lo llaman con ClearExpiredTextsAsync y Hangfire lo corre
         // todos los días (MW6). El plazo se lee de Configuración › WhatsApp en cada corrida (RC3-A).
         services.AddSingleton<WhatsAppMessageRetentionService>();

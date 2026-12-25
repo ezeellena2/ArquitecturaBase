@@ -66,8 +66,6 @@ public static class ArcaInfrastructureRegistration
         services.AddSingleton(new ScheduleInput(typeof(ArcaCertificate)));
         services.AddScoped<IArcaConnectionReader, ArcaConnectionReader>();
         services.AddScoped<IArcaNoticeRecipientReader, ArcaNoticeRecipientReader>();
-        services.AddOptions<ArcaCertificateNoticeOptions>().Bind(configuration.GetSection("Arca:CertificateNotice"))
-            .Validate(x => x.IsValid(), "Configure Arca:CertificateNotice:Interval between one minute and one day.").ValidateOnStart();
         services.AddSingleton<ArcaCertificateNoticeJob>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHangfireRecurringJob, ArcaCertificateNoticeJob>(
             provider => provider.GetRequiredService<ArcaCertificateNoticeJob>()));

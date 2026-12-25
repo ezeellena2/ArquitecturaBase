@@ -66,7 +66,7 @@ public sealed class SystemSettingsSeedTests(ApiFactory factory)
             Assert.Equal(RegistrationMode.InviteOnly, seeded.RegistrationMode);
 
             // Lo que se cambió desde el panel: un despliegue posterior no lo puede pisar.
-            seeded.SetRegistrationMode(RegistrationMode.Open);
+            Assert.True(seeded.Update(null, null, null, RegistrationMode.Open).IsSuccess);
             await dbContext.SaveChangesAsync(Ct);
 
             await api.Services.SeedDatabaseAsync(Ct);

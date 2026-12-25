@@ -2,7 +2,6 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 
@@ -13,7 +12,7 @@ namespace ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 /// procesó el bot; los contactos no se tocan. Corre todos los días desde Hangfire (<see cref="WhatsAppMessageRetentionJob"/>,
 /// ADR 0039, MW6), esté WhatsApp prendido o no.
 /// </summary>
-internal sealed partial class WhatsAppMessageRetentionService : IDisposable
+internal sealed partial class WhatsAppMessageRetentionService
 {
     private readonly IServiceScopeFactory scopeFactory;
     private readonly TimeProvider timeProvider;
@@ -27,15 +26,6 @@ internal sealed partial class WhatsAppMessageRetentionService : IDisposable
         this.scopeFactory = scopeFactory;
         this.timeProvider = timeProvider;
         this.logger = logger;
-    }
-
-    internal WhatsAppMessageRetentionService(
-        IServiceScopeFactory scopeFactory,
-        IOptions<WhatsAppMessageRetentionOptions> _,
-        TimeProvider timeProvider,
-        ILogger<WhatsAppMessageRetentionService> logger)
-        : this(scopeFactory, timeProvider, logger)
-    {
     }
 
     /// <summary>
@@ -93,10 +83,6 @@ internal sealed partial class WhatsAppMessageRetentionService : IDisposable
         LogCleared(logger, cleared > 0 ? LogLevel.Information : LogLevel.Debug, cleared, retentionDays);
 
         return cleared;
-    }
-
-    public void Dispose()
-    {
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "The WhatsApp retention cleared expired assistant content from {Count} sessions")]

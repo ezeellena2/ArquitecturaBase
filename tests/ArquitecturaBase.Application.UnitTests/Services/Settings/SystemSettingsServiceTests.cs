@@ -76,7 +76,7 @@ public sealed class SystemSettingsServiceTests
     public async Task A_rejected_or_unchanged_registration_mode_leaves_no_history()
     {
         var stale = new Fixture { Settings = SystemSettings.Create(RegistrationMode.InviteOnly) };
-        stale.Settings.SetRegistrationMode(RegistrationMode.Open);
+        Assert.True(stale.Settings.Update(null, null, null, RegistrationMode.Open).IsSuccess);
         var other = new Fixture { Settings = SystemSettings.Create(RegistrationMode.Open) };
 
         Assert.Equal(
@@ -93,7 +93,7 @@ public sealed class SystemSettingsServiceTests
     public async Task Stale_revision_does_not_write_or_invalidate()
     {
         var fixture = new Fixture { Settings = SystemSettings.Create(RegistrationMode.Open) };
-        fixture.Settings.SetRegistrationMode(RegistrationMode.InviteOnly);
+        Assert.True(fixture.Settings.Update(null, null, null, RegistrationMode.InviteOnly).IsSuccess);
         var result = await fixture.Service.UpdateSectionAsync(new(1, DefaultCulture: "en"), Ct);
         Assert.Equal(SettingsErrors.RevisionConflict, result.Error);
         Assert.Equal("es", fixture.Settings.DefaultCulture);

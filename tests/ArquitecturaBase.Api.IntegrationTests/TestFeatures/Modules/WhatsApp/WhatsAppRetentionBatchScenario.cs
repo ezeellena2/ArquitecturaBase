@@ -7,7 +7,6 @@ using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 internal sealed class WhatsAppRetentionBatchScenario : IAsyncDisposable
@@ -29,10 +28,10 @@ internal sealed class WhatsAppRetentionBatchScenario : IAsyncDisposable
                 new FixedWhatsAppSettingsReader(),NullLogger<WhatsAppAssistantContentRetentionService>.Instance))
             // AB-338: the loads that expire have their own batch and tests; here, none.
             .AddScoped<IWhatsAppConversationalLoadMaintenanceService,NoExpiredLoads>().BuildServiceProvider();
-        Service=new(provider.GetRequiredService<IServiceScopeFactory>(),Options.Create(new WhatsAppMessageRetentionOptions()),clock,
+        Service=new(provider.GetRequiredService<IServiceScopeFactory>(),clock,
             NullLogger<WhatsAppMessageRetentionService>.Instance);
     }
-    public async ValueTask DisposeAsync(){Service.Dispose();await provider.DisposeAsync();}
+    public async ValueTask DisposeAsync()=>await provider.DisposeAsync();
     private sealed class NoExpiredLoads : IWhatsAppConversationalLoadMaintenanceService
     {
         public Task<Result> DiscardAsync(DiscardWhatsAppConversationalLoadRequest request,CancellationToken cancellationToken)=>

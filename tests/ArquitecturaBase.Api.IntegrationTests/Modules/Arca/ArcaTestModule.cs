@@ -39,8 +39,6 @@ internal sealed class ArcaTestModule : IApiTestModule
         builder.UseSetting("Arca:RateLimiting:RemotePermitLimit", "100000");
         // La cola de emisión la procesa cada test, con el reloj del factory.
         builder.UseSetting("Arca:Invoicing:Worker:ProcessInBackground", "false");
-        // El aviso de vencimiento del certificado (RC7-B) lo corre cada test.
-        builder.UseSetting("Arca:CertificateNotice:RunInBackground", "false");
         // El robot prendido contra las páginas simuladas de ARCA; sus workers los corre cada test.
         builder.UseSetting("Arca:Robot:Enabled", "true");
         builder.UseSetting("Arca:Robot:ProcessInBackground", "false");

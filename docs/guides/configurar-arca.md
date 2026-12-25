@@ -84,9 +84,8 @@ legal ni costo: se dimensionan por copia, dividiendo el total que se quiere por 
 secuencias por vuelta). Después de una vuelta que pidió un CAE o guardó un PDF, la siguiente sale sin esperar `PollInterval`.
 En los tests de integración va apagado y cada prueba procesa la cola a mano.
 
-`Arca:CertificateNotice` gobierna el aviso de vencimiento del certificado (RC7-B): `RunInBackground` (prendido) e `Interval`
-(cada hora, de un minuto a un día). Los días del aviso no van acá: se eligen en la pantalla. En los tests de integración va
-apagado y cada prueba corre una vuelta.
+El aviso de vencimiento del certificado (RC7-B) no se configura acá: lo mira cada hora un job de Hangfire, y los días se eligen en
+la pantalla.
 
 Cada reserva tiene que cubrir lo que cuida, y la Api no arranca si no lo cubre:
 

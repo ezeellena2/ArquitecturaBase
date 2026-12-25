@@ -112,7 +112,7 @@ public sealed class SystemSettingsReaderTests(ApiFactory factory)
         // Quien lee tiene una transacción abierta con un cambio sin confirmar, como un límite a mitad de camino.
         await using var transaction = await db.Database.BeginTransactionAsync(Ct);
         var settings = await db.SystemSettings.SingleAsync(Ct);
-        settings.SetRegistrationMode(RegistrationMode.Open);
+        Assert.True(settings.Update(null, null, null, RegistrationMode.Open).IsSuccess);
         await db.SaveChangesAsync(Ct);
 
         var read = await reader.FindRegistrationModeAsync(Ct);
@@ -130,7 +130,7 @@ public sealed class SystemSettingsReaderTests(ApiFactory factory)
         factory.ExecuteDbContextAsync(async dbContext =>
         {
             var settings = await dbContext.SystemSettings.SingleAsync(Ct);
-            settings.SetRegistrationMode(mode);
+            Assert.True(settings.Update(null, null, null, mode).IsSuccess);
             await dbContext.SaveChangesAsync(Ct);
         });
 

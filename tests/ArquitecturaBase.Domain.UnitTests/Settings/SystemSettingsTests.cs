@@ -262,7 +262,7 @@ public sealed class SystemSettingsTests
     public void Changing_culture_updates_only_that_setting_and_revision(string culture)
     {
         var settings = SystemSettings.Create(RegistrationMode.InviteOnly);
-        Assert.True(settings.SetDefaultCulture(culture).IsSuccess);
+        Assert.True(settings.Update(culture, null, null, null).IsSuccess);
         Assert.Equal(culture, settings.DefaultCulture);
         Assert.Equal(20, settings.DefaultPageSize);
         Assert.Equal(RegistrationMode.InviteOnly, settings.RegistrationMode);
@@ -275,7 +275,7 @@ public sealed class SystemSettingsTests
     public void Invalid_culture_does_not_change_settings(string culture)
     {
         var settings = SystemSettings.Create(RegistrationMode.Open);
-        Assert.True(settings.SetDefaultCulture(culture).IsFailure);
+        Assert.True(settings.Update(culture, null, null, null).IsFailure);
         Assert.Equal("es", settings.DefaultCulture);
         Assert.Equal(1, settings.Revision);
     }
@@ -291,7 +291,7 @@ public sealed class SystemSettingsTests
     public void Page_size_accepts_only_the_supported_defaults(int size, bool valid)
     {
         var settings = SystemSettings.Create(RegistrationMode.Open);
-        Assert.Equal(valid, settings.SetDefaultPageSize(size).IsSuccess);
+        Assert.Equal(valid, settings.Update(null, null, size, null).IsSuccess);
         Assert.Equal(valid ? size : 20, settings.DefaultPageSize);
         Assert.Equal(valid ? 2 : 1, settings.Revision);
     }
@@ -326,7 +326,7 @@ public sealed class SystemSettingsTests
     {
         var settings = SystemSettings.Create(RegistrationMode.InviteOnly);
 
-        settings.SetRegistrationMode(RegistrationMode.Open);
+        Assert.True(settings.Update(null, null, null, RegistrationMode.Open).IsSuccess);
 
         Assert.Equal(RegistrationMode.Open, settings.RegistrationMode);
     }

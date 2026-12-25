@@ -25,7 +25,7 @@ internal sealed class RegistrationModeScope(ApiFactory factory, RegistrationMode
             var settings = await dbContext.SystemSettings.SingleAsync(cancellationToken);
             var previousMode = settings.RegistrationMode;
 
-            settings.SetRegistrationMode(mode);
+            Assert.True(settings.Update(null, null, null, mode).IsSuccess);
             await dbContext.SaveChangesAsync(cancellationToken);
             await services.GetRequiredService<ISystemSettingsCache>().InvalidateAsync(cancellationToken);
 

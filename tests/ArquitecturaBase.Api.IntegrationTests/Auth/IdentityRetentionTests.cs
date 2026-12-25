@@ -104,9 +104,7 @@ public sealed class IdentityRetentionTests(ApiFactory factory)
         Assert.Equal((null, false, "Auth.LoginCode.Invalid"), (audits[oldFailure.Id].Identifier, audits[oldFailure.Id].Succeeded, audits[oldFailure.Id].FailureReason));
         Assert.Equal("bea@example.com", audits[recent.Id].Identifier);
 
-        var lastSignIn = await factory.ExecuteScopeAsync(services =>
-            services.GetRequiredService<ILoginAuditRepository>().FindLastSuccessAtUtcAsync(onlyOld, Ct));
-        Assert.Equal(lastOfOnlyOld.OccurredAtUtc, lastSignIn);
+        Assert.Equal(lastOfOnlyOld.OccurredAtUtc, audits[lastOfOnlyOld.Id].OccurredAtUtc);
     }
 
     [Fact]

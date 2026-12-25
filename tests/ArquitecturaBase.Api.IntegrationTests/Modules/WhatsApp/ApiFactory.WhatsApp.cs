@@ -56,9 +56,8 @@ public sealed partial class ApiFactory
         builder.UseSetting("RateLimiting:WhatsAppChatWritePermitLimit", "100000");
 
         // La retención tampoco corre sola: vacía los mensajes viejos de toda la base, y cada Api que arranca un test la
-        // correría de nuevo. Los tests llaman a WhatsAppMessageRetentionService.ClearExpiredTextsAsync cuando quieren, y
-        // WhatsAppMessageRetentionTests prende el ciclo en segundo plano para probarlo.
-        builder.UseSetting("WhatsApp:ApplyMessageRetentionInBackground", "false");
+        // correría de nuevo. Es un job de Hangfire, apagado con Hangfire:RunServerInBackground: los tests llaman a
+        // WhatsAppMessageRetentionService.ClearExpiredTextsAsync cuando quieren.
 
         // El tope diario es global y todos los tests comparten la base y el reloj: con el valor real, sumar tests que
         // mandan códigos por WhatsApp terminaría en 429 intermitentes. WhatsAppLoginCodeTests lo prueba con una Api
