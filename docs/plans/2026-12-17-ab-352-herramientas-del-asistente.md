@@ -517,8 +517,17 @@ elegido y puede empezar aunque el back siga con otra.
     la lista suma «Contar un problema con la app o pedir una mejora», igual en el texto fijo y en lo que redacta la IA. Si la función no
     está, no lo nombra, aunque exista el caso de Soporte: la IA ve el caso sin que la persona tenga permiso. Se prueban los dos, quien
     puede y quien no (el titular, 2026-12-25).
-  - **Avance:** programada el 2026-12-25 en `50aec3b5c`, `7cb381f8c` y `0c817ad50`, con partida `05c100788`, y en revisión. Soporte en la
-    lista entra con las correcciones de esa revisión y se revisa junto con ellas. `PrepareAsync` quedó en 22 caminos según el informe.
+  - **Avance:** programada el 2026-12-25 en `50aec3b5c`, `7cb381f8c` y `0c817ad50`, con partida `05c100788`, y revisada. `PrepareAsync`
+    quedó en 22 caminos, medido también por el revisor. Va la primera vuelta de arreglo, con partida `550c80efa`:
+    1. Una consulta de datos junto con otra cosa: el motor la acepta sólo sola, y las instrucciones pedían mandar las dos. Va una sola:
+       primero lo que deriva, después el pedido a Soporte o el formulario, y si no, el dato. Con Derivar apagado, el dato gana al aviso
+       de que no puede derivar.
+    2. Un caso «No responder» junto con un redactado sin caso pedía más detalle en vez de callar. **Por confirmar con el titular:** si el
+       mensaje trae además una pregunta real, si se contesta o se calla.
+    3. Dos «no sé» redactados salían como dos mensajes: van en uno solo.
+    4. Con Derivar apagado, un pedido a Soporte junto con otra cosa se perdía: va el pedido a Soporte.
+    5. Soporte en la lista, las dos pruebas que faltan de «Ninguno encajó» y la frase del perfil sin calificar, que ya no es cierta
+       ([ADR 0046](../decisions/0046-proveedor-y-modelo-elegidos-por-cada-instalacion.md)).
 - [ ] **2. Derivar sólo si lo piden** (back, **riesgo**).
   - Cuando falta un dato, entonces lo dice y no deriva: se va el motivo `unknown`.
   - Cuando piden una persona, entonces deriva aunque no haya un caso para eso, si Límites lo permite.
