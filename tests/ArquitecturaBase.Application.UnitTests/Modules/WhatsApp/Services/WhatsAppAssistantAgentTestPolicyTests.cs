@@ -221,6 +221,12 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
                 if (what is "cannotHelp" or "greeting") Assert.Equal((WhatsAppAssistantActionKind.NoReply, "Saluda"), (Assert.Single(shown).Kind, shown[0].CaseTitle));
                 else Assert.Equivalent(alone, shown, strict: true);
             }
+
+            // The fixed greeting gives way too, and a thanks without a reply gives way also to the fixed texts.
+            var greeting = Reply(new("greeting", "fallback", null, null, "Motivo.", null, null, null, null));
+            var thanks = Reply(new("noReply", "fallback", null, null, "Agradece.", null, null, null, null));
+            foreach (var together in new[] { Completed(greeting, asked), Completed(asked, greeting), Completed(thanks, asked), Completed(asked, thanks) })
+                Assert.Equivalent(alone, await policy.ActionsAsync(together, agent, context, Ct), strict: true);
         }
     }
 

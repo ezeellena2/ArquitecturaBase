@@ -70,6 +70,44 @@ public sealed partial class WhatsAppAssistantReplyTests
         }
     }
 
+    // «Hola, quiero cargar un formulario»: the fixed greeting is only for who only greets, so what came with it goes out as if alone.
+    [Theory]
+    [InlineData("question")]
+    [InlineData("case")]
+    [InlineData("form")]
+    [InlineData("whichForm")]
+    [InlineData("support")]
+    [InlineData("person")]
+    [InlineData("blockedTopic")]
+    [InlineData("data")]
+    public async Task What_comes_with_a_fixed_greeting_is_answered_as_if_it_had_come_alone(string what)
+    {
+        foreach (var handoff in new[] { true, false })
+        {
+            var alone = await SentAsync(what, handoff, quiet: null, quietFirst: false);
+            Assert.NotEmpty(alone.Outgoing);
+
+            foreach (var greetingFirst in new[] { true, false })
+                Assert.Equivalent(alone, await SentAsync(what, handoff, Fixed("greeting"), greetingFirst), strict: true);
+        }
+    }
+
+    // A thanks that the model leaves without a reply gives way to the fixed text that answers something.
+    [Theory]
+    [InlineData("cannotHelp")]
+    [InlineData("greeting")]
+    public async Task A_thanks_without_a_reply_gives_way_to_a_fixed_text(string kind)
+    {
+        foreach (var handoff in new[] { true, false })
+        {
+            var alone = await SentAsync(kind, handoff, quiet: null, quietFirst: false);
+            Assert.StartsWith(kind == "greeting" ? "Text|¡Hola!" : "Text|No sé contestarte sobre eso.", Assert.Single(alone.Outgoing), StringComparison.Ordinal);
+
+            foreach (var thanksFirst in new[] { true, false })
+                Assert.Equivalent(alone, await SentAsync(kind, handoff, Silent, thanksFirst), strict: true);
+        }
+    }
+
     // The daily limit is the one of what goes out.
     [Theory]
     [InlineData(true, HandoffMessage)]
@@ -121,6 +159,7 @@ public sealed partial class WhatsAppAssistantReplyTests
             "blockedTopic" => [(ReplyV2, BlockedTopic)],
             "personCase" => [(ReplyV2, PersonCase)],
             "rejected" => [(DraftV2, WithoutCase("Escribinos a https://otro.example.com."))],
+            "cannotHelp" or "greeting" => [(ReplyV2, Fixed(what))],
             "supportAndPerson" => [(ReplyV2, Requested), (SupportCapability, SupportPayload)],
             _ => [(AssistantReadProposal.Reference, new AssistantReadProposal(Guid.Empty, 7, []))],
         };

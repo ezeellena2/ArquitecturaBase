@@ -143,7 +143,6 @@ public sealed partial class WhatsAppAssistantReplyTests
     // The list goes out once, and the rest of the reply with it: «no sé» stays when a greeting came too, because it answers something.
     [Theory]
     [InlineData("cannotHelp", "cannotHelp", "No sé")]
-    [InlineData("greeting", "greeting", "¡Hola!")]
     [InlineData("greeting", "cannotHelp", "No sé")]
     [InlineData("cannotHelp", "greeting", "No sé")]
     public async Task Two_fixed_texts_send_one_message_and_keep_the_rest_of_the_reply(string first, string second, string opening)

@@ -143,17 +143,23 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
     }
 
     // «No responder» repeated, or with only those fixed texts: a case of the business that says it stays silent; what the model marks
-    // without a case gives way to the text that answers something.
+    // without a case gives way to the text that answers something (Settle leaves it out before).
     private static AssistantObservedProposal? Silent(IReadOnlyList<AssistantObservedProposal> proposals)
     {
         var silent = proposals.Where(IsNoReply).ToArray();
         if (silent.Length == 0 || !proposals.All(proposal => IsNoReply(proposal) || WhatsAppAssistantCannotHelpPolicy.Handles(proposal))) return null;
-        return silent.FirstOrDefault(proposal => proposal.Payload is WhatsAppAssistantReplyPayload { CaseSource: "own" })
+        return silent.FirstOrDefault(IsNoReplyCase)
             ?? (silent.Length == proposals.Count ? silent[0] : null);
     }
 
     private static bool IsNoReply(AssistantObservedProposal proposal) =>
         IsReply(proposal.Capability) && proposal.Payload is WhatsAppAssistantReplyPayload { Kind: "noReply" };
+
+    private static bool IsNoReplyCase(AssistantObservedProposal proposal) =>
+        IsNoReply(proposal) && proposal.Payload is WhatsAppAssistantReplyPayload { CaseSource: "own" };
+
+    private static bool IsGreeting(AssistantObservedProposal proposal) => WhatsAppAssistantCannotHelpPolicy.Handles(proposal)
+        && proposal.Payload is WhatsAppAssistantReplyPayload { Kind: WhatsAppAssistantReplyPayload.Greeting };
 
     public static bool AsksForPerson(AssistantObservedProposal proposal) =>
         proposal.Capability is { Id: WhatsAppAssistantAgentCapabilitySource.ReplyId, Version: 2 } && proposal.Payload is WhatsAppAssistantReplyPayload
@@ -269,11 +275,11 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
         is WhatsAppAssistantActionKind.ExactText or WhatsAppAssistantActionKind.DraftedReply or WhatsAppAssistantActionKind.AskButtons);
 
     /// <summary>
-    /// What a turn closes with, before anything looks at its proposals (AB-352): what came with a «No responder» as if it had come
-    /// alone, and a support request alone when it came with something else and Derivar is off.
+    /// What a turn closes with, before anything looks at its proposals (AB-352): what came with a «No responder» or the fixed greeting as
+    /// if it had come alone, and a support request alone when it came with something else and Derivar is off.
     /// </summary>
     public static AssistantOperationResponse Settle(AssistantOperationResponse operation, WhatsAppAssistantAgentRow? agent) =>
-        WhatsAppAssistantSupportPolicy.Alone(WithoutNoReply(operation), agent);
+        WhatsAppAssistantSupportPolicy.Alone(WithoutCourtesies(operation), agent);
 
     public async Task<Result<AssistantOperationResponse>> SettleAsync(Result<AssistantOperationResponse> outcome, CancellationToken ct) =>
         outcome.IsFailure ? outcome
@@ -283,15 +289,15 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
     public static AssistantObservedProposal? Chosen(AssistantOperationResponse operation, Guid proposalId) =>
         Proposals(operation).FirstOrDefault(proposal => proposal.Id == proposalId);
 
-    // «No responder» gives way to what the assistant can do, and takes the fixed greeting with it. With only the fixed texts it stays,
-    // and Silent keeps it. A draft without a case goes out: only the model knows whether it answers or says that it does not know.
-    private static AssistantOperationResponse WithoutNoReply(AssistantOperationResponse operation)
+    // «No responder» and the fixed greeting, which is only for who only greets, give way to what the assistant can do. With only the fixed
+    // texts, a case of the business stays and Silent keeps it; what the model marks without a case gives way to them. A draft without a
+    // case goes out: only the model knows whether it answers or says that it does not know.
+    private static AssistantOperationResponse WithoutCourtesies(AssistantOperationResponse operation)
     {
-        if (!operation.Proposals.Any(IsNoReply) || operation.Proposals.All(proposal => IsNoReply(proposal) || WhatsAppAssistantCannotHelpPolicy.Handles(proposal)))
-            return operation;
-        AssistantObservedProposal[] rest = [.. operation.Proposals.Where(proposal => !IsNoReply(proposal)
-            && proposal.Payload is not WhatsAppAssistantReplyPayload { Kind: WhatsAppAssistantReplyPayload.Greeting })];
-        return operation with { Proposal = rest[0], Proposals = rest };
+        var onlyTexts = operation.Proposals.All(proposal => IsNoReply(proposal) || WhatsAppAssistantCannotHelpPolicy.Handles(proposal));
+        if (onlyTexts && operation.Proposals.Any(IsNoReplyCase)) return operation;
+        AssistantObservedProposal[] rest = [.. operation.Proposals.Where(proposal => !IsNoReply(proposal) && (onlyTexts || !IsGreeting(proposal)))];
+        return rest.Length == 0 || rest.Length == operation.Proposals.Count ? operation : operation with { Proposal = rest[0], Proposals = rest };
     }
 
     public async Task<Result<WhatsAppAssistantReplyPlan>> PrepareAsync(WhatsAppAssistantReferenceRow reference, AssistantOperationResponse operation,
