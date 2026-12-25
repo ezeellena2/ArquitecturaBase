@@ -43,11 +43,14 @@ public sealed class HelpdeskAssistantCapabilitySourceTests
     public void The_proposal_tells_the_model_never_to_drop_a_request_asked_together_with_something_else()
     {
         // AB-268: with a form and an app bug in the same message the model sent the form and the request was lost. The channel only
-        // sends the request alone, so the model proposes it next to the rest and the channel hands the conversation to a person.
+        // sends the request alone, so the model proposes it next to the rest and the channel hands the conversation to a person. With
+        // handoff turned off nobody would follow, so it goes alone (AB-352), as the channel's own instructions say.
         var definition = Assert.Single(new HelpdeskAssistantCapabilitySource(new InMemoryUserAccounts(), new FakePermissions()).Definitions);
 
         Assert.Contains("Never leave out a request the person asked for", definition.Description, StringComparison.Ordinal);
-        Assert.Contains("hands the conversation to a person", definition.Description, StringComparison.Ordinal);
+        Assert.Contains("When handoff is in the assistant's allowedActions and the reply can carry several proposals, propose it together with one for "
+            + "each other thing, up to three with this one among them and never with the business query, and the app hands the conversation to a person", definition.Description, StringComparison.Ordinal);
+        Assert.Contains("When handoff is not in allowedActions, propose only this request, whatever else the message asks", definition.Description, StringComparison.Ordinal);
     }
 
     [Fact]
