@@ -303,8 +303,11 @@ public sealed class WhatsAppAssistantDocumentTests
         a.Host.Reader.LatestDocumentRequest = requestId;
     }
 
-    [Fact]
-    public async Task Choosing_a_candidate_sends_its_form_without_another_interpretation()
+    // AB-352: next to a «No responder» or a greeting the proposal is not the first one the operation keeps, and its button still finds it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Choosing_a_candidate_sends_its_form_without_another_interpretation(bool second)
     {
         var a = await ArrangeAsync();
         var prefill = a.Host.Forms.Prefill.Value;
@@ -314,6 +317,13 @@ public sealed class WhatsAppAssistantDocumentTests
         a.Documents.Preparation = new(StructuredDocumentSendState.Ready) { Prefill = prefill };
         var (requestId, proposal) = await InterpretAsync(a);
         Sent(a, requestId);
+        if (second)
+        {
+            var other = proposal with { Id = Guid.NewGuid(), Capability = new("whatsapp.reply", 2),
+                Payload = new WhatsAppAssistantReplyPayload("noReply", "fallback", null, null, "Saludo", null, null, null, null) };
+            a.Host.Assistant.Outcome = a.Host.Assistant.Outcome.Value with { Proposal = other, Proposals = [other, proposal] };
+        }
+
         a.Host.Assistant.ResetCalls();
         a.Host.Reader.DocumentTap = Tap(a, WhatsAppAssistantDocumentReplyCodec.Encode(requestId, proposal.Id, chosen.DefinitionId), "Visita");
 

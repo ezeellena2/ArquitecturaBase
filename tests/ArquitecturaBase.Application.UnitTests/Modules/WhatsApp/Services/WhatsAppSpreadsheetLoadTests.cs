@@ -6,6 +6,7 @@ using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
+using ArquitecturaBase.Application.UnitTests.TestDoubles;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using Microsoft.Extensions.Time.Testing;
@@ -236,6 +237,29 @@ public sealed class WhatsAppSpreadsheetLoadTests
         Assert.Equal(2, rows.Recognitions.Count);
     }
 
+    // AB-352: next to a «No responder» or a greeting the proposal is not the first one the operation keeps, and the tap still finds it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_form_chosen_from_the_list_continues_with_the_proposal_of_the_question(bool second)
+    {
+        var engine = new WhatsAppAssistantSuggestionFixture.Operations(new FakeUnitOfWork());
+        var (policy, rows, reader) = Spreadsheet(operations: engine);
+        var context = Continued();
+        var reference = Reference(context) with { AttachmentMessageId = Sheet };
+        var completed = Operation(reference.RequestId, proposal: true);
+        var proposal = completed.Proposal!;
+        var other = proposal with { Id = Guid.NewGuid(), Capability = new("whatsapp.reply", 2),
+            Payload = new WhatsAppAssistantReplyPayload("noReply", "fallback", null, null, "Saludo", null, null, null, null) };
+        engine.Outcome = second ? completed with { Proposal = other, Proposals = [other, proposal] } : completed;
+        reader.Source = Source();
+        rows.Reply = new(StructuredDocumentReplyKind.Unknown) { DocumentId = Guid.NewGuid(), Forms = [Collections, Expenses] };
+
+        var choice = await policy.ChooseAsync(reference, proposal.Id, Collections.DefinitionId, context, Ct);
+
+        Assert.Equal(((WhatsAppAssistantTerminalResponse?)null, (Guid?)Collections.DefinitionId, true, true), (choice!.Reply, choice.FocusDefinitionId, choice.Applies, choice.Spreadsheet));
+    }
+
     // RC2-B: the inbox is asked for as many loads as «Formularios por planilla» of the saved agent says, and 3 until it is saved.
     [Theory]
     [InlineData(null, 3)]
@@ -263,11 +287,11 @@ public sealed class WhatsAppSpreadsheetLoadTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static (WhatsAppAssistantSpreadsheetPolicy Policy, RowsChannel Rows, FakeWhatsAppAssistantReader Reader) Spreadsheet(
-        FakeWhatsAppAssistantAgentReader? agents = null)
+        FakeWhatsAppAssistantAgentReader? agents = null, IAssistantOperations? operations = null)
     {
         var rows = new RowsChannel();
         var reader = new FakeWhatsAppAssistantReader();
-        return (new(rows, new UnavailableStructuredDocumentChannel(), null!, new StubWhatsAppFlowEnvironment(), null!, reader, new FakeTimeProvider(Day),
+        return (new(rows, new UnavailableStructuredDocumentChannel(), null!, new StubWhatsAppFlowEnvironment(), operations!, reader, new FakeTimeProvider(Day),
             agents ?? new FakeWhatsAppAssistantAgentReader()), rows, reader);
     }
 
