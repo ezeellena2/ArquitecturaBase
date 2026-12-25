@@ -268,10 +268,11 @@ public sealed class FormDashboardQueryTests(ApiFactory factory)
 
     // After ANALYZE, each read of the dashboard (by day for October and without a range) and of the sheet's text search: none scans
     // the responses, their values or their references, nor reads in one execution more rows than the form has there.
+    // The receipts too: the sheet's page enters through them, and with old statistics PostgreSQL walks the responses by key.
     private async Task AssertReadsOnlyTheFormAsync(VolumeForm form)
     {
         await factory.ExecuteDbContextAsync(db => db.Database.ExecuteSqlRawAsync("""
-            ANALYZE "BusinessFormRecords", "BusinessFormRecordValues", "BusinessFormRecordReferences"
+            ANALYZE "BusinessFormRecords", "BusinessFormRecordValues", "BusinessFormRecordReferences", "BusinessFormCaptureReceipts"
             """, Ct));
         var ranged = await DashboardCommandsAsync(form.DefinitionId, OwnResponses, readsOnly: true);
         Assert.Equal(6, ranged.Count(command => command.Sql.Contains("WITH matching", StringComparison.Ordinal)));
