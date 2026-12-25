@@ -40,14 +40,35 @@ public sealed class UserSoftDeleteTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task A_deleted_user_cannot_sign_in_again_with_a_code()
+    public async Task A_deleted_user_cannot_request_a_code()
     {
-        // El arnés está en Open: el pedido de código sigue su camino y la cuenta se crearía sola. Es el caso
-        // peligroso, el que chocaría con el índice único del email.
-        var email = await CreateAccountAsync("deletedlogin");
+        // El arnés está en Open: a un correo sin cuenta se le mandaría un código. A una cuenta borrada se le avisa (AB-395).
+        var email = await CreateAccountAsync("deletedrequest");
         await DeleteAsync(email);
         using var client = factory.CreateClient();
+
+        using var response = await client.PostJsonAsync("/account/login-code", new { email }, language: "es");
+        var problem = await response.ReadJsonAsync();
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("Auth.Account.Disabled", problem.GetProperty("code").GetString());
+        // El correo sale después de responder: sin código guardado no hay qué mandar, y eso se puede mirar enseguida.
+        Assert.False(await factory.ExecuteDbContextAsync(db => db.LoginCodes.AnyAsync(code => code.Destination == email, Ct)));
+        Assert.Equal(0, factory.EmailSender.AttemptsFor(email));
+        Assert.Equal(1, await factory.ExecuteDbContextAsync(db => db.Users
+            .IgnoreQueryFilters([ModelBuilderExtensions.SoftDeleteFilter])
+            .CountAsync(user => user.Email == email, Ct)));
+    }
+
+    [Fact]
+    public async Task A_deleted_user_cannot_sign_in_again_with_a_code_requested_before()
+    {
+        // El código se pidió con la cuenta activa y se usa después de borrarla. El arnés está en Open: la cuenta se
+        // crearía sola. Es el caso peligroso, el que chocaría con el índice único del email.
+        var email = await CreateAccountAsync("deletedlogin");
+        using var client = factory.CreateClient();
         var code = await client.RequestCodeAsync(factory, email);
+        await DeleteAsync(email);
 
         using var response = await client.PostJsonAsync(
             "/account/login-code/verify",
