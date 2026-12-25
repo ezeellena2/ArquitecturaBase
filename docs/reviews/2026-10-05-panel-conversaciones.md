@@ -66,7 +66,7 @@ de cada repositorio, fuera del producto y de archivos a versionar.
 
 Decisiones consolidadas en la regla funcional de IA, premisas, arquitectura y fundamento visual
 del front, instrucciones locales y mapas. La propuesta original conserva evidencia única como
-archivo inactivo en `ArquitecturaBaseFront/design-lab/history/home-assistant-conversations-2026-10-05`;
+archivo inactivo, borrado el 2026-12-25 y recuperable en Git del front (`a7793eb2`);
 su HTML se preserva como `index.html.reference`, fuera de entradas activas/build.
 
 El plan se conserva porque todavía contiene trabajo independiente pendiente: retención completa
