@@ -13,6 +13,7 @@ El orden se aplica por dependencia técnica. Se puede avanzar en archivos indepe
 
 ### Resultado del saneamiento
 
+- **Cierres del 25/12/2026.** AB-28, AB-67, AB-84, AB-102, AB-104, AB-111, AB-382 y AB-388: lo que les quedaba se descartó por improbable o porque no afecta a la app. De AB-388 siguen AB-399 y AB-402. Lo que este plan les asigna más abajo ya no se hace.
 - De los 20 cierres originales, continúan cerrados por entrega o sustitución AB-278, AB-283, AB-288, AB-289, AB-303, AB-304, AB-312, AB-331, AB-332, AB-333, AB-336, AB-353, AB-356, AB-367, AB-368 y AB-376. El aislamiento residual de AB-356 se verifica en AB-382. Los pendientes de AB-278 siguen en AB-403.
 - Se reabrieron AB-281 (revisión específica del front de Soporte), AB-330 (diagnóstico de la sonda de IA) y AB-371 (causa y espera de SQL Server). AB-291 se reabrió y volvió a cerrar tras verificar los cuatro vínculos Blocks de CE-P1 a CE-P5.
 - Cerrados adicionales. AB-101 por la reexportación conjunta `77929535` a r16. AB-69 conserva la lectura de app-only y folders. AB-94 por las siete fases entregadas, con SO4 en AB-392. AB-300 por MW7 de Wolverine, con H3 decidido y 18 h de medición histórica. AB-393 cubre la nueva transición.

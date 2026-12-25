@@ -124,9 +124,9 @@ la revocación de todas las sesiones al desactivar o borrar una cuenta, que ya e
 
 ## Adopción visual y mensajes
 
-- [ ] Completar la [unificación transversal de mensajes](../../../ArquitecturaBaseFront/docs/plans/2026-09-30-unificacion-mensajes.md):
-  falta revisar la recuperación de un resultado incierto en los flujos de código y de redirects (ingreso y registro con
-  código, el regreso de Google y `VerifyDestinationDialog`). El emisor en todos los consumidores, el límite de imports de
+- [x] **Cerrada el 2026-12-25 (AB-84).** [Unificación transversal de mensajes](../../../ArquitecturaBaseFront/docs/plans/2026-09-30-unificacion-mensajes.md):
+  la recuperación de un resultado incierto en los flujos de código y de redirects se descartó, porque sólo pasa si se corta
+  la conexión en ese momento, y la pantalla avisa y deja reintentar. El emisor en todos los consumidores, el límite de imports de
   Sonner, la espera de un 429 y la cancelación en el clasificador, el adaptador sin props y su montaje único ya están
   (2026-10-03); no se vuelven a abrir.
 - [ ] Sincronizar biblioteca y lienzo externos según el [fundamento visual](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md), incluidos los tableros de Inicio (2026-10-04) y del panel (2026-10-05).
@@ -249,28 +249,9 @@ distinto de lo previsto. Esto quedó afuera. Contrastado con el código el 2026-
   - F22: el canal de WhatsApp compara códigos `Forms.*` literales, y cualquier otro `Forbidden` dice «tu cuenta no puede
     armar» (`WhatsAppAssistantAuthoringPolicy.cs:49-50`). Los módulos se cruzan por puertos neutrales: falta un motivo
     neutral en el puerto.
-- [ ] **Menores que decide el usuario.** Los de migraciones y versiones (2b-1, 2b-2, 2b-5 y `NotApplicable`) conviene
-  cerrarlos antes del primer despliegue. Lo que se corrija lleva su test; lo que se acepte, una línea en la regla.
-  - F2, la auto-consulta de la primera pasada: si `channel.GetAsync` falla sin nada enviado, la reconsulta no encola y el
-    `NotFound` termina «destinatario no disponible», que se reintenta a mano (`FormActionEffectService.cs:86-100`). Reenviar,
-    porque no hubo efecto, o dejarla «En duda».
-  - 2b-1 (F15): sólo la migración y la captura escriben `BusinessFormRecordCatalogFields`. Un campo que selló un nodo viejo
-    durante el despliegue no entra hasta otra captura. Un relleno idempotente en el despliegue siguiente, o aceptarlo por escrito.
-  - 2b-2 (F15): `20261116111033_AddFormRecordCatalogFields.cs:60-69` inserta `->> 'key'` y `-> 'name'` en columnas NOT NULL,
-    sin COALESCE ni filtro. `appdb` no tiene casos (85 campos, 16/11). Corregir el SQL antes del primer despliegue, o dejarlo
-    verificado.
-  - 2b-3 (F31), heredado sin comprobar: un «no encontrado» del motor deja la extracción en `pending` hasta siete días, y quien
-    revisa ve «leyendo». Un plazo menor, si molesta.
-  - 2b-5: `20261116114811_FormActionRunStallNotice.cs:20` marca como avisados los runs fallidos o en duda que ya había. Lo que
-    un nodo viejo deje fallido después lo anuncia el nuevo. Es esperable: falta aceptarlo por escrito.
-  - 2c-6 (F47): el tope de 500 carpetas se aplica sólo al crear una (`FormFolderTree.cs:22`); las del sistema que crea
-    «Agregar» no lo cuentan.
-  - La convivencia de `NotApplicable`, heredado sin comprobar: una copia vieja no toma ese valor por terminal en el reintento
-    de un aviso a un rol y encola a quien se fue del rol. Aceptarlo ([ADR 0018](../decisions/0018-robustez-proporcional-al-efecto.md))
-    o sellar el estado en el run.
-  - La tarea 10, el PDF: un snapshot sin `TimeZoneId` sale en UTC (`SkiaFormPdfRenderer.cs:507-508`), y un `WriteOnce` con un
-    `Uncertain` pendiente podría ver otra hora que el original. Sin producción, sólo toca datos de desarrollo.
-  - F6-4: el escáner de PDF no ve variantes raras de la sintaxis de `stream` ni un `/Filter` por referencia (anotado en F6).
+- [x] **Menores que decidía el usuario, aceptados el 2026-12-25 (AB-28 y AB-67):** 2b-1, 2b-2, 2b-5 y la convivencia de
+  `NotApplicable`; F2 (la auto-consulta), 2b-3, 2c-6, el PDF sin zona y F6-4. Los motivos están en la
+  [regla](../features/formularios.md#casos-aceptados-2026-12-25).
 - [ ] **De los planes retirados el 2026-11-26, sin decisión nueva:**
   - El retiro de Flows al pasar a la app: ninguna prueba cruza `AppOnly` con `IFormUnusedVersionReader`
     (`FormRetirementSourceIntegrationTests` publica sólo por el canal). Se cierra con una de integración que publique por
@@ -539,8 +520,6 @@ La prueba integral del 2026-11-09 aprobó con el usuario los ocho puntos de reng
   recorrió en español.
 - [ ] Los ejemplos HTTP exportados al front (`src/test/fixtures/forms-http/`) todavía dicen `flow-static-7.3-r11`. Se
   actualizan con la próxima exportación conjunta.
-- [ ] Opcional: sumar el bloque a las escenas visuales `responses` (vista rápida), `chatForms` y `formPdf`. Hoy lo cubren
-  sus tests de componente.
 
 ## Soporte: lo que quedó sin ver en dev — 2026-12-06
 

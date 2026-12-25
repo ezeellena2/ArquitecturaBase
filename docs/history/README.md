@@ -77,7 +77,7 @@ Se recuperan desde el commit `d687e34c`. Todos estaban versionados desde `ceaed2
 | Inicio con assistant-ui (retirado) | [IA](../features/inteligencia-artificial.md), [ADR 0017](../decisions/0017-inicio-asistente-y-operaciones-durables.md), [configurar IA](../guides/configurar-ia.md) y [verificación y producción](../plans/verificacion-y-produccion.md#inteligencia-artificial). |
 | Configuración general de LLM (retirado) | [IA](../features/inteligencia-artificial.md), ADR 0013 y 0014, [configurar IA](../guides/configurar-ia.md), [quitar IA](../guides/quitar-ia.md) y verificación y producción. |
 | Separar acceso y chat de WhatsApp (retirado) | [ADR 0011](../decisions/0011-separacion-acceso-y-atencion-whatsapp.md), [WhatsApp](../features/whatsapp.md), administración e identidad. |
-| Calidad del arnés del front (retirado) | Fila «Deuda menor del front y del arnés» en [planes](../plans/README.md). |
+| Calidad del arnés del front (retirado) | Era la fila «Deuda menor del front y del arnés» de los planes, descartada el 2026-12-25 (AB-111). |
 | Panel de conversaciones, bandeja de WhatsApp, sugerencias de IA, archivos en Azure y solicitudes de ingreso (condensados) | El mismo archivo, reducido a alcance, decisiones vigentes y pendientes; el diseño extenso se recupera desde `d687e34c`. |
 
 ## Formularios: Etapa 2B — 2026-10-15

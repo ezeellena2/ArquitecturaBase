@@ -1812,3 +1812,18 @@ la retención de documentos de RC1-A), con los tableros AP1, AP2 y CF1 del lienz
   hoy, con revisión 0. `DeleteAfterUtc` sigue siendo el descarte más 90 días, que escriben todas las versiones; el borrado real es
   ese ancla movida por la diferencia con el plazo configurado, así bajarlo borra en la próxima limpieza lo que ya pasó el plazo
   nuevo. La bandeja manda el plazo de borrado en su página (`discardedRetentionDays`) para su ayuda.
+
+## Casos aceptados (2026-12-25)
+
+Casos poco probables que se dejan como están (AB-28 y AB-67):
+
+- **Aviso que falla antes de salir.** Si falla la consulta del envío y no había salido nada, la acción termina en «destinatario
+  no disponible», y se reintenta a mano.
+- **Documento que el motor de IA no encuentra.** Sigue «leyendo» hasta que vence su plazo de siete días: que no lo encuentre no
+  prueba que no lo esté leyendo (F31).
+- **Tope de 500 carpetas.** Se mira al crear una a mano; las que crea el sistema no lo miran.
+- **PDF sin zona horaria.** Sale en UTC y lo dice.
+- **PDF con una sintaxis muy rara de `stream` o un `/Filter` por referencia.** El control de tamaño no lo mide, así que podría
+  usar más memoria que la permitida.
+- **Dos versiones a la vez durante una publicación.** La vieja puede volver a encolar un aviso a quien acaba de salir del rol.
+  Las migraciones del 16/11/2026 corrieron sin respuestas previas en las instalaciones: no necesitan relleno.
