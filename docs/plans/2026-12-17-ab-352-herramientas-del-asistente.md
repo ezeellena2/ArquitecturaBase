@@ -530,9 +530,17 @@ elegido y puede empezar aunque el back siga con otra.
     4. Con Derivar apagado, un pedido a Soporte junto con otra cosa se perdía: va el pedido a Soporte (el titular lo confirmó).
     5. Soporte en la lista, las dos pruebas que faltan de «Ninguno encajó» y la frase del perfil sin calificar, que ya no es cierta
        ([ADR 0046](../decisions/0046-proveedor-y-modelo-elegidos-por-cada-instalacion.md)).
-  - **Vuelta 1 hecha** el 2026-12-25 en `abebca150` y `4f67a8543`; falta que la revise otro agente. Lo que sólo depende de que la IA siga las
+  - **Vuelta 1 hecha** el 2026-12-25 en `abebca150` y `4f67a8543`, y revisada. Lo que sólo depende de que la IA siga las
     instrucciones se mira en el examen real: callar un «no sé» redactado junto con «No responder», juntar dos «no sé» y mandar sola la
     consulta de datos.
+  - **Vuelta 2, la última,** con partida `6c6627aae`. La revisión encontró un error, en las instrucciones a la IA:
+    1. Cargar un archivo, armar o importar un formulario o un catálogo, y pedir un formulario que falta van solos, como el formulario y la
+       consulta de datos. Las instrucciones pedían mandarlos junto con otra respuesta, y el servidor rechaza esa mezcla: salía «¿Me contás
+       un poco más?», y un documento podía quedar registrado sin que nadie avisara. Se suma un caso al examen (tarea 3).
+    2. Los botones de documentos y de planillas llevan su prueba cuando la propuesta no es la primera.
+    3. Un saludo fijo junto con otra cosa no la hace perder: «Hola, quiero cargar un formulario» manda el formulario. Un «gracias» sin
+       respuesta tampoco hace pedir más detalle.
+    4. Se aclara una frase sobre los temas bloqueados y se corrigen dos comentarios sobre el perfil calificado.
 - [ ] **2. Derivar sólo si lo piden** (back, **riesgo**).
   - Cuando falta un dato, entonces lo dice y no deriva: se va el motivo `unknown`.
   - Cuando piden una persona, entonces deriva aunque no haya un caso para eso, si Límites lo permite.
