@@ -160,6 +160,61 @@ public sealed partial class WhatsAppAssistantReplyTests
     }
 
     [Fact]
+    public async Task Two_greetings_alone_send_one()
+    {
+        var arranged = await PendingAsync(Without(WhatsAppAssistantActionKind.Handoff));
+
+        await CompleteManyAsync(arranged, (ReplyV2, Fixed("greeting")), (ReplyV2, Fixed("greeting")));
+
+        AssertStays(arranged, "¡Hola! ¿En qué te puedo ayudar?");
+        Assert.Equal((1, 1), (Record(arranged.Host.Conversation.Outgoing[0]).Ordinal, Record(arranged.Host.Conversation.Outgoing[0]).Count));
+    }
+
+    // The three criteria of task 2, in the language of the person: not knowing says so, and asking for a person hands off without a case
+    // or is told that it cannot; while the conversation stays with the assistant, the next message gets its answer.
+    [Theory]
+    [InlineData("cannotHelp", true, "es", "No sé contestarte sobre eso. Te puedo ayudar con:\n• Hablar con una persona")]
+    [InlineData("cannotHelp", true, "en", "I can't answer that. I can help you with:\n• Talking to a person")]
+    [InlineData("requested", false, "es", NoHandoffNotice)]
+    [InlineData("requested", false, "en", "I can't pass you to a person from here. Tell me what you need and I'll see if I can help.")]
+    public async Task Without_handing_off_the_assistant_answers_and_goes_on_with_the_next_message(string asked, bool allowed, string culture, string text)
+    {
+        var arranged = await PendingAsync(allowed ? null : Without(WhatsAppAssistantActionKind.Handoff), culture);
+        await CompleteAsync(arranged, ReplyV2, asked == "requested" ? Requested : Fixed(asked));
+        AssertStays(arranged, text);
+
+        var host = arranged.Host;
+        var now = host.Context.Clock.GetUtcNow().UtcDateTime;
+        host.Reader.Reference = null;
+        host.Reader.Source = host.Reader.Source! with { Id = Guid.NewGuid(), Body = "¿A qué hora abren?", OccurredAtUtc = now };
+        host.Context.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstQuiet);
+        var next = await arranged.Dispatch.PrepareAsync(host.Context.Contact.Id, Ct);
+        await CompleteAsync(arranged with { RequestId = next.Value!.RequestId }, ReplyV2, ExactHours);
+
+        Assert.Equal([text, "Abrimos de 9 a 18."], host.Conversation.Outgoing.Select(message => message.Body));
+        Assert.Equal(WhatsAppConversationMode.Assistant, host.Context.Contact.Mode);
+    }
+
+    [Theory]
+    [InlineData("es", "Te paso con una persona del equipo.")]
+    [InlineData("en", "I'll pass you to a person.")]
+    public async Task A_person_asked_without_a_case_hands_off_in_the_language_of_the_person(string culture, string text)
+    {
+        var agent = Agent();
+        var arranged = await PendingAsync(agent with
+        {
+            Cases = [.. agent.Cases.Where(item => item.Id != Person)],
+            Profile = agent.Profile with { HandoffMessage = new("Te paso con una persona del equipo.", "I'll pass you to a person.") },
+        }, culture);
+
+        await CompleteAsync(arranged, ReplyV2, Requested);
+
+        var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
+        Assert.Equal((text, true), (outgoing.Body, outgoing.IsAssistantHandoff));
+        Assert.Equal((WhatsAppConversationMode.Manual, "requested"), (arranged.Host.Context.Contact.Mode, arranged.Host.Context.Contact.HandoffReasonCode));
+    }
+
+    [Fact]
     public async Task A_person_asked_without_a_case_hands_off_with_its_own_reason()
     {
         var arranged = await PendingAsync();

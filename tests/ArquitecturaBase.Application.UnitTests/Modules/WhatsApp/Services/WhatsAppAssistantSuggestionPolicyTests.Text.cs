@@ -46,11 +46,13 @@ public sealed partial class WhatsAppAssistantSuggestionPolicyTests
 
     // I4 and CO4-B: the second versions suggest the same text the conversation would send, and nothing goes out on its own.
     [Theory]
-    [InlineData("cannotHelp", "No sé contestarte sobre eso.")]
-    [InlineData("greeting", "¡Hola!")]
-    public async Task A_fixed_text_without_a_case_is_suggested_with_what_the_person_can_use(string kind, string opening)
+    [InlineData("cannotHelp", "es", "No sé contestarte sobre eso. Te puedo ayudar con:", "Hablar con una persona")]
+    [InlineData("greeting", "es", "¡Hola! Te puedo ayudar con:", "Hablar con una persona")]
+    [InlineData("cannotHelp", "en", "I can't answer that. I can help you with:", "Talking to a person")]
+    [InlineData("greeting", "en", "Hi! I can help you with:", "Talking to a person")]
+    public async Task A_fixed_text_without_a_case_is_suggested_with_what_the_person_can_use(string kind, string culture, string opening, string person)
     {
-        var (host, reference) = await ReferenceAsync();
+        var (host, reference) = await ReferenceAsync(culture);
         var policy = WithFixedTexts(host);
         // The person may ask for support in their own conversation, but Atención manual does not offer it, so it is not named.
         host.Context.Support.Installed = true;
@@ -62,7 +64,7 @@ public sealed partial class WhatsAppAssistantSuggestionPolicyTests
 
         Assert.Equal(WhatsAppAssistantRequestState.Ready, result.Value.Response.State);
         var text = result.Value.Response.TextProposal!;
-        Assert.Equal((opening + " Te puedo ayudar con:\n• Registro de visita\n• Hablar con una persona", WhatsAppAssistantCaseSource.Fallback, (string?)null),
+        Assert.Equal((opening + "\n• Registro de visita\n• " + person, WhatsAppAssistantCaseSource.Fallback, (string?)null),
             (text.Text, text.CaseSource, text.CaseTitle));
         Assert.Empty(host.Conversation.Outgoing);
     }
@@ -84,6 +86,29 @@ public sealed partial class WhatsAppAssistantSuggestionPolicyTests
             new WhatsAppAssistantDraftPayload("fallback", null, null, "No sé contestarte sobre el clima.", "Motivo.", [], []))).TextProposal?.Text);
         var person = await ReadAsync("whatsapp.reply", new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Motivo.", null, null, "requested", null));
         Assert.Equal((WhatsAppAssistantRequestState.NoReply, null), (person.State, person.TextProposal));
+    }
+
+    // Task 2: the operator is already the person, so there is nothing to suggest, and reading it neither sends nor moves the conversation.
+    [Theory]
+    [InlineData("es", true)]
+    [InlineData("es", false)]
+    [InlineData("en", true)]
+    [InlineData("en", false)]
+    public async Task Asking_for_a_person_suggests_nothing_and_leaves_the_conversation_as_it_was(string culture, bool allowed)
+    {
+        var (host, reference) = await ReferenceAsync(culture);
+        var policy = WithFixedTexts(host);
+        var agent = host.Context.Agents.Agent!;
+        if (!allowed) host.Context.Agents.Agent = agent with { Limits = agent.Limits with { AllowedActions = [WhatsAppAssistantActionKind.ExactText] } };
+        var mode = host.Context.Contact.Mode;
+        host.Assistant.Outcome = Completed(reference.RequestId, new(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 2),
+            new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Motivo.", null, null, "requested", null)));
+
+        var result = await policy.ReadAsync(reference, TestContext.Current.CancellationToken);
+
+        Assert.Equal((WhatsAppAssistantRequestState.NoReply, null), (result.Value.Response.State, result.Value.Response.TextProposal));
+        Assert.Empty(host.Conversation.Outgoing);
+        Assert.Equal((mode, false), (host.Context.Contact.Mode, host.Context.Contact.NeedsPerson));
     }
 
     private static WhatsAppAssistantSuggestionPolicy WithFixedTexts(WhatsAppAssistantSuggestionFixture host)

@@ -711,18 +711,18 @@ public sealed partial class WhatsAppAssistantReplyTests
     private sealed record Arranged(WhatsAppAssistantSuggestionFixture Host, WhatsAppAssistantDispatchService Dispatch, FakeWhatsAppAssistantAgentReader Agents,
         FakeWhatsAppAssistantHistoryReader History, Guid RequestId);
 
-    private static async Task<Arranged> PendingAsync(WhatsAppAssistantAgentRow? agent = null)
+    private static async Task<Arranged> PendingAsync(WhatsAppAssistantAgentRow? agent = null, string culture = "es")
     {
-        var arranged = await BuildAsync(agent);
+        var arranged = await BuildAsync(agent, culture);
         // The person stopped writing: past the quiet time of a burst.
         arranged.Host.Context.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstQuiet);
         var work = await arranged.Dispatch.PrepareAsync(arranged.Host.Context.Contact.Id, Ct);
         return arranged with { RequestId = work.Value!.RequestId };
     }
 
-    private static async Task<Arranged> BuildAsync(WhatsAppAssistantAgentRow? agent = null)
+    private static async Task<Arranged> BuildAsync(WhatsAppAssistantAgentRow? agent = null, string culture = "es")
     {
-        var host = await WhatsAppAssistantSuggestionFixture.ReadyAsync();
+        var host = await WhatsAppAssistantSuggestionFixture.ReadyAsync(culture);
         var agents = new FakeWhatsAppAssistantAgentReader { Agent = agent ?? Agent() };
         var history = new FakeWhatsAppAssistantHistoryReader();
         var support = new WhatsAppAssistantSupportPolicy(host.Reader, agents, host.Context.Support, host.Assistant, new WhatsAppAssistantTerminalFixture(),

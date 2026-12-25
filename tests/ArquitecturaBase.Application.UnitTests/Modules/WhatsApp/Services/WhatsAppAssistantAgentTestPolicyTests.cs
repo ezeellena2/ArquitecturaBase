@@ -116,6 +116,30 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
             await ShownAsync(WhatsAppAssistantAgentCapabilitySource.DraftId, new WhatsAppAssistantDraftPayload("fallback", null, null, "No sé contestarte sobre el clima.", "Motivo.", [], [])));
     }
 
+    // Task 2: Probar shows the same three answers in the language of the chosen account.
+    [Theory]
+    [InlineData("cannotHelp", true, "es", "No sé contestarte sobre eso. Te puedo ayudar con:\n• Hablar con una persona")]
+    [InlineData("cannotHelp", true, "en", "I can't answer that. I can help you with:\n• Talking to a person")]
+    [InlineData("handoff", true, "es", "Te paso con una persona del equipo.")]
+    [InlineData("handoff", true, "en", "I'll pass you to a person.")]
+    [InlineData("handoff", false, "es", "Desde acá no puedo pasarte con una persona. Contame qué necesitás y veo si te puedo ayudar.")]
+    [InlineData("handoff", false, "en", "I can't pass you to a person from here. Tell me what you need and I'll see if I can help.")]
+    public async Task A_test_hands_off_only_when_a_person_is_asked_for_and_the_limits_allow_it(string kind, bool allowed, string culture, string text)
+    {
+        var fixture = new WhatsAppAssistantContextFixture();
+        await fixture.Users.UpdateProfileAsync(fixture.Subject.Id, "Fictitious subject", culture, "America/Argentina/Buenos_Aires", Ct);
+        var agent = allowed ? Agent() : WithoutHandoff();
+        agent = agent with { Profile = agent.Profile with { HandoffMessage = new("Te paso con una persona del equipo.", "I'll pass you to a person.") } };
+        fixture.Agents.Agent = agent;
+        var policy = SupportPolicy(fixture);
+        var context = (await policy.ContextAsync(fixture.Operator.Id, fixture.Contact.Id, Ct)).Value;
+
+        var action = Assert.Single(await policy.ActionsAsync(Completed(Reply(new(kind, "fallback", null, null, "Motivo.", null, null,
+            kind == "handoff" ? "requested" : null, null))), agent, context, Ct));
+
+        Assert.Equal((kind == "handoff" && allowed ? WhatsAppAssistantActionKind.Handoff : WhatsAppAssistantActionKind.ExactText, text), (action.Kind, action.Text));
+    }
+
     // AB-352: the support request is named for the chosen account, only when the test offers its function.
     [Theory]
     [InlineData("cannotHelp", true)]

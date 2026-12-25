@@ -10,9 +10,10 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
 public sealed partial class WhatsAppAssistantSuggestionPolicyTests
 {
-    private static async Task<(WhatsAppAssistantSuggestionFixture Host,WhatsAppAssistantReferenceRow Reference)> ReferenceAsync()
+    private static async Task<(WhatsAppAssistantSuggestionFixture Host,WhatsAppAssistantReferenceRow Reference)> ReferenceAsync(string culture="es")
     {
         var host=new WhatsAppAssistantSuggestionFixture();
+        await host.Context.Users.UpdateProfileAsync(host.Context.Subject.Id,"Fictitious subject",culture,"America/Argentina/Buenos_Aires",TestContext.Current.CancellationToken);
         var captured=await host.Context.Policy.CaptureAsync(host.Context.Contact,host.Context.Operator.Id,TestContext.Current.CancellationToken);
         Assert.True(captured.IsSuccess);
         var row=WhatsAppAssistantRequest.Create(host.Request.RequestId,host.Context.Contact.Id,host.SourceId,host.Context.Operator.Id,host.Context.Subject.Id,
