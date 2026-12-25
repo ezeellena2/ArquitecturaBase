@@ -445,8 +445,8 @@ WhatsApp e IA tienen unas 3.450 pruebas.
 
 **El titular aprobó este reparto el 2026-12-23** y lo coordina el skill `coordinar-un-plan`. Vale sobre el resto del plan si algo no
 coincide. El detalle técnico de CO4-B está en [Casos del asistente](2026-10-21-casos-del-asistente.md#3-co4-b--responder-sin-caso). Se
-crean 0 tablas, 0 tareas de fondo, 0 variables de entorno y 0 pantallas; como código nuevo, un solo archivo
-(`WhatsAppAssistantCannotHelpPolicy`, nombre provisorio) y sus pruebas.
+crean 0 tablas, 0 tareas de fondo, 0 variables de entorno y 0 pantallas; como código nuevo, dos archivos y sus pruebas:
+`WhatsAppAssistantCannotHelpPolicy` y, por el tope de caminos de la 1B, `WhatsAppAssistantUnsentReplyPolicy`.
 
 **Dos publicaciones seguidas** (el titular, 2026-12-24), por
 [I4](../features/inteligencia-artificial.md#motor-único-y-propuestas-por-canal--etapa-5). La primera sólo aprende a leer lo nuevo y no
@@ -513,8 +513,12 @@ elegido y puede empezar aunque el back siga con otra.
   - **Por comprobar:** una pregunta junto con un tema bloqueado, o con un caso que deriva, hoy deriva porque la mezcla se rechaza. Con la
     1B pediría más detalle, sin el dato ni la derivación. `agent@2` no dice que esas derivaciones van solas; `reply@2`, sí.
   - `docs/deploy/produccion-por-cliente.md` y `docs/sitio/despliegue/asistente-whatsapp.mdx` cuentan el recorrido nuevo.
-  - **Avance:** empezó el 2026-12-25, con partida `f0361a970`. Hay una primera versión en `55bc3677e`, `cf5dadee4` y `f45b304b4`, ya revisada
-    y revertida por la 1A. La 1B recupera lo que sirva, con lo de arriba corregido.
+  - Cuando el asistente dice en qué puede ayudar, en el «no sé» o en el saludo, y en ese chat está la función para pedir Soporte, entonces
+    la lista suma «Contar un problema con la app o pedir una mejora», igual en el texto fijo y en lo que redacta la IA. Si la función no
+    está, no lo nombra, aunque exista el caso de Soporte: la IA ve el caso sin que la persona tenga permiso. Se prueban los dos, quien
+    puede y quien no (el titular, 2026-12-25).
+  - **Avance:** programada el 2026-12-25 en `50aec3b5c`, `7cb381f8c` y `0c817ad50`, con partida `05c100788`, y en revisión. Soporte en la
+    lista entra con las correcciones de esa revisión y se revisa junto con ellas. `PrepareAsync` quedó en 22 caminos según el informe.
 - [ ] **2. Derivar sólo si lo piden** (back, **riesgo**).
   - Cuando falta un dato, entonces lo dice y no deriva: se va el motivo `unknown`.
   - Cuando piden una persona, entonces deriva aunque no haya un caso para eso, si Límites lo permite.
