@@ -133,7 +133,7 @@ public sealed class WhatsAppAssistantAccessPolicyTests
         // The second versions take the place of the first ones: both at once would go past the cap of sixteen.
         Assert.DoesNotContain(context.AllowedCapabilities, capability => capability is { Id: "whatsapp.reply" or "whatsapp.draft-reply", Version: 1 });
         Assert.Equal(new[] { new AssistantTerminalReference("assistant_proposal", automatic ? 2 : 1) }, context.AllowedTerminals);
-        // With a spreadsheet (the import) and a profile qualified to draft, the automatic channel reaches the cap of sixteen definitions.
+        // With a spreadsheet (the import), the automatic channel reaches the cap of sixteen definitions.
         Assert.Equal(automatic ? 16 : 8, context.AllowedCapabilities.Count + context.AllowedTerminals.Count);
     }
 

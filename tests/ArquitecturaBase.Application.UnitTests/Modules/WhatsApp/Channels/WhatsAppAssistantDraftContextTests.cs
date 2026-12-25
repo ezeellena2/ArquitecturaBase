@@ -10,8 +10,8 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Channels;
 
 /// <summary>
 /// ADR 0021, point 8, WhatsApp's half: with a saved agent, the automatic conversation, Atención manual and Probar ask for the drafted
-/// reply, and it is the only capability there that drafts text. The engine's half, that it leaves such a capability out unless the model
-/// profile is qualified to draft, is <c>AiAssistantDraftQualificationTests</c>; each module tests its own side of the boundary.
+/// reply, and it is the only capability there that drafts text. The engine's half, that it offers such a capability with whatever
+/// model the installation chose (ADR 0046), is <c>AiAssistantDraftQualificationTests</c>; each module tests its own side of the boundary.
 /// </summary>
 public sealed class WhatsAppAssistantDraftContextTests
 {

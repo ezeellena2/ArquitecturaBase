@@ -110,7 +110,8 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
                 KnowledgeId when empty => Read(WhatsAppAssistantAgentViewPolicy.Knowledge(await knowledge.ReadAsync(request.Context.Culture, ct))),
                 HistoryId when empty => Read(await HistoryAsync(request.Context, subject, agent, ct)),
                 // I5: a preloaded agent read that failed is unavailable and the turn goes on; without its cases the model could take
-                // any message for one that matches no case. A reply needs the agent this turn read: else the turn fails and WhatsApp hands off.
+                // any message for one that matches no case. A reply needs the agent this turn read: else the turn fails and
+                // the assistant asks to try again, without handing off (AB-432).
                 ReplyId or DraftId when !SawAgent(request) => WhatsAppAssistantErrors.Unavailable,
                 ReplyId =>Reply(JsonSerializer.Deserialize<ReplyArguments>(request.ArgumentsJson, Options), agent, request.Context.Culture,
                     request.Capability.Version),
@@ -227,7 +228,7 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
                 new("askButtons", source, caseId, title, reason, question, WhatsAppAssistantAgentViewPolicy.Buttons(action, culture, agent.OriginalCulture), null, null),
             "handoff" when input.HandoffReason == "case" && action.Kind == WhatsAppAssistantActionKind.Handoff && handoffMessage is not null =>
                 new("handoff", source, caseId, title, reason, handoffMessage, null, "case", action.HandoffReason),
-            // The system hands off on its own too: a blocked topic, or nothing in the loaded knowledge to answer with (ADR 0021, point 4).
+            // A blocked topic hands off without a case. Not knowing did only in the first version, which still closes the turns it sealed.
             "handoff" when (input.HandoffReason == "blockedTopic" || version == 1 && input.HandoffReason == "unknown") && handoffMessage is not null =>
                 new("handoff", source, caseId, title, reason, handoffMessage, null, input.HandoffReason, null),
             "noReply" when input.HandoffReason is null && action.Kind == WhatsAppAssistantActionKind.NoReply =>

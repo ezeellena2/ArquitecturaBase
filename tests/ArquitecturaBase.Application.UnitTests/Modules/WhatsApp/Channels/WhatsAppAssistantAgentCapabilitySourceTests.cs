@@ -59,11 +59,11 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
     }
 
     [Fact]
-    public void Only_the_drafted_reply_drafts_text_so_the_engine_offers_it_only_with_a_profile_qualified_to_draft()
+    public void Only_the_drafted_reply_is_marked_as_drafting_text()
     {
         var definitions = new Host().Source.Definitions;
 
-        // ADR 0021, point 8: the engine leaves out a capability that drafts text unless the model profile is qualified to draft.
+        // ADR 0046: it is offered with whatever model the installation chose, and the server checks each draft.
         Assert.Equal([WhatsAppAssistantAgentCapabilitySource.DraftId, WhatsAppAssistantAgentCapabilitySource.DraftId], definitions.Where(definition => definition.DraftsText).Select(definition => definition.Id));
     }
 
@@ -92,7 +92,7 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
     {
         var host = new Host();
 
-        // A profile not qualified to draft never gets whatsapp.draft-reply: for a drafted case, the reply hands off with its fixed message.
+        // The first version, for the turns it sealed: without whatsapp.draft-reply, a drafted case hands off with its fixed message.
         var reply = await host.Source.ExecuteAsync(Request(WhatsAppAssistantAgentCapabilitySource.ReplyId,
             Reply("own", Drafted, kind, handoffReason, "No puede redactar.")), Ct);
 

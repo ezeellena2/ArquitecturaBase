@@ -97,24 +97,13 @@ internal sealed class WhatsAppAssistantSupportPolicy(
             return new WhatsAppAssistantTerminalResponse(operation.Proposal?.Id ?? reference.RequestId, null, context.Culture);
         }
 
-        var proposals = WhatsAppAssistantReplyPolicy.Proposals(operation);
-        if (proposals.Count == 0)
+        // Mixed with something else, the reply already decided what goes out (WhatsAppAssistantUnsentReplyPolicy): only the request alone gets here.
+        if (WhatsAppAssistantReplyPolicy.Proposals(operation) is not [{ Payload: SupportRequestProposalPayload payload } single])
         {
             return WhatsAppAssistantErrors.InvalidProposal;
         }
 
         var agent = await agents.FindMainAsync(ct);
-        if (proposals.Count > 1)
-        {
-            return ReplyNotAllowedHandOff(proposals[0].Id, agent, context.Culture);
-        }
-
-        if (proposals[0].Payload is not SupportRequestProposalPayload payload)
-        {
-            return WhatsAppAssistantErrors.InvalidProposal;
-        }
-
-        var single = proposals[0];
         var access = await support.FindAccessAsync(reference.SubjectUserId, ct);
         if (!access.IsEnabled || !access.CanRequest || access.ProposeCapability != single.Capability)
         {

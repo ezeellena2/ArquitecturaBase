@@ -272,7 +272,7 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
         Assert.True((await host.Source.ExecuteAsync(Request(DraftCapability, Draft(Drafted, "Abrimos de 9 a 18.", "hours-1"), version: 2), Ct)).IsSuccess);
         using var schema = JsonDocument.Parse(Definition(DraftCapability, 2).InputSchemaJson);
         Assert.Equal(["own", "fallback"], Values(schema, "caseSource"));
-        // A model with no qualified profile never gets it, like the first one.
+        // It drafts text for people, like the first one; any model the installation chose gets it (ADR 0046).
         Assert.True(Definition(DraftCapability, 2).DraftsText);
     }
 
