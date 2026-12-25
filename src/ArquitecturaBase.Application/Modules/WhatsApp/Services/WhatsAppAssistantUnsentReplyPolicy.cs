@@ -46,6 +46,8 @@ internal static class WhatsAppAssistantUnsentReplyPolicy
             "dailyReplyLimit" or WhatsAppAssistantReplyPolicy.OfferLimitCode => "AssistantLimitReached",
             "replyNotAllowed" or "replyTooLong" or "button" => "AssistantClarify",
             WhatsAppAssistantReplyPolicy.TurnLimitCode => "AssistantNarrower",
+            // A person asked for during a conversed load: it cannot be done, which is not a failure.
+            WhatsAppConversationalLoadTurnPolicy.PersonCode => "AssistantNoHandoff",
             _ => "AssistantRetry",
         };
         return new([new(id, new(WhatsAppAssistantActionKind.ExactText, matched.Source, matched.CaseId, matched.Title, "", [], 1, 1),

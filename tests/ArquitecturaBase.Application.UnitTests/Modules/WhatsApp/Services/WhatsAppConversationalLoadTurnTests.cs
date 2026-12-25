@@ -258,6 +258,41 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
         Assert.Equal(WhatsAppConversationalLoadState.Paused, arranged.Load.State);
     }
 
+    // With Derivar off the person is told that it cannot be done, not that the assistant failed: the load stays in course and the next
+    // message goes on with it.
+    [Theory]
+    [InlineData("es", "Desde acá no puedo pasarte con una persona. Contame qué necesitás y veo si te puedo ayudar.")]
+    [InlineData("en", "I can't pass you to a person from here. Tell me what you need and I'll see if I can help.")]
+    public async Task With_handoff_turned_off_asking_for_a_person_is_told_that_it_cannot_and_the_load_goes_on(string culture, string text)
+    {
+        var arranged = await BuildInAsync(culture);
+        var agent = Agent();
+        arranged.Agents.Agent = agent with { Limits = agent.Limits with { AllowedActions = [WhatsAppAssistantActionKind.DraftedReply] } };
+        arranged.Host.Context.Clock.Advance(TimeSpan.FromMinutes(1));
+        var work = await arranged.Dispatch.PrepareAsync(arranged.ContactId, Ct);
+
+        await CompleteAsync(arranged with { RequestId = work.Value!.RequestId }, WhatsAppConversationalLoadIntents.HandOff);
+
+        var contact = arranged.Host.Context.Contact;
+        Assert.Equal((text, false), (Assert.Single(arranged.Host.Conversation.Outgoing).Body, arranged.Host.Conversation.Outgoing[0].IsAssistantHandoff));
+        Assert.Equal((WhatsAppConversationMode.Assistant, false, (string?)null), (contact.Mode, contact.NeedsPerson, contact.HandoffReasonCode));
+        Assert.Equal(WhatsAppConversationalLoadState.InProgress, arranged.Load.State);
+
+        arranged.Host.Reader.Reference = null;
+        arranged.Host.Reader.Source = arranged.Host.Reader.Source! with
+        {
+            Id = Guid.NewGuid(), Body = "Se rompió la persiana", OccurredAtUtc = arranged.Host.Context.Clock.GetUtcNow().UtcDateTime,
+        };
+        arranged.Host.Context.Clock.Advance(TimeSpan.FromMinutes(1));
+        arranged.Proposals.Made = Made(("motivo", "Se rompió la persiana"));
+        var next = await arranged.Dispatch.PrepareAsync(arranged.ContactId, Ct);
+        await CompleteAsync(arranged with { RequestId = next.Value!.RequestId }, WhatsAppConversationalLoadIntents.Change, (Reason, "Se rompió la persiana", null));
+
+        Assert.Equal(2, arranged.Host.Conversation.Outgoing.Count);
+        Assert.Equal("Se rompió la persiana", arranged.Load.Values["motivo"]);
+        Assert.Equal(WhatsAppConversationMode.Assistant, contact.Mode);
+    }
+
     [Fact]
     public async Task Taken_over_by_a_person_the_turn_answers_nothing_and_the_load_waits()
     {
@@ -755,9 +790,12 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
         return arranged with { RequestId = work.Value!.RequestId };
     }
 
-    private static async Task<Arranged> BuildAsync(string said = "Se rompió la persiana", params (string Key, string Value)[] values)
+    private static Task<Arranged> BuildAsync(string said = "Se rompió la persiana", params (string Key, string Value)[] values) =>
+        BuildInAsync("es", said, values);
+
+    private static async Task<Arranged> BuildInAsync(string culture, string said = "Se rompió la persiana", params (string Key, string Value)[] values)
     {
-        var host = await WhatsAppAssistantSuggestionFixture.ReadyAsync();
+        var host = await WhatsAppAssistantSuggestionFixture.ReadyAsync(culture);
         var agents = new FakeWhatsAppAssistantAgentReader();
         var history = new FakeWhatsAppAssistantHistoryReader();
         var clock = host.Context.Clock;
@@ -766,7 +804,7 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
             WhatsAppAssistantAcceptanceFixture.CreateReply(host, agents, history));
         var contact = host.Context.Contact;
         var now = clock.GetUtcNow().UtcDateTime;
-        var load = WhatsAppConversationalLoad.Start(contact.Id, Definition, Version, contact.UserId!.Value, contact.LinkRevision, "es", now, 24);
+        var load = WhatsAppConversationalLoad.Start(contact.Id, Definition, Version, contact.UserId!.Value, contact.LinkRevision, culture, now, 24);
         if (values.Length > 0) Assert.True(load.Propose(values.ToDictionary(value => value.Key, value => value.Value), [], now, 24).IsSuccess);
         host.Conversation.Load = load;
         var proposals = new Proposals();
