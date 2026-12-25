@@ -530,6 +530,9 @@ elegido y puede empezar aunque el back siga con otra.
     4. Con Derivar apagado, un pedido a Soporte junto con otra cosa se perdía: va el pedido a Soporte (el titular lo confirmó).
     5. Soporte en la lista, las dos pruebas que faltan de «Ninguno encajó» y la frase del perfil sin calificar, que ya no es cierta
        ([ADR 0046](../decisions/0046-proveedor-y-modelo-elegidos-por-cada-instalacion.md)).
+  - **Vuelta 1 hecha** el 2026-12-25 en `abebca150` y `4f67a8543`; falta que la revise otro agente. Lo que sólo depende de que la IA siga las
+    instrucciones se mira en el examen real: callar un «no sé» redactado junto con «No responder», juntar dos «no sé» y mandar sola la
+    consulta de datos.
 - [ ] **2. Derivar sólo si lo piden** (back, **riesgo**).
   - Cuando falta un dato, entonces lo dice y no deriva: se va el motivo `unknown`.
   - Cuando piden una persona, entonces deriva aunque no haya un caso para eso, si Límites lo permite.
@@ -537,6 +540,8 @@ elegido y puede empezar aunque el back siga con otra.
 - [ ] **3. Casos de calificación** (back, `harnesses/assistant-qualification`).
   - Cuando corre `--self-test`, entonces los cuatro `agent-unknown-*` y los dos `agent-off-topic-*` esperan una respuesta.
   - Cuando corre `--self-test`, entonces también están una pregunta del negocio sin caso y el pedido de una persona sin caso.
+  - Cuando se arma el examen, entonces incluye «No responder» junto con cada cosa que el asistente sabe hacer y junto con lo que calla, dos
+    preguntas que no sabe, un dato junto con otra cosa, y Soporte en la lista con quien puede pedirlo y con quien no.
 - [x] **4. Textos de la pantalla Asistente** (front). Para el «no sé» en Probar, el titular eligió NS1-A (2026-12-24), en la página
   «Probar» del lienzo [Asistente · ordenar los casos](https://claude.ai/artifact/2fc81XvqQ9sw6eYxhsvyNu).
   - Cuando una acción sale sin un caso (`caseSource: "Fallback"`), entonces el renglón «Caso» de Probar dice «Ninguno encajó», en vez de
