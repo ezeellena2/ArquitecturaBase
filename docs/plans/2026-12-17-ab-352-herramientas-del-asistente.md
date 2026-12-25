@@ -489,7 +489,7 @@ elegido y puede empezar aunque el back siga con otra.
     el 2026-12-25 (`51801131256`).
   - **Para el cierre:** `docs/features/inteligencia-artificial.md` todavía dice que `WhatsAppAssistantReplyPolicy` compara la versión exacta,
     y a `docs/features/whatsapp.md` le falta nombrar `whatsapp.agent@2` entre lo que se lee y no se ofrece.
-- [ ] **1B. Contestar sin caso** (back, **riesgo**: manda mensajes reales).
+- [x] **1B. Contestar sin caso** (back, **riesgo**: manda mensajes reales).
   - Cuando el mensaje no encaja en ningún caso, entonces contesta con la información del negocio o dice que no sabe y qué sabe hacer.
   - Cuando la IA no puede redactar, entonces sale el texto fijo con la misma lista. Vale también si Límites apagó «Responder con la
     información del negocio».
@@ -541,15 +541,21 @@ elegido y puede empezar aunque el back siga con otra.
     3. Un saludo fijo junto con otra cosa no la hace perder: «Hola, quiero cargar un formulario» manda el formulario. Un «gracias» sin
        respuesta tampoco hace pedir más detalle.
     4. Se aclara una frase sobre los temas bloqueados y se corrigen dos comentarios sobre el perfil calificado.
+  - **Terminada el 2026-12-25:** la vuelta 2 está en `9365d72ed`, `c4bc138b2` y `44e34bfb1`, y el revisor no encontró errores. Falta la
+    corrida completa de GitHub, al subir, y el examen real.
 - [ ] **2. Derivar sólo si lo piden** (back, **riesgo**).
   - Cuando falta un dato, entonces lo dice y no deriva: se va el motivo `unknown`.
   - Cuando piden una persona, entonces deriva aunque no haya un caso para eso, si Límites lo permite.
   - Cuando Derivar está apagado y piden una persona, entonces avisa que no puede y sigue atendiendo.
+  - **Avance:** la 1A y la 1B ya sacaron `unknown` de la versión 2 y sumaron el pedido de una persona. Queda comprobar los tres criterios en
+    todo el recorrido y sacar los restos, con partida `44e34bfb1`: la descripción de Soporte, que pide mezclar aunque Derivar esté apagado, y
+    las menciones a un perfil calificado.
 - [ ] **3. Casos de calificación** (back, `harnesses/assistant-qualification`).
   - Cuando corre `--self-test`, entonces los cuatro `agent-unknown-*` y los dos `agent-off-topic-*` esperan una respuesta.
   - Cuando corre `--self-test`, entonces también están una pregunta del negocio sin caso y el pedido de una persona sin caso.
   - Cuando se arma el examen, entonces incluye «No responder» junto con cada cosa que el asistente sabe hacer y junto con lo que calla, dos
-    preguntas que no sabe, un dato junto con otra cosa, y Soporte en la lista con quien puede pedirlo y con quien no.
+    preguntas que no sabe, un dato junto con otra cosa, un archivo o el armado de un formulario junto con una
+    pregunta, «La app falla. ¿Y cuánto vendimos?» con Derivar apagado, y Soporte en la lista con quien puede pedirlo y con quien no.
 - [x] **4. Textos de la pantalla Asistente** (front). Para el «no sé» en Probar, el titular eligió NS1-A (2026-12-24), en la página
   «Probar» del lienzo [Asistente · ordenar los casos](https://claude.ai/artifact/2fc81XvqQ9sw6eYxhsvyNu).
   - Cuando una acción sale sin un caso (`caseSource: "Fallback"`), entonces el renglón «Caso» de Probar dice «Ninguno encajó», en vez de
