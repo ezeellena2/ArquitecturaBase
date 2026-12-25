@@ -1,6 +1,6 @@
 # ArquitecturaBase: reglas para agentes
 
-Plantilla .NET 10 + Aspire 13.6 + PostgreSQL. Front en `../ArquitecturaBaseFront`. La [arquitectura](docs/architecture/backend.md) prevalece sobre lo histórico. Antes de editar, leé el área en `docs/features/`. El núcleo no nombra módulos opcionales de `Modules/<Módulo>` (WhatsApp, BusinessForms, IA, ARCA y Helpdesk).
+Plantilla .NET 10 + Aspire 13.6 + PostgreSQL. Front en `../ArquitecturaBaseFront`. La [arquitectura](docs/architecture/backend.md) prevalece sobre lo histórico. Antes de editar, leé el área en `docs/features/`. El núcleo no nombra módulos opcionales de `Modules/<Módulo>` (WhatsApp, BusinessForms, IA, ARCA, Helpdesk, ExternalDatabases y Mcp).
 
 ## Forma de trabajo
 
