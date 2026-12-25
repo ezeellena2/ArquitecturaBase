@@ -550,6 +550,11 @@ elegido y puede empezar aunque el back siga con otra.
   - **Avance:** la 1A y la 1B ya sacaron `unknown` de la versión 2 y sumaron el pedido de una persona. Queda comprobar los tres criterios en
     todo el recorrido y sacar los restos, con partida `44e34bfb1`: la descripción de Soporte, que pide mezclar aunque Derivar esté apagado, y
     las menciones a un perfil calificado.
+  - Cuando llega un documento o una planilla y la conversación pasa a una persona, entonces queda en «Documentos recibidos» para que el equipo
+    lo revise desde el principio, sin plazo de respuesta (`ReplyExpiresAtUtc` vacío), aunque el archivo no venga primero en la respuesta (el
+    titular, 2026-12-25: en el chat se ve sólo el nombre del archivo, y en Manual el asistente no procesa lo que reenvían).
+  - Cuando llega junto con otra cosa y no pasa a una persona, entonces no se registra. Se prueban los dos, el archivo sin mensaje y el que se
+    manda dos veces. Si deja de ser un cambio chico, se frena y se le cuenta al titular.
 - [ ] **3. Casos de calificación** (back, `harnesses/assistant-qualification`).
   - Cuando corre `--self-test`, entonces los cuatro `agent-unknown-*` y los dos `agent-off-topic-*` esperan una respuesta.
   - Cuando corre `--self-test`, entonces también están una pregunta del negocio sin caso y el pedido de una persona sin caso.
