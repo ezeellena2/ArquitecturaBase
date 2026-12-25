@@ -761,7 +761,10 @@ public sealed partial class WhatsAppAssistantReplyTests
         return message;
     }
 
-    private static async Task<Result> CompleteAsync(Arranged arranged, string capability, AssistantCapabilityPayload payload,
+    private static Task<Result> CompleteAsync(Arranged arranged, string capability, AssistantCapabilityPayload payload,
+        params AssistantObservedRead[] reads) => CompleteAsync(arranged, new AssistantCapabilityReference(capability, 1), payload, reads);
+
+    private static async Task<Result> CompleteAsync(Arranged arranged, AssistantCapabilityReference capability, AssistantCapabilityPayload payload,
         params AssistantObservedRead[] reads)
     {
         var host = arranged.Host;
@@ -770,7 +773,7 @@ public sealed partial class WhatsAppAssistantReplyTests
         host.Assistant.Outcome = outcome with
         {
             RequestId = arranged.RequestId,
-            Proposal = new AssistantObservedProposal(turn, Guid.NewGuid(), new(capability, 1), payload)
+            Proposal = new AssistantObservedProposal(turn, Guid.NewGuid(), capability, payload)
                 { ObservedReads = [.. reads.Select(read => read with { TurnId = turn })] },
             Provenance = outcome.Provenance! with { ChannelId = "whatsapp-assistant" },
         };
@@ -789,12 +792,16 @@ public sealed partial class WhatsAppAssistantReplyTests
         return arranged.Dispatch.CompleteAsync(host.Context.Contact.Id, arranged.RequestId, host.Assistant.Outcome, Ct);
     }
 
-    private static async Task<Result> CompleteManyAsync(Arranged arranged, params (string Capability, AssistantCapabilityPayload Payload)[] selected)
+    private static Task<Result> CompleteManyAsync(Arranged arranged, params (string Capability, AssistantCapabilityPayload Payload)[] selected) =>
+        CompleteManyAsync(arranged, [.. selected.Select(item => (new AssistantCapabilityReference(item.Capability, 1), item.Payload))]);
+
+    private static async Task<Result> CompleteManyAsync(Arranged arranged,
+        params (AssistantCapabilityReference Capability, AssistantCapabilityPayload Payload)[] selected)
     {
         var host = arranged.Host;
         var outcome = host.Assistant.Outcome.Value;
         var turn = Guid.NewGuid();
-        AssistantObservedProposal[] proposals = [.. selected.Select(item => new AssistantObservedProposal(turn, Guid.NewGuid(), new(item.Capability, 1), item.Payload))];
+        AssistantObservedProposal[] proposals = [.. selected.Select(item => new AssistantObservedProposal(turn, Guid.NewGuid(), item.Capability, item.Payload))];
         host.Assistant.Outcome = outcome with
         {
             RequestId = arranged.RequestId, Proposal = proposals[0], Proposals = proposals,

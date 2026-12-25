@@ -95,7 +95,7 @@ public sealed class MePhoneEndpointsTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task With_a_verified_email_unlinking_removes_the_number_and_voids_pending_links_but_keeps_the_sessions()
+    public async Task With_a_verified_email_unlinking_removes_the_number_but_keeps_the_sessions()
     {
         using var client = factory.CreateClient();
         var email = TestEmails.Unique("profile-unlink");
@@ -106,7 +106,6 @@ public sealed class MePhoneEndpointsTests(ApiFactory factory)
         {
             await services.GetRequiredService<IUserRepository>().SetPhoneAsync(userId, TestPhones.Unique(), confirmed: true, Ct);
         });
-        var pendingLink = await TestLoginLinks.AddPendingAsync(factory, userId);
         var previous = factory.EmailSender.CountFor(email);
         using var ask = await client.SendWithTokenAsync(HttpMethod.Post, UnlinkCodeUrl, tokens.AccessToken, new { change = "UnlinkPhone" });
         Assert.Equal(HttpStatusCode.Accepted, ask.StatusCode);
@@ -124,7 +123,6 @@ public sealed class MePhoneEndpointsTests(ApiFactory factory)
         using var authorize = await client.AuthorizeAsync(Pkce.ChallengeOf(Pkce.CreateVerifier()));
         Assert.Equal(HttpStatusCode.Redirect, authorize.StatusCode);
         Assert.StartsWith(ApiFactory.WebRedirectUri + "?code=", authorize.Headers.Location?.ToString(), StringComparison.Ordinal);
-        Assert.False(await TestLoginLinks.IsActiveAsync(factory, pendingLink));
     }
 
     [Fact]

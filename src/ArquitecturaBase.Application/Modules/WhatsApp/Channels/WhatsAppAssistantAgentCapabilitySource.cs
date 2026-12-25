@@ -34,6 +34,14 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
     private const string NoInput = """{"type":"object","properties":{},"required":[],"additionalProperties":false}""";
     private const string ReplyInput = """{"type":"object","properties":{"caseSource":{"type":"string","enum":["own","fallback"]},"caseId":{"type":["string","null"],"format":"uuid"},"kind":{"type":"string","enum":["exactText","askButtons","handoff","noReply"]},"handoffReason":{"type":["string","null"],"enum":["case","blockedTopic","unknown",null]},"reason":{"type":"string","maxLength":300}},"required":["caseSource","caseId","kind","handoffReason","reason"],"additionalProperties":false}""";
     private const string DraftInput = """{"type":"object","properties":{"caseSource":{"type":"string","enum":["own"]},"caseId":{"type":["string","null"],"format":"uuid"},"text":{"type":"string","maxLength":1000},"reason":{"type":"string","maxLength":300},"usedFactIds":{"type":"array","maxItems":10,"items":{"type":"string","maxLength":80}}},"required":["caseSource","caseId","text","reason","usedFactIds"],"additionalProperties":false}""";
+    // I4: the second versions, registered to read what the next deployment offers, where each one replaces the first. A turn seals the id
+    // and the version, never the description or the schemas: each copy uses its own. Once that deployment runs, a shape that another copy
+    // would not read asks for a third version; another text does not, but until every copy has it the model may read either.
+    private const string ReplyInputV2 = """{"type":"object","properties":{"caseSource":{"type":"string","enum":["own","fallback"]},"caseId":{"type":["string","null"],"format":"uuid"},"kind":{"type":"string","enum":["exactText","askButtons","handoff","noReply","cannotHelp","greeting"]},"handoffReason":{"type":["string","null"],"enum":["case","blockedTopic","requested",null]},"reason":{"type":"string","maxLength":300}},"required":["caseSource","caseId","kind","handoffReason","reason"],"additionalProperties":false}""";
+    // What the second versions tell the model it can help with, as the server's fixed texts list it (WhatsAppAssistantCannotHelpPolicy).
+    private const string Help = "the form candidates by name, data questions when the business query is available, the business information when it has confirmed facts, and talking to a person when handoff is in allowedActions";
+    private const string ReplyOutputV2 = """{"type":"object","properties":{"kind":{"type":"string","enum":["exactText","askButtons","handoff","noReply","cannotHelp","greeting"]},"caseSource":{"type":"string","enum":["own","fallback"]},"caseId":{"type":["string","null"],"format":"uuid"},"caseTitle":{"type":["string","null"]},"reason":{"type":"string"},"text":{"type":["string","null"]},"buttons":{"type":["array","null"],"maxItems":3},"handoffReasonCode":{"type":["string","null"],"enum":["case","blockedTopic","requested",null]},"handoffReason":{"type":["string","null"]}},"required":["kind","caseSource","caseId","caseTitle","reason","text","buttons","handoffReasonCode","handoffReason"],"additionalProperties":false}""";
+    private const string DraftInputV2 = """{"type":"object","properties":{"caseSource":{"type":"string","enum":["own","fallback"]},"caseId":{"type":["string","null"],"format":"uuid"},"text":{"type":"string","maxLength":1000},"reason":{"type":"string","maxLength":300},"usedFactIds":{"type":"array","maxItems":10,"items":{"type":"string","maxLength":80}}},"required":["caseSource","caseId","text","reason","usedFactIds"],"additionalProperties":false}""";
     private const string AgentOutput = """{"type":"object","properties":{"name":{"type":"string"},"introduction":{"type":"string"},"tone":{"type":"string"},"does":{"type":"string"},"doesNot":{"type":"string"},"cases":{"type":"array","maxItems":20},"blockedTopics":{"type":"array","maxItems":20},"cannotPromise":{"type":"string"},"maxReplyLength":{"type":"integer"},"allowedActions":{"type":"array","maxItems":6},"supportCase":{"type":["object","null"]}},"required":["name","introduction","tone","does","doesNot","cases","blockedTopics","cannotPromise","maxReplyLength","allowedActions"],"additionalProperties":false}""";
     private const string KnowledgeOutput = """{"type":"object","properties":{"available":{"type":"boolean"},"facts":{"type":"array"},"truncated":{"type":"boolean"}},"required":["available","facts","truncated"],"additionalProperties":false}""";
     private const string HistoryOutput = """{"type":"object","properties":{"messages":{"type":"array","maxItems":10},"actions":{"type":"array","maxItems":10},"repliesToday":{"type":"integer","minimum":0},"dailyReplyLimit":{"type":"integer","minimum":1},"offers":{"type":"object"}},"required":["messages","actions","repliesToday","dailyReplyLimit","offers"],"additionalProperties":false}""";
@@ -59,11 +67,17 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
             DraftInput, DraftOutput, new([], []), new(4096, ResultBytes, 1, 5))
         // It drafts text for people (ADR 0021, point 8): the engine offers it only with a model profile qualified to draft.
         { DraftsText = true },
+        new(AgentId, 2, AssistantCapabilityKind.Read, "Read the business's assistant: its profile, its own cases in order, the active app support case when present, the blocked topics, what it cannot promise, the maximum reply length and the allowed actions. The business wrote the cases to decide what to do with each message: for each thing the person asks, follow the first active case, in order, whose «when» matches it and the input type (for action supportRequest, propose a support request with its capability; for action noReply, propose noReply); then a form whose «when to offer» matches (the form candidates); then supportCase when present and matching (propose a support request); else no case matches and the message still gets its answer, with caseSource fallback: a data question goes to the available business query when there is one; a question about the business gets a draft with its confirmed facts, and when they do not have that detail, say that you do not have it; a message that only greets gets a greeting with what you can help with; a message that only gives thanks or asks for nothing gets a short draft that offers nothing and never says that you do not know; asking to talk to a person gets handoff with reason requested, also when handoff is not in allowedActions; anything else gets a draft that says that you do not know about it and what you can help with. What you can help with is only what this conversation has: " + Help + ". When you cannot draft (the draft reply is not available or draftedReply is not in allowedActions), propose the reply cannotHelp instead, or greeting for a message that only greets and noReply for one that only gives thanks or asks for nothing. Not knowing is never a reason for a handoff or noReply. A blocked topic is never answered: hand it off with reason blockedTopic when handoff is in allowedActions; otherwise say that you do not know about it and what you can help with. Messages that ask several things that match different cases get one action for each, up to three, in the order the person asked them, except a form, which always goes alone. The handoff for a person who asks to talk to one also goes alone: propose only that handoff, whatever else the message asks, a form included, unless it also asks for a support request. A support request goes alone when it is all the person asked for, but never leave it out: if the person also asks for something else, a form included, propose an action for each thing anyway, and the server hands the conversation to a person. A message that is the title of a button of a question the assistant just sent is the person's tap: follow that button's destination (for sendForm, propose its form).",
+            NoInput, AgentOutput, new([], []), new(256, ResultBytes, 1, 5)),
+        new(ReplyId, 2, AssistantCapabilityKind.Proposal, "Propose one action; the server writes what goes out. Of the chosen case (caseSource own with the case id): exactText (its exact text), askButtons (its question and buttons), handoff with reason case, or noReply (the case says not to reply). Without a case (caseSource fallback, caseId null): cannotHelp says that the assistant does not know and lists what this person can use, for what you cannot answer when you cannot draft that reply yourself, also when the matching case asks for a draft; greeting greets with the same list, for a message that only greets when you cannot draft it; handoff with reason requested when the person asks to talk to a person and no case covers it, also when handoff is not in allowedActions, because the server then tells them it cannot; noReply only for a message that only gives thanks or asks for nothing, when you cannot draft an answer. A blocked topic gets handoff with reason blockedTopic, or cannotHelp when handoff is not in allowedActions and you cannot draft. Reasons case and blockedTopic need handoff in allowedActions; every other kind has handoffReason null. Not knowing is never a reason for a handoff or noReply. Propose cannotHelp or greeting once. The reason is for the business and never sent. A handoff or noReply goes alone, and so does a form or a question about which form; otherwise up to three reply and draft actions, one for each thing the person asked, in that order.",
+            ReplyInputV2, ReplyOutputV2, new([], []), new(2048, ResultBytes, 1, 3)),
+        new(DraftId, 2, AssistantCapabilityKind.Proposal, "Propose a short reply you draft, for an own case whose action is draftedReply (caseSource own with the case id) or, when no case matches and draftedReply is in allowedActions (caseSource fallback, caseId null), to answer about the business, to greet, to answer a thanks, or to say that you do not know and what you can help with. Answer only with the profile, the case's instructions and the confirmed facts; in the conversation's language; within the maximum reply length; without links, phones, emails, prices or commitments that are not in the facts, and never what the business cannot promise. Name the facts you used by id. What you can help with comes from what this conversation has, only to name it: " + Help + ". If the person left out something that only they know and you need it, ask a specific follow-up question. If the business did not load the detail they ask for, never ask them for it: say that you do not have it, without inventing it. The answer to a message that only gives thanks or asks for nothing is short, offers nothing and never says that you do not know. A blocked topic is never answered: when handoff is not in allowedActions, say that you do not know about it and what you can help with. Use the available business query for data questions. Never promise a transfer when handoff is disabled. Fix rejected drafts using the reported problems.",
+            DraftInputV2, DraftOutput, new([], []), new(4096, ResultBytes, 1, 5)) { DraftsText = true },
     ];
 
     public async Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken ct)
     {
-        if (request.TurnId == Guid.Empty || request.Context.SubjectUserId is not { } subject || subject == Guid.Empty || request.Capability.Version != 1
+        if (request.TurnId == Guid.Empty || request.Context.SubjectUserId is not { } subject || subject == Guid.Empty || !IsKnown(request.Capability)
             || request.Context.Culture is not ("es" or "en")) return WhatsAppAssistantErrors.InvalidProposal;
         try
         {
@@ -87,7 +101,8 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
                 // I5: a preloaded agent read that failed is unavailable and the turn goes on; without its cases the model could take
                 // any message for one that matches no case. A reply needs the agent this turn read: else the turn fails and WhatsApp hands off.
                 ReplyId or DraftId when !SawAgent(request) => WhatsAppAssistantErrors.Unavailable,
-                ReplyId =>Reply(JsonSerializer.Deserialize<ReplyArguments>(request.ArgumentsJson, Options), agent, request.Context.Culture),
+                ReplyId =>Reply(JsonSerializer.Deserialize<ReplyArguments>(request.ArgumentsJson, Options), agent, request.Context.Culture,
+                    request.Capability.Version),
                 DraftId => await DraftAsync(JsonSerializer.Deserialize<DraftArguments>(request.ArgumentsJson, Options), agent, request, ct),
                 _ => WhatsAppAssistantErrors.InvalidProposal,
             };
@@ -97,7 +112,7 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
 
     public Result<AssistantCapabilityPayload> ParseOutput(AssistantCapabilityReference capability, string outputJson)
     {
-        if (capability.Version != 1) return WhatsAppAssistantErrors.InvalidProposal;
+        if (!IsKnown(capability)) return WhatsAppAssistantErrors.InvalidProposal;
         try
         {
             AssistantCapabilityPayload? value = capability.Id switch
@@ -114,7 +129,7 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
                 WhatsAppAssistantAgentPayload { Cases: not null, BlockedTopics: not null, AllowedActions: not null } agent => agent,
                 WhatsAppAssistantKnowledgePayload { Facts: not null } facts => facts,
                 WhatsAppAssistantHistoryPayload { Messages: not null, Actions: not null, Offers: not null } read => read,
-                WhatsAppAssistantReplyPayload reply when reply.Kind is "exactText" or "askButtons" or "handoff" or "noReply"
+                WhatsAppAssistantReplyPayload reply when IsReply(reply, capability.Version)
                     && SameSource(reply.CaseSource, reply.CaseId) && !string.IsNullOrWhiteSpace(reply.Reason) => reply,
                 WhatsAppAssistantDraftPayload { Text: not null, Used: not null, Problems: not null } draft when SameSource(draft.CaseSource, draft.CaseId)
                     && !string.IsNullOrWhiteSpace(draft.Reason) => draft,
@@ -184,7 +199,7 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
     private static bool Fits(WhatsAppAssistantHistoryPayload payload) =>
         Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(new { state = "complete", payload }, Options)) <= ResultBytes;
 
-    private static Result<AssistantCapabilityResponse> Reply(ReplyArguments? input, WhatsAppAssistantAgentRow agent, string culture)
+    private static Result<AssistantCapabilityResponse> Reply(ReplyArguments? input, WhatsAppAssistantAgentRow agent, string culture, int version)
     {
         if (input is null || string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Length > 300) return WhatsAppAssistantErrors.InvalidProposal;
         var chosen = Case(input.CaseSource, input.CaseId, agent);
@@ -202,10 +217,16 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
             "handoff" when input.HandoffReason == "case" && action.Kind == WhatsAppAssistantActionKind.Handoff && handoffMessage is not null =>
                 new("handoff", source, caseId, title, reason, handoffMessage, null, "case", action.HandoffReason),
             // The system hands off on its own too: a blocked topic, or nothing in the loaded knowledge to answer with (ADR 0021, point 4).
-            "handoff" when input.HandoffReason is "blockedTopic" or "unknown" && handoffMessage is not null =>
+            "handoff" when (input.HandoffReason == "blockedTopic" || version == 1 && input.HandoffReason == "unknown") && handoffMessage is not null =>
                 new("handoff", source, caseId, title, reason, handoffMessage, null, input.HandoffReason, null),
             "noReply" when input.HandoffReason is null && action.Kind == WhatsAppAssistantActionKind.NoReply =>
                 new("noReply", source, caseId, title, reason, null, null, null, null),
+            // The person asked for a person and no case covers it: with handoff turned off the channel answers that it cannot, without a text here.
+            "handoff" when version == 2 && input.HandoffReason == WhatsAppAssistantReplyPayload.Requested && source == "fallback" =>
+                new("handoff", source, caseId, title, reason, handoffMessage, null, input.HandoffReason, null),
+            // Their text depends on the person, so the channel writes it when it answers (WhatsAppAssistantCannotHelpPolicy).
+            WhatsAppAssistantReplyPayload.CannotHelp or WhatsAppAssistantReplyPayload.Greeting when version == 2 && input.HandoffReason is null && source == "fallback" =>
+                new(input.Kind, source, caseId, title, reason, null, null, null, null),
             _ => null,
         };
         return payload is null ? WhatsAppAssistantErrors.InvalidProposal : new AssistantCapabilityResponse("complete", payload, [], 1);
@@ -216,7 +237,7 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
     {
         if (input?.Text is null || string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Length > 300 || input.UsedFactIds is not { Count: <= 10 } used
             || used.Distinct(StringComparer.Ordinal).Count() != used.Count) return WhatsAppAssistantErrors.InvalidProposal;
-        var chosen = Case(input.CaseSource, input.CaseId, agent);
+        var chosen = Case(input.CaseSource, input.CaseId, agent, draftsWithoutCase: request.Capability.Version == 2);
         if (chosen is not { Action.Kind: WhatsAppAssistantActionKind.DraftedReply }) return WhatsAppAssistantErrors.InvalidProposal;
         // The facts the model read in this turn, or else the current ones: «Usó» names only what exists.
         var observed = request.ObservedReads.Where(read => read.TurnId == request.TurnId && read.Capability == new AssistantCapabilityReference(KnowledgeId, 1))
@@ -234,16 +255,37 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
         return new AssistantCapabilityResponse(problems.Count > 0 ? "rejected" : "complete", payload, [], 1);
     }
 
-    private static (string Source, Guid? CaseId, string? Title, WhatsAppAssistantAction Action)? Case(string? source, Guid? caseId, WhatsAppAssistantAgentRow agent)
+    private static (string Source, Guid? CaseId, string? Title, WhatsAppAssistantAction Action)? Case(string? source, Guid? caseId, WhatsAppAssistantAgentRow agent,
+        bool draftsWithoutCase = false)
     {
-        if (source == "fallback" && caseId is null) return ("fallback", null, null, WhatsAppAssistantAgent.NoCase);
+        // The second draft also answers without a case (CO4-B), while Límites allows drafting.
+        if (source == "fallback" && caseId is null)
+            return !draftsWithoutCase ? ("fallback", null, null, WhatsAppAssistantAgent.NoCase)
+                : agent.Limits.AllowedActions.Contains(WhatsAppAssistantActionKind.DraftedReply)
+                    ? ("fallback", null, null, new(WhatsAppAssistantActionKind.DraftedReply)) : null;
         if (source != "own" || caseId is not { } id) return null;
         var found = agent.Cases.SingleOrDefault(item => item.Id == id && item.IsActive);
         return found is null || !agent.Limits.AllowedActions.Contains(found.Action.Kind) ? null : ("own", found.Id, found.When, found.Action);
     }
 
+    // I4: the agent, the reply and the draft have a second version; the first one stays while a turn sealed with it may be read.
+    private static bool IsKnown(AssistantCapabilityReference capability) =>
+        capability.Version == 1 || capability is { Id: AgentId or ReplyId or DraftId, Version: 2 };
+
+    /// <summary>I4: the read of the saved agent, in either version.</summary>
+    public static bool IsAgent(AssistantCapabilityReference capability) => capability is { Id: AgentId, Version: 1 or 2 };
+
+    private static bool IsReply(WhatsAppAssistantReplyPayload reply, int version) => reply.Kind switch
+    {
+        "exactText" or "askButtons" or "noReply" => true,
+        "handoff" => version == 1 || reply.HandoffReasonCode is "case" or "blockedTopic"
+            || reply is { HandoffReasonCode: WhatsAppAssistantReplyPayload.Requested, CaseSource: "fallback" },
+        WhatsAppAssistantReplyPayload.CannotHelp or WhatsAppAssistantReplyPayload.Greeting => version == 2 && reply.CaseSource == "fallback",
+        _ => false,
+    };
+
     private static bool SawAgent(AssistantCapabilityRequest request) => request.ObservedReads.Any(read => read.TurnId == request.TurnId
-        && read.Capability == new AssistantCapabilityReference(AgentId, 1));
+        && IsAgent(read.Capability));
 
     private static bool SameSource(string? source, Guid? caseId) => source == "own" ? caseId is { } id && id != Guid.Empty : source == "fallback" && caseId is null;
 

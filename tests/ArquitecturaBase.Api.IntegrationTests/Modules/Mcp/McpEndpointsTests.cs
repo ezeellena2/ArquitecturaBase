@@ -145,6 +145,53 @@ public sealed class McpEndpointsTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
+    // AB-386: a tool under review says what happened to it; only a schema that differs from the approved one «changed».
+    [Fact]
+    public async Task A_tool_under_review_says_whether_the_connection_changed_or_the_server_stopped_publishing_it()
+    {
+        await using var host = factory.WithWebHostBuilder(_ => { });
+        using var client = host.CreateClient();
+        await AuthenticateAsync(client, [McpPermissions.Manage]);
+        var mock = host.Services.GetRequiredService<McpMockServer>();
+        mock.ExpectedBearer = DummyCredential;
+        using var created = await client.PostAsJsonAsync(Route, Connection("  " + DummyCredential + " \n", null), Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var path = Route + "/" + (await created.ReadJsonAsync()).GetProperty("id").GetGuid();
+        using var discovered = await client.PostAsync(path + "/discover", null, Ct);
+        var tool = Tool(await discovered.ReadJsonAsync(), McpMockServer.ToolName);
+        using var approved = await client.PutAsJsonAsync(path + "/tools/" + tool.GetProperty("id").GetGuid(), RequestFor(tool), Ct);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        var revision = (await approved.ReadJsonAsync()).GetProperty("revision").GetInt64();
+
+        using var prefixed = await client.PutAsJsonAsync(path, Connection("bearer " + DummyCredential, revision), Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, prefixed.StatusCode);
+        Assert.True((await prefixed.ReadJsonAsync()).GetProperty("errors").TryGetProperty("secret", out _));
+
+        using var changed = await client.PutAsJsonAsync(path, Connection(DummyCredential, revision), Ct);
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        AssertReview(await changed.ReadJsonAsync(), "ConnectionChanged");
+
+        using var same = await client.PostAsync(path + "/discover", null, Ct);
+        AssertReview(await same.ReadJsonAsync(), "Compatible");
+
+        mock.Mode = McpFixtureMode.NoTools;
+        using var missing = await client.PostAsync(path + "/discover", null, Ct);
+        AssertReview(await missing.ReadJsonAsync(), "MissingOnServer");
+        using var deleted = await client.DeleteAsync(path, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+
+        static object Connection(string secret, long? expectedRevision) => new
+        {
+            name = "Reviewed reports", url = "https://mcp.example.net/reviewed", authMode = "Bearer", secret, isEnabled = true, expectedRevision,
+        };
+        static void AssertReview(JsonElement detail, string compatibility)
+        {
+            var reviewed = Tool(detail, McpMockServer.ToolName);
+            Assert.Equal("RequiresReview", reviewed.GetProperty("state").GetString());
+            Assert.Equal(compatibility, reviewed.GetProperty("compatibility").GetString());
+        }
+    }
+
     [Fact]
     public async Task Discovery_rejects_a_credential_echoed_inside_an_array_element()
     {

@@ -2,12 +2,12 @@ using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Emails;
 using ArquitecturaBase.Application.Interfaces.Integrations.Request;
+using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Interfaces.Services;
 using ArquitecturaBase.Application.Models.Emails;
 using ArquitecturaBase.Application.Models.Identity;
 using ArquitecturaBase.Application.Models.Users;
-using ArquitecturaBase.Domain.Authentication;
 using ArquitecturaBase.Domain.Authorization;
 using ArquitecturaBase.Domain.Users;
 using ArquitecturaBase.Domain.ValueObjects;
@@ -129,12 +129,9 @@ public sealed class UserRepositoryTransactionTests(ApiFactory factory)
         {
             services.RemoveAll<ICurrentUser>();
             services.AddSingleton<ICurrentUser>(new FixedCurrentUser(Guid.CreateVersion7()));
-            services.RemoveAll<ILoginLinkRepository>();
-            services.AddScoped<ILoginLinkRepository>(provider =>
-            {
-                var db = provider.GetRequiredService<ApplicationDbContext>();
-                return new ThrowingLoginLinkRepository(new LoginLinkRepository(db), db, created.Value.Id);
-            });
+            services.RemoveAll<ISignInService>();
+            services.AddScoped<ISignInService>(provider =>
+                new ThrowingSignInService(provider.GetRequiredService<ApplicationDbContext>(), created.Value.Id));
         }));
 
         await Assert.ThrowsAsync<ExpectedWriteFailure>(() => InScopeAsync(api.Services, services =>
@@ -248,19 +245,10 @@ public sealed class UserRepositoryTransactionTests(ApiFactory factory)
         }
     }
 
-    private sealed class ThrowingLoginLinkRepository(
-        ILoginLinkRepository inner,
-        ApplicationDbContext db,
-        Guid expectedUserId) : ILoginLinkRepository
+    /// <summary>Falla al revocar las sesiones, con la cuenta ya desactivada adentro de la transacción. Nada más se usa.</summary>
+    private sealed class ThrowingSignInService(ApplicationDbContext db, Guid expectedUserId) : ISignInService
     {
-        public Task LockAccountAsync(Guid userId, CancellationToken cancellationToken) =>
-            inner.LockAccountAsync(userId, cancellationToken);
-
-        public Task<IReadOnlyList<LoginLink>> ListActiveAsync(
-            Guid userId, DateTime nowUtc, CancellationToken cancellationToken) =>
-            inner.ListActiveAsync(userId, nowUtc, cancellationToken);
-
-        public async Task<IReadOnlyList<LoginLink>> ListPendingAsync(Guid userId, CancellationToken cancellationToken)
+        public async Task RevokeSessionsAsync(Guid userId, CancellationToken cancellationToken)
         {
             Assert.Equal(expectedUserId, userId);
             Assert.NotNull(db.Database.CurrentTransaction);
@@ -270,6 +258,18 @@ public sealed class UserRepositoryTransactionTests(ApiFactory factory)
                 .SingleAsync(cancellationToken));
             throw new ExpectedWriteFailure();
         }
+
+        public Task<bool> IsLockedOutAsync(Guid userId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task RegisterFailedAttemptAsync(Guid userId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task ResetFailedAttemptsAsync(Guid userId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task SignInAsync(Guid userId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<ExternalLogin?> GetExternalLoginAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task SignOutExternalAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     /// <summary>

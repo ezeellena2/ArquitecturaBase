@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
@@ -41,6 +42,52 @@ public sealed partial class WhatsAppAssistantSuggestionPolicyTests
         Assert.Equal((WhatsAppAssistantCaseSource.Fallback, "Horario"), (draft.Value.Response.TextProposal!.CaseSource, Assert.Single(draft.Value.Response.TextProposal.Used)));
         Assert.Equal(WhatsAppAssistantRequestState.NoReply, rejected.Value.Response.State);
         Assert.Null(rejected.Value.Response.TextProposal);
+    }
+
+    // I4 and CO4-B: the second versions suggest the same text the conversation would send, and nothing goes out on its own.
+    [Theory]
+    [InlineData("cannotHelp", "No sé contestarte sobre eso.")]
+    [InlineData("greeting", "¡Hola!")]
+    public async Task A_fixed_text_without_a_case_is_suggested_with_what_the_person_can_use(string kind, string opening)
+    {
+        var (host, reference) = await ReferenceAsync();
+        var policy = WithFixedTexts(host);
+        host.Assistant.Outcome = Completed(reference.RequestId, new(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 2),
+            new WhatsAppAssistantReplyPayload(kind, "fallback", null, null, "Motivo.", null, null, null, null)));
+
+        var result = await policy.ReadAsync(reference, TestContext.Current.CancellationToken);
+
+        Assert.Equal(WhatsAppAssistantRequestState.Ready, result.Value.Response.State);
+        var text = result.Value.Response.TextProposal!;
+        Assert.Equal((opening + " Te puedo ayudar con:\n• Registro de visita\n• Hablar con una persona", WhatsAppAssistantCaseSource.Fallback, (string?)null),
+            (text.Text, text.CaseSource, text.CaseTitle));
+        Assert.Empty(host.Conversation.Outgoing);
+    }
+
+    [Fact]
+    public async Task The_second_versions_suggest_a_case_text_and_a_draft_and_nothing_when_a_person_is_asked_for()
+    {
+        var (host, reference) = await ReferenceAsync();
+        var policy = WithFixedTexts(host);
+        async Task<WhatsAppAssistantSuggestionResponse> ReadAsync(string id, AssistantCapabilityPayload payload)
+        {
+            host.Assistant.Outcome = Completed(reference.RequestId, new(Guid.NewGuid(), Guid.NewGuid(), new(id, 2), payload));
+            return (await policy.ReadAsync(reference, TestContext.Current.CancellationToken)).Value.Response;
+        }
+
+        Assert.Equal("Abrimos de 9 a 18.", (await ReadAsync("whatsapp.reply",
+            new WhatsAppAssistantReplyPayload("exactText", "own", Guid.CreateVersion7(), "Horario", "Motivo.", "Abrimos de 9 a 18.", null, null, null))).TextProposal?.Text);
+        Assert.Equal("No sé contestarte sobre el clima.", (await ReadAsync("whatsapp.draft-reply",
+            new WhatsAppAssistantDraftPayload("fallback", null, null, "No sé contestarte sobre el clima.", "Motivo.", [], []))).TextProposal?.Text);
+        var person = await ReadAsync("whatsapp.reply", new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Motivo.", null, null, "requested", null));
+        Assert.Equal((WhatsAppAssistantRequestState.NoReply, null), (person.State, person.TextProposal));
+    }
+
+    private static WhatsAppAssistantSuggestionPolicy WithFixedTexts(WhatsAppAssistantSuggestionFixture host)
+    {
+        host.Context.Agents.Agent = new(1, "es", new("Asistente", "", "", "", "", new("Te paso con una persona.", null)), [], WhatsAppAssistantAgentLimits.DefaultLimits);
+        host.Forms.Offerable[host.Context.Subject.Id] = [new(Guid.NewGuid(), "Registro de visita", "Cuando cuenta una visita.")];
+        return new(host.Reader, host.Assistant, host.Forms, host.Context.Clock, host.Presentation, cannotHelp: host.Context.CannotHelp(host.Forms));
     }
 
     [Fact]

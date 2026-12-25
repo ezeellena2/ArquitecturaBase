@@ -13,8 +13,7 @@ using Microsoft.Extensions.Logging;
 namespace ArquitecturaBase.Application.Services.Users;
 
 /// <summary>
-/// Desvincula el número propio desde el perfil: conserva otro medio de ingreso, avisa a los participantes e invalida
-/// los enlaces pendientes. Con un correo verificado, lo confirma el código que se le mandó a ese correo (cada medio
+/// Desvincula el número propio desde el perfil: conserva otro medio de ingreso y avisa a los participantes. Con un correo verificado, lo confirma el código que se le mandó a ese correo (cada medio
 /// confirma los cambios del otro, 2026-11-16: con una sesión abierta ajena, desvincular el número dejaría afuera a su
 /// dueño); el código, de <see cref="LoginCodePurpose.ConfirmChange"/>, lo pide
 /// <see cref="ProfileService.RequestEmailConfirmationCodeAsync"/> y lo verifica <see cref="DestinationCodeVerifier"/>.
@@ -105,7 +104,6 @@ internal sealed class ProfilePhoneService(
         }
 
         await phoneLinker.ReleasePhoneAsync(user.Id, cancellationToken);
-        await phoneLinker.VoidPendingLinksAsync(user.Id, cancellationToken);
         return Result.Success();
     }
 }

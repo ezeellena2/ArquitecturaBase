@@ -5,6 +5,7 @@ using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.BusinessForms;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Modules.BusinessForms.Documents;
+using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
@@ -145,7 +146,9 @@ public sealed partial class FormRuleEndpointsTests
 
     [Theory]
     [InlineData("corrected")]
+    [InlineData("corrected-before")]
     [InlineData("document")]
+    [InlineData("document-before")]
     public async Task Whoever_set_the_values_of_a_response_neither_sees_it_as_decidable_nor_decides_it(string how)
     {
         using var author = await OperatorAsync([BusinessFormsPermissions.RecordsRead]);
@@ -154,22 +157,17 @@ public sealed partial class FormRuleEndpointsTests
         await factory.ExecuteDbContextAsync(async db =>
         {
             var record = await db.Set<BusinessFormRecord>().SingleAsync(value => value.Id == seeded.RecordId, Ct);
-            if (how == "corrected")
-            {
-                var original = BusinessFormRecord.Create(record.DefinitionId, record.VersionId, record.Number + 1000, record.ActorUserId, Guid.NewGuid(), record.SubmittedAtUtc, "[]", record.RuleSetId);
-                db.Set<BusinessFormRecord>().Add(original);
-                await db.SaveChangesAsync(Ct);
-                db.Entry(record).Property("ReplacesRecordId").CurrentValue = original.Id;
-                db.Entry(record).Property("OriginalReceiptId").CurrentValue = record.SourceReceiptId;
-                db.Entry(record).Property("CorrectionReason").CurrentValue = "Corrección";
-                db.Entry(record).Property("CorrectedByUserId").CurrentValue = seeded.DeciderId;
-            }
-            else
+            // The versions of a response share its number; whoever set the values of any of them does not approve the current one (AB-66).
+            var documented = record.Id;
+            if (how == "corrected") await CorrectedAsync(db, record, seeded.DeciderId);
+            if (how == "corrected-before") await CorrectedAsync(db, record, seeded.DeciderId, record.ActorUserId);
+            if (how == "document-before") documented = await CorrectedAsync(db, record, record.ActorUserId);
+            if (how.StartsWith("document", StringComparison.Ordinal))
             {
                 var document = FormReceivedDocument.Receive(Guid.NewGuid(), "test-channel", Guid.NewGuid().ToString("N"), record.ActorUserId, record.SubmittedAtUtc,
                     "inbox/" + Guid.NewGuid().ToString("N"), "document.pdf", "application/pdf", 10, new string('a', 64), 1, null).Value;
                 db.Set<FormReceivedDocument>().Add(document);
-                db.Entry(document).Property("RecordId").CurrentValue = seeded.RecordId;
+                db.Entry(document).Property("RecordId").CurrentValue = documented;
                 db.Entry(document).Property("State").CurrentValue = FormReceivedDocumentState.Confirmed;
                 db.Entry(document).Property("ReviewedByUserId").CurrentValue = seeded.DeciderId;
                 db.Entry(document).Property("ReviewedAtUtc").CurrentValue = record.SubmittedAtUtc;
@@ -187,6 +185,39 @@ public sealed partial class FormRuleEndpointsTests
         using var decision = await decider.PostAsJsonAsync("/api/forms/approvals/" + seeded.TaskId + "/decisions", new { expectedRevision = 1, decision = "Approved" }, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, decision.StatusCode);
         Assert.Equal(FormApprovalErrors.OwnResponse.Code, (await decision.ReadJsonAsync()).GetProperty("code").GetString());
+    }
+
+    /// <summary>Leaves the response as the last correction of a chain, one per corrector, and returns the id of the original.</summary>
+    private static async Task<Guid> CorrectedAsync(ApplicationDbContext db, BusinessFormRecord current, params Guid[] correctors)
+    {
+        var original = BusinessFormRecord.Create(current.DefinitionId, current.VersionId, current.Number + 1000, current.ActorUserId, Guid.NewGuid(),
+            current.SubmittedAtUtc, "[]", current.RuleSetId);
+        db.Add(original);
+        var versions = new List<BusinessFormRecord> { original };
+        foreach (var _ in correctors.SkipLast(1))
+        {
+            var version = BusinessFormRecord.Create(current.DefinitionId, current.VersionId, current.Number, current.ActorUserId, Guid.NewGuid(),
+                current.SubmittedAtUtc, "[]", current.RuleSetId);
+            versions.Add(version);
+        }
+        await db.SaveChangesAsync(Ct);
+        versions.Add(current);
+        for (var index = 1; index < versions.Count; index++)
+        {
+            var version = versions[index];
+            if (version != current) db.Add(version);
+            db.Entry(version).Property("ReplacesRecordId").CurrentValue = versions[index - 1].Id;
+            db.Entry(version).Property("OriginalReceiptId").CurrentValue = original.SourceReceiptId;
+            db.Entry(version).Property("CorrectionReason").CurrentValue = "Corrección";
+            db.Entry(version).Property("CorrectedByUserId").CurrentValue = correctors[index - 1];
+        }
+        await db.SaveChangesAsync(Ct);
+        // The original takes the number once the current one is a correction: the number is unique among the originals.
+        for (var index = 0; index < versions.Count - 1; index++)
+            db.Entry(versions[index]).Property("ReplacedByRecordId").CurrentValue = versions[index + 1].Id;
+        db.Entry(original).Property("Number").CurrentValue = current.Number;
+        await db.SaveChangesAsync(Ct);
+        return original.Id;
     }
 
     // RC4-A: «Puede decidir quien cargó» lets the author decide and counts the task for them, in the inbox and in the overview, and without

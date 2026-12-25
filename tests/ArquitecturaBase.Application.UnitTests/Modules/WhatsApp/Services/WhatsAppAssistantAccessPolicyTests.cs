@@ -135,6 +135,18 @@ public sealed class WhatsAppAssistantAccessPolicyTests
         Assert.Equal(automatic ? 16 : 8, context.AllowedCapabilities.Count + context.AllowedTerminals.Count);
     }
 
+    [Theory]
+    [InlineData("whatsapp.agent", 1, true)]
+    [InlineData("whatsapp.agent", 2, true)]
+    [InlineData("whatsapp.agent-history", 1, false)]
+    public void A_turn_goes_with_the_saved_agent_with_either_version_of_its_read(string id, int version, bool expected)
+    {
+        var context = new AssistantChannelContext("whatsapp-assistant", Guid.NewGuid(), Guid.NewGuid(), "es", "UTC", new([], []), [], [])
+            { PreloadedCapabilities = [new(id, version)] };
+
+        Assert.Equal(expected, WhatsAppAssistantAccessPolicy.WithSavedAgent(context));
+    }
+
     [Fact]
     public async Task With_an_agent_a_suggestion_after_a_capture_keeps_its_own_contract()
     {

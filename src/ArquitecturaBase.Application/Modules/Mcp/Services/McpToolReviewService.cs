@@ -22,7 +22,7 @@ internal sealed class McpToolReviewService(IMcpRepository repository, IUnitOfWor
             }
 
             tool.Refresh(current?.Title ?? tool.Title, current?.Description ?? tool.ServerDescription,
-                current?.Compatibility ?? McpCompatibility.NonScalarSchema, current?.Schema);
+                current?.Compatibility ?? McpCompatibility.MissingOnServer, current?.Schema);
             tool.RequireReview();
             return Result.Success();
         }, CommitPolicy.OnSuccess, cancellationToken);

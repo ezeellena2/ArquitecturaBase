@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Reflection;
+using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Models.Roles;
 using ArquitecturaBase.Application.Models.Users;
 using ArquitecturaBase.Infrastructure.Identity;
@@ -51,7 +52,7 @@ public sealed class AdministrationListQueryTests
     public void Roles_sort_by_their_counts_in_the_same_statement_and_an_empty_description_goes_last()
     {
         using var db = Context();
-        var reader = new RoleReader(db, null!);
+        var reader = new RoleReader(db, null!, new PermissionCatalog([]));
         string Sql(string sort) => ListQuery(reader, new ListRolesRequest { Sort = sort }).ToQueryString();
         string[] OrderBy(string sort) => OrderTerms(Sql(sort));
 

@@ -64,6 +64,12 @@ public sealed class RolePermissionsModuleLifecycleTests(ApiFactory factory)
                 await AssertModuleAccessAsync(client, editorId, enabled: false);
                 var role = await ReadRoleAsync(client, roleId, editorId);
                 Assert.Equal(originalRevision, role.Revision);
+                // AB-397: the list counts what the editor shows; the grant of the module that is off stays in the detail.
+                using var list = await client.SendAsync(HttpMethod.Get, "/api/roles/paged?sort=-permissions&search=" + RoleName, userId: editorId.ToString("D"));
+                var listed = Assert.Single((await list.ReadJsonAsync()).GetProperty("items").EnumerateArray());
+                Assert.Contains(ModulePermission, role.Permissions);
+                Assert.Equal(role.Permissions.Where(code => code != ModulePermission),
+                    listed.GetProperty("permissions").EnumerateArray().Select(code => code.GetString()));
 
                 using var metadataUpdate = await UpdateAsync(client, roleId, editorId, UpdatedName, Description,
                     [Permissions.Roles.Manage, Permissions.Users.Read], originalRevision);

@@ -32,7 +32,6 @@ public sealed class PersonalDataRetentionTests(ApiFactory factory)
     private static readonly Dictionary<string, Retained> Retention = new(StringComparer.Ordinal)
     {
         ["LoginCodes"] = Purged<IdentityRetentionService>("a los 30 días, con el destino y la dirección de quien lo pidió"),
-        ["LoginLinks"] = Purged<IdentityRetentionService>("a los 30 días; sin uso desde B4"),
         ["LoginAudits"] = Purged<IdentityRetentionService>(
             "a los 12 meses quedan sin la IP ni el navegador, y los fallidos también sin lo que la persona escribió; la cuenta, la fecha y el identificador de los exitosos quedan: el último ingreso de cada cuenta"),
         ["UserInvitations"] = Purged<IdentityRetentionService>("a los 30 días, salvo la última de cada cuenta, que muestra «Editar usuario»"),

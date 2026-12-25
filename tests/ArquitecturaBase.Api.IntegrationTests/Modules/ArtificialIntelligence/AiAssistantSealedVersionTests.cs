@@ -1,15 +1,21 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Services;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Workers;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.ArtificialIntelligence;
 
@@ -72,6 +78,91 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
         Assert.Equal("completed", (await turn.ReadJsonAsync()).GetProperty("state").GetString());
         // The tool the provider asked for answered with its evidence, and the provider closed on it.
         Assert.Equal(2, scenario.Handler.Requests.Count);
+    }
+
+    // AB-352: the other direction, with the module's own versions 1 and 2 and no fictitious one. While a deployment that offers the second
+    // version changes copies, the copy that still offers the first takes, runs, closes and reads a turn the new one sealed, and the reverse.
+    [Theory]
+    [InlineData(2, 1, "cannotHelp")]
+    [InlineData(2, 1, "greeting")]
+    [InlineData(1, 2, "noReply")]
+    [InlineData(2, 1, "draft")]
+    public async Task A_whatsapp_reply_sealed_by_either_copy_is_run_closed_and_read_by_the_other(int sealedVersion, int offeredVersion, string kind)
+    {
+        var provider = new ReplyProvider(kind);
+        await using var scenario = await AiAssistantExecutionScenario.CreateAsync(factory, AiProvider.OpenAI, "whatsapp.reply", services =>
+        {
+            services.RemoveAll<ILlmConversationClient>();
+            services.AddSingleton<ILlmConversationClient>(provider);
+        });
+        var actor = await ActorAsync(scenario, ["whatsapp.configureassistant"]);
+        using (var saved = await scenario.Client.PutAsJsonAsync("/api/whatsapp/assistant-agent", Agent(), Ct))
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var now = factory.Clock.GetUtcNow().UtcDateTime;
+        AssistantChannelContext Context(int version) => new("whatsapp-assistant", actor, actor, "es", "UTC", new([], []),
+            [new("whatsapp.reply", version), new("whatsapp.draft-reply", version)], [new("assistant_proposal", 2)])
+            { InteractionMode = AssistantInteractionMode.Assistant, PreloadedCapabilities = [new("whatsapp.agent", version)] };
+        var request = new AssistantOperationRequest(Guid.NewGuid(), Context(sealedVersion), "¿Quién ganó el partido?", now.AddMinutes(-1), now.AddHours(1));
+
+        var accepted = await scenario.ScopeAsync(services => services.GetRequiredService<IAssistantOperations>().SubmitAsync(request, Ct));
+        Assert.True(accepted.IsSuccess, accepted.IsFailure ? accepted.Error.Code : null);
+        Assert.True(await scenario.ProcessNextAsync());
+        var read = await scenario.ScopeAsync(services => services.GetRequiredService<IAssistantOperations>()
+            .GetAsync(Context(offeredVersion), request.RequestId, Ct));
+
+        Assert.True(read.IsSuccess, read.IsFailure ? read.Error.Code : null);
+        Assert.Equal(("completed", (string?)null), (read.Value.State, read.Value.FailureCode));
+        var proposal = Assert.Single(read.Value.Proposals);
+        var draft = kind == "draft";
+        Assert.Equal(new AssistantCapabilityReference(draft ? "whatsapp.draft-reply" : "whatsapp.reply", sealedVersion), proposal.Capability);
+        var payload = JsonSerializer.SerializeToElement(proposal.Payload, proposal.Payload.GetType(), JsonSerializerOptions.Web);
+        Assert.Equal((draft ? DraftedText : kind, "fallback"), (payload.GetProperty(draft ? "text" : "kind").GetString(), payload.GetProperty("caseSource").GetString()));
+        // And the instructions of the agent it sealed: the first one leaves without a reply what no case covers.
+        Assert.Equal(sealedVersion == 1, provider.Preloaded!.Contains("anything else gets noReply", StringComparison.Ordinal));
+        // The model got the tools of the version its turn sealed: only the second one knows these kinds.
+        Assert.Equal(sealedVersion == 2, provider.OfferedSchema!.Contains("cannotHelp", StringComparison.Ordinal));
+    }
+
+    private const string DraftedText = "No sé quién ganó el partido. Te puedo pasar con una persona.";
+
+    private static object Agent() => new
+    {
+        expectedRevision = 0, originalCulture = "es",
+        profile = new { name = "Asistente", introduction = "Soy el asistente.", tone = "Cercano.", does = "Responde consultas.", doesNot = "No da precios.",
+            handoffMessage = new { es = "Te paso con una persona.", en = (string?)null } },
+        cases = Array.Empty<object>(),
+        limits = new { blockedTopics = Array.Empty<string>(), cannotPromise = "", maxReplyLength = 400, dailyReplyLimit = 10, dailyOfferLimit = 2,
+            allowedActions = new[] { "SendForm", "ExactText", "DraftedReply", "AskButtons", "Handoff", "NoReply" },
+            maxSpreadsheetLoads = 3, maxDocumentPages = 10, declinedReofferDays = (int?)null },
+    };
+
+    // Proposes one reply of the given kind and closes on it.
+    private sealed class ReplyProvider(string kind) : ILlmConversationClient
+    {
+        public string? OfferedSchema { get; private set; }
+        public string? Preloaded { get; private set; }
+
+        public Task<Result<LlmConversationResponse>> SendAsync(LlmConversationRequest request, CancellationToken cancellationToken)
+        {
+            if (OfferedSchema is null)
+            {
+                OfferedSchema = Assert.Single(request.Tools, tool => tool.Name == "whatsapp.reply").ParametersJson;
+                Preloaded = request.Messages[0].Text;
+                if (kind == "draft")
+                {
+                    var draft = JsonSerializer.Serialize(new { caseSource = "fallback", caseId = (Guid?)null, text = DraftedText, reason = "Ningún caso encaja.", usedFactIds = Array.Empty<string>() });
+                    return Task.FromResult<Result<LlmConversationResponse>>(new LlmConversationResponse("tools", [new("draft", "whatsapp.draft-reply", draft)], "opaque", new(10, 2)));
+                }
+
+                var reply = JsonSerializer.Serialize(new { caseSource = "fallback", caseId = (Guid?)null, kind, handoffReason = (string?)null, reason = "Ningún caso encaja." });
+                return Task.FromResult<Result<LlmConversationResponse>>(new LlmConversationResponse("tools", [new("reply", "whatsapp.reply", reply)], "opaque", new(10, 2)));
+            }
+
+            using var result = JsonDocument.Parse(Assert.Single(request.ToolResults).ResultJson);
+            var proposalIds = new[] { result.RootElement.GetProperty("proposalId").GetGuid() };
+            return Task.FromResult<Result<LlmConversationResponse>>(new LlmConversationResponse("tools",
+                [new("terminal", "assistant_proposal", JsonSerializer.Serialize(new { proposalIds }))], null, new(4, 1)));
+        }
     }
 
     private static async Task AssertRecoveredAsync(AiAssistantExecutionScenario scenario, AssistantOperationRequest request, string capabilityId)

@@ -15,6 +15,7 @@
   <data name="AuthModeInvalid" xml:space="preserve"><value>Choose an authentication mode.</value></data>
   <data name="HeaderInvalid" xml:space="preserve"><value>Enter an allowed header name.</value></data>
   <data name="SecretInvalid" xml:space="preserve"><value>Enter a secret with valid characters.</value></data>
+  <data name="SecretWithBearer" xml:space="preserve"><value>Paste only the token, without the word “Bearer”: the application adds it.</value></data>
   <data name="SecretRequired" xml:space="preserve"><value>Enter the secret for this address and authentication mode.</value></data>
   <data name="DescriptionInvalid" xml:space="preserve"><value>Enter a description of 10 to 300 characters.</value></data>
   <data name="SchemaInvalid" xml:space="preserve"><value>Reload the tool to review its current schema.</value></data>

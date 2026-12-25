@@ -36,11 +36,17 @@ internal sealed class SaveMcpConnectionRequestValidator : AbstractValidator<Save
         RuleFor(request => request.Secret).NotEmpty().WithMessage(_ => ValidationMessages.Required)
             .When(request => request.Id is null && request.AuthMode != McpAuthMode.None);
         RuleFor(request => request.Secret).MaximumLength(1024).WithMessage(_ => ValidationMessages.MaxLength)
-            .Must(secret => secret is null || secret.All(character => character is >= ' ' and <= '~'))
+            .Must(secret => secret is null || secret.Trim().All(character => character is >= ' ' and <= '~'))
             .WithMessage(_ => McpTexts.Get("SecretInvalid"));
+        // The application writes the word: a pasted «Bearer …» would travel twice and the server would reject the key (AB-386).
+        RuleFor(request => request.Secret).Must(secret => !StartsWithBearer(secret)).WithMessage(_ => McpTexts.Get("SecretWithBearer"))
+            .When(request => request.AuthMode == McpAuthMode.Bearer);
         RuleFor(request => request.ExpectedRevision).NotNull().WithMessage(_ => ValidationMessages.Required)
             .GreaterThan(0L).WithMessage(_ => ValidationMessages.SettingsRevisionInvalid).When(request => request.Id.HasValue);
     }
+
+    private static bool StartsWithBearer(string? secret) =>
+        secret?.Trim().Split(' ', 2)[0].Equals("Bearer", StringComparison.OrdinalIgnoreCase) == true;
 
     private static bool ValidHeader(string? header) => header is { Length: >= 1 and <= 64 } &&
         !ReservedHeaders.Contains(header) && !header.StartsWith("Proxy-", StringComparison.OrdinalIgnoreCase) &&

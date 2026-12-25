@@ -45,7 +45,7 @@ public sealed class WhatsAppUpdateUserContactTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Changing_the_phone_releases_the_chat_of_the_previous_one_and_voids_its_links_but_keeps_the_sessions()
+    public async Task Changing_the_phone_releases_the_chat_of_the_previous_one_but_keeps_the_sessions()
     {
         using var person = factory.CreateClient();
         var email = TestEmails.Unique("cambianumero");
@@ -58,7 +58,6 @@ public sealed class WhatsAppUpdateUserContactTests(ApiFactory factory)
             await services.GetRequiredService<IUserRepository>().SetPhoneAsync(userId, previousPhone, confirmed: true, Ct);
         });
         var bsuid = await WhatsAppTestConversation.ArrangeHistoricalLinkedContactAsync(factory, person, previousPhone, userId);
-        var pendingLink = await TestLoginLinks.AddPendingAsync(factory, userId);
 
         using var adminClient = factory.CreateClient();
         var admin = await AdminUsersApi.SignInAsync(factory, adminClient);
@@ -69,8 +68,6 @@ public sealed class WhatsAppUpdateUserContactTests(ApiFactory factory)
         Assert.Equal(newPhone.Value, account.PhoneNumber);
         Assert.False(account.PhoneNumberConfirmed);
         Assert.Null((await WhatsAppTestConversation.ContactAsync(factory, bsuid)).UserId);
-
-        Assert.False(await TestLoginLinks.IsActiveAsync(factory, pendingLink));
 
         // Las sesiones siguen: cambiar un dato no es cortar el acceso. Para eso está desvincular.
         using var protectedCall = await person.GetWithTokenAsync("/test/protected", tokens.AccessToken);

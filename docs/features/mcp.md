@@ -26,7 +26,8 @@ Seguí la [guía de conectores remotos de Claude](https://support.claude.com/en/
 ## Conexiones y herramientas
 
 Cada conexión tiene una dirección HTTPS pública, autenticación opcional y estado. Guardá el secreto en su campo
-correspondiente. La dirección se muestra en la lista y admite el endpoint sin una consulta ni credenciales embebidas.
+correspondiente: en «Token Bearer» va sólo el token (la aplicación agrega «Bearer», y si viene escrito el campo lo
+rechaza y lo dice) y en un encabezado personalizado, el valor completo. Los espacios de los costados se quitan. La dirección se muestra en la lista y admite el endpoint sin una consulta ni credenciales embebidas.
 Al cambiar el endpoint o el tipo de autenticación de una conexión con clave, la Api pide la credencial de ese destino.
 Pausar la conexión deja sus herramientas fuera del asistente y conserva su configuración.
 
@@ -35,6 +36,11 @@ quedan apagadas. Si una herramienta tiene un esquema que el cliente no puede val
 Las indicaciones de escritura del servidor bloquean la habilitación. El administrador revisa la
 descripción, el esquema y el permiso antes de habilitar. Guardar usa la revisión del registro. Habilitar también
 verifica el sello del esquema mostrado.
+
+Una herramienta que requiere revisión dice por qué (AB-386): «Esquema cambió» sólo si el sello difiere del aprobado;
+«Falta volver a comprobar» (`ConnectionChanged`) después de cambiar la dirección o la clave, hasta descubrir otra vez; y
+«Ya no está en el servidor» (`MissingOnServer`) si el último descubrimiento o el turno no la encontró. Con el mismo
+esquema aprobado, la revisión se pide igual y lo dice.
 
 El cliente negocia las versiones `2025-11-25`, `2025-06-18` y `2025-03-26`. Admite texto, booleanos, enteros,
 números, opciones escalares, objetos con campos declarados y listas con elementos tipados. Conserva `minimum`,

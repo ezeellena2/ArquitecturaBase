@@ -24,13 +24,6 @@ public interface IIdentityRetentionRepository
     Task<int> RemoveLoginCodesAsync(DateTime createdBeforeUtc, int limit, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Los enlaces creados antes de <paramref name="createdBeforeUtc"/>. Toma antes el lock de enlaces de cada cuenta del
-    /// lote, el mismo que la revocación de su acceso, que invalida también los vencidos: así nunca borra uno que esa
-    /// revocación ya cargó para invalidar.
-    /// </summary>
-    Task<int> RemoveLoginLinksAsync(DateTime createdBeforeUtc, int limit, CancellationToken cancellationToken);
-
-    /// <summary>
     /// Las invitaciones mandadas antes de <paramref name="sentBeforeUtc"/> que no son la última de su cuenta, con el mismo
     /// orden que la que muestra el detalle (la fecha y, en el mismo instante, el Id).
     /// </summary>

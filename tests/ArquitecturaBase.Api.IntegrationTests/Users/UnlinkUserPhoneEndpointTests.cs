@@ -22,7 +22,7 @@ public sealed class UnlinkUserPhoneEndpointTests(ApiFactory factory)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Unlinking_removes_the_number_voids_the_links_and_closes_the_sessions()
+    public async Task Unlinking_removes_the_number_and_closes_the_sessions()
     {
         // La persona entra de verdad con su correo: le queda el access token y la cookie.
         using var person = factory.CreateClient();
@@ -33,7 +33,6 @@ public sealed class UnlinkUserPhoneEndpointTests(ApiFactory factory)
         await SetPhoneAsync(userId, TestPhones.Unique());
 
         // Un enlace de ingreso pendiente, como el que un canal de teléfono manda al chat.
-        var pendingLink = await TestLoginLinks.AddPendingAsync(factory, userId);
 
         using var adminClient = factory.CreateClient();
         var admin = await AdminUsersApi.SignInAsync(factory, adminClient);
@@ -49,7 +48,6 @@ public sealed class UnlinkUserPhoneEndpointTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
 
         // Y el enlace pendiente tampoco sirve.
-        Assert.False(await TestLoginLinks.IsActiveAsync(factory, pendingLink));
     }
 
     [Fact]
@@ -113,7 +111,6 @@ public sealed class UnlinkUserPhoneEndpointTests(ApiFactory factory)
         using var client = factory.CreateClient();
         var admin = await AdminUsersApi.SignInAsync(factory, client);
         var withoutPhone = await admin.CreateVerifiedAccountAsync(TestEmails.Unique("sinnumero"), TestPhones.Unique());
-        var pendingLink = await TestLoginLinks.AddPendingAsync(factory, withoutPhone.Id);
         await factory.InTransactionAsync(async services =>
         {
             await services.GetRequiredService<IUserRepository>().RemovePhoneAsync(withoutPhone.Id, Ct);
@@ -122,7 +119,6 @@ public sealed class UnlinkUserPhoneEndpointTests(ApiFactory factory)
         using var response = await admin.UnlinkPhoneAsync(withoutPhone.Id);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.False(await TestLoginLinks.IsActiveAsync(factory, pendingLink));
     }
 
     [Fact]

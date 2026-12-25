@@ -1,4 +1,3 @@
-using ArquitecturaBase.Domain.Authentication;
 using ArquitecturaBase.Domain.Users;
 
 namespace ArquitecturaBase.Application.UnitTests.Services.Users;
@@ -26,20 +25,17 @@ public sealed class UserAccessServicePhoneTests
     }
 
     [Fact]
-    public async Task Unlinking_own_number_keeps_sessions_and_invalidates_pending_links()
+    public async Task Unlinking_own_number_keeps_sessions()
     {
         var host = new UserServiceTestHost();
         var user = host.Accounts.AddUser("self@example.com", phoneNumber: "+5491112345678");
         host.CurrentUser.UserId = user.Id;
-        var link = LoginLink.Issue(user.Id, "self-link", host.Clock.GetUtcNow().UtcDateTime);
-        host.Links.Links.Add(link);
 
         var result = await host.Access.UnlinkUserPhoneAsync(user.Id, Ct);
 
         Assert.True(result.IsSuccess);
         Assert.Null((await host.Accounts.FindByIdAsync(user.Id, Ct))!.PhoneNumber);
         Assert.Empty(host.SignIn.RevokedUsers);
-        Assert.NotNull(link.InvalidatedAtUtc);
         Assert.Equal(1, host.UnitOfWork.Commits);
     }
 
@@ -70,20 +66,5 @@ public sealed class UserAccessServicePhoneTests
         Assert.Empty(host.SignIn.RevokedUsers);
         Assert.Equal(0, host.UnitOfWork.Commits);
         Assert.Equal(1, host.UnitOfWork.Rollbacks);
-    }
-
-    [Fact]
-    public async Task Unlinking_a_number_invalidates_the_pending_links_even_expired_ones()
-    {
-        var host = new UserServiceTestHost();
-        var user = host.Accounts.AddUser("links-phone@example.com", phoneNumber: "+5491112345678");
-        var now = host.Clock.GetUtcNow().UtcDateTime;
-        var expired = LoginLink.Issue(user.Id, "hash-expired", now.AddHours(-1));
-        host.Links.Links.Add(expired);
-
-        var result = await host.Access.UnlinkUserPhoneAsync(user.Id, Ct);
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal(now, expired.InvalidatedAtUtc);
     }
 }

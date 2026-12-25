@@ -13,7 +13,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 internal sealed class WhatsAppAssistantSuggestionPolicy(IWhatsAppAssistantReader reader, IAssistantOperations operations,
     IStructuredFormSource forms, TimeProvider clock, WhatsAppAssistantPresentationPolicy presentation,
     WhatsAppConversationalLoadTurnPolicy? loadTurns = null,
-    IEnumerable<IStructuredConversationChannel>? conversationChannels = null)
+    IEnumerable<IStructuredConversationChannel>? conversationChannels = null, WhatsAppAssistantCannotHelpPolicy? cannotHelp = null)
 {
     public DateTime NowUtc => clock.GetUtcNow().UtcDateTime;
 
@@ -70,7 +70,12 @@ internal sealed class WhatsAppAssistantSuggestionPolicy(IWhatsAppAssistantReader
             return View(reference, WhatsAppAssistantRequestState.NoReply, operation);
         // Casos del asistente (H2 with a text): in Atención manual a case's text or a checked draft is a suggestion for the operator;
         // a handoff, «No responder» or a question leaves nothing to suggest.
-        if(reference.Kind==WhatsAppAssistantRequestKind.Manual && proposal.Capability is {Id:"whatsapp.reply",Version:1} or {Id:"whatsapp.draft-reply",Version:1})
+        if(reference.Kind==WhatsAppAssistantRequestKind.Manual && proposal.Capability is {Id:"whatsapp.reply" or "whatsapp.draft-reply",Version:1 or 2})
+        {
+            // Without a case (CO4-B) the operator gets the same fixed text the conversation would send.
+            if(cannotHelp is not null && WhatsAppAssistantCannotHelpPolicy.Handles(proposal) && proposal.Payload is WhatsAppAssistantReplyPayload unmatched
+                && (await cannotHelp.ListTextsAsync([proposal],reference.SubjectUserId,Context(reference).Culture,ct)).TryGetValue(unmatched.Kind,out var fixedText))
+                return Text(reference,operation,new(fixedText,WhatsAppAssistantCaseSource.Fallback,null,[]));
             return proposal.Payload switch
             {
                 WhatsAppAssistantReplyPayload {Kind:"exactText",Text:{} exact} reply when !string.IsNullOrWhiteSpace(exact) =>
@@ -79,6 +84,7 @@ internal sealed class WhatsAppAssistantSuggestionPolicy(IWhatsAppAssistantReader
                     Text(reference,operation,new(draft.Text,Source(draft.CaseSource),draft.CaseTitle,draft.Used)),
                 _ => View(reference,WhatsAppAssistantRequestState.NoReply,operation),
             };
+        }
         if(proposal.Capability is {Id:"whatsapp.decline-form",Version:1} && proposal.Payload is WhatsAppAssistantDeclinePayload decline)
         {
             var read=proposal.ObservedReads.SingleOrDefault(item=>item.TurnId==proposal.TurnId && item.Ordinal==decline.ReadOrdinal);

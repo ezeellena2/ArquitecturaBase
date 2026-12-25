@@ -113,20 +113,31 @@ internal sealed class BusinessFormRecordRecorder(IFormRecordRepository records, 
         var offers = request.Catalogs ?? [];
         return FilesFit(schema, request, kept) && OffersFit(schema, offers)
             && FormRecordAnswerPolicy.Normalize(schema, request.Answers, offers) is { } answers
+            && ConditionalFilesFit(schema, request, kept, answers)
             && FormRecordAnswerPolicy.FindInvalid(schema, answers) is null;
     }
 
     private static bool FilesFit(FormVersionSchema schema, StructuredRecordCaptureRequest request, FormRecordFileRow[] kept)
     {
         var files = request.Files ?? [];
-        int Count(Guid fieldId) => files.Count(file => file.FieldId == fieldId) + kept.Count(file => file.FieldId == fieldId);
         return files.Count + kept.Length <= 10
             && files.All(file => schema.Questions.Any(question => question.FieldId == file.FieldId && question.Type == file.Type))
             && kept.All(file => schema.Questions.Any(question => question.FieldId == file.FieldId && question.Files is not null))
             && schema.Questions.Where(question => question.Files is not null).All(question =>
-                !request.Answers.ContainsKey(question.Key) && Count(question.FieldId) >= question.Files!.MinFiles
-                && Count(question.FieldId) <= question.Files!.MaxFiles);
+                !request.Answers.ContainsKey(question.Key) && FileCount(question, request, kept) <= question.Files!.MaxFiles
+                && (question.ShowWhen is not null || FileCount(question, request, kept) >= question.Files!.MinFiles));
     }
+
+    // CO1-A: once the answers are read, a question its condition hides brings no files, and a shown one has at least its minimum.
+    private static bool ConditionalFilesFit(FormVersionSchema schema, StructuredRecordCaptureRequest request, FormRecordFileRow[] kept,
+        IReadOnlyList<FormRecordAnswer> answers) =>
+        schema.Questions.Where(question => question.Files is not null && question.ShowWhen is not null).All(question =>
+            FormRecordAnswerPolicy.Shown(question.ShowWhen!, answers)
+                ? FileCount(question, request, kept) >= question.Files!.MinFiles
+                : FileCount(question, request, kept) == 0);
+
+    private static int FileCount(CanonicalFormField question, StructuredRecordCaptureRequest request, FormRecordFileRow[] kept) =>
+        (request.Files ?? []).Count(file => file.FieldId == question.FieldId) + kept.Count(file => file.FieldId == question.FieldId);
 
     private static bool OffersFit(FormVersionSchema schema, IReadOnlyList<StructuredFormCatalogOffer> offers) =>
         offers.Select(offer => offer.FieldId).Distinct().Count() == offers.Count
@@ -225,6 +236,8 @@ internal sealed class BusinessFormRecordRecorder(IFormRecordRepository records, 
             if (FormRecordAnswerPolicy.FindInvalid(schema, answers) is { } invalid)
                 return Reject(request, fingerprint, invalid.Error.Code, invalid.FieldId, invalid.Row, fixedValidation: true);
         }
+        if (!ConditionalFilesFit(schema, request, kept, answers))
+            return Reject(request, fingerprint, FormRecordErrors.InvalidResponse.Code);
         if (prepared.IsFailure) return Reject(request, fingerprint, prepared.Error.Code, prepared.Error.Metadata?.GetValueOrDefault("fieldId") as Guid?);
         var files = prepared.Value;
 

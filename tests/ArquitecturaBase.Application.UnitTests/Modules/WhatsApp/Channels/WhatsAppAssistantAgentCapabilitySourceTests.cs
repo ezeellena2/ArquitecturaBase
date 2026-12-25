@@ -16,7 +16,7 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Channels;
 /// Casos del asistente: what the model reads of the agent, the knowledge and one conversation, and the two reply proposals the
 /// server checks (the saved texts go out as they are; a drafted reply only with what the business loaded).
 /// </summary>
-public sealed class WhatsAppAssistantAgentCapabilitySourceTests
+public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -32,18 +32,19 @@ public sealed class WhatsAppAssistantAgentCapabilitySourceTests
     private static readonly Guid Form = Guid.Parse("018f0000-0000-7000-8000-000000000006");
 
     [Fact]
-    public void The_five_capabilities_are_closed_reads_and_proposals_without_permissions_of_their_own()
+    public void The_capabilities_are_closed_reads_and_proposals_without_permissions_of_their_own()
     {
         var definitions = new Host().Source.Definitions;
 
         Assert.Equal([WhatsAppAssistantAgentCapabilitySource.AgentId, WhatsAppAssistantAgentCapabilitySource.KnowledgeId,
-            WhatsAppAssistantAgentCapabilitySource.HistoryId, WhatsAppAssistantAgentCapabilitySource.ReplyId, WhatsAppAssistantAgentCapabilitySource.DraftId],
+            WhatsAppAssistantAgentCapabilitySource.HistoryId, WhatsAppAssistantAgentCapabilitySource.ReplyId, WhatsAppAssistantAgentCapabilitySource.DraftId,
+            WhatsAppAssistantAgentCapabilitySource.AgentId, WhatsAppAssistantAgentCapabilitySource.ReplyId, WhatsAppAssistantAgentCapabilitySource.DraftId],
             definitions.Select(definition => definition.Id));
+        Assert.Equal([1, 1, 1, 1, 1, 2, 2, 2], definitions.Select(definition => definition.Version));
         Assert.Equal([AssistantCapabilityKind.Read, AssistantCapabilityKind.Read, AssistantCapabilityKind.Read, AssistantCapabilityKind.Proposal,
-            AssistantCapabilityKind.Proposal], definitions.Select(definition => definition.Kind));
+            AssistantCapabilityKind.Proposal, AssistantCapabilityKind.Read, AssistantCapabilityKind.Proposal, AssistantCapabilityKind.Proposal], definitions.Select(definition => definition.Kind));
         Assert.All(definitions, definition =>
         {
-            Assert.Equal(1, definition.Version);
             Assert.Empty(definition.RequiredPermissions.Actor);
             Assert.Empty(definition.RequiredPermissions.Subject);
             Assert.False(definition.OfferedInHome);
@@ -63,16 +64,18 @@ public sealed class WhatsAppAssistantAgentCapabilitySourceTests
         var definitions = new Host().Source.Definitions;
 
         // ADR 0021, point 8: the engine leaves out a capability that drafts text unless the model profile is qualified to draft.
-        Assert.Equal([WhatsAppAssistantAgentCapabilitySource.DraftId], definitions.Where(definition => definition.DraftsText).Select(definition => definition.Id));
+        Assert.Equal([WhatsAppAssistantAgentCapabilitySource.DraftId, WhatsAppAssistantAgentCapabilitySource.DraftId], definitions.Where(definition => definition.DraftsText).Select(definition => definition.Id));
     }
 
-    [Fact]
-    public void The_agent_never_tells_the_model_to_drop_a_support_request_asked_together_with_something_else()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void The_agent_never_tells_the_model_to_drop_a_support_request_asked_together_with_something_else(int version)
     {
         // AB-268: «a form or a support request always goes alone» made the model send the form of a message that also reported an app
         // bug, and the request was lost. The reply only carries the request alone (ADR 0034), so the model proposes an action for each
         // thing and the server hands the conversation to a person.
-        var agent = Assert.Single(new Host().Source.Definitions, definition => definition.Id == WhatsAppAssistantAgentCapabilitySource.AgentId);
+        var agent = Definition(WhatsAppAssistantAgentCapabilitySource.AgentId, version);
 
         Assert.DoesNotContain("or a support request which always goes alone", agent.Description, StringComparison.Ordinal);
         Assert.Contains("never leave it out", agent.Description, StringComparison.Ordinal);
@@ -441,7 +444,9 @@ public sealed class WhatsAppAssistantAgentCapabilitySourceTests
             Assert.True(parsed.IsSuccess, id);
             Assert.Equal(json, JsonSerializer.Serialize(parsed.Value, parsed.Value.GetType(), Web));
             Assert.True(host.Source.ParseOutput(new(id, 1), json[..^1] + ""","extra":1}""").IsFailure, id);
-            Assert.True(host.Source.ParseOutput(new(id, 2), json).IsFailure, id);
+            Assert.Equal(id is WhatsAppAssistantAgentCapabilitySource.AgentId or WhatsAppAssistantAgentCapabilitySource.ReplyId or WhatsAppAssistantAgentCapabilitySource.DraftId,
+                host.Source.ParseOutput(new(id, 2), json).IsSuccess);
+            Assert.True(host.Source.ParseOutput(new(id, 3), json).IsFailure, id);
         }
 
         Assert.True(host.Source.ParseOutput(new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 1),
@@ -449,9 +454,10 @@ public sealed class WhatsAppAssistantAgentCapabilitySourceTests
     }
 
     // A proposal comes after the preloads, so the turn has already seen the agent unless a test says otherwise.
-    private static AssistantCapabilityRequest Request(string id, string json, string culture = "es", IReadOnlyList<AssistantObservedRead>? reads = null) =>
+    private static AssistantCapabilityRequest Request(string id, string json, string culture = "es", IReadOnlyList<AssistantObservedRead>? reads = null,
+        int version = 1) =>
         new(Turn, new AssistantChannelContext("whatsapp-assistant", Subject, Subject, culture, "America/Argentina/Buenos_Aires", new([], []), [], [])
-            { ChannelConversationId = Conversation }, new(id, 1), json, reads ?? [AgentRead(Turn)]);
+            { ChannelConversationId = Conversation }, new(id, version), json, reads ?? [AgentRead(Turn)]);
 
     private static AssistantObservedRead AgentRead(Guid turn) =>
         new(turn, 1, new(WhatsAppAssistantAgentCapabilitySource.AgentId, 1), WhatsAppAssistantAgentViewPolicy.Agent(Agent(), "es"));
@@ -459,8 +465,8 @@ public sealed class WhatsAppAssistantAgentCapabilitySourceTests
     private static string Reply(string source, Guid? caseId, string kind, string? handoffReason, string reason) =>
         JsonSerializer.Serialize(new { caseSource = source, caseId, kind, handoffReason, reason });
 
-    private static string Draft(Guid caseId, string text, params string[] usedFactIds) =>
-        JsonSerializer.Serialize(new { caseSource = "own", caseId, text, reason = "Pregunta por el horario.", usedFactIds });
+    private static string Draft(Guid? caseId, string text, params string[] usedFactIds) =>
+        JsonSerializer.Serialize(new { caseSource = caseId is null ? "fallback" : "own", caseId, text, reason = "Pregunta por el horario.", usedFactIds });
 
     private static WhatsAppAssistantAgentRow Agent() => new(3, "es",
         new("Asistente", "Soy el asistente del negocio.", "Cercano.", "Responde consultas.", "No da precios.", new("Te paso con una persona del equipo.", null)),

@@ -21,7 +21,7 @@ internal sealed class FormRecipientMaximumService(FormDraftAccessGuard access, I
         var catalogId = request.Source.Catalog!.Value;
         // LD1-A: a question that chooses first by a field has a maximum by value even without filters.
         var matches = request.Source.Match ?? [];
-        var catalog = await catalogs.FindAsync(catalogId, ct);
+        var catalog = await catalogs.FindSourceAsync(catalogId, ct);
         if (catalog is not { IsActive: true, Kind: "Manual" }) return await RejectAsync(FieldErrors.On(FormPublicationErrors.CatalogInvalid, "source.catalog"), ct);
         var fields = FormCatalogFieldPolicy.ReadFields(catalog.FieldsJson);
         if (request.Source.GroupBy is { } groupBy && fields.SingleOrDefault(field => field.Id == groupBy) is not { IsActive: true, Type: "text" or "catalog" })

@@ -17,14 +17,21 @@ internal sealed partial class FormApprovalReader(ApplicationDbContext dbContext,
         .Select(user => new FormApprovalActorRow(user.Id, user.DisplayName, user.IsActive, roleId == null || dbContext.UserRoles.Any(link => link.UserId == userId && link.RoleId == roleId))).SingleOrDefaultAsync(cancellationToken);
     public Task<bool> ExistsValuesSetByAsync(Guid recordId, Guid userId, CancellationToken cancellationToken) =>
         dbContext.Set<BusinessFormTask>().AsNoTracking().Where(task => task.RecordId == recordId).Where(SetValuesBy(userId)).AnyAsync(cancellationToken);
-    // Who corrected a response or passed it from a received document set its values, so they do not approve it, like its author.
+    // Who corrected a response or passed it from a received document set its values, so they do not approve it, like its author. A later
+    // correction does not change that: the versions of a response share its form and its number, and all of them count (AB-66).
     private Expression<Func<BusinessFormTask, bool>> SetValuesBy(Guid userId) => task =>
-        dbContext.Set<BusinessFormRecord>().Any(record => record.Id == task.RecordId && record.CorrectedByUserId == userId)
-        || dbContext.Set<FormReceivedDocument>().Any(document => document.RecordId == task.RecordId && document.ReviewedByUserId == userId);
+        dbContext.Set<BusinessFormRecord>().Any(version => version.CorrectedByUserId == userId && version.DefinitionId == task.DefinitionId
+            && version.Number == dbContext.Set<BusinessFormRecord>().Where(record => record.Id == task.RecordId).Select(record => record.Number).FirstOrDefault())
+        || dbContext.Set<FormReceivedDocument>().Any(document => document.ReviewedByUserId == userId && dbContext.Set<BusinessFormRecord>().Any(version =>
+            version.Id == document.RecordId && version.DefinitionId == task.DefinitionId
+            && version.Number == dbContext.Set<BusinessFormRecord>().Where(record => record.Id == task.RecordId).Select(record => record.Number).FirstOrDefault()));
     // F4 and RC4-A: what the actor may decide: a response whose values they did not set, or one whose approval lets whoever set them decide.
     private Expression<Func<BusinessFormTask, bool>> DecidableBy(Guid actor) => task => task.AuthorMayDecide || task.AuthorUserId != actor
-        && !dbContext.Set<BusinessFormRecord>().Any(record => record.Id == task.RecordId && record.CorrectedByUserId == actor)
-        && !dbContext.Set<FormReceivedDocument>().Any(document => document.RecordId == task.RecordId && document.ReviewedByUserId == actor);
+        && !dbContext.Set<BusinessFormRecord>().Any(version => version.CorrectedByUserId == actor && version.DefinitionId == task.DefinitionId
+            && version.Number == dbContext.Set<BusinessFormRecord>().Where(record => record.Id == task.RecordId).Select(record => record.Number).FirstOrDefault())
+        && !dbContext.Set<FormReceivedDocument>().Any(document => document.ReviewedByUserId == actor && dbContext.Set<BusinessFormRecord>().Any(version =>
+            version.Id == document.RecordId && version.DefinitionId == task.DefinitionId
+            && version.Number == dbContext.Set<BusinessFormRecord>().Where(record => record.Id == task.RecordId).Select(record => record.Number).FirstOrDefault()));
     public async Task<PagedResult<FormApprovalTaskResponse>> ListAsync(Guid actor, ListFormApprovalsRequest request, string culture, CancellationToken cancellationToken)
     {
         var sortable = new Dictionary<string, Expression<Func<ApprovalRow, object?>>>(StringComparer.OrdinalIgnoreCase) { ["requestedAtUtc"] = task => task.RequestedAtUtc };
@@ -82,8 +89,11 @@ internal sealed partial class FormApprovalReader(ApplicationDbContext dbContext,
                                                                                        Reason = task.Reason,
                                                                                        AuthorMayDecide = task.AuthorMayDecide,
                                                                                        ReasonOptional = task.ReasonOptional,
-                                                                                       SetValuesByActor = dbContext.Set<BusinessFormRecord>().Any(value => value.Id == task.RecordId && value.CorrectedByUserId == actor)
-                                                                                           || dbContext.Set<FormReceivedDocument>().Any(document => document.RecordId == task.RecordId && document.ReviewedByUserId == actor)
+                                                                                       SetValuesByActor = dbContext.Set<BusinessFormRecord>().Any(version => version.CorrectedByUserId == actor && version.DefinitionId == task.DefinitionId
+                                                                                           && version.Number == dbContext.Set<BusinessFormRecord>().Where(record => record.Id == task.RecordId).Select(record => record.Number).FirstOrDefault())
+                                                                                           || dbContext.Set<FormReceivedDocument>().Any(document => document.ReviewedByUserId == actor && dbContext.Set<BusinessFormRecord>().Any(version =>
+                                                                                           version.Id == document.RecordId && version.DefinitionId == task.DefinitionId
+                                                                                           && version.Number == dbContext.Set<BusinessFormRecord>().Where(record => record.Id == task.RecordId).Select(record => record.Number).FirstOrDefault()))
                                                                                    };
     private static FormApprovalTaskResponse Map(ApprovalRow row, Guid actor, string culture, FormResponseVersionRow version)
     {

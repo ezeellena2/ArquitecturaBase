@@ -15,7 +15,7 @@ public sealed class WhatsAppUnlinkUserPhoneEndpointTests(ApiFactory factory) : I
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Unlinking_removes_the_number_releases_the_chat_voids_the_links_and_closes_the_sessions()
+    public async Task Unlinking_removes_the_number_releases_the_chat_and_closes_the_sessions()
     {
         // La persona entra de verdad con su correo: le queda el access token y la cookie.
         using var person = factory.CreateClient();
@@ -28,7 +28,6 @@ public sealed class WhatsAppUnlinkUserPhoneEndpointTests(ApiFactory factory) : I
 
         // El bot le manda un enlace al chat y vincula el contacto a la cuenta.
         var bsuid = await WhatsAppTestConversation.ArrangeHistoricalLinkedContactAsync(factory, person, phone, userId);
-        var pendingLink = await TestLoginLinks.AddPendingAsync(factory, userId);
         Assert.Equal(userId, (await WhatsAppTestConversation.ContactAsync(factory, bsuid)).UserId);
 
         using var adminClient = factory.CreateClient();
@@ -46,7 +45,6 @@ public sealed class WhatsAppUnlinkUserPhoneEndpointTests(ApiFactory factory) : I
         Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
 
         // Y el enlace que ya estaba en el chat tampoco sirve.
-        Assert.False(await TestLoginLinks.IsActiveAsync(factory, pendingLink));
     }
 
     [Fact]
@@ -57,7 +55,6 @@ public sealed class WhatsAppUnlinkUserPhoneEndpointTests(ApiFactory factory) : I
         var phone = TestPhones.Unique();
         var withoutPhone = await admin.CreateVerifiedAccountAsync(TestEmails.Unique("sinnumero"), phone);
         var bsuid = await WhatsAppTestConversation.ArrangeHistoricalLinkedContactAsync(factory, client, phone, withoutPhone.Id);
-        var pendingLink = await TestLoginLinks.AddPendingAsync(factory, withoutPhone.Id);
         await factory.InTransactionAsync(async services =>
         {
             await services.GetRequiredService<IUserRepository>().RemovePhoneAsync(withoutPhone.Id, Ct);
@@ -66,7 +63,6 @@ public sealed class WhatsAppUnlinkUserPhoneEndpointTests(ApiFactory factory) : I
         using var response = await admin.UnlinkPhoneAsync(withoutPhone.Id);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.False(await TestLoginLinks.IsActiveAsync(factory, pendingLink));
         Assert.Null((await WhatsAppTestConversation.ContactAsync(factory, bsuid)).UserId);
     }
 

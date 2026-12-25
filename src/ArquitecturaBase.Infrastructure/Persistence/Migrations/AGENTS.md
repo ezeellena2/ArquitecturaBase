@@ -85,6 +85,8 @@ AddApplicationUserListingIndexes (EC-2) agrega los dos índices parciales filtra
 
 AddFormIcons (IW1-B) suma `Icon` (nullable) a carpetas, formularios y catálogos, y pasa el dibujo de cada carpeta (`MenuIcon`) al emoji más parecido, con la tabla bajo lock. Es el primero de dos despliegues: `MenuIcon` queda hasta el siguiente ([pendiente](../../../../docs/plans/verificacion-y-produccion.md)). `Down` sólo quita las tres columnas. Lo prueba FormFolderMenuMigrationTests.
 
+DetachLoginLinks (AB-49) está vacía a propósito: el despliegue siguiente borra `LoginLinks` a mano ([pendiente](../../../../docs/plans/verificacion-y-produccion.md)). DropSystemSettingsEmailLogoUrl (AB-270) borra una columna que ya no está en el modelo.
+
 ## Referencias
 
 - [Comandos y revisión obligatoria](../../../../docs/guides/migracion.md).

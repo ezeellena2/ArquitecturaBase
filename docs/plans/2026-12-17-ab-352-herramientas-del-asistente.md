@@ -434,6 +434,112 @@ WhatsApp e IA tienen unas 3.450 pruebas.
   y con ella M3.
 - **«Cargar datos» es la primera función después del paso 3.** Tiene que entrar como una pieza más y una línea en el orden, sin otra rama
   en el despacho. Si no se puede, el orden no quedó bien.
+- **Cada tipo de pregunta se define una vez** (el titular, 2026-12-24). La app, el formulario de WhatsApp y la carga conversando parten de
+  esa definición; cada uno agrega sólo cómo la muestra o la pide. Hoy cada canal decide aparte qué tipos admite
+  (`FormConversationPolicy.Exclusion` y `WhatsAppFlowCompiler`), y por eso una lista que depende de otra anda en el formulario y no
+  conversando. Hasta terminar el paso 3 no se suma ningún tipo a la carga conversando. Después entran, en este orden, las listas
+  dependientes y el [pase del chat al formulario](formularios/README.md#otros-pendientes). Se comprueba con una prueba: un tipo nuevo sin
+  definir en los tres lugares, o sin su exclusión explicada, falla.
+
+#### Paso 1, las tareas aprobadas (2026-12-23)
+
+**El titular aprobó este reparto el 2026-12-23** y lo coordina el skill `coordinar-un-plan`. Vale sobre el resto del plan si algo no
+coincide. El detalle técnico de CO4-B está en [Casos del asistente](2026-10-21-casos-del-asistente.md#3-co4-b--responder-sin-caso). Se
+crean 0 tablas, 0 tareas de fondo, 0 variables de entorno y 0 pantallas; como código nuevo, un solo archivo
+(`WhatsAppAssistantCannotHelpPolicy`, nombre provisorio) y sus pruebas.
+
+**Dos publicaciones seguidas** (el titular, 2026-12-24), por
+[I4](../features/inteligencia-artificial.md#motor-único-y-propuestas-por-canal--etapa-5). La primera sólo aprende a leer lo nuevo y no
+cambia ninguna respuesta: es el commit donde termina la tarea 1A, y sale sola. La segunda lleva el resto (1B, 2, 3 y 4). Ningún commit
+de la 1B en adelante se sube antes de que la primera esté publicada en todas las instalaciones.
+
+**Con la primera publicación salen los arreglos de otra sesión** (el titular, 2026-12-24): `fd07f4f31` en el back y `5e66bf45` en el front
+(AB-383, AB-384 y AB-406) van juntos, y también los que esa sesión guardó en el front encima de la tarea 4: `12839430` (AB-386, que
+necesita salir con su mitad del back, `341375151`), `13fa82f6` (AB-406) y `638663f2` (AB-383 y AB-408).
+
+**La tarea 4 pasa al final de la fila del front** (el titular, 2026-12-24), sin cambiarla. Se hace una sola vez, justo antes de subir la
+primera publicación y con los dos repos sin cambios sueltos, porque esa sesión puede guardar más. Del front se sube todo menos la tarea 4,
+que espera a la segunda. Al traer los commits de GitHub y al reordenar cambian los hashes locales: guiarse por el título de cada commit.
+**Hecho el 2026-12-24:** los dos repos tienen lo de GitHub y la tarea 4 es el último commit del front, `a7793eb2`. Se sube el front hasta el
+anterior, `3f825708`, y el back entero, con el «sí» del titular a la lista.
+
+**Dos tareas a la vez** (el titular, 2026-12-24): una en el back y otra en el front, con las reglas del skill. La 4 ya tiene su tablero
+elegido y puede empezar aunque el back siga con otra. Sus commits tampoco se suben antes de la primera publicación.
+
+- [x] **1A. Leer lo nuevo** (back, **riesgo**, primera publicación).
+  - Cuando un mensaje llega a esta versión, entonces se ofrecen las mismas capacidades, con las mismas instrucciones, y se contesta igual
+    que en `694d0c6a0`.
+  - Cuando un turno trae `whatsapp.reply@2`, entonces se lee y se cierra entero: el «no sé», el saludo y el pedido de una persona.
+  - Cuando un turno trae un redactado sin caso, entonces se lee y se manda, sin derivar.
+  - **Avance (partida `694d0c6a0`):** programada hasta `7e13feb39` y revisada. No cambia ninguna respuesta de hoy. Va la primera vuelta
+    de arreglo, con partida `f835df576`, hecha en `96719f7f9` y `d57b7767d`:
+    1. La descripción de `whatsapp.draft-reply@2` tiene que dejar nombrar en qué puede ayudar, decir que el negocio no cargó un dato en
+       vez de repreguntarlo, y contestar corto un «gracias».
+    2. Se registra también `whatsapp.agent@2`, sin ofrecerla: las instrucciones nuevas para la IA se empiezan a usar en la segunda
+       publicación, y `agent@1` no cambia. Sin ella, mientras conviven las dos, un turno nuevo puede quedar sin respuesta.
+    3. Un pedido de una persona junto con un saludo o un «no sé» deriva por el pedido.
+    4. Las pruebas que faltan: dos pedidos de una persona en una respuesta, y un redactado sin caso por el motor con PostgreSQL.
+  - En las versiones nuevas, un tema bloqueado con Derivar apagado contesta el «no sé» con lo que puede hacer, sin tratar el tema. Con
+    Derivar permitido sigue derivando. `PersonalReads` prestado por una propiedad queda para el paso 3, por el tope de 8 dependencias.
+  - **La revisión del arreglo no encontró errores.** Tuvo una segunda vuelta corta, con partida `36b9d31d8`,
+    en `17c638583` y `691077d66`:
+    1. `whatsapp.agent@2` tiene que decir que el pedido de una persona va solo, como ya dice `reply@2`.
+    2. Una prueba con dos pedidos de una persona y un texto exacto, con Derivar apagado: sale un solo aviso, y el texto exacto.
+  - **Terminada el 2026-12-24:** el revisor no encontró errores en la segunda vuelta. Falta la corrida completa de GitHub.
+  - **Para el cierre:** `docs/features/inteligencia-artificial.md` todavía dice que `WhatsAppAssistantReplyPolicy` compara la versión exacta,
+    y a `docs/features/whatsapp.md` le falta nombrar `whatsapp.agent@2` entre lo que se lee y no se ofrece.
+- [ ] **1B. Contestar sin caso** (back, **riesgo**: manda mensajes reales).
+  - Cuando el mensaje no encaja en ningún caso, entonces contesta con la información del negocio o dice que no sabe y qué sabe hacer.
+  - Cuando la IA no puede redactar, entonces sale el texto fijo con la misma lista. Vale también si Límites apagó «Responder con la
+    información del negocio».
+  - Cuando es un saludo sin caso, entonces saluda y cuenta en qué puede ayudar (el titular, 2026-12-24).
+  - Cuando es un «gracias» sin caso, entonces contesta corto, sin ofrecer nada y nunca con «no sé»; si la IA no puede redactar, queda
+    sin respuesta, como hoy (el titular, 2026-12-24).
+  - Cuando una respuesta no pasa los controles, entonces pide más detalle y no deriva. Ese pedido cuenta contra el tope del día, también
+    con un formulario mezclado.
+  - Cuando una consulta de datos no se puede entregar, entonces deriva, como antes.
+  - Cuando una respuesta trae dos «no sé», entonces sale un solo mensaje.
+  - Cuando encaja un caso «No responder», entonces sigue en silencio.
+  - Cuando el pedido de una persona llega junto con otra acción que no pasa los controles, entonces vale el pedido: deriva, o avisa que
+    no puede si Derivar está apagado (lo marcó la revisión de la 1A).
+  - Cuando un caso encajó y sale un texto fijo en su lugar, como pedir más detalle, entonces Probar y el chat no dicen «Ninguno encajó».
+    Hoy `WhatsAppAssistantReplyPolicy.Recovery` guarda esos textos siempre como sin caso (lo encontró la tarea 4).
+  - **Por confirmar con el titular:** con Derivar apagado, «¿A qué hora abren? Y pasame con una persona» recibe sólo el aviso de que no
+    puede, y se pierde el horario. El revisor recomienda contestar las dos cosas. El servidor ya sabe hacerlo: cambian los textos de
+    `agent@2` y `reply@2`, y sus huellas. Con un formulario mezclado sigue yendo sólo el pedido.
+  - **Por comprobar:** una pregunta junto con un tema bloqueado, o con un caso que deriva, hoy deriva porque la mezcla se rechaza. Con la
+    1B pediría más detalle, sin el dato ni la derivación. `agent@2` no dice que esas derivaciones van solas; `reply@2`, sí.
+  - `docs/deploy/produccion-por-cliente.md` y `docs/sitio/despliegue/asistente-whatsapp.mdx` cuentan el recorrido nuevo.
+  - **Avance:** hay una primera versión en `83b8114bf`, `f9c0bc0a8` y `cf9e79317` (partida `694d0c6a0`), ya revisada. La 1A la saca de
+    `main` con commits que la revierten, y la 1B la recupera con lo de arriba corregido.
+- [ ] **2. Derivar sólo si lo piden** (back, **riesgo**).
+  - Cuando falta un dato, entonces lo dice y no deriva: se va el motivo `unknown`.
+  - Cuando piden una persona, entonces deriva aunque no haya un caso para eso, si Límites lo permite.
+  - Cuando Derivar está apagado y piden una persona, entonces avisa que no puede y sigue atendiendo.
+- [ ] **3. Casos de calificación** (back, `harnesses/assistant-qualification`).
+  - Cuando corre `--self-test`, entonces los cuatro `agent-unknown-*` y los dos `agent-off-topic-*` esperan una respuesta.
+  - Cuando corre `--self-test`, entonces también están una pregunta del negocio sin caso y el pedido de una persona sin caso.
+- [x] **4. Textos de la pantalla Asistente** (front). Para el «no sé» en Probar, el titular eligió NS1-A (2026-12-24), en la página
+  «Probar» del lienzo [Asistente · ordenar los casos](https://claude.ai/artifact/2fc81XvqQ9sw6eYxhsvyNu).
+  - Cuando una acción sale sin un caso (`caseSource: "Fallback"`), entonces el renglón «Caso» de Probar dice «Ninguno encajó», en vez de
+    esconderse, y si es una respuesta el rótulo dice «Responder». Una derivación sin caso sigue sin ese renglón: ya dice su motivo.
+  - Cuando esa respuesta se mira en el chat, en «Por qué respondió esto» o en la sugerencia al operador, entonces se lee igual.
+  - Cuando se abre la ayuda de Casos y la de Límites, entonces ya no dicen «no responde» ni «si no sabe, deriva».
+  - Cuando el motivo es el pedido de una persona, entonces se lee «Pidió hablar con una persona»; `unknown` se conserva para el historial.
+  - **Terminada el 2026-12-24** en `852b89ff` (front, partida `5e66bf45`), sin subir: pasa al final de la fila y espera
+    a la segunda publicación.
+  - **Para el cierre:** `docs/features/whatsapp-componentes.md` del front todavía dice que sin caso no hay respuesta ni renglón «Caso».
+
+**Lo que decidió el titular.** Estas derivaciones automáticas quedan como están: los topes del día, un botón que cambió, un documento de
+alguien sin permiso, una carga trabada y un pedido a Soporte mezclado con otra cosa. Los casos y los temas de Límites configurados para
+derivar tampoco cambian, ni las consultas de datos, ni una instalación sin agente guardado.
+
+**Para después, un error anterior a este cambio:** con «Responder con la información del negocio» apagado en Límites, el contexto igual
+ofrece la consulta de datos (`WhatsAppAssistantAccessPolicy.CaptureAsync`), la IA acepta la pregunta y la entrega siempre se rechaza.
+No se arregla en este paso.
+
+**Afuera:** CO1-E, CO2-C y los circuitos (paso 5). La calificación real tiene costo y se pide aparte, antes de subir. Codex no revisa:
+no se propuso en este plan.
 
 #### Dónde queda cada cosa
 

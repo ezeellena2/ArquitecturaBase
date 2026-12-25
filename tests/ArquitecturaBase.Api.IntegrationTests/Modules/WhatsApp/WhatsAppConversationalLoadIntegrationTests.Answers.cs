@@ -494,6 +494,7 @@ public sealed partial class WhatsAppConversationalLoadIntegrationTests
                 : null);
         public Task<StructuredFormPreparationResponse> PrepareAsync(Guid recipientUserId, string recipientCulture, Guid definitionId, Guid versionId, bool forSending, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task LockSelectionAsync(Guid definitionId, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<IReadOnlyList<StructuredAssistantFormRow>> ListOfferableFormsAsync(Guid recipientUserId, string recipientCulture, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<StructuredAssistantFormRow>>([]);
         public Task<IReadOnlyList<StructuredAssistantFormRow>> ListAssistantFormsAsync(string culture, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<StructuredAssistantFormRow>>([]);
         public Task<ArquitecturaBase.Domain.Results.Result<StructuredFormSuggestionsResponse>> ListSuggestionsAsync(Guid recipientUserId, string recipientCulture, Guid sourceRecordId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<ArquitecturaBase.Domain.Results.Result<StructuredFormSuggestionPreparationResponse>> PrepareSuggestionAsync(StructuredFormSuggestionPreparationRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();

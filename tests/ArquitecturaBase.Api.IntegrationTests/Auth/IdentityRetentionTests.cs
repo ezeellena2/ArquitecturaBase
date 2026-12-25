@@ -34,27 +34,21 @@ public sealed class IdentityRetentionTests(ApiFactory factory)
     private DateTime Now => factory.Clock.GetUtcNow().UtcDateTime;
 
     [Fact]
-    public async Task Codes_and_links_go_after_thirty_days_and_younger_ones_stay()
+    public async Task Codes_go_after_thirty_days_and_younger_ones_stay()
     {
-        var userId = Guid.CreateVersion7();
         var old = Code(Now.AddDays(-31), requestedFromAddress: "203.0.113.7");
         var young = Code(Now.AddDays(-29), requestedFromAddress: "203.0.113.7");
-        var oldLink = LoginLink.Issue(userId, Guid.NewGuid().ToString("N"), Now.AddDays(-31));
-        var youngLink = LoginLink.Issue(userId, Guid.NewGuid().ToString("N"), Now.AddDays(-29));
         await factory.ExecuteDbContextAsync(db =>
         {
             db.LoginCodes.AddRange(old, young);
-            db.LoginLinks.AddRange(oldLink, youngLink);
             return db.SaveChangesAsync(Ct);
         });
 
         await RunAsync();
 
-        var (codes, links) = await factory.ExecuteDbContextAsync(async db => (
-            await db.LoginCodes.AsNoTracking().Where(code => code.Id == old.Id || code.Id == young.Id).Select(code => code.Id).ToListAsync(Ct),
-            await db.LoginLinks.AsNoTracking().Where(link => link.UserId == userId).Select(link => link.Id).ToListAsync(Ct)));
+        var codes = await factory.ExecuteDbContextAsync(db =>
+            db.LoginCodes.AsNoTracking().Where(code => code.Id == old.Id || code.Id == young.Id).Select(code => code.Id).ToListAsync(Ct));
         Assert.Equal([young.Id], codes);
-        Assert.Equal([youngLink.Id], links);
     }
 
     // RC1-A: the periods are the ones saved in Configuración general › «Privacidad y retención», read on every run.

@@ -127,8 +127,6 @@ internal sealed class InMemoryLoginAuditRepository : ILoginAuditRepository
 
 internal sealed class InMemoryLoginLinkRepository : ILoginLinkRepository
 {
-    public List<LoginLink> Links { get; } = [];
-
     public List<Guid> LockedAccounts { get; } = [];
 
     /// <summary>
@@ -160,17 +158,6 @@ internal sealed class InMemoryLoginLinkRepository : ILoginLinkRepository
         LockedAccounts.Add(userId);
         Events?.Add("login-link:" + userId);
     }
-
-    public Task<IReadOnlyList<LoginLink>> ListActiveAsync(Guid userId, DateTime nowUtc, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<LoginLink>>(Links.Where(link => link.UserId == userId && link.IsActive(nowUtc)).ToList());
-
-    public Task<IReadOnlyList<LoginLink>> ListPendingAsync(Guid userId, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<LoginLink>>(Links
-            .Where(link => link.UserId == userId && link.ConsumedAtUtc is null && link.InvalidatedAtUtc is null)
-            .ToList());
-
-    /// <summary>Agrega un enlace pendiente, como los que dejó el bot antes de retirarse.</summary>
-    public void Add(LoginLink loginLink) => Links.Add(loginLink);
 }
 
 internal sealed record FakePublicOrigin(Uri? Value) : IPublicOrigin;

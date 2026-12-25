@@ -48,7 +48,7 @@ internal sealed class UserAccessService(
     {
         if (!isActive)
         {
-            // Pone en fila la revocación con la emisión y el canje de enlaces de la cuenta.
+            // Pone en fila la revocación con los demás cambios de acceso y de número de la cuenta.
             await accessRevoker.LockAsync(userId, cancellationToken);
         }
 
@@ -71,7 +71,7 @@ internal sealed class UserAccessService(
 
         await repository.SetActiveAsync(userId, isActive, cancellationToken);
 
-        // IsActive no invalida por sí solo el access token, el refresh token, la cookie ni los enlaces pendientes.
+        // IsActive no invalida por sí solo el access token, el refresh token ni la cookie.
         if (!isActive)
         {
             await accessRevoker.RevokeAsync(userId, cancellationToken);
@@ -83,7 +83,7 @@ internal sealed class UserAccessService(
 
     private async Task<Result> DeleteCoreAsync(Guid userId, CancellationToken cancellationToken)
     {
-        // Pone en fila la revocación con la emisión y el canje de enlaces de la cuenta.
+        // Pone en fila la revocación con los demás cambios de acceso y de número de la cuenta.
         await accessRevoker.LockAsync(userId, cancellationToken);
         await repository.LockAsync(userId, cancellationToken);
 
@@ -120,7 +120,6 @@ internal sealed class UserAccessService(
         if (user.PhoneNumber is null)
         {
             await phoneLinker.ReleasePhoneAsync(userId, cancellationToken);
-            await phoneLinker.VoidPendingLinksAsync(userId, cancellationToken);
             return Result.Success();
         }
 
@@ -132,11 +131,7 @@ internal sealed class UserAccessService(
 
         await phoneLinker.RemovePhoneAsync(userId, cancellationToken);
         await phoneLinker.ReleasePhoneAsync(userId, cancellationToken);
-        if (guard.IsCurrentUser(userId))
-        {
-            await phoneLinker.VoidPendingLinksAsync(userId, cancellationToken);
-        }
-        else
+        if (!guard.IsCurrentUser(userId))
         {
             await accessRevoker.RevokeAsync(userId, cancellationToken);
         }

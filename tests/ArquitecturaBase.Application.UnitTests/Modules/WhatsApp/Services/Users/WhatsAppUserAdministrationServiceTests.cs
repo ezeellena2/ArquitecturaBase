@@ -1,5 +1,4 @@
 using ArquitecturaBase.Application.Models.Users;
-using ArquitecturaBase.Domain.Authentication;
 using ArquitecturaBase.Domain.Authorization;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Users;
@@ -50,13 +49,11 @@ public sealed class WhatsAppUserAdministrationServiceTests
     }
 
     [Fact]
-    public async Task Update_replacing_phone_invalidates_pending_link_after_unlinking_contact()
+    public async Task Update_replacing_phone_unlinks_the_contact()
     {
         var host = new WhatsAppUserServiceTestHost();
         var user = host.Accounts.AddUser("ana@example.com", phoneNumber: "+5493515550101");
         host.Accounts.SetRoles(user.Id, SystemRoles.User);
-        var link = LoginLink.Issue(user.Id, "hash", TimeProvider.System.GetUtcNow().UtcDateTime);
-        host.Links.Links.Add(link);
         var contact = WhatsAppContact.Create("5493515550101", "AR.ana", "Ana", TimeProvider.System.GetUtcNow().UtcDateTime);
         contact.LinkUser(user.Id);
         host.Contacts.Contacts.Add(contact);
@@ -68,7 +65,6 @@ public sealed class WhatsAppUserAdministrationServiceTests
         Assert.Equal("+5493515550202", Assert.Single(host.Accounts.Users).PhoneNumber);
         Assert.False(Assert.Single(host.Accounts.Users).PhoneNumberConfirmed);
         Assert.Null(contact.UserId);
-        Assert.NotNull(link.InvalidatedAtUtc);
         Assert.Equal(1, host.UnitOfWork.Commits);
         Assert.True(host.MessagesLog.Events.IndexOf("number-change:" + user.Id) <
             host.MessagesLog.Events.IndexOf("read:GetByUserIdAsync"));

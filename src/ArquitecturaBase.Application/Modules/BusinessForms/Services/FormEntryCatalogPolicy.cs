@@ -43,7 +43,7 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
         var catalogId = questionSource.Catalog!.Value;
         var source = await options.ResolveAsync(recipient, question, personData, ct);
         var groupBy = questionSource.GroupBy is null ? null
-            : DescribeGroup(GroupField(questionSource.GroupBy, await FindSourceAsync(catalogId, ct)), culture);
+            : DescribeGroup(GroupField(questionSource.GroupBy, await catalogs.FindSourceAsync(catalogId, ct)), culture);
         return (await DescribeResolvedAsync(recipient, question, source, groupBy, culture, ct), source.PersonData);
     }
 
@@ -164,7 +164,7 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
     private async Task<Func<Guid, FormEntryGroupResponse?>?> GroupValuesAsync(CanonicalFormField question, IReadOnlyCollection<Guid> optionIds,
         string culture, CancellationToken ct)
     {
-        var catalog = await FindSourceAsync(question.Source!.Catalog!.Value, ct);
+        var catalog = await catalogs.FindSourceAsync(question.Source!.Catalog!.Value, ct);
         var field = GroupField(question.Source.GroupBy, catalog);
         if (field is null) return null;
         var key = field.Id.ToString("D");
@@ -180,9 +180,6 @@ internal sealed class FormEntryCatalogPolicy(FormCatalogOptionsPolicy options, I
         return itemId => items.TryGetValue(itemId, out var value)
             ? FormCatalogGroupPolicy.Present(field, [new FormEntryGroupRow(value, 1)], sourceItems, culture).Single() : null;
     }
-
-    private async Task<FormCatalogSourceRow?> FindSourceAsync(Guid catalogId, CancellationToken ct) =>
-        await catalogs.FindAsync(catalogId, ct) is { } catalog ? FormCatalogSourceRow.From(catalog) : null;
 
     /// <summary>The offer of each answered catalog question with only the chosen options, still active and within the filters.</summary>
     public async Task<Result<IReadOnlyList<StructuredFormCatalogOffer>>> OffersAsync(Guid recipient, FormVersionSchema schema,

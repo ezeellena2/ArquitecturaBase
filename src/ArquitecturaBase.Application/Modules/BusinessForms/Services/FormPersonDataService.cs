@@ -52,7 +52,7 @@ internal sealed partial class FormPersonDataService(IFormPersonDataRepository re
         var attribute = (await reader.ListAttributesAsync(cancellationToken)).SingleOrDefault(row => row.Id == id);
         if (attribute is null) return FormPersonDataErrors.AttributeNotFound;
         if (!attribute.IsActive || attribute.Type != "Catalog" || attribute.SourceCatalogId is not { } sourceId) return FormPersonDataErrors.SourceUnavailable;
-        var source = await catalogReader.FindAsync(sourceId, cancellationToken);
+        var source = await catalogReader.FindSourceAsync(sourceId, cancellationToken);
         if (source is null || !source.IsActive || source.Kind != "Manual") return FormPersonDataErrors.SourceUnavailable;
         var options = await reader.ListOptionsAsync(sourceId, request with { DisplayCulture = Culture() }, cancellationToken);
         var final = await access.CheckAttributesAsync(false, cancellationToken);

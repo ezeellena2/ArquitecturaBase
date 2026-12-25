@@ -261,8 +261,7 @@ public sealed class PhoneNumberLinkerTests
         _accounts,
         new DestinationCodeVerifier(_codes, new FakeLoginCodeHasher(), _clock),
         participants,
-        _links,
-        _clock);
+        _links);
 
     private LoginCode AddVerificationCode(Guid userId)
     {

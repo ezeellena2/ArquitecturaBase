@@ -35,7 +35,7 @@ internal sealed class FormPublicationGuard(FormPublicationAccessGuard accessGuar
     {
         if (definition.Draft.DocumentReading is not { Enabled: true } reading) return [];
         var issues = new List<FormPublicationIssueResponse>();
-        var catalogs = new Dictionary<Guid, FormCatalogStoredRow?>();
+        var catalogs = new Dictionary<Guid, FormCatalogSourceRow?>();
         for (var index = 0; index < reading.Lookups.Count; index++)
         {
             var lookup = reading.Lookups[index];
@@ -43,7 +43,7 @@ internal sealed class FormPublicationGuard(FormPublicationAccessGuard accessGuar
             var question = definition.Draft.Fields.FirstOrDefault(field => field.FieldId == lookup.QuestionId);
             var source = definition.Draft.Fields.FirstOrDefault(field => field.FieldId == lookup.SourceQuestionId);
             if (question?.Source?.Catalog is not { } catalogId || source is null) continue;
-            if (!catalogs.TryGetValue(catalogId, out var catalog)) catalogs[catalogId] = catalog = await catalogReader.FindAsync(catalogId, ct);
+            if (!catalogs.TryGetValue(catalogId, out var catalog)) catalogs[catalogId] = catalog = await catalogReader.FindSourceAsync(catalogId, ct);
             var field = FormCatalogFieldPolicy.ReadFields(catalog?.FieldsJson).SingleOrDefault(value => value.Id == fieldId);
             if (field is { IsActive: true } && Comparable(field.Type, source.Type)) continue;
             issues.Add(new(null, question.FieldId, null, $"draft.documentReading.lookups[{index}].field", FormPublicationErrors.DocumentLookupInvalid.Code,
@@ -63,7 +63,7 @@ internal sealed class FormPublicationGuard(FormPublicationAccessGuard accessGuar
     private async Task<FormCatalogPublicationAssessment> AssessCatalogsAsync(IReadOnlyList<CanonicalFormField> questions, bool includeWarnings, IReadOnlyList<string>? cultures,
         bool forChannels, CancellationToken ct)
     {
-        var catalogs = new Dictionary<Guid, FormCatalogStoredRow?>();
+        var catalogs = new Dictionary<Guid, FormCatalogSourceRow?>();
         var counts = new Dictionary<Guid, int>();
         var presentationChecks = new Dictionary<(Guid Catalog, string Presentation), FormCatalogDetailSummaryRow>();
         var activeChoices = new Dictionary<(Guid CatalogId, Guid ItemId), bool>();
@@ -82,7 +82,7 @@ internal sealed class FormPublicationGuard(FormPublicationAccessGuard accessGuar
                 path + suffix, error.Code, ErrorMessages.Get(error.Code), limit, issueCulture));
             if (!catalogs.TryGetValue(catalogId, out var catalog))
             {
-                catalog = await catalogReader.FindAsync(catalogId, ct);
+                catalog = await catalogReader.FindSourceAsync(catalogId, ct);
                 catalogs.Add(catalogId, catalog);
             }
             if (catalog is not { IsActive: true, Kind: "Manual" or "Filters" or FormCatalogKindPolicy.External })
@@ -191,7 +191,7 @@ internal sealed class FormPublicationGuard(FormPublicationAccessGuard accessGuar
         {
             if (questions[index].Calculation is not { Operation: FormCalculation.Percent } calculation) continue;
             if (questions.FirstOrDefault(field => field.FieldId == calculation.Operands[1]) is not { Source.Catalog: { } rateCatalog }) continue;
-            if (!catalogs.TryGetValue(rateCatalog, out var rate)) { rate = await catalogReader.FindAsync(rateCatalog, ct); catalogs.Add(rateCatalog, rate); }
+            if (!catalogs.TryGetValue(rateCatalog, out var rate)) { rate = await catalogReader.FindSourceAsync(rateCatalog, ct); catalogs.Add(rateCatalog, rate); }
             if (rate?.ValueType is not ("Integer" or "Decimal"))
                 issues.Add(new(null, questions[index].FieldId, null, $"draft.fields[{index}].calculation", FormPublicationErrors.CalculationInvalid.Code,
                     ErrorMessages.Get(FormPublicationErrors.CalculationInvalid.Code), null, null));

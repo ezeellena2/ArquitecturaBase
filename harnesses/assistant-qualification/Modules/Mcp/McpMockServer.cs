@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace McpQualification;
 
-public enum McpFixtureMode { Normal, ChangedSchema, InjectedText, Redirect, Oversize }
+public enum McpFixtureMode { Normal, ChangedSchema, InjectedText, Redirect, Oversize, NoTools }
 
 /// <summary>Local JSON-RPC server double. All tools concern a fictional report.</summary>
 public sealed class McpMockServer : HttpMessageHandler
@@ -86,6 +86,11 @@ public sealed class McpMockServer : HttpMessageHandler
         if (Mode == McpFixtureMode.Oversize)
         {
             return JsonRpc(rpc, new { tools = Array.Empty<object>(), padding = new string('x', 256 * 1024) });
+        }
+
+        if (Mode == McpFixtureMode.NoTools)
+        {
+            return JsonRpc(rpc, new { tools = Array.Empty<object>() });
         }
 
         using var schema = JsonDocument.Parse(Mode == McpFixtureMode.ChangedSchema ? ChangedSchema : ReportSchema);

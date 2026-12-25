@@ -25,7 +25,7 @@ internal sealed class FormIssuedCatalogItemRecorder(IFormLibraryReader library, 
         var code = item.Code.Trim();
         if (string.IsNullOrEmpty(code) || code.Length > MaxCodeLength || string.IsNullOrWhiteSpace(item.Text)) return;
         if ((await library.ListCatalogsByKeyAsync([item.CatalogKey], cancellationToken)).GetValueOrDefault(item.CatalogKey) is not { } found
-            || await reader.FindAsync(found.Id, cancellationToken) is not { Kind: "Manual" } row) return;
+            || await reader.FindSourceAsync(found.Id, cancellationToken) is not { Kind: "Manual" } row) return;
         // The fields read before the locks say which sources to lock, in order; one that changed its sources since then is left alone.
         var locked = Sources(row.FieldsJson);
         foreach (var catalogId in locked.Append(row.Id).Distinct().Order()) await repository.LockAsync(catalogId, cancellationToken);

@@ -43,6 +43,28 @@ public sealed class CatalogFullLoadBoundaryTests
         Assert.All(paths, path => Assert.Contains((path.Owner, path.Method), allowedPaths));
     }
 
+    // AB-429: FindAsync counts every option and use of the catalog. A check of a question or a source reads FindSourceAsync.
+    [Fact]
+    public void Only_what_shows_or_changes_a_catalog_counts_its_options_and_uses()
+    {
+        var reader = typeof(IFormCatalogReader);
+        var allowedOwners = new HashSet<string>(StringComparer.Ordinal)
+        {
+            Services + "FormCatalogService",
+            Services + "FormCatalogExportService",
+            Services + "FormCatalogImportService",
+            Services + "FormCatalogProposalService",
+            // It looks its provider up by the catalog key, on a click.
+            Services + "FormCatalogLookupService",
+        };
+
+        var owners = CallSites.Calls(reader.Assembly)
+            .Where(call => call.DeclaringType == reader.FullName && call.Method == nameof(IFormCatalogReader.FindAsync))
+            .Select(call => call.Owner).ToHashSet(StringComparer.Ordinal);
+
+        Assert.Equal(allowedOwners.Order(StringComparer.Ordinal), owners.Order(StringComparer.Ordinal));
+    }
+
     // EC-7: the repository loads every option, tracked, only for work over the whole catalog.
     [Fact]
     public void Every_option_of_a_catalog_is_tracked_only_for_work_over_the_whole_catalog()

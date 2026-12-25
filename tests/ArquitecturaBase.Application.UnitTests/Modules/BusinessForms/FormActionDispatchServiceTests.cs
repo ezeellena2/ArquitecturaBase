@@ -175,6 +175,30 @@ public sealed class FormActionDispatchServiceTests
         Assert.Single(fixture.Runs.Tasks);
     }
 
+    // AB-66: whoever corrected an earlier version, or passed it from a document, set its values as much as who corrected it last.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Requesting_approval_leaves_out_whoever_set_the_values_of_an_earlier_version(bool document)
+    {
+        var fixture = new FormActionFixture();
+        var rule = new FormRule(Guid.NewGuid(), "Received", [], [FormActionFixture.Action("RequestApproval") with { RoleId = fixture.Rules.RoleId }]);
+        var (original, snapshot) = fixture.Capture([rule]);
+        var earlier = Guid.NewGuid();
+        var last = Guid.NewGuid();
+        if (document) fixture.Runs.DocumentReviewers.Add(earlier);
+        var first = original.Correct(original.VersionId, Guid.NewGuid(), original.ValuesJson, original.RuleSetId, null, document ? last : earlier, "Reason").Value;
+        var current = first.Correct(original.VersionId, Guid.NewGuid(), original.ValuesJson, original.RuleSetId, null, last, "Reason").Value;
+        fixture.Runs.Records.AddRange([first, current]);
+        await fixture.Recorder.RecordAsync(current, snapshot, "Received", CancellationToken.None);
+        fixture.Recipients.People.Clear();
+        foreach (var member in new[] { original.ActorUserId, earlier, last }) fixture.Recipients.People[member] = new(member, "es", "Member");
+        var run = Assert.Single(fixture.Runs.Runs);
+        Assert.Null((await Dispatch(fixture).ReserveAsync(run.Id, CancellationToken.None)).Value);
+        Assert.Equal((FormActionRunState.Failed, FormRuleErrors.RoleWithoutMembers.Code, true), (run.State, run.FailureCode, run.CanRetry));
+        Assert.Empty(fixture.Runs.Tasks);
+    }
+
     // RC4-A: with «Puede decidir quien cargó», whoever loaded the response can decide it, so it counts; the task carries both choices.
     [Fact]
     public async Task Requesting_approval_that_lets_its_author_decide_opens_the_task_when_the_only_member_loaded_the_response()
