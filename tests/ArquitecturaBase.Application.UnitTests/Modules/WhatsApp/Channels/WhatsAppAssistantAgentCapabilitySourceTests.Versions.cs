@@ -2,6 +2,8 @@ using System.Text.Json;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Channels;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
+using ArquitecturaBase.Application.Modules.WhatsApp.Services;
+using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Channels;
@@ -90,7 +92,7 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
         // Everything it does not know is one message, which lists once what it can help with.
         foreach (var text in new[] { agent, reply, draft })
         {
-            Assert.Contains("Everything that you do not know about, blocked topics included, goes in one single answer for the whole message: one draft, "
+            Assert.Contains("Everything that you do not know about, blocked topics included when handoff is not in allowedActions, goes in one single answer for the whole message: one draft, "
                 + "or one cannotHelp when you cannot draft, never both", text, StringComparison.Ordinal);
             // «No responder» gives way only to what it can do; the drafted «no sé», greeting or thanks depend on this text alone.
             Assert.Contains("a support request, a person, or a blocked topic when handoff is in allowedActions), do only that, as if it had come alone, without a noReply", text,
@@ -104,8 +106,8 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
         foreach (var text in new[] { agent, reply })
         {
             Assert.Contains("a person who asks to talk to one, a blocked topic or a case that hands off: propose only that handoff, whatever else it asks", text, StringComparison.Ordinal);
-            Assert.Contains("the handoff with reason requested only tells the person that it cannot be done, so it is one more of those actions", text, StringComparison.Ordinal);
-            Assert.Contains("asking to talk to a person together with a form: propose only the handoff with reason requested", text, StringComparison.Ordinal);
+            Assert.Contains("the handoff with reason requested only tells the person that it cannot be done, so it is one more of those replies", text, StringComparison.Ordinal);
+            Assert.Contains("asking to talk to a person together with one of the actions that go alone below: propose only the handoff with reason requested", text, StringComparison.Ordinal);
         }
 
         Assert.Contains("leave that to the reply handoff with reason requested", draft, StringComparison.Ordinal);
@@ -117,6 +119,55 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
             Assert.Contains("only gives thanks or asks for nothing", text, StringComparison.Ordinal);
             Assert.DoesNotContain("unknown", text, StringComparison.Ordinal);
         });
+    }
+
+    // The server takes together only replies and drafts (WhatsAppAssistantReplyPolicy.IsAgent), and the engine takes the business query only
+    // alone: everything else a conversation offers has to be named as an action that goes alone. A new capability fails here until it is.
+    [Fact]
+    public async Task Every_capability_that_the_server_does_not_take_with_another_is_named_as_one_that_goes_alone()
+    {
+        const string alone = "a form, a question about which form, loading the file of the conversation (a document or a spreadsheet), "
+            + "building or importing a form or a catalog, saying why none is built yet, and recording a form that is missing";
+        var named = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["forms.propose-registration"] = alone, ["forms.clarify-registration"] = alone,
+            ["forms.documents.propose-entry"] = alone, ["forms.documents.propose-rows"] = alone,
+            ["forms.authoring.propose-form"] = alone, ["forms.authoring.propose-catalog"] = alone, ["forms.authoring.propose-import"] = alone,
+            ["forms.catalog-filters.propose"] = alone, ["forms.authoring.decline"] = alone, ["forms.missing-request.propose"] = alone,
+            ["whatsapp.decline-form"] = "Recording that the person declined a form offer goes alone too: a greeting or a thanks next to it gets no action, and when the message asks for anything else, leave it out",
+            [FakeSupportRequestChannel.Capability.Id] = "propose only the support request, whatever else it asks",
+            [AssistantReadProposal.Reference.Id] = "a data question goes alone",
+        };
+        string[] reads = ["whatsapp.agent-knowledge", "forms.catalog-filters.metadata", "forms.authoring.forms", "forms.authoring.catalogs", "forms.documents.candidates"];
+
+        var offered = await OfferedAsync();
+
+        Assert.Equal([DraftCapability, ReplyCapability], offered.Except(reads).Except(named.Keys).Order(StringComparer.Ordinal));
+        Assert.Empty(named.Keys.Concat(reads).Except(offered));
+        string agent = Definition(AgentCapability, 2).Description, reply = Definition(ReplyCapability, 2).Description, draft = Definition(DraftCapability, 2).Description;
+        foreach (var text in new[] { agent, reply })
+        {
+            Assert.All(named.Values, phrase => Assert.Contains(phrase, text, StringComparison.Ordinal));
+            Assert.Contains("Only replies and drafts go together", text, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("never with " + alone.Replace(", and recording", ", or recording", StringComparison.Ordinal), draft, StringComparison.Ordinal);
+    }
+
+    // What the conversation of a person who can use everything offers, with a text, a document and a spreadsheet.
+    private static async Task<HashSet<string>> OfferedAsync()
+    {
+        var host = new WhatsAppAssistantContextFixture();
+        host.Contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);
+        host.Agents.Agent = Agent() with { SupportCaseActive = true };
+        host.Support.Installed = true;
+        host.Support.Requesters.Add(host.Subject.Id);
+        host.Sources.Add(new FakePersonalReadSource());
+        host.Permissions.Permissions[host.Subject.Id] = ["reports.read"];
+        var text = (await host.Policy.CaptureAsync(host.Contact, null, Ct)).Value.Context;
+        var spreadsheet = (await host.Policy.CaptureAsync(host.Contact, null, Ct, spreadsheet: true)).Value.Context;
+        return [.. new[] { text, WhatsAppAssistantAccessPolicy.WithDocument(text), WhatsAppAssistantAccessPolicy.WithSpreadsheet(spreadsheet) }
+            .SelectMany(context => context.AllowedCapabilities).Select(capability => capability.Id)];
     }
 
     // Its fixed texts depend on the person, so the proposal carries none: the channel writes them when it answers.

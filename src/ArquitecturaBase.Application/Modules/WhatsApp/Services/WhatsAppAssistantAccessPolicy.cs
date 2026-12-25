@@ -75,7 +75,7 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
     /// Casos del asistente: with a saved agent the engine preloads the agent, the form candidates and the conversation's history, so a
     /// common turn costs a proposal and the terminal. The agent's reply replaces «No responder», a draft and the knowledge it needs come
     /// in, and the offers come with the history, which is what a decline cites. The automatic channel closes on up to three proposals,
-    /// in order; Atención manual keeps choosing one suggestion. With a spreadsheet and a profile qualified to draft it is 16 definitions.
+    /// in order; Atención manual keeps choosing one suggestion. With a spreadsheet it is 16 definitions.
     /// </summary>
     public static AssistantChannelContext WithAgent(AssistantChannelContext context, bool automatic)
     {

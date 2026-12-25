@@ -47,7 +47,7 @@ public sealed record AssistantCapabilityDefinition(
         _ => false,
     };
 
-    /// <summary>The proposal carries text the model wrote for people: offered only with a model profile qualified to draft (ADR 0021).</summary>
+    /// <summary>The proposal carries text the model wrote for people: offered with whatever model the installation chose (ADR 0046).</summary>
     public bool DraftsText { get; init; }
 }
 
