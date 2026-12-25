@@ -47,7 +47,7 @@ public sealed class RoleReaderTests(ApiFactory factory)
         {
             var reader = services.GetRequiredService<IRoleReader>();
             var detail = await reader.FindByIdAsync(roleId, Ct);
-            var listed = await reader.ListAllRolesAsync(Ct);
+            var listed = await reader.ListRolesAsync(new ListRolesRequest { Search = name }, Ct);
 
             return (detail, listed);
         });
@@ -57,7 +57,7 @@ public sealed class RoleReaderTests(ApiFactory factory)
         Assert.False(after.detail.IsSystemRole);
         Assert.Equal(0, after.detail.UserCount);
         Assert.Equal([Permissions.Users.Read], after.detail.Permissions);
-        var listedRole = Assert.Single(after.listed, role => role.Id == roleId);
+        var listedRole = Assert.Single(after.listed.Items, role => role.Id == roleId);
         Assert.Equal(after.detail.UserCount, listedRole.UserCount);
         Assert.Equal(after.detail.Permissions, listedRole.Permissions);
     }

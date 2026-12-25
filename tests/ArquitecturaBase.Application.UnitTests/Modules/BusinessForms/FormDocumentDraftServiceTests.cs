@@ -235,6 +235,5 @@ public sealed class FormDocumentDraftServiceTests
         public Task<Result<FormDefinitionDetailResponse>> GetAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Result<FormRecoveredChangeResponse>> GetChangeAsync(Guid requestId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Result<FormDefinitionsPageResponse>> ListAsync(ListFormDefinitionsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<Result<FormDefinitionFacetsResponse>> GetFacetsAsync(ListFormDefinitionsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

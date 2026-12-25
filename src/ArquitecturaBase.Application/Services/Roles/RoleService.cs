@@ -31,15 +31,6 @@ internal sealed class RoleService(
     AdministrativeChangeRecorder changes,
     ILogger<RoleService> logger) : IRoleService
 {
-    public Task<Result<IReadOnlyCollection<RoleResponse>>> GetRolesAsync(CancellationToken cancellationToken) =>
-        OperationLog.RunAsync<Result<IReadOnlyCollection<RoleResponse>>>(logger, "GetRoles", async () =>
-        {
-            var items = await roles.ListAllRolesAsync(cancellationToken);
-            IReadOnlyCollection<RoleResponse> response = [.. items.Select(ToResponse)];
-
-            return Result.Success(response);
-        });
-
     public Task<Result<IReadOnlyCollection<RoleSummaryResponse>>> GetRoleOptionsAsync(CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<IReadOnlyCollection<RoleSummaryResponse>>>(logger, "GetRoleOptions", async () =>
         {

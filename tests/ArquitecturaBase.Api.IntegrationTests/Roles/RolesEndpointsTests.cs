@@ -20,18 +20,24 @@ public sealed class RolesEndpointsTests(ApiFactory factory)
         using var client = factory.CreateClient();
         var tokens = await client.LoginAsync(factory, ApiFactory.AdminEmail);
 
-        using var response = await client.GetWithTokenAsync("/api/roles", tokens.AccessToken);
-        var roles = (await response.ReadJsonAsync()).EnumerateArray().ToArray();
-        var admin = roles.Single(role => role.GetProperty("name").GetString() == SystemRoles.Admin);
-        var user = roles.Single(role => role.GetProperty("name").GetString() == SystemRoles.User);
+        var admin = await FindAsync(SystemRoles.Admin);
+        var user = await FindAsync(SystemRoles.User);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
         Assert.True(admin.GetProperty("isSystemRole").GetBoolean());
         Assert.True(user.GetProperty("isSystemRole").GetBoolean());
         Assert.Equal(factory.Services.GetRequiredService<IPermissionCatalog>().All.Order(StringComparer.Ordinal), Strings(admin, "permissions"));
         Assert.Empty(Strings(user, "permissions"));
         Assert.True(admin.GetProperty("userCount").GetInt32() >= 1);
+
+        async Task<JsonElement> FindAsync(string name)
+        {
+            using var response = await client.GetWithTokenAsync($"/api/roles/paged?search={name}&pageSize=100", tokens.AccessToken);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+
+            return (await response.ReadJsonAsync()).GetProperty("items").EnumerateArray()
+                .Single(role => role.GetProperty("name").GetString() == name);
+        }
     }
 
     [Fact]
@@ -211,12 +217,12 @@ public sealed class RolesEndpointsTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task The_role_list_requires_the_roles_read_permission()
+    public async Task The_role_options_require_the_roles_read_permission()
     {
         using var client = factory.CreateClient();
         var tokens = await client.LoginAsync(factory, TestEmails.Unique("sinroles"));
 
-        using var response = await client.GetWithTokenAsync("/api/roles", tokens.AccessToken, language: "es");
+        using var response = await client.GetWithTokenAsync("/api/roles/options", tokens.AccessToken, language: "es");
         var problem = await response.ReadJsonAsync();
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);

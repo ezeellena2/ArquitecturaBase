@@ -104,7 +104,7 @@ public sealed class RedisFailureTests(ApiFactory factory)
         // El ingreso entero y una ruta con permiso.
         var tokens = await client.LoginAsync(factory, email);
         using var me = await client.GetWithTokenAsync("/api/me", tokens.AccessToken);
-        using var roles = await client.GetWithTokenAsync("/api/roles", tokens.AccessToken);
+        using var roles = await client.GetWithTokenAsync("/api/roles/options", tokens.AccessToken);
         using var users = await client.GetWithTokenAsync("/api/users", tokens.AccessToken);
         Assert.Equal(HttpStatusCode.OK, me.StatusCode);
         Assert.Equal(HttpStatusCode.OK, roles.StatusCode);

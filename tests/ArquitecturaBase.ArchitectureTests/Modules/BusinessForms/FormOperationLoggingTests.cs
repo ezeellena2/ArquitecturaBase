@@ -14,7 +14,7 @@ public sealed class FormOperationLoggingTests
         var expected = new Dictionary<string, int>(StringComparer.Ordinal)
         {
             ["ArquitecturaBase.Application.Modules.BusinessForms.Services.BusinessFormPublicationService"] = 1,
-            ["ArquitecturaBase.Application.Modules.BusinessForms.Services.FormDraftService"] = 6,
+            ["ArquitecturaBase.Application.Modules.BusinessForms.Services.FormDraftService"] = 5,
             ["ArquitecturaBase.Application.Modules.BusinessForms.Services.FormDraftRetentionService"] = 1,
             ["ArquitecturaBase.Application.Modules.BusinessForms.Services.FormPublicationChannelDispatchService"] = 1,
             ["ArquitecturaBase.Application.Modules.BusinessForms.Services.FormPreviewService"] = 1,

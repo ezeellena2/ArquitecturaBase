@@ -15,7 +15,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Settings;
 [Collection(ApiTestGroup.Name)]
 public sealed class PrivateFileCleanupSettingsTests(ApiFactory factory)
 {
-    private const string Route = "/api/settings/jobs/private-file-cleanup";
+    private const string Route = "/api/settings/jobs";
     private const string JobId = "private-file-cleanup";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -42,19 +42,19 @@ public sealed class PrivateFileCleanupSettingsTests(ApiFactory factory)
                 var saved = await ReadAsync(client);
                 Assert.Equal("Automatic", saved.Mode);
                 Assert.Equal("Original", saved.Frequency);
-                using var invalid = await client.PutAsJsonAsync(Route, new { expectedRevision = saved.Revision, mode = "Manual", frequency = "Minute" }, Ct);
+                using var invalid = await client.PutAsJsonAsync(Route, Body(saved.Revision, "Manual", "Minute"), Ct);
                 Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
                 saved = await UpdateAsync(client, saved, "Automatic", "Daily");
                 await WaitForScheduleAsync(host.Services, row => row?.Cron == "15 3 * * *" && row.NextExecution.HasValue);
                 saved = await UpdateAsync(client, saved, "Manual", "Daily");
                 await WaitForScheduleAsync(host.Services, row => row is not null && !row.NextExecution.HasValue);
-                using var trigger = await client.PostAsync(Route + "/run", null, Ct);
+                using var trigger = await client.PostAsync($"{Route}/{JobId}/run", null, Ct);
                 Assert.Equal(HttpStatusCode.Accepted, trigger.StatusCode);
                 saved = await UpdateAsync(client, saved, "Disabled", "Daily");
                 await WaitForScheduleAsync(host.Services, row => row is null);
-                using var disabled = await client.PostAsync(Route + "/run", null, Ct);
+                using var disabled = await client.PostAsync($"{Route}/{JobId}/run", null, Ct);
                 Assert.Equal(HttpStatusCode.Conflict, disabled.StatusCode);
-                using var stale = await client.PutAsJsonAsync(Route, new { expectedRevision = saved.Revision - 1, mode = "Manual", frequency = "Hourly" }, Ct);
+                using var stale = await client.PutAsJsonAsync(Route, Body(saved.Revision - 1, "Manual", "Hourly"), Ct);
                 Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
             }
 
@@ -79,17 +79,24 @@ public sealed class PrivateFileCleanupSettingsTests(ApiFactory factory)
         }
     }
 
-    private static async Task<Schedule> ReadAsync(HttpClient client) =>
-        (await client.GetFromJsonAsync<Schedule>(Route, Ct))!;
+    private static async Task<Schedule> ReadAsync(HttpClient client)
+    {
+        var settings = (await client.GetFromJsonAsync<Snapshot>(Route, Ct))!;
+        var job = settings.Jobs.Single(row => row.Id == JobId);
+        return new Schedule(settings.Revision, job.Mode, job.Frequency);
+    }
+
+    private static object Body(long revision, string mode, string frequency) =>
+        new { expectedRevision = revision, changes = new[] { new { id = JobId, mode, frequency } } };
 
     private static Task WaitForStartupAsync(IServiceProvider services) =>
         services.GetServices<IHostedService>().OfType<HangfireRecurringJobsStartup>().Single().ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(30), Ct);
 
     private static async Task<Schedule> UpdateAsync(HttpClient client, Schedule current, string mode, string frequency)
     {
-        using var response = await client.PutAsJsonAsync(Route, new { expectedRevision = current.Revision, mode, frequency }, Ct);
+        using var response = await client.PutAsJsonAsync(Route, Body(current.Revision, mode, frequency), Ct);
         response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<Schedule>(Ct))!;
+        return await ReadAsync(client);
     }
 
     private static async Task WaitForScheduleAsync(IServiceProvider services, Func<RecurringJobDto?, bool> expected)
@@ -107,4 +114,6 @@ public sealed class PrivateFileCleanupSettingsTests(ApiFactory factory)
     }
 
     private sealed record Schedule(long Revision, string Mode, string Frequency);
+    private sealed record Snapshot(long Revision, Row[] Jobs);
+    private sealed record Row(string Id, string Mode, string Frequency);
 }

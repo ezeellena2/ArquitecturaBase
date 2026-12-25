@@ -11,8 +11,3 @@ public sealed record ScheduledJobHttpChange(
     [Required] string Id,
     [Required] ScheduledJobMode? Mode,
     [Required] ScheduledJobFrequency? Frequency);
-
-public sealed record UpdateScheduledJobHttpRequest(
-    [Required] long? ExpectedRevision,
-    [Required] ScheduledJobMode? Mode,
-    [Required] ScheduledJobFrequency? Frequency);

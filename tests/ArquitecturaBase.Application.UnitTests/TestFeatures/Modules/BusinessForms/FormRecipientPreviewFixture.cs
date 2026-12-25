@@ -57,7 +57,6 @@ internal sealed class FormRecipientPreviewFixture : IFormDefinitionReader, IForm
     public Task<FormChangeStoredRow?> FindChangeAsync(Guid actor, Guid requestId, CancellationToken ct) => throw new NotSupportedException();
     public Task<PagedResult<FormDefinitionListStoredRow>> ListAsync(ListFormDefinitionsRequest request, CancellationToken ct) => throw new NotSupportedException();
     public Task<int> CountDeactivatedPendingAsync(Guid decider, string culture, string? search, CancellationToken ct) => throw new NotSupportedException();
-    public Task<FormDefinitionCounts> CountFacetsAsync(ListFormDefinitionsRequest request, CancellationToken ct) => throw new NotSupportedException();
     public Task<IReadOnlyList<FormCatalogFilterChoiceResponse>> ListRolesAsync(CancellationToken ct) => throw new NotSupportedException();
     public Task<FormCatalogFilterPreviewResponse> FindPreviewAsync(Guid id, FormCatalogFilterDefinition filters, CancellationToken ct) => throw new NotSupportedException();
 }

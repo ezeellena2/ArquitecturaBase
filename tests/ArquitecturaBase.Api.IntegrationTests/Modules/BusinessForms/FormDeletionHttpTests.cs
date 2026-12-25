@@ -92,10 +92,6 @@ public sealed partial class FormDraftEndpointsTests
                 Assert.Equal(0, page.GetProperty("totalCount").GetInt32());
                 Assert.Empty(page.GetProperty("items").EnumerateArray());
             }
-            using var facets = await deleteClient.GetAsync($"/api/forms/definitions/facets?search={search}", Ct);
-            Assert.Equal(HttpStatusCode.OK, facets.StatusCode);
-            var counts = await facets.ReadJsonAsync();
-            foreach (var filter in new[] { "active", "published", "drafts", "deactivated" }) Assert.Equal(0, counts.GetProperty(filter).GetInt32());
         }
         using (var scope = host.Services.CreateScope())
         {

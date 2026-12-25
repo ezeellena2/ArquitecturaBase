@@ -74,7 +74,7 @@ Resultado recuperable30d; luego GET/replay410 antes de abrir payload. Purga segu
 
 ## HTTP, permisos y composición
 
-Las seis rutas MVC de autoría bajo /api/forms son: GET definitions/facets/detail, POST definitions, PUT definitions/{id}/draft y GET draft-changes/{requestId}. Controllers sólo IFormDraftService; contratos propios mapeados a mano, cerrados y redactados. name es mapa también en fila/list/detail/result; no propiedad nameByCulture. ProblemDetails traducido code/traceId/errors; paths name.es/name.en; 409 conflictos y410 expiración.
+Las cinco rutas MVC de autoría bajo /api/forms son: GET definitions/detail, POST definitions, PUT definitions/{id}/draft y GET draft-changes/{requestId}. Controllers sólo IFormDraftService; contratos propios mapeados a mano, cerrados y redactados. name es mapa también en fila/list/detail/result; no propiedad nameByCulture. ProblemDetails traducido code/traceId/errors; paths name.es/name.en; 409 conflictos y410 expiración.
 
 Read siempre; Manage adicional al escribir. Desde el 2026-11-19 lo que no sirve sin el «Ver» de su área lo incluye ([administración](administracion.md)): `formtemplates.manage` y `formtemplates.publish` incluyen `formtemplates.read`; `formcatalogs.manage`, `formcatalogs.read`; `formdocuments.review`, `formdocuments.read`, y `formrecords.amend`, `formrecords.read`. Reglas, sugerencias, datos de personas, exportar, completar y aprobar no incluyen nada. Recuperación Read + actor propio, sin Manage. Catálogo opcional aporta publish y formrecords.create/read para recorridos, sin nuevos grants/ACL por formulario. Seed Admin/composición/Application/Infrastructure/Api/Program existentes. No versionado ni endpoints nuevos por D5.
 

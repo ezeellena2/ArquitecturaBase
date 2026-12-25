@@ -109,9 +109,6 @@ internal sealed class RoleReader(ApplicationDbContext dbContext, RoleManager<App
         ];
     }
 
-    public async Task<IReadOnlyCollection<RoleRow>> ListAllRolesAsync(CancellationToken cancellationToken) =>
-        await LoadRolesAsync(roleId: null, cancellationToken);
-
     public async Task<PagedResult<RoleRow>> ListRolesAsync(ListRolesRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -178,7 +175,9 @@ internal sealed class RoleReader(ApplicationDbContext dbContext, RoleManager<App
     }
 
     public async Task<RoleRow?> FindByIdAsync(Guid roleId, CancellationToken cancellationToken) =>
-        (await LoadRolesAsync(roleId, cancellationToken)).FirstOrDefault();
+        await Project(dbContext.Roles.AsNoTracking().Where(role => role.Id == roleId)).SingleOrDefaultAsync(cancellationToken) is { } role
+            ? ToRow(role)
+            : null;
 
     // Una sola sentencia, sin contar usuarios: los roles de la cuenta (y opcionalmente User) con sus permisos salen juntos.
     public async Task<IReadOnlyCollection<RolePermissionsRow>> ListRolesForUserAsync(
@@ -218,23 +217,8 @@ internal sealed class RoleReader(ApplicationDbContext dbContext, RoleManager<App
             cancellationToken);
     }
 
-    // El catálogo, ordenado por nombre, o solo el rol pedido.
-    private async Task<List<RoleRow>> LoadRolesAsync(Guid? roleId, CancellationToken cancellationToken)
-    {
-        var query = dbContext.Roles.AsNoTracking();
-
-        if (roleId is { } id)
-        {
-            query = query.Where(role => role.Id == id);
-        }
-
-        var rows = await Project(query.OrderBy(role => role.Name)).ToListAsync(cancellationToken);
-
-        return [.. rows.Select(ToRow)];
-    }
-
     /// <summary>
-    /// La misma forma para el catálogo, el detalle y el listado. UserCount cuenta sobre dbContext.Users, que arrastra el
+    /// La misma forma para el detalle y el listado. UserCount cuenta sobre dbContext.Users, que arrastra el
     /// filtro global: un usuario borrado no mantiene vivo a un rol. Es de instancia porque la expresión usa dbContext.
     /// </summary>
     private IQueryable<RoleData> Project(IQueryable<ApplicationRole> roles) =>

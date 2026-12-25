@@ -382,9 +382,10 @@ public sealed class DelegatedAdministrationTests(ApiFactory factory)
 
     private static async Task<JsonElement> FindRoleByNameAsync(AdminUsersApi admin, string name)
     {
-        using var response = await admin.Client.GetWithTokenAsync("/api/roles", admin.AccessToken);
+        using var response = await admin.Client.GetWithTokenAsync($"/api/roles/paged?search={Uri.EscapeDataString(name)}", admin.AccessToken);
 
-        return (await response.ReadJsonAsync()).EnumerateArray().Single(role => role.GetProperty("name").GetString() == name);
+        return (await response.ReadJsonAsync()).GetProperty("items").EnumerateArray()
+            .Single(role => role.GetProperty("name").GetString() == name);
     }
 
     private static string UniqueName(string prefix) =>

@@ -112,7 +112,6 @@ public sealed class OpenApiTests(ApiFactory factory)
         Assert.True(verifyLoginCode.GetProperty("responses").TryGetProperty("200", out _));
 
         var roles = paths.GetProperty("/api/roles");
-        Assert.Equal("Roles", roles.GetProperty("get").GetProperty("tags")[0].GetString());
         Assert.Equal("Roles", roles.GetProperty("post").GetProperty("tags")[0].GetString());
         Assert.True(roles.GetProperty("post").GetProperty("requestBody").GetProperty("content")
             .TryGetProperty("application/json", out _));
@@ -172,8 +171,8 @@ public sealed class OpenApiTests(ApiFactory factory)
         AssertErrors(paths, "get", "/api/users", "400", "401", "403", "500");
         AssertErrors(paths, "get", "/api/roles/paged", "400", "401", "403", "500");
 
-        // El catálogo de roles no recibe query: sin 400.
-        AssertErrors(paths, "get", "/api/roles", "401", "403", "500");
+        // Las opciones de roles no reciben query: sin 400.
+        AssertErrors(paths, "get", "/api/roles/options", "401", "403", "500");
 
         // El recurso de la ruta puede no existir.
         AssertErrors(paths, "get", "/api/users/{id}", "401", "403", "404", "500");

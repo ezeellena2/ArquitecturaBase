@@ -107,13 +107,11 @@ public sealed partial class FormDraftEndpointsTests
         client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
         using var englishList = await client.GetAsync("/api/forms/definitions?search=Searchable%20name&sort=name", Ct);
         Assert.Equal(1, (await englishList.ReadJsonAsync()).GetProperty("totalCount").GetInt32());
-        using var englishFacets = await client.GetAsync("/api/forms/definitions/facets?search=Searchable%20name", Ct);
-        Assert.Equal(1, (await englishFacets.ReadJsonAsync()).GetProperty("active").GetInt32());
         var request = new ArquitecturaBase.Api.Modules.BusinessForms.Contracts.SaveFormDraftHttpRequest(Guid.NewGuid(),
             new Dictionary<string, string> { ["es"] = "Private business name", ["en"] = "Private translated name" }, "FORM", null!);
         Assert.DoesNotContain("Private", request.ToString(), StringComparison.Ordinal);
     }    [Fact]
-    public async Task Visible_name_search_order_and_facets_follow_ui_language_and_preserve_pending_translation()
+    public async Task Visible_name_search_order_and_count_follow_ui_language_and_preserve_pending_translation()
     {
         using var client = await OperatorAsync([BusinessFormsPermissions.Read, BusinessFormsPermissions.Manage]);
         var token = "Locale" + Guid.NewGuid().ToString("N")[..8];
@@ -126,8 +124,8 @@ public sealed partial class FormDraftEndpointsTests
         client.DefaultRequestHeaders.AcceptLanguage.Clear(); client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en");
         using var english = await client.GetAsync("/api/forms/definitions?search=" + token + "&sort=name&pageSize=1", Ct);
         Assert.Equal(second.GetProperty("definition").GetProperty("id").GetGuid(), (await english.ReadJsonAsync()).GetProperty("items")[0].GetProperty("id").GetGuid());
-        using var facets = await client.GetAsync("/api/forms/definitions/facets?search=" + token, Ct);
-        Assert.Equal(2, (await facets.ReadJsonAsync()).GetProperty("active").GetInt32());
+        using var counted = await client.GetAsync("/api/forms/definitions?search=" + token, Ct);
+        Assert.Equal(2, (await counted.ReadJsonAsync()).GetProperty("totalCount").GetInt32());
         var pending = Payload(token + "M"); pending["name"]!["en"] = "";
         var third = await CreateAsync(client, pending);
         using var reference = await client.GetAsync("/api/forms/definitions?search=" + token + "M&sort=name", Ct);

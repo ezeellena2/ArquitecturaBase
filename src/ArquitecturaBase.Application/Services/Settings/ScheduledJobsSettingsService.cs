@@ -20,14 +20,6 @@ internal sealed class ScheduledJobsSettingsService(ISystemSettingsRepository rep
             Map(settings, definition, executions.GetValueOrDefault(definition.Id))).ToArray());
     }
 
-    public async Task<Result<ScheduledJobSettingsResponse>> GetJobAsync(string jobId, CancellationToken cancellationToken)
-    {
-        var definition = runtime.Definitions.SingleOrDefault(row => row.Id == jobId);
-        if (definition is null) return SettingsErrors.JobNotFound;
-        var settings = await repository.GetAsync(cancellationToken);
-        return settings is null ? SettingsErrors.NotFound : Map(settings, definition, runtime.ReadExecutions().GetValueOrDefault(jobId));
-    }
-
     public Task<Result> UpdateAsync(UpdateScheduledJobsRequest request, CancellationToken cancellationToken)
     {
         var changes = new Dictionary<string, ScheduledJobPolicy>(StringComparer.Ordinal);

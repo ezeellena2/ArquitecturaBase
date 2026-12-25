@@ -159,13 +159,6 @@ internal sealed class FormDraftService(IFormDraftRepository repository, FormDefi
         if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
         return await reads.ListAsync(request with { DisplayCulture = DisplayCulture() }, access.Value, cancellationToken);
     });
-    public Task<Result<FormDefinitionFacetsResponse>> GetFacetsAsync(ListFormDefinitionsRequest request, CancellationToken cancellationToken) =>
-        OperationLog.RunAsync<Result<FormDefinitionFacetsResponse>>(logger, "GetFormDefinitionFacets", async () =>
-    {
-        var access = await accessGuard.CheckAsync(false, cancellationToken); if (access.IsFailure) return access.Error;
-        if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
-        var counts = await reads.CountFacetsAsync(request with { DisplayCulture = DisplayCulture() }, cancellationToken); return new FormDefinitionFacetsResponse(counts.Active, counts.Published, counts.Drafts, counts.Deactivated);
-    });
     private static string DisplayCulture() => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "es";
     private static FormChangeProtectionContext Context(BusinessFormDraftChange change) => new(change.Id, change.OperatorUserId,
         change.RequestId, change.DefinitionId, change.Kind, change.ResultFormat);

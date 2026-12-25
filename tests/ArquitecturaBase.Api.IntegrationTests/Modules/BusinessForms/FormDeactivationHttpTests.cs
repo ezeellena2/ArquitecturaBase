@@ -124,14 +124,6 @@ public sealed partial class FormDraftEndpointsTests
             }
             if (filter == "Deactivated") await FormLifecycleContractCapture.WriteAsync(listed, culture, "list-deactivated", Ct);
         }
-        using var facets = await publisherClient.GetAsync("/api/forms/definitions/facets?search=" + search, Ct);
-        Assert.Equal(HttpStatusCode.OK, facets.StatusCode);
-        var counts = await facets.ReadJsonAsync();
-        Assert.Equal(2, counts.GetProperty("active").GetInt32());
-        Assert.Equal(1, counts.GetProperty("published").GetInt32());
-        Assert.Equal(1, counts.GetProperty("drafts").GetInt32());
-        Assert.Equal(1, counts.GetProperty("deactivated").GetInt32());
-        await FormLifecycleContractCapture.WriteAsync(facets, culture, "facets", Ct);
         using (var scope = host.Services.CreateScope())
         {
             var selections = scope.ServiceProvider.GetRequiredService<IFormSelectionReader>();

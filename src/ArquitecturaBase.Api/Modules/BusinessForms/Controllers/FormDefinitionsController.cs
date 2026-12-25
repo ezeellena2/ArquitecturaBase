@@ -20,10 +20,6 @@ public sealed class FormDefinitionsController(IFormDraftService service) : Contr
     [ProducesResponseType<FormDefinitionsPageResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] ListFormDefinitionsQuery query, CancellationToken cancellationToken) =>
         (await service.ListAsync(Map(query), cancellationToken)).ToActionResult(this);
-    [HttpGet("facets")]
-    [ProducesResponseType<FormDefinitionFacetsResponse>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> Facets([FromQuery] ListFormDefinitionsQuery query, CancellationToken cancellationToken) =>
-        (await service.GetFacetsAsync(Map(query), cancellationToken)).ToActionResult(this);
     [HttpGet("{id:guid}")]
     [ProducesResponseType<FormDefinitionDetailHttpResponse>(StatusCodes.Status200OK)]
     [ProducesProblem(StatusCodes.Status404NotFound)]

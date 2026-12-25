@@ -553,7 +553,7 @@ public sealed class RoleServiceWriteTests
             public Task<IReadOnlyCollection<string>> ListRoleNamesAsync(CancellationToken cancellationToken) =>
                 throw new NotSupportedException();
 
-            public Task<IReadOnlyCollection<RoleRow>> ListAllRolesAsync(CancellationToken cancellationToken)
+            private Task<IReadOnlyCollection<RoleRow>> ListAllRolesAsync(CancellationToken cancellationToken)
             {
                 RoleRow admin = new(
                     Guid.NewGuid(), SystemRoles.Admin, null, true, 1, [.. new Application.Channels.PermissionCatalog([]).All], 1);

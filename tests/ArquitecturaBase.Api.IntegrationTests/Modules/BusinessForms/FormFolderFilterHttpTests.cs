@@ -50,9 +50,8 @@ public sealed partial class FormFolderHttpTests
         Assert.Equal([loose], (await PageAsync($"{path}?search={prefix}&withoutFolder=true", "")).Ids);
         Assert.Equal(HttpStatusCode.BadRequest, (await manager.GetAsync($"{path}?folderId={top.Id}&withoutFolder=true", Ct)).StatusCode);
         Assert.Empty((await PageAsync($"{path}?search={prefix}&folderId={Guid.NewGuid()}", "")).Ids);
-        using var facets = await manager.GetAsync($"/api/forms/definitions/facets?search={prefix}&folderId={top.Id}", Ct);
-        var counts = await facets.ReadJsonAsync();
-        Assert.Equal((3, 3, 0), (counts.GetProperty("active").GetInt32(), counts.GetProperty("published").GetInt32(), counts.GetProperty("drafts").GetInt32()));
+        Assert.Equal(3, (await PageAsync($"{path}?search={prefix}&folderId={top.Id}&publicationFilter=Published", "")).Total);
+        Assert.Equal(0, (await PageAsync($"{path}?search={prefix}&folderId={top.Id}&publicationFilter=Drafts", "")).Total);
 
         var overview = await PageAsync($"/api/forms/overview?search={prefix}", "forms");
         Assert.Equal(new[] { inTop, inNorth, inBoth, loose, elsewhere }.Order(), overview.Ids.Order());

@@ -9,7 +9,7 @@ Roles es además el área de referencia para copiar ([ADR 0004](../../../../docs
 
 ## Al modificar
 
-- Copiá el patrón de contratos, validación, mapeos y límite; el catálogo completo (`GetRolesAsync`), las opciones livianas para selectores (`GetRoleOptionsAsync`) y el listado paginado (`ListRolesAsync`) atienden consumidores distintos.
+- Copiá el patrón de contratos, validación, mapeos y límite; las opciones livianas para selectores (`GetRoleOptionsAsync`) y el listado paginado (`ListRolesAsync`) atienden consumidores distintos.
 - Los roles del sistema tienen restricciones propias y un rol asignado no se borra; conservá los errores y sus datos de respuesta.
 - Quien pide sólo da o quita los permisos que tiene, también los guardados de un módulo apagado (M5), y los de User sólo los cambia Admin: `PermissionDelegationGuard` (que también usa `UserGuard`) lee sus permisos de la base adentro del límite con consultas livianas sin `UserCount` (`ListRolesForUserAsync`, `ListPermissionsByRoleNamesAsync`), memorizando `User` por operación.
 - Un rol se guarda con lo pedido más lo que incluye cada permiso (`IPermissionCatalog.Effective`). Editar conserva los permisos ya guardados fuera del catálogo. La delegación usa la diferencia entre los permisos efectivos anteriores y los nuevos ([administración](../../../../docs/features/administracion.md)).

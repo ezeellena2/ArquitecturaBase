@@ -52,7 +52,6 @@ public sealed class ApiAdministrationHttpContractsTests(ApiFactory factory)
     [InlineData("POST", "/api/me/email/code")]
     [InlineData("PUT", "/api/me/email")]
     [InlineData("POST", "/api/me/email/confirmation-code")]
-    [InlineData("GET", "/api/roles")]
     [InlineData("GET", "/api/roles/options")]
     [InlineData("GET", "/api/roles/paged")]
     [InlineData("GET", "/api/roles/00000000-0000-0000-0000-000000000001")]
@@ -289,9 +288,8 @@ public sealed class ApiAdministrationHttpContractsTests(ApiFactory factory)
                 $"/api/roles/{roleId}",
                 tokens.AccessToken,
                 new { name });
-            using var listed = await client.GetWithTokenAsync("/api/roles", tokens.AccessToken);
-            var role = (await listed.ReadJsonAsync()).EnumerateArray()
-                .Single(item => item.GetProperty("id").GetGuid() == roleId);
+            using var detail = await client.GetWithTokenAsync($"/api/roles/{roleId}", tokens.AccessToken);
+            var role = await detail.ReadJsonAsync();
 
             Assert.Equal(HttpStatusCode.NoContent, updated.StatusCode);
             Assert.Empty(await updated.Content.ReadAsByteArrayAsync(Ct));

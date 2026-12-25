@@ -15,20 +15,13 @@ namespace ArquitecturaBase.Api.Controllers;
 [Tags("Roles")]
 public sealed class RolesController(IRoleService service, ISystemSettingsService settings) : ControllerBase
 {
-    [HttpGet]
-    [HasPermission(Permissions.Roles.Read)]
-    [ProducesResponseType<IReadOnlyCollection<RoleResponse>>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> List(CancellationToken cancellationToken) =>
-        (await service.GetRolesAsync(cancellationToken)).ToActionResult(this);
-
     [HttpGet("options")]
     [HasPermission(Permissions.Roles.Read)]
     [ProducesResponseType<IReadOnlyCollection<RoleSummaryResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ListOptions(CancellationToken cancellationToken) =>
         (await service.GetRoleOptionsAsync(cancellationToken)).ToActionResult(this);
 
-    // El listado paginado. Es una ruta aparte y no una query opcional de GET /api/roles, que sigue siendo el catálogo
-    // completo de los selectores: una operación no puede declarar dos esquemas de respuesta (ADR 0004, enmienda).
+    // El listado paginado, en su propia ruta: los selectores usan GET /api/roles/options (ADR 0004, enmiendas).
     [HttpGet("paged")]
     [HasPermission(Permissions.Roles.Read)]
     [ProducesResponseType<PagedResult<RoleResponse>>(StatusCodes.Status200OK)]

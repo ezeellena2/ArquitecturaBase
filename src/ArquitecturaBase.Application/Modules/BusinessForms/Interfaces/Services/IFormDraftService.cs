@@ -8,5 +8,4 @@ public interface IFormDraftService
     Task<Result<FormDefinitionDetailResponse>> GetAsync(Guid id, CancellationToken cancellationToken);
     Task<Result<FormRecoveredChangeResponse>> GetChangeAsync(Guid requestId, CancellationToken cancellationToken);
     Task<Result<FormDefinitionsPageResponse>> ListAsync(ListFormDefinitionsRequest request, CancellationToken cancellationToken);
-    Task<Result<FormDefinitionFacetsResponse>> GetFacetsAsync(ListFormDefinitionsRequest request, CancellationToken cancellationToken);
 }

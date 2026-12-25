@@ -6,8 +6,6 @@ namespace ArquitecturaBase.Application.Interfaces.Services;
 
 public interface IRoleService
 {
-    /// <summary>El catálogo completo de roles, con conteo de cuentas y permisos.</summary>
-    Task<Result<IReadOnlyCollection<RoleResponse>>> GetRolesAsync(CancellationToken cancellationToken);
 
     /// <summary>Opciones livianas de roles ordenadas por nombre, para poblar selectores sin conteos ni claims.</summary>
     Task<Result<IReadOnlyCollection<RoleSummaryResponse>>> GetRoleOptionsAsync(CancellationToken cancellationToken);

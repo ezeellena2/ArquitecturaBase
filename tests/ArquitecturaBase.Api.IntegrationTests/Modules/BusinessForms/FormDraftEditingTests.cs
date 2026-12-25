@@ -25,8 +25,10 @@ public sealed partial class FormDraftEndpointsTests
         Assert.Equal("Forms.Draft.RevisionConflict", (await stale.ReadJsonAsync()).GetProperty("code").GetString());
         using var listed = await client.GetAsync("/api/forms/definitions?search=Snapshot%20after&sort=-questionCount", Ct);
         Assert.Equal(1, (await listed.ReadJsonAsync()).GetProperty("totalCount").GetInt32());
-        using var facets = await client.GetAsync("/api/forms/definitions/facets?search=Snapshot%20after&publicationFilter=Published", Ct);
-        var counts = await facets.ReadJsonAsync(); Assert.Equal(1, counts.GetProperty("drafts").GetInt32()); Assert.Equal(0, counts.GetProperty("published").GetInt32());
+        using var drafts = await client.GetAsync("/api/forms/definitions?search=Snapshot%20after&publicationFilter=Drafts", Ct);
+        Assert.Equal(1, (await drafts.ReadJsonAsync()).GetProperty("totalCount").GetInt32());
+        using var published = await client.GetAsync("/api/forms/definitions?search=Snapshot%20after&publicationFilter=Published", Ct);
+        Assert.Equal(0, (await published.ReadJsonAsync()).GetProperty("totalCount").GetInt32());
         using var detail = await client.GetAsync($"/api/forms/definitions/{id}", Ct); var loaded = await detail.ReadJsonAsync();
         Assert.True(loaded.GetProperty("capabilities").GetProperty("canSave").GetBoolean());
         Assert.Equal(loaded.GetProperty("audit").GetProperty("modifiedAtUtc").GetString(), loaded.GetProperty("audit").GetProperty("lastChangedAtUtc").GetString());

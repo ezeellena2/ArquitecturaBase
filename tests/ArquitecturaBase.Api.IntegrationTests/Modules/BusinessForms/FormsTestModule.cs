@@ -54,7 +54,7 @@ internal sealed class FormsTestModule : IApiTestModule
         "GET /api/forms/documents/{id:guid}/extraction", "POST /api/forms/documents/{id:guid}/options", "POST /api/forms/documents/{id:guid}/records",
         "POST /api/forms/documents/form-proposals", "GET /api/forms/documents/form-proposals/{requestid:guid}", "POST /api/forms/definitions/document-proposals",
         "POST /api/forms/definitions/{id:guid}/records/filter-counts/search", "POST /api/forms/definitions/{id:guid}/records/filter-options/search",
-        "GET /api/forms/records/{id:guid}", "GET /api/forms/definitions", "GET /api/forms/definitions/facets",
+        "GET /api/forms/records/{id:guid}", "GET /api/forms/definitions",
         "GET /api/forms/definitions/{id:guid}", "POST /api/forms/definitions", "PUT /api/forms/definitions/{id:guid}/draft", "GET /api/forms/draft-changes/{requestid:guid}", "POST /api/forms/definitions/{id:guid}/publication-checks", "POST /api/forms/definitions/{id:guid}/publications",
         "GET /api/forms/definitions/{id:guid}/publications/{requestid:guid}", "POST /api/forms/definitions/{id:guid}/publications/{requestid:guid}/discard", "GET /api/forms/definitions/{id:guid}/versions/{versionid:guid}/preview",
         "GET /api/forms/records/{recordid:guid}/files/{fileid:guid}/thumbnail", "GET /api/forms/records/{recordid:guid}/files/{fileid:guid}/content",

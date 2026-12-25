@@ -156,16 +156,6 @@ internal sealed class FormDefinitionReader(ApplicationDbContext dbContext) : IFo
                     decides ? (int?)awaiting.Count(task => task.DefinitionId == row.Definition.Id) : null, row.Definition.Icon));
     }
 
-    public async Task<FormDefinitionCounts> CountFacetsAsync(ListFormDefinitionsRequest request, CancellationToken cancellationToken)
-    {
-        var counts = await Search(request.Search, request.DisplayCulture).InFolder(dbContext, request.FolderId, request.WithoutFolder).GroupBy(_ => 1).Select(group => new FormDefinitionCounts(
-            group.Count(value => value.DeactivatedAtUtc == null),
-            group.Count(value => value.DeactivatedAtUtc == null && value.ActiveVersionId != null),
-            group.Count(value => value.DeactivatedAtUtc == null && value.ActiveVersionId == null),
-            group.Count(value => value.DeactivatedAtUtc != null))).SingleOrDefaultAsync(cancellationToken);
-        return counts ?? new(0, 0, 0, 0);
-    }
-
     private IQueryable<DefinitionAuditRow> WithAudit(IQueryable<BusinessFormDefinition> definitions) =>
         from definition in definitions
         let draft = dbContext.Set<BusinessFormDraftChange>()

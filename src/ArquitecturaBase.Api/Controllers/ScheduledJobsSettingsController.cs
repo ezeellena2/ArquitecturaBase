@@ -38,24 +38,6 @@ public sealed class ScheduledJobsSettingsController(IScheduledJobsSettingsServic
         return (await service.UpdateAsync(new(request.ExpectedRevision!.Value, changes), cancellationToken)).ToActionResult(this);
     }
 
-    [HttpGet("{jobId}")]
-    [ProducesResponseType<ScheduledJobSettingsResponse>(StatusCodes.Status200OK)]
-    [ProducesProblem(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetJob(string jobId, CancellationToken cancellationToken) =>
-        (await service.GetJobAsync(jobId, cancellationToken)).ToActionResult(this);
-
-    [HttpPut("{jobId}")]
-    [ProducesResponseType<ScheduledJobSettingsResponse>(StatusCodes.Status200OK)]
-    [ProducesProblem(StatusCodes.Status400BadRequest)]
-    [ProducesProblem(StatusCodes.Status404NotFound)]
-    [ProducesProblem(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> UpdateJob(string jobId, [FromBody] UpdateScheduledJobHttpRequest request, CancellationToken cancellationToken)
-    {
-        var change = new ScheduledJobChange(jobId, new ScheduledJobPolicy(request.Mode!.Value, request.Frequency!.Value));
-        var result = await service.UpdateAsync(new(request.ExpectedRevision!.Value, [change]), cancellationToken);
-        return result.IsFailure ? result.ToActionResult(this) : (await service.GetJobAsync(jobId, cancellationToken)).ToActionResult(this);
-    }
-
     [HttpPost("{jobId}/run")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     [ProducesProblem(StatusCodes.Status404NotFound)]

@@ -82,5 +82,4 @@ internal sealed class FormDefinitionReadPolicy(IFormDefinitionReader reader, IFo
     private static bool SortsBy(ListFormDefinitionsRequest request, string field) =>
         string.Equals(SortDescriptor.Parse(request.Sort)?.Field, field, StringComparison.OrdinalIgnoreCase);
     public Task<FormChangeStoredRow?> FindChangeAsync(Guid actor, Guid requestId, CancellationToken ct) => reader.FindChangeAsync(actor, requestId, ct);
-    public Task<FormDefinitionCounts> CountFacetsAsync(ListFormDefinitionsRequest request, CancellationToken ct) => reader.CountFacetsAsync(request, ct);
 }

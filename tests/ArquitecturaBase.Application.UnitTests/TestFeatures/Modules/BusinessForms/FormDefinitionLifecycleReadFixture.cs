@@ -72,7 +72,6 @@ internal sealed class FormDefinitionLifecycleReadFixture : IFormDefinitionReader
     }
     public Task<FormChangeStoredRow?> FindChangeAsync(Guid actor, Guid requestId, CancellationToken ct) => throw new NotSupportedException();
     public Task<int> CountDeactivatedPendingAsync(Guid decider, string culture, string? search, CancellationToken ct) => throw new NotSupportedException();
-    public Task<FormDefinitionCounts> CountFacetsAsync(ListFormDefinitionsRequest request, CancellationToken ct) => throw new NotSupportedException();
     public Task<IReadOnlyList<FormIncomingSuggestionResponse>> ListIncomingSuggestionsAsync(Guid id, CancellationToken ct) => throw new NotSupportedException();
     private static DateTime AtUtc => new(2026, 10, 20, 12, 0, 0, DateTimeKind.Utc);
 }

@@ -106,8 +106,13 @@ public sealed partial class FormPublicationEndpointsTests
             using var listed = await client.GetAsync("/api/forms/definitions?publicationFilter=Published&search=" + search, Ct);
             var row = (await listed.ReadJsonAsync()).GetProperty("items")[0];
             Assert.Equal(state, row.GetProperty("displayState").GetString()); Assert.Equal(1, row.GetProperty("activeVersionNumber").GetInt64());
-            using var facets = await client.GetAsync("/api/forms/definitions/facets?search=" + search, Ct);
-            var counts = await facets.ReadJsonAsync(); Assert.Equal(1, counts.GetProperty("published").GetInt32()); Assert.Equal(0, counts.GetProperty("drafts").GetInt32());
+            Assert.Equal(1, await ListedTotalAsync("Published")); Assert.Equal(0, await ListedTotalAsync("Drafts"));
+
+            async Task<int> ListedTotalAsync(string filter)
+            {
+                using var counted = await client.GetAsync($"/api/forms/definitions?publicationFilter={filter}&search={search}", Ct);
+                return (await counted.ReadJsonAsync()).GetProperty("totalCount").GetInt32();
+            }
         }
     }
 

@@ -237,8 +237,6 @@ internal class UserServiceTestHost
 
         public Task DeleteAsync(Guid roleId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public int ListAllRolesCalls { get; private set; }
-
         public List<IReadOnlyCollection<string>> PermissionLookupsByNames { get; } = [];
 
         public List<string> FindByNameLookups { get; } = [];
@@ -278,12 +276,6 @@ internal class UserServiceTestHost
             return Task.FromResult<IReadOnlyCollection<RolePermissionsRow>>([.. RoleNames
                 .Where(name => normalized.Contains(name))
                 .Select(PermissionsRow)]);
-        }
-
-        public Task<IReadOnlyCollection<RoleRow>> ListAllRolesAsync(CancellationToken cancellationToken)
-        {
-            ListAllRolesCalls++;
-            return Task.FromResult<IReadOnlyCollection<RoleRow>>([.. RoleNames.Select(Row)]);
         }
 
         public async Task<IReadOnlyCollection<RolePermissionsRow>> ListRolesForUserAsync(

@@ -1,11 +1,10 @@
-using ArquitecturaBase.Application.Common.Pagination;
 using ArquitecturaBase.Application.Common.Validation;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
-using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Application.Modules.BusinessForms.Services;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Users;
+using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
 using Microsoft.Extensions.Logging.Testing;
@@ -37,24 +36,22 @@ public sealed class FormDraftOperationLoggingTests
     public async Task A_successful_public_service_call_logs_handling_and_handled_without_request_data()
     {
         var logger = new FakeLogger<FormDraftService>();
-        var user = new FakeCurrentUser { UserId = Guid.NewGuid() };
-        var permissions = new FakePermissionService();
-        permissions.Permissions[user.UserId.Value] = [BusinessFormsPermissions.Read];
-        var service = Service(logger, new AcceptingValidator(), user, permissions, new StubFormDefinitionReader());
+        var definitions = new FormDefinitionLifecycleReadFixture();
+        var service = Service(logger, new AcceptingValidator(), definitions.User, definitions.Permissions, definitions.Policy);
 
         const string privateSearch = "contacto-privado-9841";
-        var result = await service.GetFacetsAsync(new ListFormDefinitionsRequest { Search = privateSearch }, Ct);
+        var result = await service.ListAsync(new ListFormDefinitionsRequest { Search = privateSearch }, Ct);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(new FormDefinitionFacetsResponse(4, 1, 3, 0), result.Value);
+        Assert.Equal(2, result.Value.Items.Count);
         var messages = logger.Collector.GetSnapshot().Select(record => record.Message).ToArray();
-        Assert.Equal(["Handling GetFormDefinitionFacets", "Handled GetFormDefinitionFacets"], messages);
+        Assert.Equal(["Handling ListFormDefinitions", "Handled ListFormDefinitions"], messages);
         Assert.DoesNotContain(messages, message => message.Contains(privateSearch, StringComparison.Ordinal));
     }
 
     private static FormDraftService Service(FakeLogger<FormDraftService> logger, IRequestValidator validator,
-        FakeCurrentUser user, IPermissionService permissions, IFormDefinitionReader? reader = null) => new(
-        null!, new FormDefinitionReadPolicy(reader!, null!, new FormDraftAccessGuard(user, permissions, new InMemoryUserAccounts { UnknownAccountsAreActive = true }), null!, TimeProvider.System, new FormConversationGuard([])), null!, validator, new FormDraftAccessGuard(user, permissions, new InMemoryUserAccounts { UnknownAccountsAreActive = true }), null!, TimeProvider.System, logger);
+        FakeCurrentUser user, IPermissionService permissions, FormDefinitionReadPolicy? policy = null) => new(
+        null!, policy ?? new FormDefinitionReadPolicy(null!, null!, new FormDraftAccessGuard(user, permissions, new InMemoryUserAccounts { UnknownAccountsAreActive = true }), null!, TimeProvider.System, new FormConversationGuard([])), null!, validator, new FormDraftAccessGuard(user, permissions, new InMemoryUserAccounts { UnknownAccountsAreActive = true }), null!, TimeProvider.System, logger);
 
     private sealed class ThrowingValidator : IRequestValidator
     {
@@ -70,18 +67,5 @@ public sealed class FormDraftOperationLoggingTests
     private sealed class AcceptingValidator : IRequestValidator
     {
         public Task<ValidationError?> ValidateAsync<TRequest>(TRequest request, CancellationToken cancellationToken) => Task.FromResult<ValidationError?>(null);
-    }
-
-    private sealed class StubFormDefinitionReader : IFormDefinitionReader
-    {
-        public Task<int> CountDeactivatedPendingAsync(Guid decider, string culture, string? search, CancellationToken ct) => throw new NotSupportedException();
-        public Task<FormDefinitionCounts> CountFacetsAsync(ListFormDefinitionsRequest request, CancellationToken cancellationToken) =>
-            Task.FromResult(new FormDefinitionCounts(4, 1, 3, 0));
-
-        public Task<FormChangeStoredRow?> FindChangeAsync(Guid actor, Guid requestId, CancellationToken cancellationToken) => throw new NotImplementedException();
-        public Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>>> ListCatalogNamesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<FormDefinitionStoredRow?> FindAsync(Guid id, CancellationToken cancellationToken) => throw new NotImplementedException();
-        public Task<FormPublicationOverviewResponse> FindPublicationAsync(Guid id, Guid? recoveryActor, CancellationToken cancellationToken) => throw new NotImplementedException();
-        public Task<PagedResult<FormDefinitionListStoredRow>> ListAsync(ListFormDefinitionsRequest request, CancellationToken cancellationToken) => throw new NotImplementedException();
     }
 }

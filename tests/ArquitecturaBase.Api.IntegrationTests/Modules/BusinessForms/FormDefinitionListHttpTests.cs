@@ -83,8 +83,6 @@ public sealed partial class FormPublicationEndpointsTests
         Assert.Equal(new[] { active.DefinitionId, inactive.DefinitionId }.Order(),
             pendingJson.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("id").GetGuid()).Order());
         Assert.All(pendingJson.GetProperty("items").EnumerateArray(), row => Assert.Equal(1, row.GetProperty("pendingDecisionCount").GetInt32()));
-        using var facets = await decider.GetAsync("/api/forms/definitions/facets?publicationFilter=Pending", Ct);
-        Assert.Equal(HttpStatusCode.OK, facets.StatusCode);
 
         using var forbidden = await designer.GetAsync("/api/forms/definitions?publicationFilter=Pending", Ct);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);

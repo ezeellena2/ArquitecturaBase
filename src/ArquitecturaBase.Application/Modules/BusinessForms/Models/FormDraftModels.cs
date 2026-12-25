@@ -190,7 +190,6 @@ public sealed record FormDefinitionsPageResponse(IReadOnlyList<FormDefinitionLis
     public bool HasPrevious => Page > 1;
     public bool HasNext => Page < TotalPages;
 }
-public sealed record FormDefinitionCounts(int Active, int Published, int Drafts, int Deactivated);
 public sealed record ListFormDefinitionsRequest : PagedRequest
 {
     /// <summary>Every column with a datum, by the id of its column in the front (OT1-C, 2026-11-22). «Deprecación» does not sort: the
@@ -225,4 +224,3 @@ public sealed record FormDefinitionStoredRow(Guid Id, string NameJson, string Pr
 }
 public sealed record FormChangeStoredRow(FormChangeProtectionContext Context, byte[]? ProtectedResult,
     DateTime ResultExpiresAtUtc, DateTime CommittedAtUtc, long CurrentRevision);
-public sealed record FormDefinitionFacetsResponse(int Active, int Published, int Drafts, int Deactivated);

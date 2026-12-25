@@ -20,9 +20,6 @@ public interface IRoleReader
         IReadOnlyCollection<string> roleNames,
         CancellationToken cancellationToken);
 
-    /// <summary>El catálogo completo, ordenado por nombre, con conteo de cuentas y permisos.</summary>
-    Task<IReadOnlyCollection<RoleRow>> ListAllRolesAsync(CancellationToken cancellationToken);
-
     /// <summary>Una página del listado, con la búsqueda y el orden del pedido.</summary>
     Task<PagedResult<RoleRow>> ListRolesAsync(ListRolesRequest request, CancellationToken cancellationToken);
 

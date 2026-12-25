@@ -12,7 +12,7 @@ En los nombres, `<Entidad>` es el singular en PascalCase (`Product`), `<Área>` 
 
 - Leé [`AGENTS.md`](../../AGENTS.md) entero. De [`backend.md`](../architecture/backend.md), por lo menos: [Borde HTTP](../architecture/backend.md#borde-http), [Una sola forma de guardar](../architecture/backend.md#una-sola-forma-de-guardar), [Nombres de repositorios y lectores](../architecture/backend.md#nombres-de-repositorios-y-lectores) y [Modelos: Response y Row](../architecture/backend.md#modelos-response-y-row).
 - Se trabaja en `main`, sin ramas. TDD donde hay lógica: el test del servicio va en rojo antes que el servicio.
-- **El listado de un área nueva pagina directamente en `GET /api/<recurso>`.** Roles tiene su listado paginado en `GET /api/roles/paged` solo porque su `GET /api/roles` ya era el catálogo completo que usan los selectores del front y no se podía cambiar ([ADR 0004](../decisions/0004-roles-como-area-de-referencia.md), enmienda). No copies `/paged`.
+- **El listado de un área nueva pagina directamente en `GET /api/<recurso>`.** Roles tiene su listado paginado en `GET /api/roles/paged` solo por historia: `GET /api/roles` era el catálogo completo, retirado el 2026-12-25 ([ADR 0004](../decisions/0004-roles-como-area-de-referencia.md), enmiendas). No copies `/paged`.
 - Cómo verificar mientras avanzás, sin Docker:
 
   ```

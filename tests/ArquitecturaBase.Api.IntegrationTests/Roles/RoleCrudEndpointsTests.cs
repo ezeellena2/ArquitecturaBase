@@ -273,15 +273,15 @@ public sealed class RoleCrudEndpointsTests(ApiFactory factory)
     {
         using var client = factory.CreateClient();
         var tokens = await client.LoginAsync(factory, ApiFactory.AdminEmail);
-        var roleId = await CreateAsync(client, tokens.AccessToken, UniqueName("descartable"), []);
+        var name = UniqueName("descartable");
+        var roleId = await CreateAsync(client, tokens.AccessToken, name, []);
 
         using var response = await client.SendWithTokenAsync(HttpMethod.Delete, $"/api/roles/{roleId}", tokens.AccessToken);
-        using var list = await client.GetWithTokenAsync("/api/roles", tokens.AccessToken);
+        using var list = await client.GetWithTokenAsync($"/api/roles/paged?search={name}", tokens.AccessToken);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.DoesNotContain(
-            (await list.ReadJsonAsync()).EnumerateArray(),
-            role => role.GetProperty("id").GetGuid() == roleId);
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        Assert.Empty((await list.ReadJsonAsync()).GetProperty("items").EnumerateArray());
     }
 
     [Fact]
@@ -377,9 +377,10 @@ public sealed class RoleCrudEndpointsTests(ApiFactory factory)
 
     private static async Task<JsonElement> FindByNameAsync(HttpClient client, string accessToken, string name)
     {
-        using var response = await client.GetWithTokenAsync("/api/roles", accessToken);
+        using var response = await client.GetWithTokenAsync($"/api/roles/paged?search={Uri.EscapeDataString(name)}", accessToken);
 
-        return (await response.ReadJsonAsync()).EnumerateArray().Single(role => role.GetProperty("name").GetString() == name);
+        return (await response.ReadJsonAsync()).GetProperty("items").EnumerateArray()
+            .Single(role => role.GetProperty("name").GetString() == name);
     }
 
     private static string[] Strings(JsonElement element, string property) =>

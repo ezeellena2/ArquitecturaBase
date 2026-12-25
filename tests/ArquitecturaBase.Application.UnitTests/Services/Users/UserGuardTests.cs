@@ -391,7 +391,6 @@ public sealed class UserGuardTests
         var after = await guards.EnsureAssignedRolesAsync(target, before.Value, Ct);
         Assert.True(after.IsSuccess);
 
-        Assert.Equal(0, _roles.ListAllRolesCalls);
         Assert.Empty(_roles.FindByNameLookups);
         var userRoleQueries = _roles.PermissionLookupsByNames
             .Count(lookup => lookup.Count == 1 && lookup.Contains(SystemRoles.User, StringComparer.Ordinal));

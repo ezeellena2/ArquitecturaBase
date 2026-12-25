@@ -16,32 +16,6 @@ public sealed class RoleServiceTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Get_roles_maps_reader_data_and_logs_outcome()
-    {
-        var reader = new FakeRoleReader
-        {
-            Roles = [new(Guid.NewGuid(), "Lectores", "Solo lectura", false, 2, [Permissions.Users.Read], 1)],
-        };
-        var logger = new FakeLogger<RoleService>();
-        var service = NewService(reader, logger);
-
-        var result = await service.GetRolesAsync(Ct);
-
-        Assert.True(result.IsSuccess);
-        var role = Assert.Single(result.Value);
-        Assert.Equal("Lectores", role.Name);
-        Assert.Equal("Solo lectura", role.Description);
-        Assert.False(role.IsSystemRole);
-        Assert.Equal(2, role.UserCount);
-        Assert.Equal([Permissions.Users.Read], role.Permissions);
-        Assert.Equal(Ct, reader.ReceivedCancellation);
-        Assert.Equal(1, reader.ListCalls);
-        Assert.Equal(
-            ["Handling GetRoles", "Handled GetRoles"],
-            logger.Collector.GetSnapshot().Select(record => record.Message));
-    }
-
-    [Fact]
     public async Task Get_role_options_maps_lightweight_summaries_without_loading_full_roles_and_logs_outcome()
     {
         var summaryId = Guid.NewGuid();
@@ -60,7 +34,6 @@ public sealed class RoleServiceTests
         Assert.Equal("Lectores", option.Name);
         Assert.Equal("Solo lectura", option.Description);
         Assert.False(option.IsSystemRole);
-        Assert.Equal(0, reader.ListCalls);
         Assert.Equal(1, reader.ListSummaryCalls);
         Assert.Equal(Ct, reader.ReceivedCancellation);
         Assert.Equal(
@@ -90,7 +63,6 @@ public sealed class RoleServiceTests
         Assert.Equal(
             [[], [Permissions.Users.Read], [], [Permissions.Roles.Read], []],
             groups.SelectMany(group => group.Permissions).Select(permission => permission.Includes));
-        Assert.Equal(0, reader.ListCalls);
         Assert.Equal(
             ["Handling GetPermissions", "Handled GetPermissions"],
             logger.Collector.GetSnapshot().Select(record => record.Message));
@@ -142,7 +114,6 @@ public sealed class RoleServiceTests
         Assert.Equal(3, result.Value.UserCount);
         Assert.Equal([Permissions.Roles.Manage, Permissions.Users.Read], result.Value.Permissions);
         Assert.Equal(Ct, reader.ReceivedCancellation);
-        Assert.Equal(0, reader.ListCalls);
         Assert.Equal(
             ["Handling GetRole", "Handled GetRole"],
             logger.Collector.GetSnapshot().Select(record => record.Message));
@@ -208,7 +179,6 @@ public sealed class RoleServiceTests
         Assert.True(result.IsSuccess);
         Assert.Same(request, reader.PageRequest);
         Assert.Equal(Ct, reader.ReceivedCancellation);
-        Assert.Equal(0, reader.ListCalls);
         var role = Assert.Single(result.Value.Items);
         Assert.Equal(roleId, role.Id);
         Assert.Equal("Lectores", role.Name);
@@ -234,8 +204,6 @@ public sealed class RoleServiceTests
 
         public IReadOnlyCollection<RoleSummaryRow> Summaries { get; set; } = [];
 
-        public int ListCalls { get; private set; }
-
         public int ListSummaryCalls { get; private set; }
 
         public CancellationToken ReceivedCancellation { get; private set; }
@@ -243,13 +211,6 @@ public sealed class RoleServiceTests
         public PagedResult<RoleRow> Page { get; set; } = new([], 1, PagedRequest.DefaultPageSize, 0);
 
         public ListRolesRequest? PageRequest { get; private set; }
-
-        public Task<IReadOnlyCollection<RoleRow>> ListAllRolesAsync(CancellationToken cancellationToken)
-        {
-            ListCalls++;
-            ReceivedCancellation = cancellationToken;
-            return Task.FromResult(Roles);
-        }
 
         public Task<IReadOnlyCollection<RoleSummaryRow>> ListRoleSummariesAsync(CancellationToken cancellationToken)
         {
