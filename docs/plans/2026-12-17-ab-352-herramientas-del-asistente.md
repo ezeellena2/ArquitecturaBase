@@ -500,7 +500,10 @@ elegido y puede empezar aunque el back siga con otra.
     con un formulario mezclado.
   - Cuando una consulta de datos no se puede entregar, entonces deriva, como antes.
   - Cuando una respuesta trae dos «no sé», entonces sale un solo mensaje.
-  - Cuando encaja un caso «No responder», entonces sigue en silencio.
+  - Cuando encaja un caso «No responder», entonces sigue en silencio. Si el mensaje trae además algo que el asistente sabe hacer (una
+    pregunta del negocio, otro caso, un dato, un formulario, un pedido a Soporte o de una persona), hace eso como si hubiera venido solo.
+    Si lo que queda es un saludo, un «gracias» o algo que no sabe, no contesta nada (el titular, 2026-12-25). Se prueba con cada uno,
+    también con «¡Felices fiestas! Quiero cargar un formulario».
   - Cuando el pedido de una persona llega junto con otra acción que no pasa los controles, entonces vale el pedido: deriva, o avisa que
     no puede si Derivar está apagado (lo marcó la revisión de la 1A).
   - Cuando un caso encajó y sale un texto fijo en su lugar, como pedir más detalle, entonces Probar y el chat no dicen «Ninguno encajó».
@@ -521,11 +524,10 @@ elegido y puede empezar aunque el back siga con otra.
     quedó en 22 caminos, medido también por el revisor. Va la primera vuelta de arreglo, con partida `550c80efa`:
     1. Una consulta de datos junto con otra cosa: el motor la acepta sólo sola, y las instrucciones pedían mandar las dos. Va una sola:
        primero lo que deriva, después el pedido a Soporte o el formulario, y si no, el dato. Con Derivar apagado, el dato gana al aviso
-       de que no puede derivar.
-    2. Un caso «No responder» junto con un redactado sin caso pedía más detalle en vez de callar. **Por confirmar con el titular:** si el
-       mensaje trae además una pregunta real, si se contesta o se calla.
+       de que no puede derivar (el titular lo confirmó, 2026-12-25).
+    2. Un caso «No responder» junto con un redactado sin caso pedía más detalle en vez de callar. Vale la regla de arriba.
     3. Dos «no sé» redactados salían como dos mensajes: van en uno solo.
-    4. Con Derivar apagado, un pedido a Soporte junto con otra cosa se perdía: va el pedido a Soporte.
+    4. Con Derivar apagado, un pedido a Soporte junto con otra cosa se perdía: va el pedido a Soporte (el titular lo confirmó).
     5. Soporte en la lista, las dos pruebas que faltan de «Ninguno encajó» y la frase del perfil sin calificar, que ya no es cierta
        ([ADR 0046](../decisions/0046-proveedor-y-modelo-elegidos-por-cada-instalacion.md)).
 - [ ] **2. Derivar sólo si lo piden** (back, **riesgo**).
@@ -565,6 +567,9 @@ en ese momento, porque tiene costo.
 **Para después, un error anterior a este cambio:** con «Responder con la información del negocio» apagado en Límites, el contexto igual
 ofrece la consulta de datos (`WhatsAppAssistantAccessPolicy.CaptureAsync`), la IA acepta la pregunta y la entrega siempre se rechaza.
 No se arregla en este paso.
+
+**Para después de M2** (el titular, 2026-12-25): que una consulta de datos pueda salir junto con otra respuesta. Hoy el motor la acepta sólo
+sola (`AiAssistantExecutionService`), y lo demás que pidió la persona se pierde. Cambia respuestas, así que no va dentro de M2.
 
 **Afuera:** CO1-E, CO2-C y los circuitos (paso 5). Codex no revisa:
 no se propuso en este plan.
@@ -630,6 +635,7 @@ Cada uno va a `main` por separado, con todas las pruebas en verde, y ninguno cam
   carga conversando pasa a ser una dependencia declarada.
 - **M2 · El turno del motor** (*Pipeline* de etapas fijas, no enchufable). Audio, archivo, lecturas, herramienta externa y cierre dejan de
   convivir en `AdvanceAsync`. Al modelo lo sigue llamando sólo `AiAssistantExecutionService`. La admisión y el contexto se parten igual.
+  Después de este corte, y aparte, una consulta de datos podrá salir junto con otra respuesta (anotado en el paso 1).
 - **M3 · Una sola declaración por función.** Una capacidad ya declara si se ofrece en Inicio (`OfferedInHome`) y qué archivo necesita. Se le
   suma, con un rasgo neutral, si se ofrece en la conversación de un canal y en qué turno. Las dos listas y sus variantes se calculan de ahí.
   Formularios sigue sin nombrar a WhatsApp, y WhatsApp deja de nombrar funciones de Formularios. Las precargas y el cierre son del turno.
