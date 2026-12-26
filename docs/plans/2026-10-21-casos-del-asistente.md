@@ -367,12 +367,14 @@ CO1-E y CO2-C cambian la misma pestaña: conviene fijar los tableros de CI antes
 
 ## Para decidir: un formulario junto con otras acciones
 
-En espera desde el 2026-12-26, como los casos con foto o documento y los agentes: nadie los pidió (AB-52, cerrado).
+Se sigue en [AB-352](2026-12-17-ab-352-herramientas-del-asistente.md), después de M2: el titular pidió el 2026-12-25 que una
+consulta de datos pueda salir junto con otra respuesta, y el 2026-12-26 sumó los formularios y los archivos. Los casos con foto o
+documento y los agentes quedan en espera, porque nadie los pidió (AB-52, cerrado el 2026-12-26).
 
 Lo decidido el 2026-10-21 admitía «un texto y un formulario, o dos formularios», y AS3 muestra una ráfaga que responde con un
 texto y dos formularios. Lo programado deja ir solo un formulario, o la pregunta de cuál: mezclado con otras acciones no sale
-nada y deriva (`replyNotAllowed`, en `WhatsAppAssistantReplyPolicy.PrepareAsync`). El usuario acepta la diferencia o pide que
-se programe la mezcla ([W-1](../reviews/2026-11-18-barrido-documental.md#w-1-un-formulario-junto-con-otras-acciones-en-una-respuesta-del-agente)).
+nada y deriva (`replyNotAllowed`, en `WhatsAppAssistantReplyPolicy.PrepareAsync`). La evidencia está en el
+barrido ([W-1](../reviews/2026-11-18-barrido-documental.md#w-1-un-formulario-junto-con-otras-acciones-en-una-respuesta-del-agente)).
 
 ## Lo que queda de fotos y documentos
 
