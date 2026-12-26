@@ -151,6 +151,37 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         Assert.Equal((StructuredDocumentReplyKind.Duplicate, false), (again.Reply.Kind, again.Reply.Duplicate!.WaitingForSender));
     }
 
+    // AB-352: the conversation went to a person, so no form was sent: the document is for the team from the start, and the same file sent
+    // again never says that a form waits to be completed. One nobody recognized does not stop the next one from being loaded.
+    [Theory]
+    [InlineData("sure")]
+    [InlineData("doubt")]
+    [InlineData("none")]
+    public async Task A_document_registered_without_a_deadline_is_for_the_team_and_its_repetition_waits_for_nobody(string outcome)
+    {
+        await using var scenario = await FormReceivedDocumentScenario.CreateAsync(factory, Ct);
+        var deadline = factory.Clock.GetUtcNow().UtcDateTime.AddHours(24);
+        var seed = await scenario.SendAsync(Ct, outcome: outcome == "doubt" ? "doubt" : "sure", candidates: outcome == "doubt" ? [scenario.Form, scenario.Other] : null,
+            notRead: outcome == "none" ? StructuredDocumentNotRead.Quota : null);
+        var first = outcome != "none" ? seed : seed with
+        {
+            // The turn proposed no load: the reading goes without a proposal.
+            Reply = await scenario.PortAsync(port => port.RegisterAsync(seed.Request with
+            {
+                SourceId = "wamid." + Guid.NewGuid().ToString("N"), NotRead = null, Reading = new(StructuredDocumentReadability.Readable, null, "es", "| Monto | $ 150000 |", false),
+            }, Ct)),
+        };
+
+        using var reviewer = scenario.Client(scenario.Reviewer);
+        var document = (await (await reviewer.GetAsync($"/api/forms/documents/{first.Id}", Ct)).ReadJsonAsync()).GetProperty("document");
+        Assert.Equal((outcome == "none" ? "unclassified" : "proposed", outcome != "none", JsonValueKind.Null),
+            (document.GetProperty("state").GetString(), document.GetProperty("forReview").GetBoolean(), document.GetProperty("replyExpiresAtUtc").ValueKind));
+
+        var again = await scenario.SendAsync(Ct, content: first.Content, replyExpiresAtUtc: deadline);
+        if (outcome == "none") Assert.Equal(StructuredDocumentReplyKind.Sure, again.Reply.Kind);
+        else Assert.Equal((StructuredDocumentReplyKind.Duplicate, false), (again.Reply.Kind, again.Reply.Duplicate!.WaitingForSender));
+    }
+
     [Fact]
     public async Task A_chosen_form_is_prepared_to_send_and_another_one_notes_the_missing_form_once()
     {

@@ -255,6 +255,36 @@ public sealed class FormReceivedDocumentRowHttpTests(ApiFactory factory)
             .Select(step => (step.GetProperty("kind").GetString(), step.GetProperty("detail").GetString())));
     }
 
+    // AB-352: the conversation went to a person, so no load was sent: every row that fits a form is for the team, past the three too, and no
+    // history says that it was sent or that it went over the limit. The same spreadsheet again is repeated, with when it arrived.
+    [Fact]
+    public async Task The_rows_registered_without_a_deadline_are_all_for_the_team_and_none_says_it_was_sent()
+    {
+        await using var scenario = await FormReceivedDocumentScenario.CreateAsync(factory, Ct);
+        var arrived = factory.Clock.GetUtcNow().UtcDateTime;
+        var content = FormReceivedDocumentRowScenario.Workbook(("75001", "1"), ("75002", "2"), ("75003", "3"), ("75004", "4"), ("75005", "5"), ("nota", ""));
+        var proposal = FormReceivedDocumentRowScenario.Proposal(scenario.Form, scenario.Sender, [2, 3, 4, 5, 6], [7], [2, 3, 4, 5, 6, 7]);
+
+        var (reply, _) = await scenario.SendRowsAsync(content, proposal, Ct);
+
+        Assert.Equal((StructuredDocumentReplyKind.Sure, 6), (reply.Kind, reply.Rows.Count));
+        using var reviewer = scenario.Client(scenario.Reviewer);
+        foreach (var row in reply.Rows)
+        {
+            var detail = await (await reviewer.GetAsync($"/api/forms/documents/{row.DocumentId}", Ct)).ReadJsonAsync();
+            var document = detail.GetProperty("document");
+            var fits = row.Number != 7;
+            Assert.Equal((fits ? "proposed" : "unclassified", fits, JsonValueKind.Null), (document.GetProperty("state").GetString(),
+                document.GetProperty("forReview").GetBoolean(), document.GetProperty("replyExpiresAtUtc").ValueKind));
+            Assert.Equal([("received", fits ? "sure" : "unknown")], detail.GetProperty("history").EnumerateArray()
+                .Select(step => (step.GetProperty("kind").GetString(), step.GetProperty("detail").GetString())));
+        }
+        using var discarded = await reviewer.PostAsJsonAsync($"/api/forms/documents/{reply.Rows[0].DocumentId}/discard", new { expectedRevision = 1 }, Ct);
+        Assert.Equal(HttpStatusCode.OK, discarded.StatusCode);
+        var (again, _) = await scenario.SendRowsAsync(content, proposal, Ct, arrived.AddHours(1));
+        Assert.Equal((StructuredDocumentReplyKind.Duplicate, arrived), (again.Kind, again.Duplicate!.AtUtc));
+    }
+
     // A spreadsheet nobody recognized becomes its rows when its person chooses a form from the list: with the proposal of the interpretation that
     // continued with that form fixed, its single entry is the first row and keeps the copy, the others enter with the rules of a first
     // registration and its arrival (not the tap's), and the loads wait for their person until the new deadline; a choice that fits no row leaves

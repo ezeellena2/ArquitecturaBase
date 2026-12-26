@@ -90,8 +90,10 @@ internal sealed class FormReceivedDocumentRowPolicy(IFormReceivedDocumentReader 
         var data = FormDocumentRowPolicy.DataRows(opened.Value);
         if (data.Count is 0 or > StructuredAttachmentLimits.MaximumLoadingRows) return null;
         var forms = await FormsAsync(mapping, request, ct);
+        // AB-352: without a deadline nothing goes to its person, so no row is past the loads of a message.
         var plan = await rows.PrepareAsync(mapping, [.. data.Where(HasText)], request.Culture, ct,
-            forms.Where(form => form.Value.Sendable).Select(form => form.Key).ToHashSet(), request.MaximumLoads);
+            forms.Where(form => form.Value.Sendable).Select(form => form.Key).ToHashSet(),
+            request.ReplyExpiresAtUtc is null ? StructuredAttachmentLimits.MaximumLoadingRows : request.MaximumLoads);
         if (!plan.AnyFits) return new([], null, new(StructuredDocumentReplyKind.Unknown));
         var sheets = FormDocumentRowPolicy.Sheets(opened.Value);
         var headers = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -103,10 +105,12 @@ internal sealed class FormReceivedDocumentRowPolicy(IFormReceivedDocumentReader 
     /// <summary>
     /// What the inbox keeps of a row by what became of it (VC1-A), with the steps of its history: a load waits for its person and was sent as
     /// «i of k»; one whose form cannot be sent to them, or past the three loads, is proposed for the team; a repeated one is discarded; one that
-    /// fits no form stays unclassified as unknown and one the model did not see, as unseen.
+    /// fits no form stays unclassified as unknown and one the model did not see, as unseen. A load of a spreadsheet that waits for nobody
+    /// (AB-352) was not sent: it is for the team from the start.
     /// </summary>
-    internal static FormReceivedDocumentRowClassified Classified(StructuredDocumentRowKind kind, int? load, int loads) => kind switch
+    internal static FormReceivedDocumentRowClassified Classified(StructuredDocumentRowKind kind, int? load, int loads, bool waits = true) => kind switch
     {
+        StructuredDocumentRowKind.Load when !waits => new(FormReceivedDocumentState.Proposed, null, null, [(FormReceivedDocumentEventKind.Received, "sure")]),
         StructuredDocumentRowKind.Load => new(FormReceivedDocumentState.Proposed, null, null,
             [(FormReceivedDocumentEventKind.Received, "sure"), (FormReceivedDocumentEventKind.Sent, $"{load}/{loads}")]),
         StructuredDocumentRowKind.NotSendable => new(FormReceivedDocumentState.Proposed, null, FormReceivedDocumentNotSentReason.NotSendable,
@@ -199,7 +203,7 @@ internal sealed class FormReceivedDocumentRowPolicy(IFormReceivedDocumentReader 
             var proposal = prepared.Candidate is { } candidate
                 ? new FormDocumentPreparedProposal(FormDocumentEntryProposal.Sure, plan.DocumentType, [candidate]) { Repetition = repetition } : null;
             var load = kind == StructuredDocumentRowKind.Load ? ++position : (int?)null;
-            var classified = Classified(kind, load, loads);
+            var classified = Classified(kind, load, loads, request.ReplyExpiresAtUtc is not null);
             entries.Add(new(id, sheet, prepared.Number, entries.Count + 1, Stored(kind), classified.State, classified.ReasonCode, proposal, classified.NotSent,
                 kind == StructuredDocumentRowKind.Load, FormDocumentRowReading.From(source, headers.GetValueOrDefault(source.Sheet, source.Number), culture),
                 plan.DocumentType, classified.Steps));
