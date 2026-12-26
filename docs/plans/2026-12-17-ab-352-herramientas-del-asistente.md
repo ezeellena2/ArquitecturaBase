@@ -555,9 +555,8 @@ elegido y puede empezar aunque el back siga con otra.
     titular, 2026-12-25: en el chat se ve sólo el nombre del archivo, y en Manual el asistente no procesa lo que reenvían).
   - Cuando llega junto con otra cosa y no pasa a una persona, entonces no se registra. Se prueban los dos, el archivo sin mensaje y el que se
     manda dos veces. Si deja de ser un cambio chico, se frena y se le cuenta al titular.
-  - **Programada** el 2026-12-25 en `030947b9a`, `b06925f21`, `4262f4e27`, `948a04257`, `03d315b57` y `945bc7828`; va la revisión. **Sin
-    resolver:** el archivo no queda guardado si se deriva por el tope de ofrecimientos del día, porque falla un formulario que se completa
-    conversando, porque falla el motor sin agente guardado, o durante una carga conversando. Lo decide el titular.
+  - **Programada** el 2026-12-25 en `030947b9a`, `b06925f21`, `4262f4e27`, `948a04257`, `03d315b57` y `945bc7828`; va la revisión. Los
+    casos en que el archivo todavía no queda guardado no se tocan acá: están abajo, para después de la segunda publicación.
   - **Revisada** el 2026-12-25: siete criterios bien y el del archivo a medias. Va la primera vuelta de arreglo, con partida `57fb1f125`:
     1. «Documentos recibidos» dice que venció sin que la persona lo confirmara, y a la persona no se le pidió nada: el archivo que queda
        para el equipo se guarda con otro detalle.
@@ -604,6 +603,20 @@ No se arregla en este paso.
 
 **Para después de M2** (el titular, 2026-12-25): que una consulta de datos pueda salir junto con otra respuesta. Hoy el motor la acepta sólo
 sola (`AiAssistantExecutionService`), y lo demás que pidió la persona se pierde. Cambia respuestas, así que no va dentro de M2.
+
+**Para decidir después de la segunda publicación: los archivos que no quedan guardados al derivar** (el titular, 2026-12-25). No se arreglan
+en este paso ni en el paso 3, que ordena el código sin cambiar lo que hace. En el chat se ve sólo el nombre del archivo. Son siete:
+1. falla un formulario que se completa conversando;
+2. falla la IA en una instalación sin el asistente configurado;
+3. se llegó al tope de formularios ofrecidos en el día;
+4. el archivo llega en medio de una carga conversando, y la persona pide a alguien o llega al tope;
+5. no se puede leer el formulario de una carga en curso;
+6. la respuesta de una carga conversando pasa de seis mensajes;
+7. el pedido dejó de valer mientras esperaba.
+
+Se suma el documento de quien no puede cargar archivos: se deriva sin guardarlo, a propósito. Los dos primeros sólo pasan cuando algo falla,
+y ésos no se arreglan. La idea a evaluar es que quien atiende pueda abrir desde el chat la foto o el documento que le mandaron: cubre todos
+sin tocar el motor.
 
 **Afuera:** CO1-E, CO2-C y los circuitos (paso 5). Codex no revisa:
 no se propuso en este plan.
