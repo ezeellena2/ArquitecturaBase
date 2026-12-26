@@ -543,7 +543,7 @@ elegido y puede empezar aunque el back siga con otra.
     4. Se aclara una frase sobre los temas bloqueados y se corrigen dos comentarios sobre el perfil calificado.
   - **Terminada el 2026-12-25:** la vuelta 2 está en `9365d72ed`, `c4bc138b2` y `44e34bfb1`, y el revisor no encontró errores. Falta la
     corrida completa de GitHub, al subir, y el examen real.
-- [ ] **2. Derivar sólo si lo piden** (back, **riesgo**).
+- [x] **2. Derivar sólo si lo piden** (back, **riesgo**).
   - Cuando falta un dato, entonces lo dice y no deriva: se va el motivo `unknown`.
   - Cuando piden una persona, entonces deriva aunque no haya un caso para eso, si Límites lo permite.
   - Cuando Derivar está apagado y piden una persona, entonces avisa que no puede y sigue atendiendo.
@@ -563,8 +563,11 @@ elegido y puede empezar aunque el back siga con otra.
     2. Se guardaba el documento de quien no podía cargar archivos en ese turno.
     3. Las pruebas que faltan: esas dos, y el pedido que deja de valer antes de guardar.
     4. El archivo repetido que sólo quedó para el equipo dice «ya me llegó», no «ya se cargó», y si no se pudo guardar queda un registro.
-  - **Para el cierre:** contar lo del archivo en `docs/features/whatsapp-servicios.md`.
-- [ ] **3. Casos de calificación** (back, `harnesses/assistant-qualification`).
+  - **Terminada el 2026-12-26:** el arreglo está en `c5aeb0ee3`, `7878257b5` y `63711a80d`, y el revisor no encontró errores. Falta la
+    corrida completa de GitHub, al subir, y el examen real.
+  - **Para el cierre:** contar lo del archivo en `docs/features/whatsapp-servicios.md`, y cambiar el texto del comprobante repetido que cita
+    `docs/features/whatsapp.md` (línea 481).
+- [ ] **3. Casos de calificación** (back, `harnesses/assistant-qualification`). Partida `63711a80d`.
   - Cuando corre `--self-test`, entonces los cuatro `agent-unknown-*` y los dos `agent-off-topic-*` esperan una respuesta.
   - Cuando corre `--self-test`, entonces también están una pregunta del negocio sin caso y el pedido de una persona sin caso.
   - Cuando se arma el examen, entonces incluye «No responder» junto con cada cosa que el asistente sabe hacer y junto con lo que calla, dos
