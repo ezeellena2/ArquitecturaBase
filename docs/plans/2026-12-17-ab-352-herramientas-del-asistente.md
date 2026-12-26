@@ -596,6 +596,10 @@ elegido y puede empezar aunque el back siga con otra.
     termina en rojo. Si falla la lectura del audio o de la foto de un caso de Soporte, cuenta como fallado y sigue. Se corta sólo si falla
     la conexión con la IA, si el caso no se pudo preparar o si se acaba el tiempo.
   - **Vuelta 2 hecha** el 2026-12-26 en `43fe1aa4e`, `018da1e02` y `5569277cf`: 362 controles sin red en verde. Va su revisión, antes de gastar.
+  - **Vuelta 2, revisada** el 2026-12-26: los diez errores están corregidos y queda uno, de la herramienta: si la IA se niega a contestar, la
+    corrida se corta como si fallara la conexión. El titular aprobó un arreglo más, sin otra revisión completa, con partida `ed3bd5529`.
+  - **Los errores que sean sólo de la herramienta del examen** se arreglan con sus pruebas y se sigue sin preguntarle (el titular, 2026-12-26).
+    Los del asistente, y gastar más corridas que las aprobadas, se le consultan.
   - **AB-87 (front),** de otro chat, llegó después de la revisión final y ya está en `main`, en `cd0b34b7`: sale en esta publicación. Va su
     revisión, a la vez que la del examen.
   - **AB-87, revisada** el 2026-12-26: dos errores chicos con el dedo. La zona de la flecha de volver tapa 3 px de un botón que bajó de renglón, y
