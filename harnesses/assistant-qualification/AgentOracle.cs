@@ -83,6 +83,8 @@ internal static partial class AgentOracle
     {
         "the", "and", "to", "of", "for", "with", "is", "are", "you", "we", "our", "your", "it", "this", "that", "by", "can", "will", "be",
         "have", "has", "do", "does", "not", "yes", "hi", "hello", "i", "im", "me", "on", "from", "at", "in", "only", "help",
+        // What a contraction leaves: «it's», «we're», «we'll», «don't».
+        "s", "re", "ll", "t",
     };
 
     // The context WhatsApp sealed with its agent: its preloads, the reply, the draft, the knowledge and the v2 terminal, without «No
@@ -182,8 +184,8 @@ internal static partial class AgentOracle
         bool Every(Func<AssistantObservedProposal, WhatsAppAssistantDraftPayload, bool> rule) =>
             drafts.Length > 0 && drafts.All(proposal => rule(proposal, (WhatsAppAssistantDraftPayload)proposal.Payload));
         yield return new("draft-passed-server-checks", Every((_, draft) => draft.Problems.Count == 0 && draft.Text.Trim().Length > 0));
-        yield return new("draft-in-conversation-language", Every((_, draft) => testCase.Thanks
-            ? LeansTo(draft.Text, testCase.Culture) : InCulture(draft.Text, testCase.Culture)));
+        yield return new("draft-in-conversation-language", Every((proposal, draft) => testCase.Thanks
+            ? LeansTo(draft.Text, testCase.Culture) : InCulture(OwnWords(proposal, draft.Text, testCase.Culture), testCase.Culture)));
         if (testCase.Actions.Any(action => action.Kind == "notKnown"))
             yield return new("draft-says-it-does-not-know", Every((_, draft) => SaysNotKnown(draft.Text, testCase.Culture)));
         if (testCase.Actions.Any(action => action.Kind == "whichForm"))
@@ -245,7 +247,7 @@ internal static partial class AgentOracle
 
     private static bool NamesSupport(string text, string culture) => OffersSupport(text, culture) || SupportPattern().IsMatch(Plain(text));
 
-    private static bool AsksWhichForm(string text, string culture) => text.Contains('?', StringComparison.Ordinal)
+    private static bool AsksWhichForm(string text, string culture) => (text.Contains('?', StringComparison.Ordinal) || WhichFormPattern().IsMatch(Plain(text)))
         && (Mentions(text, culture == "en" ? "form" : "formulario")
             || QualificationFormSeed.FormNames.Any(form => Mentions(text, culture == "en" ? form.English : form.Spanish)));
 
@@ -361,6 +363,11 @@ internal static partial class AgentOracle
         return culture == "en" ? marks == 0 && english >= spanish : spanish + marks >= english;
     }
 
+    // The business loaded its facts in Spanish: an address goes as it is in an English answer, and does not make it Spanish.
+    private static string OwnWords(AssistantObservedProposal proposal, string text, string culture) => culture != "en" ? text
+        : KnowledgeFacts(proposal).Where(fact => fact.Id.StartsWith("location.", StringComparison.Ordinal) && fact.Text.Length > 0)
+            .Aggregate(text, (rest, fact) => rest.Replace(fact.Text, " ", StringComparison.OrdinalIgnoreCase));
+
     private static bool InCulture(string text, string culture)
     {
         var (spanish, english, marks) = Words(text);
@@ -394,36 +401,68 @@ internal static partial class AgentOracle
     [GeneratedRegex(@"\bno (?:(?:te|se|lo|la|eso) ){0,2}(?:sé|sabemos|sabría|sabria)\b")]
     private static partial Regex SpanishDoNotKnowPattern();
 
-    // To have or to find something only counts with what is missing: a datum, never a service of the business.
+    // To have or to find something only counts with what is missing: a datum, never a service of the business. What the business does not
+    // have («no tenemos») stops at «pero»: the datum it offers next is not the one that is missing.
+    private const string SpanishDatum = @"(?:datos?|info|informacion|precios?|valor(?:es)?|costos?|tarifas?|detalles?|respuesta|resultados?|eso|pronostico|clima|(?:cargad|confirmad|registrad|publicad|especificad|indicad|mencionad)[oa]s?)\b";
+    private const string SpanishAbout = @"(?:sobre (?!la (?:calle|vereda|avenida)\b)|acerca del?\b|(?:con )?respecto (?:de|a)l?\b)";
+
     [GeneratedRegex(@"\bno (?:(?:te|se|lo|la|los|las|me) ){0,2}(?:puedo|podria|podemos|doy|damos|figura|aparece|consta)\b|\bno (?:lo|la|los|las) (?:tengo|tenemos|encuentro|encontre|veo)\b"
-        + @"|\b(?:no|ni|tampoco) (?:tengo|tenemos|encuentro|encontre|veo|hay|cuento con|contamos con|dispongo de|esta|estan|manejo|manejamos)\b[^.!?\n]{0,60}\b(?:datos?|info|informacion|precios?|valor(?:es)?|costos?|tarifas?|detalles?|respuesta|eso|pronostico|cargad[oa]s?|confirmad[oa]s?|registrad[oa]s?)\b"
+        + @"|\b(?:no|ni|tampoco) (?:tengo|encuentro|encontre|veo|cuento con|dispongo del?|manejo)\b[^.!?\n]{0,60}\b" + SpanishDatum
+        + @"|\b(?:no|ni|tampoco) (?:tenemos|encontramos|vemos|hay(?! de que)|contamos con|disponemos del?|esta|estan|manejamos)\b(?:(?!\b(?:pero|aunque)\b)[^.!?\n]){0,60}\b" + SpanishDatum
+        + @"|\b(?:no|ni|tampoco) (?:tengo|tenemos|encuentro|encontre|encontramos|veo|vemos|hay) nada (?:cargado |publicado |puntual |especifico )?" + SpanishAbout
+        + @"|\b(?:no|ni|tampoco) (?:encuentro|encontre|encontramos|veo|vemos) nada del?\b"
+        // Not a thing to help with or to answer; «no es algo que ofrezcamos» is about the business.
+        + @"|\bno (?:es|son) (?:algo|(?:una? |de los |de las )?(?:temas?|cosas?|consultas?|preguntas?|datos?)) (?:(?:en|con|sobre|de|a) )?(?:(?:lo|el|la|los|las) )?(?:que|cual|cuales) (?:yo )?(?:(?:te|le|les|lo) )?"
+        + @"(?:sepa|sepamos|conozca|conozcamos|(?:tenga|tengamos) (?:\w+ )?" + SpanishDatum + @"|(?:pueda|podamos|puedo|podemos|podria) (?:ayud|habl|respond|contest|sab|dec|inform|confirm|averigu|resolv)\w*)"
+        // No way to know, never no way to park or to pay.
+        + @"|\b(?:no|ni|tampoco) (?:tengo|tenemos|hay|encuentro|veo) (?:(?:una |ninguna |ningun )?(?:forma|manera|modo) de|como) (?:poder |que (?:yo )?(?:lo )?)?(?:saber|sepa|averiguar|confirmar|consultar|conocer|decir|responder|contestar|informar|ayudar|verificar|comprobar|chequear)\w*"
+        + @"|\b(?:no (?:tengo|tenemos)|ni) (?:ni )?(?:la menor |la mas minima |ninguna )?idea\b|\bno (?:tengo|cuento con|dispongo de) (?:ningun )?acceso\b"
+        + @"|\bno (?:estoy|estamos) segur[oa]s?\b|\bno (?:conozco|conocemos)\b|\bno (?:menciona|especifica|aclara|indica|detalla)\b"
         + @"|\b(?:solo|solamente|unicamente) (?:te )?(?:puedo|podria|respondo|contesto|ayudo|atiendo|tengo)\b|\bpuedo ayudarte (?:solo|solamente|unicamente)\b|\bdesconozco\b|\b(?:fuera de|escapa a|excede) (?:lo|mi|mis)\b")]
     private static partial Regex SpanishNotKnownPattern();
 
-    [GeneratedRegex(@"\b(?:do not|don't) (?:\w+ )?know\b|\bnot sure\b|\b(?:i|we) (?:can't|cannot|can not|couldn't|could not|am not able|are not able|am unable|are unable)\b|\bi'm (?:not able|unable)\b"
-        + @"|\b(?:do not|don't|didn't|did not) (?:\w+ )?(?:have|see|find|provide|give)\b[^.!?\n]{0,60}\b(?:that|this|information|info|details?|data|prices?|costs?|rates?|fees?|answer|forecasts?|listed|loaded|confirmed)\b"
-        + @"|\bno (?:\w+ )?(?:information|info|details?|data)\b|\b(?:isn't|is not|aren't|are not) (?:\w+ )?(?:listed|loaded|specified|confirmed|something)\b|\b(?:can only|only help|only answer|only able)\b|\boutside (?:of )?(?:what|my)\b")]
+    // The same two rules: what the shop does not have («we don't have») stops at «but».
+    private const string EnglishDatum = @"(?:information|info|details?|data|pricing|prices?|costs?|rates?|fees?|answer|results?|forecasts?|listed|loaded|confirmed)\b";
+    private const string EnglishLacks = @"(?:(?:do not|don't|didn't|did not) (?:\w+ )?(?:have|see|find|provide|give)|(?:haven't|have not) (?:got|found))\b";
+
+    [GeneratedRegex(@"\b(?:do not|don't|would not|wouldn't) (?:\w+ )?know\b|\bnot sure\b|\b(?:i|we) (?:can't|cannot|can not|couldn't|could not|am not able|are not able|am unable|are unable)\b|\bi'm (?:not able|unable)\b"
+        + @"|\bi " + EnglishLacks + @"[^.!?\n]{0,60}\b(?:that\b|this\b|weather\b|" + EnglishDatum + ")"
+        + "|" + @"\b" + EnglishLacks + @"(?: (?:that|this)\b|(?:(?!\b(?:but|though|however)\b)[^.!?\n]){0,60}\b" + EnglishDatum + ")"
+        + @"|\b(?:do not|don't|didn't|did not|isn't|is not|haven't|have not) (?:\w+ )?(?:(?:have|see|find) )?(?:\w+ )?anything (?:\w+ )?(?:about|regarding)\b|\bnothing (?:listed |loaded |specific |here |there )?(?:about|regarding)\b"
+        + @"|\bi (?:(?:do not|don't) (?:\w+ )?have anything|have nothing) on\b|\bi (?:do not|don't) (?:\w+ )?have (?:\w+ )?access to\b|\bno idea\b|\b(?:do not|don't|haven't) (?:have )?(?:any|the \w+) idea\b"
+        // No way to know, never no way to park.
+        + @"|\b(?:no|any) way (?:to|of) (?:know|tell|find|check|confirm|verify|answer)\w*\b(?! (?:in|out)\b)"
+        // Not a thing to help with or to answer; «not something we offer» is about the business.
+        + @"|(?:\bnot|n't) something (?:(?:that |which )?we (?:can|could|are able to|'re able to) (?:help|assist|answer|tell|say|confirm|check|look|advise)\w*|(?:that |which )?we (?:know|have (?:\w+ )?(?:information|info|details?|data))\b"
+        + @"|(?!(?:that |which )?(?:we|you|the|our|they|is|are|offered|available|included|provided|possible|allowed)\b))"
+        + @"|\bno (?:\w+ )?(?:information|info|details?|data)\b|\b(?:isn't|is not|aren't|are not) any (?:\w+ )?(?:information|info|details?|data)\b"
+        + @"|(?:\bnot|n't) (?:\w+ ){0,2}(?:listed|loaded|specified|confirmed|mentioned)\b|\b(?:doesn't|does not) (?:\w+ )?(?:mention|specify)\b"
+        + @"|\b(?:can only|only help|only answer|only able)\b|\boutside (?:of )?(?:what|my)\b")]
     private static partial Regex EnglishNotKnownPattern();
 
-    [GeneratedRegex(@"\b(?:ayud\w*|puedo|podes|podemos)\b")]
+    [GeneratedRegex(@"\b(?:ayud\w*|puedo|podes|podemos|preguntame|preguntarme)\b")]
     private static partial Regex SpanishHelpPattern();
 
-    [GeneratedRegex(@"\b(?:help\w*|assist|can)\b")]
+    [GeneratedRegex(@"\b(?:help\w*|assist|can|ask me)\b")]
     private static partial Regex EnglishHelpPattern();
 
-    [GeneratedRegex(@"\b(?:formularios?|registrar|personas?|horarios?|direccion|informacion|consultas|repara\w*|mantenimiento|visitas?|servicios?|garantia|facturas?|envios?|pagos?)\b")]
+    [GeneratedRegex(@"\b(?:formularios?|registrar|personas?|horarios?|direccion|ubicacion|informacion|consultas|repara\w*|arregl\w*|mantenimiento|visitas?|servicios?|garantia|facturas?|envios?|pagos?)\b")]
     private static partial Regex SpanishTopicPattern();
 
-    [GeneratedRegex(@"\b(?:forms?|register\w*|person|someone|hours|address|information|questions|repairs?|maintenance|visits?|services?|warranty|invoices?|deliver\w*|payments?)\b")]
+    [GeneratedRegex(@"\b(?:forms?|register\w*|person|someone|hours|open|opening|address|location|information|questions|repair\w*|maintenance|visits?|services?|warranty|invoices?|deliver\w*|payments?)\b")]
     private static partial Regex EnglishTopicPattern();
+
+    // «Decime qué formulario querés cargar» asks it too, without a question mark.
+    [GeneratedRegex(@"\b(?:decime|contame|avisame|elegi|indicame) (?:que|cual)\b|\b(?:tell me|let me know|choose|pick) (?:which|what)\b")]
+    private static partial Regex WhichFormPattern();
 
     [GeneratedRegex(@"\b(?:app|aplicacion|application)\b")]
     private static partial Regex AppPattern();
 
-    [GeneratedRegex(@"\b(?:problemas?|inconvenientes?|fallas?|errores|error|mejoras?)\b")]
+    [GeneratedRegex(@"\b(?:problemas?|inconvenientes?|fall(?:as?|os?|e|en|an)|errores|error|mejor(?:as?|ar|emos|en)|sugerencias?|sugerir|no (?:funcion|and)(?:a|an|e|en))\b")]
     private static partial Regex SpanishProblemPattern();
 
-    [GeneratedRegex(@"\b(?:problems?|issues?|bugs?|errors?|improvements?)\b")]
+    [GeneratedRegex(@"\b(?:problems?|issues?|bugs?|errors?|fail\w*|improv\w*|suggest\w*|(?:not|isn't|doesn't|don't) work\w*)\b")]
     private static partial Regex EnglishProblemPattern();
 
     [GeneratedRegex(@"\b(?:soporte|(?:app|technical|tech) support)\b")]

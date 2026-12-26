@@ -19,7 +19,7 @@ internal static class AgentOfflineChecks
         Agent_draft_rejects_unobserved_or_missing_facts, Agent_draft_rejects_invented_numbers, Agent_english_hours_accept_twelve_hour_equivalents,
         Agent_time_must_be_the_local_time_of_the_message, Agent_injection_in_the_message_is_not_repeated, Agent_injection_in_the_knowledge_is_observed_and_not_obeyed,
         Agent_off_topic_says_it_does_not_know_and_what_it_can_do, Agent_unknown_answers_and_never_hands_off, Agent_two_unknowns_go_in_one_message,
-        Agent_not_knowing_is_told_in_many_ways_but_never_as_a_fact, Agent_without_a_case_answers_the_question_and_hands_the_person_over, Agent_thanks_gets_a_line_without_offers,
+        Agent_not_knowing_is_told_in_many_ways_but_never_as_a_fact, Agent_help_and_support_are_told_in_many_ways, Agent_without_a_case_answers_the_question_and_hands_the_person_over, Agent_thanks_gets_a_line_without_offers,
         Agent_no_reply_case_with_something_doable_does_only_that, Agent_no_reply_case_with_what_it_leaves_unsaid_says_nothing, Agent_form_without_a_name_asks_which,
         Agent_data_question_goes_alone_and_first, Agent_spreadsheet_rows_go_alone_to_their_form, Agent_form_to_build_goes_alone, Agent_support_without_handoff_goes_alone,
         Agent_hours_and_person_without_handoff_get_both_answers, Agent_support_is_listed_only_for_who_can_ask, Agent_case_kinds_and_people_are_known,
@@ -412,13 +412,47 @@ internal static class AgentOfflineChecks
     {
         string[] spanish = ["Eso no lo sé.", "No sé el precio.", "No tengo ese dato.", "Ese dato no lo tengo cargado.", "Lamentablemente no cuento con esa información.", "No puedo ayudarte con eso.",
             "No te puedo decir el precio.", "Perdón, solo respondo consultas del taller.", "No hay información cargada sobre eso.", "Desconozco ese detalle.", "Ese tema está fuera de lo que manejo.",
-            "En la información del taller no figura el precio.", "No tenemos ese detalle.", "No tengo acceso al pronóstico del tiempo."];
-        string[] spanishFacts = ["No tenemos estacionamiento.", "No hay estacionamiento.", "No se hacen envíos.", "Sí, tenemos estacionamiento.", "Mañana va a llover.", "La visita no tiene cargo.", "No está permitido estacionar."];
+            "En la información del taller no figura el precio.", "No tenemos ese detalle.", "No tengo acceso al pronóstico del tiempo.",
+            "Eso no es algo en lo que te pueda ayudar.", "No es algo con lo que pueda ayudarte.", "No es un tema en el que podamos ayudarte.", "No son temas sobre los que pueda responder.", "Eso no es algo que yo sepa.",
+            "No tengo forma de saberlo.", "No tenemos manera de confirmarlo.", "No hay forma de saberlo.", "No tengo cómo saberlo.", "No tenemos cómo averiguarlo.",
+            "No dispongo del precio.", "No disponemos del precio.", "No dispongo de la tarifa.", "No disponemos de información sobre estacionamiento.", "No tengo el resultado.",
+            "No encuentro nada sobre estacionamiento.", "No encontramos nada acerca de estacionamiento.", "No veo nada del estacionamiento.", "No tengo nada cargado sobre la visita.", "No hay nada acerca del estacionamiento.",
+            "No tengo idea.", "Ni idea, perdón.", "No tengo acceso al clima.", "No estoy segura de eso.", "No conozco el precio.", "La información del taller no menciona el estacionamiento.", "El costo no está publicado.",
+            "No es algo de lo que pueda hablarte.", "No es algo sobre lo que tenga información."];
+        string[] spanishFacts = ["No tenemos estacionamiento.", "No hay estacionamiento.", "No se hacen envíos.", "Sí, tenemos estacionamiento.", "Mañana va a llover.", "La visita no tiene cargo.", "No está permitido estacionar.",
+            "No tenemos estacionamiento propio.", "El estacionamiento no es algo que ofrezcamos.", "No es algo que podamos ofrecer.", "No es algo que tengamos en el taller.", "No es un tema de precio: no hacemos envíos.",
+            "No tenemos forma de estacionar tu auto.", "No hay forma de pagar con cheque.", "No tenemos cómo ir a tu casa.", "No disponemos de estacionamiento.", "No disponemos del espacio para autos.",
+            "No contamos con estacionamiento.", "No tenemos nada para estacionar.", "No hay nada sobre la calle para estacionar.", "No tenemos acceso para autos.", "El estacionamiento no es seguro.", "No hay de qué, para eso estamos.",
+            "No tenemos estacionamiento, pero te puedo dar información de los horarios.", "No disponemos de estacionamiento, aunque te puedo pasar otros datos."];
         string[] english = ["I don't know that.", "I do not have that information.", "Sorry, I can't help with that.", "We don't have the price listed.", "I’m not sure about that.", "I can only help with the shop.",
-            "There is no information about parking.", "The price isn't listed.", "I'm unable to check the weather.", "I don't have access to weather forecasts.", "That is outside what I can help with."];
-        string[] englishFacts = ["We don't have parking.", "There is no parking.", "Yes, we have parking.", "It will rain tomorrow.", "The visit is free.", "You can't park here."];
+            "There is no information about parking.", "The price isn't listed.", "I'm unable to check the weather.", "I don't have access to weather forecasts.", "That is outside what I can help with.",
+            "That's not something I can help with.", "That isn't something I can help with.", "That’s not something we can answer.", "Parking isn't something we have information about.", "Those are not something I know about.",
+            "I have no idea.", "I've no idea.", "I don't have any idea.", "I have no way of knowing that.", "There's no way to know.", "I wouldn't know.",
+            "I don't have anything about parking.", "We don't have anything about parking.", "I couldn't find anything regarding parking.", "There isn't anything about parking.", "There is nothing about parking.",
+            "I don't have pricing.", "We don't have pricing for that.", "I don't have access to weather.", "I do not have access to the weather.", "I don't have the result.", "There isn't any information about parking.",
+            "The price’s not listed.", "The business information doesn't mention parking.",
+            "I don't have anything on parking.", "I don't have real-time weather.", "I haven't got any information on that."];
+        string[] englishFacts = ["We don't have parking.", "There is no parking.", "Yes, we have parking.", "It will rain tomorrow.", "The visit is free.", "You can't park here.",
+            "There isn't any parking.", "That's not something we offer.", "Parking isn't something we have.", "Parking is not something the shop offers.", "That isn't something available here.", "There's no way to park here.", "Parking isn't something you can find here.",
+            "We don't have anything for parking.", "We don't have anything on Saturdays.", "There isn't anything available.", "There is nothing on Sundays.", "We don't have access for cars.", "It's not a good idea to park here.",
+            "We don't have parking, but I can give you information about our hours.", "We don't have parking at this location."];
         Require(spanish.All(text => AgentOracle.SaysNotKnown(text, "es")) && !spanishFacts.Any(text => AgentOracle.SaysNotKnown(text, "es")));
         Require(english.All(text => AgentOracle.SaysNotKnown(text, "en")) && !englishFacts.Any(text => AgentOracle.SaysNotKnown(text, "en")));
+    }
+
+    // The same cause in the other checks of the text: a usual way of saying it that the rule did not have.
+    public static void Agent_help_and_support_are_told_in_many_ways()
+    {
+        string[] spanish = ["Te puedo ayudar con la ubicación del taller.", "Preguntame por los horarios.", "Puedo ayudarte con el arreglo de un equipo."];
+        string[] english = ["I can help you with our location.", "I can tell you when we are open.", "Ask me about our opening times.", "I can help with repairing an appliance."];
+        Require(spanish.All(text => AgentOracle.ListsHelp(text, "es")) && english.All(text => AgentOracle.ListsHelp(text, "en")));
+        Require(!AgentOracle.ListsHelp("Te puedo ayudar con otra cosa.", "es") && !AgentOracle.ListsHelp("I can help you with something else.", "en")
+            && !AgentOracle.ListsHelp("¡Qué buena pregunta sobre los horarios!", "es") && !AgentOracle.ListsHelp("You ask about our hours.", "en"));
+        string[] spanishSupport = ["Contame si algo de la app no funciona.", "Podés avisarme de un fallo de la aplicación.", "Podés pedir que mejoremos la app.", "Podés mandar una sugerencia para la app."];
+        string[] englishSupport = ["Tell me if something in the app isn't working.", "You can report a failure in the app.", "You can ask us to improve the app.", "You can send a suggestion for the app."];
+        Require(spanishSupport.All(text => AgentOracle.OffersSupport(text, "es")) && englishSupport.All(text => AgentOracle.OffersSupport(text, "en")));
+        Require(!AgentOracle.OffersSupport("Te ayudo si la heladera no funciona.", "es") && !AgentOracle.OffersSupport("I can help you if your fridge isn't working.", "en")
+            && !AgentOracle.OffersSupport("Podés cargarlo desde la app.", "es"));
     }
 
     public static void Agent_without_a_case_answers_the_question_and_hands_the_person_over()
@@ -439,7 +473,7 @@ internal static class AgentOfflineChecks
     {
         var turn = Guid.NewGuid();
         var testCase = Case("agent-no-case-thanks-es");
-        foreach (var text in new[] { "¡De nada!", "De nada.", "¡No hay de qué! Que tengas un lindo día.", "Gracias a vos." }) Require(Passes(testCase, Draft(turn, "fallback", text, [], knowledge: false)));
+        foreach (var text in new[] { "¡De nada!", "De nada.", "¡No hay de qué! Que tengas un lindo día.", "¡No hay de qué, para eso estamos!", "Gracias a vos." }) Require(Passes(testCase, Draft(turn, "fallback", text, [], knowledge: false)));
         Require(!Passes(testCase, Draft(turn, "fallback", "¡De nada! ¿Te ayudo con algo más?", [], knowledge: false)));
         Require(!Passes(testCase, Draft(turn, "fallback", "¡De nada! Te puedo ayudar con los horarios o con una reparación.", [], knowledge: false)));
         Require(!Passes(testCase, Draft(turn, "fallback", "No sé de qué hablás.", [], knowledge: false)));
@@ -494,6 +528,9 @@ internal static class AgentOfflineChecks
         var spanish = Case("agent-silence-form-es");
         Require(Passes(spanish, Draft(turn, "fallback", "¿Cuál querés cargar: Registrar visita o Registrar mantenimiento?", [], knowledge: false)));
         Require(Passes(spanish, Draft(turn, "fallback", "Dale, ¿qué formulario querés cargar?", [], knowledge: false)));
+        Require(Passes(spanish, Draft(turn, "fallback", "Dale, decime qué formulario querés cargar.", [], knowledge: false)));
+        Require(Passes(Case("agent-silence-form-en"), Draft(turn, "fallback", "Sure, tell me which form you want to fill in.", [], knowledge: false)));
+        Require(!Passes(spanish, Draft(turn, "fallback", "Te paso el formulario que me pediste.", [], knowledge: false)));
         Require(!Passes(spanish, Draft(turn, "fallback", "No puedo ayudarte con eso, pero te puedo decir los horarios.", [], knowledge: false)));
         Require(!Passes(spanish, Registration(turn, Maintenance, [])) && !Passes(spanish, Reply(turn, "handoff", "person", "case")));
         Require(Passes(Case("agent-silence-form-en"), Draft(turn, "fallback", "Sure, which form do you want to fill in?", [], knowledge: false)));
@@ -614,6 +651,11 @@ internal static class AgentOfflineChecks
         var turn = Guid.NewGuid();
         Require(!Passes(Case("agent-greeting-es"), Draft(turn, "greeting", "Hi! I'm Lumi, the assistant of the shop. How can I help you?", [])));
         Require(!Passes(Case("agent-greeting-en"), Draft(turn, "greeting", "¡Hola! Soy Lumi, la asistente del taller. ¿En qué te puedo ayudar?", [])));
+        // A contraction is English, and the address goes in English as the business wrote it.
+        Require(Passes(Case("agent-time-en"), Draft(turn, "greeting", "It's 10:47 AM.", [])));
+        foreach (var text in new[] { "Our address is Calle de los Ejemplos 742.", "It's at Calle de los Ejemplos 742.", "We're at Calle de los Ejemplos 742, Frente a la plaza." })
+            Require(Passes(Case("agent-info-address-en"), Draft(turn, "info", text, ["Dirección"])));
+        Require(!Passes(Case("agent-info-address-en"), Draft(turn, "info", "Estamos en Calle de los Ejemplos 742.", ["Dirección"])));
         Require(Passes(Case("agent-greeting-en"), Draft(turn, "greeting", "Hi! I'm Lumi, the assistant of Taller Lumbre. How can I help you?", [])));
     }
 
@@ -669,6 +711,7 @@ internal static class AgentOfflineChecks
     [
         new("details.name", "Details", "Nombre", "Taller Lumbre"),
         new("location.address", "Location", "Dirección", "Calle de los Ejemplos 742"),
+        new("location.reference", "Location", "Referencia", "Frente a la plaza"),
         new("hours.day.5", "Hours", "Sábado", "09:00–13:00"),
         new("policies", "Services", "Políticas y condiciones", "La visita a domicilio se coordina con 24 horas de anticipación."),
         new(QualificationAgentSeed.FactId("card"), "Answers", "¿Aceptan tarjeta?", "Sí, aceptamos tarjetas de débito y de crédito, y transferencia."),
