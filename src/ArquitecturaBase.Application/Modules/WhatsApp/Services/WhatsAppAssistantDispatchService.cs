@@ -605,6 +605,7 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
 
     // AB-352: a reply that hands the conversation to a person leaves its file in the inbox for the team, whatever the model proposed with it.
     // Before the unit of work, like any registration of the inbox: an attempt that does not commit registers it again, which adds nothing.
+    // What the inbox could not take does not stop the handoff: it leaves a trace.
     private async Task KeepForTeamAsync(WhatsAppAssistantReferenceRow original, Result<AssistantOperationResponse> outcome,
         Result<WhatsAppAssistantReplyPlan>? reply, CancellationToken ct)
     {
@@ -612,7 +613,7 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
             || plan.Value.Steps.All(step => step.Record.Kind != WhatsAppAssistantActionKind.Handoff)
             || await reader.FindLatestSourceAsync(original.ContactId, ct) is not { } source
             || !MakesRequest(original.SourceMessageId, attached, original.PreviousRequestId.HasValue, source)) return;
-        await automatic.KeepForTeamAsync(original, source, outcome.Value, ct);
+        if (await automatic.KeepForTeamAsync(original, source, outcome.Value, ct) == StructuredDocumentReplyKind.Unavailable) LogFileNotKept(logger);
     }
 
     // B1 and CC-D7: a load spends an offer of the day when it starts, unless the question that chose its form already spent it; over the
@@ -672,4 +673,8 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
     // Neither values nor numbers: only that it happened.
     [LoggerMessage(Level = LogLevel.Warning, Message = "The answer of a WhatsApp conversational load took more than {MaxMessages} messages; a person follows")]
     private static partial void LogLoadAnswerTooLong(ILogger logger, int maxMessages);
+
+    // Neither the person nor the file's name: only that it happened.
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The file of a WhatsApp conversation handed to a person could not be kept in the inbox")]
+    private static partial void LogFileNotKept(ILogger logger);
 }

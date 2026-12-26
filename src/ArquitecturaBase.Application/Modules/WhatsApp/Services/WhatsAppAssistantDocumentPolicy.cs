@@ -60,13 +60,17 @@ internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel
 
     /// <summary>
     /// AB-352: the document of a conversation that goes to a person, in the inbox for the team from the start: nobody is waited for, because no
-    /// form goes out. What the inbox answers is not said: the person is told that someone takes the conversation.
+    /// form goes out. Only of someone who can load files now: a turn with a text also offers the proposal to who only builds forms or asks for
+    /// support. What the inbox answers is returned, null when there was nothing to keep, and not said: the person is told that someone takes
+    /// the conversation.
     /// </summary>
-    public async Task KeepForTeamAsync(WhatsAppAssistantReferenceRow reference, AssistantObservedProposal? proposal, string culture, CancellationToken ct)
+    public async Task<StructuredDocumentReplyKind?> KeepForTeamAsync(WhatsAppAssistantReferenceRow reference, AssistantObservedProposal? proposal, string culture, CancellationToken ct)
     {
-        if (reference.AttachmentMessageId is not { } messageId || await reader.FindDocumentAsync(reference.ContactId, messageId, ct) is not { } document) return;
-        await documents.RegisterAsync(new StructuredDocumentRegistrationRequest(WhatsAppReceivedDocumentPreparationPolicy.ChannelId, SourceId(document),
+        if (reference.AttachmentMessageId is not { } messageId || await reader.FindDocumentAsync(reference.ContactId, messageId, ct) is not { } document
+            || !await CanLoadAsync(reference.SubjectUserId, ct)) return null;
+        var registration = await documents.RegisterAsync(new StructuredDocumentRegistrationRequest(WhatsAppReceivedDocumentPreparationPolicy.ChannelId, SourceId(document),
             reference.SubjectUserId, culture, document.ReceivedAtUtc, Copy(document)) { Reading = Reading(document), Proposal = proposal }, ct);
+        return registration.Kind;
     }
 
     /// <summary>Review of task 9: what a tap on a question that changed, or that another tap already answered, is told.</summary>

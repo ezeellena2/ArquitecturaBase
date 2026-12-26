@@ -8,7 +8,8 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Application.UnitTests.TestDoubles;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
@@ -26,9 +27,11 @@ public sealed class WhatsAppAssistantFileHandoffTests
     private static readonly StructuredDocumentReading Reading = new(StructuredDocumentReadability.Readable, null, "es", "Transferencia $ 150.000", false);
 
     private sealed record Arranged(WhatsAppAssistantSuggestionFixture Host, WhatsAppAssistantDocumentTests.Documents Documents, RowsChannel Rows,
-        WhatsAppAssistantTerminalFixture Owner, WhatsAppAssistantDispatchService Dispatch, WhatsAppMessage Message, bool Sheet)
+        WhatsAppAssistantTerminalFixture Owner, WhatsAppAssistantDispatchService Dispatch, WhatsAppMessage Message, bool Sheet,
+        FakeLogger<WhatsAppAssistantDispatchService> Log)
     {
         public int Registered => Documents.Registrations.Count + Rows.Registrations.Count;
+        public IEnumerable<FakeLogRecord> Warnings => Log.Collector.GetSnapshot().Where(record => record.Level >= LogLevel.Warning);
     }
 
     [Theory]
@@ -140,6 +143,58 @@ public sealed class WhatsAppAssistantFileHandoffTests
         Assert.Equal(0, a.Registered);
     }
 
+    // A turn with a text offers the document's proposal to whoever had it read, also to who only builds forms or asks for support: whether
+    // its person can load files is asked when it is kept. The conversation goes to a person all the same.
+    [Theory]
+    [InlineData("first")]
+    [InlineData("second")]
+    [InlineData("none")]
+    public async Task A_document_of_someone_who_cannot_load_files_is_not_kept_and_the_conversation_goes_to_a_person(string load)
+    {
+        var a = await ArrangeAsync(sheet: false);
+        a.Documents.Loading = new(true, false);
+
+        await CompleteAsync(a, With(a, load, Requested));
+
+        Assert.Equal(0, a.Registered);
+        Assert.Empty(a.Warnings);
+        AssertHandedOff(a, "requested");
+    }
+
+    // An operator who took the conversation, a number linked again or a message out of its window, once the answer was prepared.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_file_whose_request_stopped_being_current_before_it_was_kept_is_not_kept(bool sheet)
+    {
+        var a = await ArrangeAsync(sheet);
+        var requestId = (await a.Dispatch.PrepareAsync(a.Host.Context.Contact.Id, Ct)).Value!.RequestId;
+        a.Host.Reader.CurrentContext = false;
+
+        await CompleteAsync(a, With(a, "first", Requested), requestId);
+
+        Assert.Equal(0, a.Registered);
+    }
+
+    // What the inbox could not take leaves a trace, without the person, the file's name or what was read; the conversation goes to a person.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_file_the_inbox_could_not_keep_is_logged_and_the_conversation_goes_to_a_person(bool sheet)
+    {
+        var a = await ArrangeAsync(sheet);
+        a.Documents.Registration = new(null, StructuredDocumentReplyKind.Unavailable);
+        a.Rows.Registration = new(StructuredDocumentReplyKind.Unavailable);
+
+        await CompleteAsync(a, With(a, "first", Requested));
+
+        Assert.Equal(1, a.Registered);
+        AssertHandedOff(a, "requested");
+        var warning = Assert.Single(a.Warnings);
+        Assert.Equal("The file of a WhatsApp conversation handed to a person could not be kept in the inbox", warning.Message);
+        Assert.DoesNotContain(warning.StructuredState!, value => value.Key != "{OriginalFormat}");
+    }
+
     private static void AssertKeptForTheTeam(Arranged a, Guid? proposalId)
     {
         var source = a.Message.Id.ToString("N");
@@ -157,6 +212,7 @@ public sealed class WhatsAppAssistantFileHandoffTests
             Assert.Empty(a.Rows.Registrations);
         }
         Assert.Empty(a.Documents.Sends);
+        Assert.Empty(a.Warnings);
     }
 
     private static void AssertHandedOff(Arranged a, string code)
@@ -206,8 +262,9 @@ public sealed class WhatsAppAssistantFileHandoffTests
             host.Messages, new(owner, owner, owner, host.Reader, WhatsAppAssistantAcceptanceFixture.CreateDocuments(host, documents, sending),
                 WhatsAppAssistantAcceptanceFixture.CreateSpreadsheets(host, documents, sending, rows), WhatsAppAssistantAcceptanceFixture.CreateLoads(host, sending)),
             new(host.Reader, host.Agents, host.Context.Clock), WhatsAppAssistantAcceptanceFixture.CreateReply(host));
+        var log = new FakeLogger<WhatsAppAssistantDispatchService>();
         var dispatch = new WhatsAppAssistantDispatchService(host.Context.Policy, new(host.Reader, host.Assistant, host.Forms, host.Context.Clock, host.Presentation),
-            host.Reader, host.Requests, host.Conversation, host.UnitOfWork, automatic, NullLogger<WhatsAppAssistantDispatchService>.Instance);
+            host.Reader, host.Requests, host.Conversation, host.UnitOfWork, automatic, log);
         const string caption = "Cargá esto y pasame con una persona";
         var now = host.Context.Clock.GetUtcNow().UtcDateTime;
         var kind = sheet ? WhatsAppMessageKind.Spreadsheet : WhatsAppMessageKind.ReceivedDocument;
@@ -231,7 +288,7 @@ public sealed class WhatsAppAssistantFileHandoffTests
         }
         host.Reader.Source = source;
         host.Context.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstQuiet);
-        return new(host, documents, rows, owner, dispatch, message, sheet);
+        return new(host, documents, rows, owner, dispatch, message, sheet, log);
     }
 
     private static readonly WhatsAppAssistantReplyPayload Requested = new("handoff", "fallback", null, null, "Pide una persona.", null, null,
@@ -258,12 +315,13 @@ public sealed class WhatsAppAssistantFileHandoffTests
     private sealed class RowsChannel(FakeUnitOfWork transaction) : IStructuredDocumentRowsChannel
     {
         public List<StructuredDocumentRowsRegistrationRequest> Registrations { get; } = [];
+        public StructuredDocumentRowsRegistration Registration { get; set; } = new(StructuredDocumentReplyKind.Unknown) { DocumentId = Guid.NewGuid() };
 
         public Task<StructuredDocumentRowsRegistration> RegisterRowsAsync(StructuredDocumentRowsRegistrationRequest request, CancellationToken cancellationToken)
         {
             Assert.False(transaction.InTransaction);
             Registrations.Add(request);
-            return Task.FromResult(new StructuredDocumentRowsRegistration(StructuredDocumentReplyKind.Unknown) { DocumentId = Guid.NewGuid() });
+            return Task.FromResult(Registration);
         }
 
         public Task<StructuredDocumentRowsRegistration> RecognizeRowsAsync(StructuredDocumentRowsRegistrationRequest request, CancellationToken cancellationToken) =>

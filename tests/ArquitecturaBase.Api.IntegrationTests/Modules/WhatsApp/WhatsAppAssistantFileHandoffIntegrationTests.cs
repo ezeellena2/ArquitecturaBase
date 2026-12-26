@@ -5,6 +5,7 @@ using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Files;
+using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
@@ -58,6 +59,23 @@ public sealed class WhatsAppAssistantFileHandoffIntegrationTests(ApiFactory fact
         Assert.Equal([Handoff], await SentAsync(host, person));
     }
 
+    // No published form reads documents, so nobody can load one, but their document is read because they build forms: it is not kept.
+    [Theory]
+    [InlineData("first")]
+    [InlineData("second")]
+    [InlineData("none")]
+    public async Task The_document_of_someone_who_builds_forms_and_cannot_load_files_is_not_in_the_inbox(string load)
+    {
+        await using var host = await CreateAsync(new Interruption { Loading = StructuredDocumentLoading.None });
+        var (person, message, operation) = await InterpretAsync(host, sheet: false, "Cargá esto y pasame con una persona", builds: true);
+
+        await host.CompleteOutcomeAsync(person.ContactId, Outcome(operation, false, load, Requested), Ct);
+
+        Assert.Empty(await KeptAsync(host, message));
+        Assert.Equal((WhatsAppConversationMode.Manual, true), await StateAsync(host, person));
+        Assert.Equal([Handoff], await SentAsync(host, person));
+    }
+
     // Nothing of it was registered, so the same file sent again is a first one: alone, with its load proposed or with nothing
     // proposed, it waits for its person and is answered.
     [Theory]
@@ -101,7 +119,7 @@ public sealed class WhatsAppAssistantFileHandoffIntegrationTests(ApiFactory fact
     private sealed record LoadPayload : AssistantCapabilityPayload;
 
     private static async Task<(WhatsAppAssistantContact Person, WhatsAppMessage Message, AssistantOperationRequest Operation)> InterpretAsync(WhatsAppAssistantScenario host,
-        bool sheet, string caption)
+        bool sheet, string caption, bool builds = false)
     {
         await host.InTransactionAsync(services =>
         {
@@ -113,6 +131,14 @@ public sealed class WhatsAppAssistantFileHandoffIntegrationTests(ApiFactory fact
             return Task.FromResult(true);
         }, Ct);
         var person = await host.ContactAsync(Ct, automatic: true);
+        if (builds)
+            await host.InTransactionAsync(async services =>
+            {
+                var role = "assistant-builder-" + Guid.NewGuid().ToString("N");
+                await services.GetRequiredService<IRoleRepository>().CreateAsync(role, null, ["formrecords.create", "formtemplates.read", "formtemplates.manage"], Ct);
+                await services.GetRequiredService<IUserRepository>().SetRolesAsync(person.RecipientId, [role], Ct);
+                return true;
+            }, Ct);
         host.Clock.Advance(TimeSpan.FromMinutes(11));
         var (message, operation) = await ReceiveAndInterpretAsync(host, person, sheet, caption);
         return (person, message, operation);
@@ -196,6 +222,7 @@ public sealed class WhatsAppAssistantFileHandoffIntegrationTests(ApiFactory fact
     private sealed class Interruption
     {
         public bool Pending { get; set; }
+        public StructuredDocumentLoading Loading { get; init; } = new(true, true);
 
         public void AfterRegistering()
         {
@@ -209,7 +236,7 @@ public sealed class WhatsAppAssistantFileHandoffIntegrationTests(ApiFactory fact
     private sealed class DocumentInbox(IStructuredDocumentChannel inner, Interruption interruption) : IStructuredDocumentChannel
     {
         public Task<StructuredDocumentLoading> FindLoadingAsync(Guid personUserId, CancellationToken cancellationToken) =>
-            Task.FromResult(new StructuredDocumentLoading(true, true));
+            Task.FromResult(interruption.Loading);
 
         public async Task<StructuredDocumentRegistration> RegisterAsync(StructuredDocumentRegistrationRequest request, CancellationToken cancellationToken)
         {

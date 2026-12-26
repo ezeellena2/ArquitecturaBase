@@ -88,13 +88,13 @@ internal sealed class WhatsAppAssistantSpreadsheetPolicy(IStructuredDocumentRows
 
     /// <summary>
     /// AB-352: the spreadsheet of a conversation that goes to a person, in the inbox for the team from the start, without a deadline: no load
-    /// goes out. What the inbox answers is not said.
+    /// goes out. What the inbox answers is returned, null when there was nothing to keep, and not said.
     /// </summary>
-    public async Task KeepForTeamAsync(WhatsAppAssistantReferenceRow reference, WhatsAppAssistantSourceRow source, AssistantObservedProposal? proposal,
+    public async Task<StructuredDocumentReplyKind?> KeepForTeamAsync(WhatsAppAssistantReferenceRow reference, WhatsAppAssistantSourceRow source, AssistantObservedProposal? proposal,
         string culture, CancellationToken ct)
     {
-        if (source.Spreadsheet is not { } sheet || sheet.MessageId != reference.AttachmentMessageId || Prepared(sheet) is not { DataRowCount: not null } prepared) return;
-        await rows.RegisterRowsAsync(Request(reference, source, sheet, prepared, culture, proposal, null, null), ct);
+        if (source.Spreadsheet is not { } sheet || sheet.MessageId != reference.AttachmentMessageId || Prepared(sheet) is not { DataRowCount: not null } prepared) return null;
+        return (await rows.RegisterRowsAsync(Request(reference, source, sheet, prepared, culture, proposal, null, null), ct)).Kind;
     }
 
     /// <summary>

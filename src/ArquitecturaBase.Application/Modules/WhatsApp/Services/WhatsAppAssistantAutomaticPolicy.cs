@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using ArquitecturaBase.Application.Models.Assistant;
+using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
@@ -32,13 +33,13 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
         return await terminals.RegisterSpreadsheetOverQuotaAsync(reference,source,ct);
     }
 
-    /// <summary>AB-352: the file of a conversation that goes to a person, outside the transaction and while the reference may still answer.</summary>
-    public async Task KeepForTeamAsync(WhatsAppAssistantReferenceRow reference,WhatsAppAssistantSourceRow source,AssistantOperationResponse operation,CancellationToken ct)
+    /// <summary>AB-352: the file of a conversation that goes to a person, outside the transaction and while the reference may still answer; null when nothing was kept.</summary>
+    public async Task<StructuredDocumentReplyKind?> KeepForTeamAsync(WhatsAppAssistantReferenceRow reference,WhatsAppAssistantSourceRow source,AssistantOperationResponse operation,CancellationToken ct)
     {
         var nowUtc=clock.GetUtcNow().UtcDateTime;
-        if(reference.State==WhatsAppAssistantRequestState.Pending && reference.ContentExpiresAtUtc>nowUtc && source.ContentExpiresAtUtc>nowUtc
-            && await reader.ExistsCurrentContextAsync(reference,nowUtc,ct))
-            await terminals.KeepForTeamAsync(reference,source,operation,ct);
+        return reference.State==WhatsAppAssistantRequestState.Pending && reference.ContentExpiresAtUtc>nowUtc && source.ContentExpiresAtUtc>nowUtc
+            && await reader.ExistsCurrentContextAsync(reference,nowUtc,ct)
+            ? await terminals.KeepForTeamAsync(reference,source,operation,ct) : null;
     }
 
     public Task<Result<AssistantOperationResponse>> SettleAsync(Result<AssistantOperationResponse> outcome,CancellationToken ct)=>replies.SettleAsync(outcome,ct);
