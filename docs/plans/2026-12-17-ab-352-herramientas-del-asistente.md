@@ -440,8 +440,8 @@ WhatsApp e IA tienen unas 3.450 pruebas.
 | 4 | **Un solo asistente que conoce el negocio:** UA-E1 a UA-E5, como están decididas. Ahí sale de WhatsApp | Lo que dice cada etapa |
 | 5 | **Casos y circuitos:** CO1-E, CO2-C y CI | Lo que dice su plan |
 
-- **UA-E0 la hace el titular mientras avanzan los pasos 1 y 2,** y termina antes del 3. Si el mapa no mejora las respuestas, UA se revisa,
-  y con ella M3.
+- **UA-E0 va antes de la parte 3 del [paso 3](#pasos-2-y-3-las-tareas-aprobadas-2026-12-26),** no antes de todo el paso (el titular,
+  2026-12-26). Si el mapa no mejora las respuestas, UA se revisa, y con ella M3.
 - **«Cargar datos» es la primera función después del paso 3.** Tiene que entrar como una pieza más y una línea en el orden, sin otra rama
   en el despacho. Si no se puede, el orden no quedó bien.
 - **Cada tipo de pregunta se define una vez** (el titular, 2026-12-24). La app, el formulario de WhatsApp y la carga conversando parten de
@@ -606,8 +606,7 @@ elegido y puede empezar aunque el back siga con otra.
        y otra vez `channel-agent` (72).
     Nada se sube ni se publica sin su «sí».
   - **Al cerrar, corregir este plan** (el titular, 2026-12-26): no hay lista de veinte preguntas ni la escribe él (UA-E0, «Cómo se sabe si
-    anda» y la línea de los pasos 1 y 2); UA-E3 se le consulta antes de programarla; y «Para después de M2» suma los formularios y los
-    archivos.
+    anda» y la línea de los pasos 1 y 2); UA-E3 se le consulta antes de programarla. Lo de los formularios y los archivos ya está abajo.
   - **Para el cierre:** las guías para quitar Soporte y las bases externas nombran los casos nuevos y `Modules/ExternalDatabases` del arnés.
 - [x] **4. Textos de la pantalla Asistente** (front). Para el «no sé» en Probar, el titular eligió NS1-A (2026-12-24), en la página
   «Probar» del lienzo [Asistente · ordenar los casos](https://claude.ai/artifact/2fc81XvqQ9sw6eYxhsvyNu).
@@ -640,8 +639,11 @@ en ese momento, porque tiene costo.
 ofrece la consulta de datos (`WhatsAppAssistantAccessPolicy.CaptureAsync`), la IA acepta la pregunta y la entrega siempre se rechaza.
 No se arregla en este paso.
 
-**Para después de M2** (el titular, 2026-12-25): que una consulta de datos pueda salir junto con otra respuesta. Hoy el motor la acepta sólo
-sola (`AiAssistantExecutionService`), y lo demás que pidió la persona se pierde. Cambia respuestas, así que no va dentro de M2.
+**Para después de la parte 3 del paso 3** (el titular, 2026-12-25 y 2026-12-26). Cambia respuestas, así que no va dentro de ningún corte:
+1. Que una consulta de datos, un formulario o un archivo puedan salir junto con otra respuesta. Hoy van solos (`AiAssistantExecutionService`)
+   y lo demás que pidió la persona se pierde.
+2. Las preguntas que hoy quedan sin contestar. Si la persona pregunta algo y, antes de la respuesta, toca un botón o elige una opción, sale
+   eso y la pregunta se cierra sin aviso; si elige una opción y enseguida escribe otra cosa, se pierde la opción. Tiene que recibir las dos.
 
 **Para decidir después de la segunda publicación: los archivos que no quedan guardados al derivar** (el titular, 2026-12-25). No se arreglan
 en este paso ni en el paso 3, que ordena el código sin cambiar lo que hace. En el chat se ve sólo el nombre del archivo. Son siete:
@@ -659,6 +661,62 @@ sin tocar el motor.
 
 **Afuera:** CO1-E, CO2-C y los circuitos (paso 5). Codex no revisa:
 no se propuso en este plan.
+
+#### Pasos 2 y 3, las tareas aprobadas (2026-12-26)
+
+**El titular los achicó y aprobó este reparto el 2026-12-26.** Vale sobre el resto del plan si algo no coincide. El detalle está en esta PC,
+en `.artifacts/ua6/` (`paso-2-fotografiar.md`, `paso-3-ordenar.md`, `situaciones.md` y `adr-ua-borrador.md`), que git no guarda. Cada agente
+recibe su tarea y las situaciones que nombra, no los planes enteros. Se crean 0 tablas, 0 tareas de fondo, 0 variables de entorno y 0 textos,
+y ninguna tarea cambia lo que hace la app.
+
+| Parte | Tareas, en orden | Termina |
+|---|---|---|
+| 1. El motor que usan Inicio y WhatsApp | B1, B12, B7, B8, B9, T4, T5, T6, T7 | Publicada con el «sí» del titular, antes del lunes 2026-12-28 a la mañana |
+| 2. WhatsApp por dentro | B4, B5, B6, T8 a T13 | Publicada con su «sí» |
+| 3. La lista única de funciones | B10, T14, T15, T16 y un cierre corto | Publicada con su «sí». UA-E0 va antes de esta parte |
+
+**Reglas:**
+- **Una sola revisión por parte, al final,** no una por tarea, tampoco en las de riesgo. Mira sobre todo permisos, textos cifrados, bloqueos
+  y mensajes que salen. Hasta dos vueltas de arreglo.
+- **B1, B12, B7, B8 y B9 se adelantan** mientras se espera la clave del titular, su «sí» o la corrida de GitHub. No demoran la segunda
+  publicación y no corren mientras anda el examen. Van a `main` sin subir. La segunda publicación sube hasta el commit anterior a la primera
+  de ellas; si después hubo que guardar algo que tiene que salir, van juntas, porque son sólo pruebas y el límite de la compilación.
+- **Después de la segunda publicación sigue T4 sin preguntar.** Si se ve que la parte 1 no llega al lunes, se le avisa al titular apenas se sepa.
+- **Al terminar la parte 1 se frena hasta el 2027-01-01 a las 21:00,** cuando se renueva el cupo semanal.
+- **Las pruebas de una situación no se editan** en la tarea que mueve ese código: sólo puede cambiar cómo se construye el objeto.
+
+**No se hacen ahora:** B2, B3, B11, B13, F1 a F4, T0, T1 a T3, T17 entera y T18 a T21. Si una tarea pide algo de ésas, se saltea esa parte y se
+anota acá. Lo que ya se sabe:
+- Sin B2 no hay número por función. Una tarea que parte una función saca el archivo de la lista de `.editorconfig` si ya ninguna pasa de 25, y
+  comprueba sin esa excepción las que movió.
+- Sin T0 ni B3 no hay medición de antes ni de ramas. Las fotos que piden T4 a T16 son las de B12 y las de cada tabla.
+
+- [ ] **B1. Límite en la compilación.** Cuando se agrega una función de más de 25 caminos en un archivo sin excepción, entonces no compila.
+  Cuando se compila lo de hoy, entonces no hay advertencias.
+- [ ] **B12. Fotos que usan varios cortes** (**riesgo**). Cuando cambia el orden de dos funciones, la firma, un propósito de cifrado o el número
+  de una acción, entonces falla.
+- [ ] **B7. Aceptar y armar el pedido.** Cuando se rechaza un pedido, entonces no queda nada guardado y no se descifró nada.
+- [ ] **B8. Hacer lo que pide la IA.** Cuando se corta un turno, entonces no se leyó nada ni se llamó de más a la IA.
+- [ ] **B9. La consulta de la base, sin base.** Cuando la IA contesta con datos sin leer, mal armados o mezclados, entonces da el error de hoy.
+- [ ] **T4. Acciones y precargas del motor** (**riesgo**: permisos y datos). Cuando la persona perdió el permiso, entonces no se lee nada. Cuando
+  se mezclan datos propios con una herramienta externa, entonces la segunda vuelve «no disponible». Cuando una acción falla, entonces la
+  cultura del proceso queda como estaba.
+- [ ] **T5. Resultados y cierres del motor** (**riesgo**). Cuando la IA contesta cada variante, entonces vuelve el mismo resultado o el mismo
+  error. Cuando da números sin haber leído, entonces pide corregir con el mismo texto.
+- [ ] **T6. El armado del pedido** (**riesgo**: contenido cifrado). Cuando se arma un turno, entonces el pedido a la IA es el de la foto, byte por
+  byte. Cuando el sello es de otra persona o la función ya no se ofrece, entonces se corta sin descifrar.
+- [ ] **T7. La aceptación y el cierre guardado** (**riesgo**: bloqueos y cifrado). Cuando se repite un pedido, entonces vuelve el mismo turno sin
+  contar cupo, y con otra cosa se rechaza. Cuando se rechaza, entonces no queda nada guardado. Cuando se cierra, entonces lo guardado es igual.
+  Los bloqueos conservan su orden.
+- [ ] **B4, B5 y B6. Lo que llega, lo que vuelve de la IA y la carga conversando.** Cuando pasa cada situación de su tabla, entonces contesta,
+  guarda y manda lo de hoy.
+- [ ] **T8 a T13. El turno de WhatsApp** (**riesgo**: manda mensajes). Cuando llega cada mensaje o vuelve cada resultado, entonces salen los mismos
+  mensajes, en el mismo orden, con un solo guardado. Cuando coinciden dos situaciones, entonces gana la que gana hoy. Ninguna pieza pasa de
+  ocho dependencias.
+- [ ] **B10 y T14. Las listas, fijas.** Cuando cambia una función, su versión o su lugar en cualquier variante, entonces falla.
+- [ ] **T15 y T16. Declarar una vez, y que WhatsApp no nombre a Formularios** (**riesgo**: qué puede hacer cada persona). Cuando se arma cualquier
+  variante, entonces es igual a la de T14. Cuando vuelve algo sellado antes, entonces se reconoce igual.
+- [ ] **Cierre corto.** Documentación, mapa de instrucciones y que ninguna función movida pase de 25 caminos.
 
 #### Dónde queda cada cosa
 
@@ -721,7 +779,7 @@ Cada uno va a `main` por separado, con todas las pruebas en verde, y ninguno cam
   carga conversando pasa a ser una dependencia declarada.
 - **M2 · El turno del motor** (*Pipeline* de etapas fijas, no enchufable). Audio, archivo, lecturas, herramienta externa y cierre dejan de
   convivir en `AdvanceAsync`. Al modelo lo sigue llamando sólo `AiAssistantExecutionService`. La admisión y el contexto se parten igual.
-  Después de este corte, y aparte, una consulta de datos podrá salir junto con otra respuesta (anotado en el paso 1).
+  Que una consulta de datos salga junto con otra respuesta va aparte, al terminar la parte 3 (anotado en el paso 1).
 - **M3 · Una sola declaración por función.** Una capacidad ya declara si se ofrece en Inicio (`OfferedInHome`) y qué archivo necesita. Se le
   suma, con un rasgo neutral, si se ofrece en la conversación de un canal y en qué turno. Las dos listas y sus variantes se calculan de ahí.
   Formularios sigue sin nombrar a WhatsApp, y WhatsApp deja de nombrar funciones de Formularios. Las precargas y el cierre son del turno.
@@ -771,7 +829,8 @@ UA1-A lo pide y no se hace en el paso 3, porque antes de UA nadie usaría lo que
 - Corregir una respuesta en el mismo corte que mueve código. Lo raro que aparezca se anota y va aparte.
 - Ordenar Formularios ahora. La guarda le frena el crecimiento, y sus reglas se ordenan cuando CI3-B las dibuje.
 
-El ADR de UA se escribe antes del paso 3, con los límites entre canal, asistente y conocimiento.
+El ADR de los límites entre canal, asistente y conocimiento ya lo aprobó el titular (2026-12-26). Pasa a `docs/decisions` antes de T4, con el
+primer número libre en ese momento.
 
 **Revisada contra el código el 2026-12-22** por un revisor independiente. Corrigió cuándo sale el asistente de WhatsApp, que cada situación
 se reconoce con el contacto bloqueado, qué entra en la firma del pedido y el tope por función.
