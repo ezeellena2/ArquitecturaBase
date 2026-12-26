@@ -1,6 +1,7 @@
 # Solicitudes de ingreso con registro cerrado
 
-Estado: **propuesta sin implementar** (2026-09-30; revisada contra el código el 2026-10-12 y el 2026-11-18).
+Estado: **propuesta sin implementar** (2026-09-30; revisada contra el código el 2026-10-12 y el 2026-11-18). En espera: nadie
+lo pidió (AB-115, cerrado el 2026-12-26).
 No hay entidad, rutas, permisos, pantallas ni tableros de solicitudes. Antes de programar, el usuario
 elige el alcance y los tableros.
 

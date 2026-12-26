@@ -661,8 +661,8 @@ Un id de opción sólo sale de lo que el modelo vio o de lo que el resolvedor en
 Cada etapa cierra con el build sin advertencias, los unitarios y `ArchitectureTests` enteros, y la integración de lo que
 cambió.
 
-- **Tickets:** AB-153 a AB-161, una por etapa y en orden, con AB-152 como índice. La primera empieza después de la fase 1 de
-  Soporte (AB-124 y AB-125).
+- **Tickets:** AB-152, que desde el 2026-12-26 reúne las etapas 3 a 9, en orden (antes, una por ticket: AB-155 a AB-161). Las
+  etapas 1 y 2 están hechas (AB-153 y AB-154).
 - **Carpetas y archivos:** el árbol de cada etapa está en el
   [diseño de referencia](../specs/2026-12-01-prellenado-con-items-design.md).
 - **Pantallas:** el lienzo «Prellenado con ítems (C1)» tiene los tableros C1-0 a C1-5: la carga con la propuesta, en la

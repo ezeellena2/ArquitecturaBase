@@ -194,7 +194,7 @@ npm run lint
 Se resuelve con la opción más simple:
 
 - **Etiquetas.** Hasta 5 por caso, de hasta 30 caracteres, sin repetir (sin distinguir mayúsculas). Se guardan en cada caso, dentro del JSON de `Cases`, sin migración de esquema; un caso guardado antes lee una lista vacía. Se cargan con el mismo patrón de «Temas que no responde» (`AssistantLimitsTab`): un cuadro con «Agregar» y las etiquetas debajo, que sugiere las ya usadas en el agente y en los formularios. El modelo no las lee: sirven para que el admin ordene y encuentre.
-- **Etiquetas de un formulario.** Van en `BusinessFormDefinition`, junto a `OfferWhen` y con la misma revisión del borrador. Como «Cuándo lo ofrece», no cambian versiones ni piden publicar. Necesitan migración. El puerto que le da los formularios al agente suma sus etiquetas, sin que WhatsApp nombre a BusinessForms. Las de las consultas armadas se suman con AB-435 (CA-E1), cuando esas consultas existan.
+- **Etiquetas de un formulario.** Van en `BusinessFormDefinition`, junto a `OfferWhen` y con la misma revisión del borrador. Como «Cuándo lo ofrece», no cambian versiones ni piden publicar. Necesitan migración. El puerto que le da los formularios al agente suma sus etiquetas, sin que WhatsApp nombre a BusinessForms. Las de las consultas armadas se suman con AB-352 (CA-E1), cuando esas consultas existan.
 - **Nombre del caso.** Hoy un caso es sólo su «cuándo»: nadie puede nombrarlo ni entra en un botón. Suma un nombre de hasta 20 caracteres, el tope de un botón de WhatsApp, con traducción optativa. Va en el mismo JSON de `Cases`, sin migración. Un caso guardado antes queda sin nombre: funciona igual, pero no entra en la pregunta «cuál» hasta que se lo pongan.
 - **Orden de la lista.** Primero los casos propios, en su orden guardado (uno nuevo va al final); después los formularios, en el orden en que llegan hoy. No se reordena nada.
 - **Filtros.** «Etiqueta» y «Qué hace» van en la pieza para elegir, sin cantidades (DS1-A), y la búsqueda mira el «cuándo» y la acción. Si hay filtros pero ningún caso coincide, se ve el vacío de «no hay coincidencias» con su botón para quitar los filtros.
@@ -366,6 +366,8 @@ consulta de datos; probar, publicar y seguimiento.
 CO1-E y CO2-C cambian la misma pestaña: conviene fijar los tableros de CI antes de programar su front.
 
 ## Para decidir: un formulario junto con otras acciones
+
+En espera desde el 2026-12-26, como los casos con foto o documento y los agentes: nadie los pidió (AB-52, cerrado).
 
 Lo decidido el 2026-10-21 admitía «un texto y un formulario, o dos formularios», y AS3 muestra una ráfaga que responde con un
 texto y dos formularios. Lo programado deja ir solo un formulario, o la pregunta de cuál: mezclado con otras acciones no sale

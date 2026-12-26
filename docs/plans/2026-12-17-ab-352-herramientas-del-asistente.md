@@ -137,7 +137,8 @@ Conservar el [MCP de ArquitecturaBase](../features/mcp.md), el cliente por URL y
 > La [sección 6](#6--un-solo-asistente-que-conoce-el-negocio-ua-2026-12-21) absorbe esta: la consulta armada y la consulta de
 > ejemplo pasan a ser una sola pieza, y sus etapas se ordenan ahí. Las opciones CA1 a CA5 siguen valiendo.
 
-**Dirección aceptada el 21/12/2026.** Ticket AB-435. La fuente de lo que pasó es el comentario del 21/12 en AB-419.
+**Dirección aceptada el 21/12/2026.** Se sigue en AB-352: AB-435 se cerró el 26/12/2026, porque la sección 6 la absorbe. El
+25/12/2026 el titular dijo que no quiere preguntas fijas, así que la etapa UA-E3 se habla con él antes de programarla. La fuente de lo que pasó es el comentario del 21/12 en AB-419.
 - Lo principal son las consultas armadas: herramientas tipadas.
 - La consulta libre queda de respaldo.
 - MCP sirve para publicar.

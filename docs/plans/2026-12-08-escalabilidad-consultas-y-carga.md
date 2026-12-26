@@ -1,7 +1,7 @@
 # Plan maestro y épica `EC`: escalabilidad, consultas, locks, caché y carga bajo volumen
 
 - **Fecha:** 2026-12-08
-- **Estado:** EC-1 a EC-4 verificados localmente. EC-5 a EC-10 integrados en `main` local con verificación del conjunto en curso.
+- **Estado:** EC-1 a EC-10 programados, en `main` y publicados en las instalaciones de clientes. El detalle de cada uno está en el [seguimiento](#4-seguimiento-de-tickets-de-la-épica).
 - **Origen:** [Revisión independiente de consultas, carga, async y caché](../reviews/2026-12-08-antigravity-consultas-y-carga.md).
 - **Diseño técnico de referencia (archivos, esquemas SQL, índices, locks, claves Redis y tests):** [`docs/specs/2026-12-08-escalabilidad-consultas-y-carga-design.md`](../specs/2026-12-08-escalabilidad-consultas-y-carga-design.md).
 - **Repositorios alcanzados:** `ArquitecturaBase` (backend .NET 10 + EF Core 10 + PostgreSQL + Redis + Wolverine + Hangfire) y `ArquitecturaBaseFront` (SPA React 19 + TanStack Query 5).

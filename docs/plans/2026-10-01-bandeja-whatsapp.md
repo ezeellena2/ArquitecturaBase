@@ -1,6 +1,7 @@
 # WhatsApp después del chat: entregas pendientes
 
-Estado: **propuesta** (Contactos, Plantillas, Conexión, el desvío del listado e instalaciones independientes). Los
+Estado: **propuesta** (Contactos, Plantillas, Conexión, el desvío del listado e instalaciones independientes). Contactos y
+redactar plantillas desde la app quedan en espera, porque nadie los pidió (AB-53, cerrado el 2026-12-26). Los
 [arreglos de la revisión de arquitectura](#arreglos-de-la-revisión-de-arquitectura) están programados y cubiertos por la
 corrida completa del 2026-11-17; lo que queda de ellos está [al final de esa sección](#lo-que-queda-de-los-arreglos)
 (barrido del 2026-11-18). Alcance compartido: `ArquitecturaBase` y `../ArquitecturaBaseFront`.
@@ -219,7 +220,7 @@ Consultado el 2026-12-12 y el 2026-12-13 en Azure, GitHub y Meta, en solo lectur
 
 ##### Hallazgos de la revisión del 2026-12-12
 
-Quedan fuera de este plan, en [AB-325](https://ezequielellena0003.atlassian.net/browse/AB-325), y no frenan el piloto. Antes de crear la plantilla de un formulario en un cliente conviene decidir si se acepta la condición de la vuelta atrás (las respuestas de formularios mandados por plantilla) o si la plantilla se sella fuera del payload.
+Quedan fuera de este plan y no frenan el piloto. AB-325 se cerró el 2026-12-26: decir el motivo real de un formulario con ubicación y registrar por qué falla Meta pasaron a [AB-322](https://ezequielellena0003.atlassian.net/browse/AB-322); lo demás no se hace, porque son casos raros. Antes de crear la plantilla de un formulario en un cliente conviene decidir si se acepta la condición de la vuelta atrás (las respuestas de formularios mandados por plantilla) o si la plantilla se sella fuera del payload.
 - Un formulario con ubicación previa muestra «no tiene una plantilla aprobada» aunque exista una. El motivo real es la ubicación, y el administrador puede pedir una plantilla que nunca se va a usar.
 - La app no muestra el ID del Flow de cada versión e idioma ni el nombre de la plantilla que busca. Hoy se sacan del Administrador de WhatsApp.
 - La retomada sale en un solo idioma para todos los contactos.

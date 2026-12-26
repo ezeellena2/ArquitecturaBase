@@ -4,6 +4,8 @@
 
 **Aceptada**, 2026-12-08, por el titular, con las respuestas de la revisión de ese día (`AB-305`). Rige por los cortes
 `LV1` a `LV5` de [su diseño](../reviews/2026-12-08-antigravity-avisos-en-vivo.md#4-cortes-de-implementacion-lv1-a-lv5).
+Al 2026-12-26 quedan cinco consultas transitorias (dos de `LV2` y tres de `LV4`), que preguntan sólo mientras algo está en
+curso: cada una se pasa al aviso cuando se toque su pantalla.
 Mantiene el [ADR 0036](0036-soporte-como-modulo-opcional.md) (Soporte sigue consultando comentarios externos de Jira al
 abrir `/soporte` o pulsar «Actualizar»).
 

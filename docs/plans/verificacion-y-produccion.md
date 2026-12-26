@@ -22,12 +22,12 @@ acredita el refactor con Meta simulado; no reemplaza la prueba con teléfono.
   respuesta manual, código en Manual y nueva invitación + WANT_TO_ENTER histórico → `/login` →
   código. Comprobar payload real de la plantilla y receipts con el titular del teléfono.
   Usar [la guía local](../guides/whatsapp-en-local.md#probar-acceso-y-atención-separados--2026-10-02).
-  Los tests automáticos con Meta simulado no cierran esta prueba. Es de AB-30, que desde el 2026-12-26 suma desvincular el
-  número desde Mi perfil, lo que quedaba de AB-23.
+  Los tests automáticos con Meta simulado no cierran esta prueba. Desde el 2026-12-26 va en AB-24, la única pasada con el
+  celular, y suma desvincular el número desde Mi perfil, lo que quedaba de AB-23.
 
 - [x] **Cerrada el 2026-12-26 (AB-23).** Los recorridos con proveedores externos: en las dos instalaciones de producción se
   usaron de verdad el ingreso con Google, el código por correo, el código por WhatsApp y vincular un número (registros de
-  Azure de 29 días, leídos el 2026-12-25). La invitación por WhatsApp y desvincular el número siguen arriba, en AB-30.
+  Azure de 29 días, leídos el 2026-12-25). La invitación por WhatsApp y desvincular el número siguen arriba, en AB-24.
 - [x] **Cerrada el 2026-12-26 (AB-42).** El arranque real con una base nueva: el 2026-12-06 la segunda instalación de producción
   aplicó las 157 migraciones, corrió el seed y entró su administrador inicial. La base habitual no se tocó.
 - [x] Completar en roles los caminos de salida con cambios (migas, menú, Atrás y recarga) y los escenarios
@@ -262,7 +262,8 @@ distinto de lo previsto. Esto quedó afuera. Contrastado con el código el 2026-
 
 ### Pruebas a mano de Formularios: el criterio
 
-Van en la prueba integral; lo que quede abierto después se anota acá.
+Van en la prueba integral; lo que quede abierto después se anota acá. Lo que pide un celular real va en una sola pasada, AB-24,
+que desde el 2026-12-26 reúne AB-25, AB-26, AB-30, AB-51, AB-56, AB-63 y AB-64.
 
 - [ ] **Carga desde la app en un celular real** ([regla](../features/formularios.md#carga-desde-la-app--etapa-1-2026-10-30)): por
   USB con [probar en el celular](../guides/probar-en-el-celular.md#abrir-la-app-en-el-celular) (Android; el túnel no publica
@@ -315,7 +316,8 @@ Van en la prueba integral; lo que quede abierto después se anota acá.
 
 Lo programado de las seis etapas de ARCA está en [ARCA](../features/arca.md); estas comprobaciones necesitan ARCA real
 (homologación con una CUIT del usuario, la clave fiscal de la plataforma o la imagen publicada). Las familias que siguen
-están en la [hoja de ruta](2026-10-31-arca-formularios-estandar.md#lo-que-sigue).
+están en la [hoja de ruta](2026-10-31-arca-formularios-estandar.md#lo-que-sigue), y cuál va primero se decide en AB-428.
+Desde el 2026-12-26 es una sola prueba, AB-33, que reúne AB-34, AB-35, AB-72 y AB-74. El robot va aparte, en AB-73.
 
 - [ ] **Conexión en homologación** ([regla](../features/arca.md#la-prueba)): con un certificado de WSASS para una CUIT del
   usuario y `wsfe` y la constancia autorizados, «Probar» responde, la empresa trae su condición frente al IVA real,

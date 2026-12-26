@@ -204,7 +204,7 @@ recepción por API y la lectura de APIs (orígenes 2 y 4).
 | --- | --- | --- |
 | **1** | Carga de una vez, tipo de valor y elegir varias | [Implementado: reglas y verificación local](../features/formularios.md#verificación-local-de-catálogos-e1--2026-10-22); review cerrado y piloto único pendiente |
 | **2** | Campos extra, qué viaja a WhatsApp y filtrar por persona | [Implementada: reglas vigentes](../features/formularios.md#catálogos-con-campos-extra-y-filtros-por-persona--e2-2026-10-23) |
-| **3** | Búsqueda en vivo con Meta | Por diseñar (intercambio cifrado) |
+| **3** | Búsqueda en vivo con Meta | En espera: nadie la pidió (AB-113, cerrado el 2026-12-26). Necesita el intercambio cifrado |
 | **4** | El asistente arma catálogos y mapea el Excel | Implementada en las etapas 1 y 2 de la IA ([reglas](../features/formularios.md#la-ia-arma-formularios-y-catálogos--etapa-2-planillas-2026-11-09-a-2026-11-11)) |
 | **5** | Recepción por API, conector para un ERP conocido y plantillas de origen | Por diseñar |
 | **6** | Lectura de APIs | Por diseñar |
