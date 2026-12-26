@@ -116,11 +116,8 @@ Los recorridos pendientes de MF1, D2/DC1, la cuenta que sólo decide y los conta
 
 ## Propuesta heredada por confirmar
 
-La administración de dispositivos y sesiones (listar sesiones activas y cerrarlas a distancia)
-es una propuesta heredada del diseño inicial y del diseño de Administración retirado.
-No está implementada ni tiene una entrega actual acordada: antes de retomarla, confirmar
-su alcance y diseñar el manejo de autorizaciones/tokens de OpenIddict. Esto es distinto de
-la revocación de todas las sesiones al desactivar o borrar una cuenta, que ya existe.
+Descartada el 2026-12-25 (AB-116): no se listan dispositivos ni se cierran sesiones de a una. Si alguien pierde el celular, un
+administrador desactiva su cuenta, que revoca todas las sesiones, y al reactivarla la persona vuelve a entrar.
 
 ## Adopción visual y mensajes
 
@@ -147,9 +144,9 @@ la revocación de todas las sesiones al desactivar o borrar una cuenta, que ya e
   `Button`/`IconButton` compactos conservan 30/26 px y `Page.backTo` una caja de 24 px;
   las capturas desde 320 px no demuestran blancos de 44 × 44 px en todas las acciones.
   Acceso público y los checks móviles del selector de permisos sí tienen tamaños ampliados.
-- [ ] Confirmar con el diseño las decisiones heredadas por omisión: rol User preseleccionado,
-  invitación inicialmente marcada, verificación de medios y formato visible del número.
-  Selección masiva, marca y pantallas nuevas requieren su propio contrato y elección.
+- [x] **Cerrada el 2026-12-25 (AB-110).** En el alta, los roles empiezan vacíos y la invitación, sin marcar; la verificación de los
+  medios y el formato visible del número ya se muestran. Selección masiva, marca y pantallas nuevas requieren su propio contrato
+  y elección.
 
 ### Pruebas a mano del front: el criterio
 
@@ -205,8 +202,8 @@ El código y la corrida completa del 2026-11-26 están en verde; queda mirarlos 
   configurada, con pago y número reales. Falta el número de producción y su PIN, las plantillas en su
   cuenta, HTTPS/webhook propio, secreto de la app requerido, monitoreo del token y del costo, y el
   control de cambio de identidad (un número reciclado llega con otro BSUID y no traslada la cuenta).
-- [ ] Los datos de ejemplo de dev y de la base local dejan de ser del agro (AB-146): un juego neutro con negocios
-  variados, como el de los tests y las escenas desde el 2026-11-30, sin perder lo que usan las pruebas a mano pendientes.
+- [x] **Descartada el 2026-12-25 (AB-146).** Los datos de ejemplo de dev y de la base local quedan como están: ningún cliente los ve
+  y sirven para las pruebas a mano. La regla de no nombrar rubros sigue para los repos.
 
 ## Núcleo: lo que quedó fuera de los arreglos del 2026-11-14
 
@@ -437,7 +434,7 @@ Se conservan estos pendientes del registro original para revisar antes de incorp
   y tokens OpenIddict, y copias de correos en Enviados de Gmail. ARCA se suma (H25): los comprobantes, su pedido y su PDF se
   conservan durante el plazo fiscal que fija el negocio con su contador, y un pedido de borrado no los alcanza dentro de ese
   plazo; la purga al vencer queda para después.
-- [ ] Plazos y retención de los contactos y de las cuentas borradas; reflejar en la política y el procedimiento los que
+- [x] **Cerrada el 2026-12-25 (AB-37): el titular deja la política publicada como está.** Plazos y retención de los contactos y de las cuentas borradas; reflejar en la política y el procedimiento los que
   ya rigen. Los de `LoginCodes`, `LoginAudits` (IP, navegador y lo escrito en un fallido), `UserInvitations` y los tokens de
   OpenIddict los aplica la retención de N16 con los plazos que elige el administrador en Configuración general ›
   «Privacidad y retención» ([administración](../features/administracion.md#privacidad-y-retención-rc1-a-2026-11-22)). El
@@ -453,15 +450,17 @@ Se conservan estos pendientes del registro original para revisar antes de incorp
 - [ ] Canal humano de contacto en los recursos de acceso de ambos idiomas y un remitente propio para correo;
   revisar el tratamiento de los datos por los proveedores.
 - [ ] Revisar que las suscripciones del webhook incluyan solo los campos usados (`messages`).
-- [ ] Revisar opt-in y propósito del código de vinculación, que usa la misma plantilla del ingreso;
-  conservar en la retención qué cuenta pidió un código para el contacto de otra persona.
-- [ ] Evaluar exclusión de invitaciones («no me invites») y la evidencia de consentimiento:
-  actualmente queda quién y cuándo lo confirmó como administrador, no una aceptación del destinatario.
-- [ ] Revisar la confirmación del contacto al invitar, para mitigar números/correos mal cargados.
+- [x] **Cerrada el 2026-12-25 (AB-91).** El código de vinculación sigue con la plantilla del ingreso; qué cuenta lo pidió
+  (`LoginCode.RequestedByUserId`) se conserva lo mismo que el código, 30 días por defecto.
+- [x] **Descartada el 2026-12-25 (AB-92).** No hay lista de «no me invites»: invita sólo quien administra usuarios, a su gente. Del
+  consentimiento queda quién lo confirmó y cuándo, como hasta ahora.
+- [x] **Hecha el 2026-12-25 (AB-92).** La casilla del consentimiento muestra el número al que sale la invitación, al crear la cuenta y
+  al reenviarla, para releerlo antes de mandar.
 - [x] Un límite diario de invitaciones por correo, además de la espera por cuenta: N7 (882b8717) suma el tope por
   administrador y la reserva dentro del tope de todos ([administración](../features/administracion.md)).
-- [ ] Evaluar un límite diario de invitaciones por WhatsApp, que hoy no miran los topes del correo, y su costo.
-- [ ] Evaluar si `users.read` debe ver «leída» o solamente «entregada» para la última invitación.
+- [x] **Descartada el 2026-12-25 (AB-93).** Las invitaciones por WhatsApp no llevan límite diario: las manda sólo quien administra
+  usuarios, de a una y confirmando el consentimiento.
+- [x] **Decidida el 2026-12-25 (AB-112).** `users.read` sigue viendo «Leída» en la última invitación.
 
 El plan también registraba dos actualizaciones ya hechas: retención del cuerpo a 90 días y
 adaptación de la política a perfil/invitaciones. No se vuelven a abrir como tareas de implementación;

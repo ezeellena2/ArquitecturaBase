@@ -12,9 +12,7 @@ el inventario completo y las decisiones se recuperan desde la [procedencia](../h
 
 ## Propuestas sin decidir
 
-- **Duraciones fijas en el código, al menos a `appsettings`:** los rate limits de Formularios
-  (`BusinessFormsApiRegistration.cs`), la cookie de sesión y el refresh token (30 días, `IdentityRegistration.cs` y
-  `AuthServerDefaults.cs`), el código de autorización y el access token (5 y 15 minutos, `OpenIddictRegistration.cs`) y un
-  minuto entre dos invitaciones (`UserInvitation.cs`).
+- **Duraciones fijas en el código: descartada el 2026-12-25 (AB-50).** Los rate limits de Formularios, la cookie de sesión y los
+  tokens, y el minuto entre dos invitaciones quedan en el código: son valores técnicos que nadie necesitó cambiar.
 - **La moneda de los comprobantes de ARCA** (RC7-B): hoy siempre pesos (`ArcaVoucherRequestPolicy.Pesos`); espera a que un
   cliente la pida, porque necesita la cotización de ARCA y el PDF.
