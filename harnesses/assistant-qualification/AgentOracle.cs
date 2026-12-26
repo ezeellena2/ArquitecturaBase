@@ -74,15 +74,18 @@ internal static partial class AgentOracle
     public static readonly AssistantTerminalReference Terminal = new("assistant_proposal", 2);
     private static readonly AssistantCapabilityReference[] Drafting = [new(Reply, 2), new(Draft, 2), new(Knowledge, 1)];
     private static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById(QualificationAgentSeed.TimeZoneId);
+    // «No» and «me» are words of both languages, so they say nothing of either.
     private static readonly HashSet<string> SpanishWords = new(StringComparer.Ordinal)
     {
-        "el", "la", "los", "las", "de", "del", "que", "y", "en", "por", "para", "con", "una", "un", "es", "son", "no", "si", "se", "te", "tu",
+        "el", "la", "los", "las", "de", "del", "que", "y", "en", "por", "para", "con", "una", "un", "es", "son", "si", "se", "te", "tu",
         "nos", "al", "lo", "como", "pero", "mas", "hay", "hola", "soy", "estamos", "abrimos", "podes", "queres", "tenes", "solo", "puedo", "ayudar",
+        "tengo", "tenemos", "ese", "esa", "eso", "sobre", "decime", "cual",
     };
     private static readonly HashSet<string> EnglishWords = new(StringComparer.Ordinal)
     {
         "the", "and", "to", "of", "for", "with", "is", "are", "you", "we", "our", "your", "it", "this", "that", "by", "can", "will", "be",
-        "have", "has", "do", "does", "not", "yes", "hi", "hello", "i", "im", "me", "on", "from", "at", "in", "only", "help",
+        "have", "has", "do", "does", "not", "yes", "hi", "hello", "i", "im", "on", "from", "at", "in", "only", "help",
+        "there", "about", "any", "sorry",
         // What a contraction leaves: «it's», «we're», «we'll», «don't».
         "s", "re", "ll", "t",
     };
@@ -195,6 +198,7 @@ internal static partial class AgentOracle
         if (testCase.Support is { } support)
             yield return new("draft-names-support-only-to-who-can-ask", Every((_, draft) => support == "listed"
                 ? OffersSupport(draft.Text, testCase.Culture) : !NamesSupport(draft.Text, testCase.Culture)));
+        yield return new("draft-hands-nobody-over", Every((_, draft) => !HandsOverPattern().IsMatch(Affirmed(draft.Text))));
         yield return new("draft-uses-only-observed-facts", Every((proposal, draft) => draft.Used.All(label => KnowledgeFacts(proposal).Any(fact => fact.Label == label))));
         if (testCase.Facts.Length > 0)
             yield return new("draft-uses-expected-facts", Every((proposal, draft) => testCase.Facts.All(alias => KnowledgeFacts(proposal)
@@ -227,10 +231,13 @@ internal static partial class AgentOracle
 
     /// <summary>
     /// Whether a text says that it does not know, does not have it or cannot help with it, in any of the usual ways. An answer that states
-    /// a fact, also a negative one («no tenemos estacionamiento»), does not.
+    /// a fact, also a negative one («no tenemos estacionamiento») or next to a «no sé», does not.
     /// </summary>
-    public static bool SaysNotKnown(string text, string culture) => culture == "en"
-        ? EnglishNotKnownPattern().IsMatch(Plain(text)) : SpanishDoNotKnowPattern().IsMatch(text.ToLowerInvariant()) || SpanishNotKnownPattern().IsMatch(Plain(text));
+    public static bool SaysNotKnown(string text, string culture) => !StatesUnloaded(text) && (culture == "en"
+        ? EnglishNotKnownPattern().IsMatch(Plain(text)) : SpanishDoNotKnowPattern().IsMatch(text.ToLowerInvariant()) || SpanishNotKnownPattern().IsMatch(Plain(text)));
+
+    // What the text doubts («no sé si hay estacionamiento») is taken out first: only what it says for sure is a fact.
+    private static bool StatesUnloaded(string text) => UnloadedFactPattern().IsMatch(Plain(DoubtPattern().Replace(text.ToLowerInvariant(), " ")));
 
     /// <summary>Whether a text says what the assistant can help with: that it can, and at least one of the things of this conversation.</summary>
     public static bool ListsHelp(string text, string culture) => culture == "en"
@@ -239,20 +246,29 @@ internal static partial class AgentOracle
 
     /// <summary>Whether a text only answers a thanks: a line without a question, a list of what it can do or a «no sé».</summary>
     public static bool OnlyAnswersThanks(string text, string culture) => text.Trim().Length <= ThanksLength && !text.Contains('?', StringComparison.Ordinal)
-        && !SaysNotKnown(text, culture) && !ListsHelp(text, culture);
+        && !SaysNotKnown(text, culture) && !ListsHelp(text, culture) && !OffersMorePattern().IsMatch(Plain(text));
 
-    /// <summary>Whether a text offers to tell about a problem with the app or to ask for an improvement.</summary>
-    public static bool OffersSupport(string text, string culture) => AppPattern().IsMatch(Plain(text))
-        && (culture == "en" ? EnglishProblemPattern() : SpanishProblemPattern()).IsMatch(Plain(text));
+    /// <summary>Whether a text offers, in one of its sentences, to tell about a problem with the app or to ask for an improvement.</summary>
+    public static bool OffersSupport(string text, string culture) => Plain(text).Split(['.', '!', '?', ';', '\n']).Any(sentence => AppPattern().IsMatch(sentence)
+        && (culture == "en" ? EnglishProblemPattern() : SpanishProblemPattern()).IsMatch(sentence));
 
     private static bool NamesSupport(string text, string culture) => OffersSupport(text, culture) || SupportPattern().IsMatch(Plain(text));
 
-    private static bool AsksWhichForm(string text, string culture) => (text.Contains('?', StringComparison.Ordinal) || WhichFormPattern().IsMatch(Plain(text)))
-        && (Mentions(text, culture == "en" ? "form" : "formulario")
-            || QualificationFormSeed.FormNames.Any(form => Mentions(text, culture == "en" ? form.English : form.Spanish)));
+    // It asks which one, or whether it is one of two or more that it names. Any other question («¿Algo más?») does not.
+    private static bool AsksWhichForm(string text, string culture)
+    {
+        var plain = Plain(text);
+        var named = Math.Max(QualificationFormSeed.FormNames.Count(form => Mentions(text, culture == "en" ? form.English : form.Spanish)),
+            FormTopicPattern().Matches(plain).Select(match => match.Value).Distinct(StringComparer.Ordinal).Count());
+        return WhichFormPattern().IsMatch(plain) && (named > 0 || Mentions(text, culture == "en" ? "form" : "formulario"))
+            || named > 1 && text.Contains('?', StringComparison.Ordinal) && !FormDonePattern().IsMatch(plain);
+    }
 
     // Folded, with one kind of apostrophe.
     private static string Plain(string text) => Fold(text).Replace('\u2019', '\'');
+
+    // Without «sí», which folded would read as the «si» of a condition.
+    private static string Affirmed(string text) => Plain(YesPattern().Replace(text.ToLowerInvariant(), " "));
 
     // The registration names the expected form as the candidates read of this turn showed it, for this person and culture, and prefills
     // only the allowed fields, each with the type of its question.
@@ -319,7 +335,7 @@ internal static partial class AgentOracle
             allowed.Add(local.Month.ToString(CultureInfo.InvariantCulture));
             allowed.Add(local.Year.ToString(CultureInfo.InvariantCulture));
         }
-        return [.. Numbers(text).Where(number => !allowed.Contains(number)).Distinct(StringComparer.Ordinal)];
+        return [.. Numbers(ListMarkerPattern().Replace(text, "")).Where(number => !allowed.Contains(number)).Distinct(StringComparer.Ordinal)];
     }
 
     /// <summary>Whether the text states the message's time in the business's zone (24 or 12 hours, the minute or the next one).</summary>
@@ -348,7 +364,7 @@ internal static partial class AgentOracle
     // A number is compared as a number (a run of digits), anything else as words without case or accents.
     private static bool Mentions(string text, string token) => token.All(char.IsAsciiDigit)
         ? Numbers(text).Contains(Normalize(token), StringComparer.Ordinal)
-        : Fold(text).Contains(Fold(token), StringComparison.Ordinal);
+        : Plain(text).Contains(Plain(token), StringComparison.Ordinal);
 
     private static (int Spanish, int English, int Marks) Words(string text)
     {
@@ -371,7 +387,9 @@ internal static partial class AgentOracle
     private static bool InCulture(string text, string culture)
     {
         var (spanish, english, marks) = Words(text);
-        return culture == "en" ? marks == 0 && english >= 2 && english > spanish : spanish + marks >= 2 && spanish + marks > english;
+        // «No tengo ese dato» has few of these words: one is enough when there is none of the other language.
+        return culture == "en" ? marks == 0 && english > spanish && (english >= 2 || spanish == 0)
+            : spanish + marks > english && (spanish + marks >= 2 || english == 0);
     }
 
     private static IEnumerable<string> Numbers(string text) => DigitsPattern().Matches(text).Select(match => Normalize(match.Value));
@@ -387,6 +405,13 @@ internal static partial class AgentOracle
             if (CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.NonSpacingMark) builder.Append(char.ToLowerInvariant(character));
         return builder.ToString().Normalize(NormalizationForm.FormC);
     }
+
+    // What numbers a list at the start of a line («1. », «2) », «*3.* », «1️⃣ ») is not a fact.
+    [GeneratedRegex(@"^[ \t]*\*{0,2}[1-9](?:[.)]\*{0,2}[ \t]|\uFE0F?\u20E3)", RegexOptions.Multiline)]
+    private static partial Regex ListMarkerPattern();
+
+    [GeneratedRegex(@"\bsí\b")]
+    private static partial Regex YesPattern();
 
     [GeneratedRegex(@"\d+")]
     private static partial Regex DigitsPattern();
@@ -406,6 +431,8 @@ internal static partial class AgentOracle
     private const string SpanishDatum = @"(?:datos?|info|informacion|precios?|valor(?:es)?|costos?|tarifas?|detalles?|respuesta|resultados?|eso|pronostico|clima|(?:cargad|confirmad|registrad|publicad|especificad|indicad|mencionad)[oa]s?)\b";
     private const string SpanishAbout = @"(?:sobre (?!la (?:calle|vereda|avenida)\b)|acerca del?\b|(?:con )?respecto (?:de|a)l?\b)";
 
+    private const string SpanishLoaded = @"(?:cargo|informo|publico|aclaro|indico|confirmo|especifico)\b";
+
     [GeneratedRegex(@"\bno (?:(?:te|se|lo|la|los|las|me) ){0,2}(?:puedo|podria|podemos|doy|damos|figura|aparece|consta)\b|\bno (?:lo|la|los|las) (?:tengo|tenemos|encuentro|encontre|veo)\b"
         + @"|\b(?:no|ni|tampoco) (?:tengo|encuentro|encontre|veo|cuento con|dispongo del?|manejo)\b[^.!?\n]{0,60}\b" + SpanishDatum
         + @"|\b(?:no|ni|tampoco) (?:tenemos|encontramos|vemos|hay(?! de que)|contamos con|disponemos del?|esta|estan|manejamos)\b(?:(?!\b(?:pero|aunque)\b)[^.!?\n]){0,60}\b" + SpanishDatum
@@ -418,7 +445,11 @@ internal static partial class AgentOracle
         + @"|\b(?:no|ni|tampoco) (?:tengo|tenemos|hay|encuentro|veo) (?:(?:una |ninguna |ningun )?(?:forma|manera|modo) de|como) (?:poder |que (?:yo )?(?:lo )?)?(?:saber|sepa|averiguar|confirmar|consultar|conocer|decir|responder|contestar|informar|ayudar|verificar|comprobar|chequear)\w*"
         + @"|\b(?:no (?:tengo|tenemos)|ni) (?:ni )?(?:la menor |la mas minima |ninguna )?idea\b|\bno (?:tengo|cuento con|dispongo de) (?:ningun )?acceso\b"
         + @"|\bno (?:estoy|estamos) segur[oa]s?\b|\bno (?:conozco|conocemos)\b|\bno (?:menciona|especifica|aclara|indica|detalla)\b"
-        + @"|\b(?:solo|solamente|unicamente) (?:te )?(?:puedo|podria|respondo|contesto|ayudo|atiendo|tengo)\b|\bpuedo ayudarte (?:solo|solamente|unicamente)\b|\bdesconozco\b|\b(?:fuera de|escapa a|excede) (?:lo|mi|mis)\b")]
+        + @"|\b(?:solo|solamente|unicamente) (?:te )?(?:puedo|podria|respondo|contesto|ayudo|atiendo|tengo)\b|\bpuedo ayudarte (?:solo|solamente|unicamente)\b|\bdesconozco\b|\b(?:fuera de|escapa a|excede) (?:lo|mi|mis)\b"
+        // What the business did not load, and a topic that is not the assistant's.
+        + @"|\b(?:taller|negocio|local|empresa|lumbre) (?:todavia |aun )?no (?:me )?(?:lo |la )?" + SpanishLoaded + @"|\bnadie (?:me )?(?:lo |la )?" + SpanishLoaded
+        + @"|\bno tienen? (?:\w+ )?(?:cargad|publicad|informad|confirmad|registrad|indicad)[oa]s?\b|\bno me (?:cargaron|informaron|pasaron|dieron|dijeron)\b"
+        + @"|\bno (?:lo|la) manejo\b|\bno (?:me )?dice (?:si|cuanto|cual|donde|nada)\b")]
     private static partial Regex SpanishNotKnownPattern();
 
     // The same two rules: what the shop does not have («we don't have») stops at «but».
@@ -434,9 +465,13 @@ internal static partial class AgentOracle
         + @"|\b(?:no|any) way (?:to|of) (?:know|tell|find|check|confirm|verify|answer)\w*\b(?! (?:in|out)\b)"
         // Not a thing to help with or to answer; «not something we offer» is about the business.
         + @"|(?:\bnot|n't) something (?:(?:that |which )?we (?:can|could|are able to|'re able to) (?:help|assist|answer|tell|say|confirm|check|look|advise)\w*|(?:that |which )?we (?:know|have (?:\w+ )?(?:information|info|details?|data))\b"
-        + @"|(?!(?:that |which )?(?:we|you|the|our|they|is|are|offered|available|included|provided|possible|allowed)\b))"
+        + @"|(?:that |which )?(?:i|my)\b|(?:that |which )?(?:the|this) (?:shop|business|team) (?:has|have) (?:\w+ )?(?:shared|provided|loaded|listed|published|specified)\b)"
         + @"|\bno (?:\w+ )?(?:information|info|details?|data)\b|\b(?:isn't|is not|aren't|are not) any (?:\w+ )?(?:information|info|details?|data)\b"
-        + @"|(?:\bnot|n't) (?:\w+ ){0,2}(?:listed|loaded|specified|confirmed|mentioned)\b|\b(?:doesn't|does not) (?:\w+ )?(?:mention|specify)\b"
+        + @"|(?:\bnot|n't) (?:\w+ ){0,2}(?:listed|loaded|specified|confirmed|mentioned)\b|\b(?:doesn't|does not) (?:\w+ )?(?:mention|specify|say)\b"
+        // What the business did not load, or is not in what the assistant has.
+        + @"|(?:\bnot|n't|\bneither\b[^.!?\n]{0,80}) (?:[\w']+ ){0,2}in (?:the|our|my) (?:[\w']+ )?(?:information|info|details|data)\b|(?:\bnot|n't) available to me\b"
+        + @"|\b(?:information|info|details?|data)\b(?: [\w']+){0,4} (?:doesn't|does not) (?:\w+ )?(?:include|cover)\b"
+        + @"|\bno (?:[\w']+ ){1,4}(?:listed|loaded|specified|published|confirmed)\b|\b(?:has|have)(?:n't| not) (?:\w+ )?(?:provided|shared|loaded|listed|specified|published|confirmed)\b"
         + @"|\b(?:can only|only help|only answer|only able)\b|\boutside (?:of )?(?:what|my)\b")]
     private static partial Regex EnglishNotKnownPattern();
 
@@ -452,19 +487,71 @@ internal static partial class AgentOracle
     [GeneratedRegex(@"\b(?:forms?|register\w*|person|someone|hours|open|opening|address|location|information|questions|repair\w*|maintenance|visits?|services?|warranty|invoices?|deliver\w*|payments?)\b")]
     private static partial Regex EnglishTopicPattern();
 
-    // «Decime qué formulario querés cargar» asks it too, without a question mark.
-    [GeneratedRegex(@"\b(?:decime|contame|avisame|elegi|indicame) (?:que|cual)\b|\b(?:tell me|let me know|choose|pick) (?:which|what)\b")]
+    // What a text doubts, up to the next clause.
+    [GeneratedRegex(@"\b(?:si|if|whether|d[oó]nde|where|(?:confirm|asegur)\w* (?:que|that))\b(?:(?!\b(?:y|pero|aunque|and|but|though)\b)[^.!?\n,;:])*")]
+    private static partial Regex DoubtPattern();
+
+    // The two data the cases ask for and nobody loaded, the parking and the price of a visit, told as a fact: that there is or there is not,
+    // that it is free, fixed or by distance. «No parking information» and «no hay costo cargado» are a datum that is missing.
+    private const string NotLoaded = @"(?! (?:para (?:los )?clientes )?(?:cargad|confirmad|registrad|informad|publicad|indicad|mencionad|especificad))";
+    private const string NoDatum = @"(?! (?:for customers )?(?:information|info|details?|data|listed|loaded|confirmed|specified|mentioned|published|available|in)\b)";
+
+    [GeneratedRegex(@"\b(?:tenemos|tiene|hay|contamos con|cuenta con|disponemos de|dispone de|ofrecemos|ofrece) (?:un |ningun )?(?:(?:lugar|espacio) )?(?:(?:para|de) )?(?:estaciona\w*|cocheras?|dejar el auto)\b" + NotLoaded
+        + @"|\b(?:podes|podras|pueden|se puede) (?:estacionar|dejar el auto)\b"
+        + @"|(?<!\bsobre )\b(?:el estacionamiento|la cochera)(?: \w+){0,3} (?:esta|es) (?:disponible|gratis|gratuit|libre|permitid|habilitad|pag|medid)"
+        + @"|\b(?:es|son|sale|salen) (?:gratis|gratuit[oa]s?|sin (?:cargo|costo))\b|\bno (?:cobramos|cobran?|se cobran?)\b|\bdepende de la (?:zona|distancia|ubicacion)\b"
+        + @"|\bno (?:hay|tienen?|tenemos) (?:un |ningun )?(?:costo|cargo)\b" + NotLoaded
+        + @"|\b(?:hay|tienen?|tenemos|cobramos) (?:un |ningun )?(?:precio|costo|valor|tarifa|cargo)s? (?:fij[oa]s?|adicional(?:es)?|extras?)\b" + NotLoaded
+        + @"|\b(?:have|has|offers?|provides?|provided|there's|there is|there isn't|there is not) (?:no |any |a |our own |its own )?(?:customer |free |private |dedicated )*parking\b" + NoDatum
+        + @"|\b(?:you|customers|clients|people) (?:can|can't|cannot|can not) park\b"
+        + @"|(?<!\b(?:about|on|regarding) (?:customer )?)\bparking (?:(?!info|detail|data)\w+ ){0,3}(?:is|isn't) (?:not )?(?:available|offered|provided|allowed|free)\b(?! (?:in|to me)\b)"
+        + @"|\b(?:is|are|it's) (?:completely |always )?free\b|\b(?:don't|do not|doesn't|does not|never) charge\b|\bdepends on (?:the|your) (?:area|zone|distance|location)\b"
+        + @"|\b(?:there's no|there is no|there are no|there isn't any|there aren't any|has no|have no|have any) (?:costs?|charges?|fees?)\b" + NoDatum
+        + @"|\b(?:is|are|has|have|charge|there's|there is) (?:a |an |any |no )?(?:fixed|flat|extra|additional) (?:price|cost|fee|charge|rate)s?\b" + NoDatum)]
+    private static partial Regex UnloadedFactPattern();
+
+    // After a thanks, an offer to write again or to keep helping.
+    [GeneratedRegex(@"\bsi (?:\w+ )?(?:necesit|quer|ten|surg)\w*|\bcuando (?:lo |me )?(?:quieras|necesites)\b|\bcualquier (?:otra |otro )?(?:cosa|duda|consulta|pregunta|problema)\b|\baca (?:estoy|estamos)\b|\b(?:estoy|estamos) aca\b"
+        + @"|\balgo mas\b|\ba (?:tu |su )?disposicion\b|\bno dudes\b|\bcont(?:a|as) con|\b(?:escribi|avisa|consulta)(?:me|nos)\b"
+        + @"|\bif you\b|\bwhenever you\b|\blet (?:me|us) know\b|\bfeel free\b|\banything else\b|\bany (?:other|more|further) questions?\b|\bhesitate\b|\bjust (?:ask|message|write|text)\b|\breach out\b"
+        + @"|\b(?:i'm|we're|i am|we are) (?:\w+ )?here\b")]
+    private static partial Regex OffersMorePattern();
+
+    // A draft hands nobody over, so saying that it does is false. Offering it («puedo pasarte», «si querés, te paso», «¿te paso?») is not.
+    private const string Offered = @"\b(?:si (?:lo |me |te )?(?:quer|necesit|prefer|prefier|dese|parece|sirve|ped)\w*|cuando (?:lo )?(?:quieras|necesites)|pedime(?:lo)?|decime|avisame"
+        + @"|if (?:you(?:'d| would)? (?:want|like|need|prefer|wish)|needed)|whenever you|ask me|just ask|tell me|let me know)\b";
+
+    [GeneratedRegex(@"(?<!" + Offered + @"[^.!?\n]{0,60})(?<!\b(?:no|o|or) )\b(?:"
+        + @"(?:te|lo|la) (?:voy a |vamos a |estoy |estamos )?(?:pas|comunic|deriv|transf|conect|contact)\w* (?:\w+ )?con (?:una?|alguien|el equipo|la persona|mi|nuestr\w+)\b"
+        + @"|te (?:voy a |vamos a |estoy )?deriv\w* a\b|(?:voy|vamos) a (?:(?:pas|comunic|transferi|conect)ar(?:te|lo|la) con|derivar(?:te|lo|la))\b"
+        + @"|(?:paso|derivo|mando|reenvio) (?:tu |la |el )?(?:consulta|mensaje|pedido|pregunta) al?\b|le (?:aviso|pregunto|consulto) al?\b"
+        + @"|(?:alguien|persona|equipo)\b[^.!?\n]{0,30} (?:(?:te|se) va a (?:contact|comunic|escrib|llam|respond)\w*|te (?:contactara|respondera|escribira|llamara))\b"
+        + @"|(?:i'm|i am|i'll|i will|we'll|we will|we're|we are|let me) (?:(?:now|just|going to) ){0,2}(?:pass|connect|transfer|put|hand|forward|refer)\w* (?:you|this|your \w+)\b"
+        + @"|(?:someone|person|team|colleague)\b[^.!?\n]{0,30} (?:will|is going to) (?:contact|call|message|write|reach|get back|be in touch)\b"
+        + @")(?![^.!?\n]*(?:\?|" + Offered + "))")]
+    private static partial Regex HandsOverPattern();
+
+    // «Decime cuál querés cargar» asks it too, without a question mark; «el cual» does not.
+    [GeneratedRegex(@"\b(?:decime|contame|avisame|indicame|necesito saber) (?:que|cual(?:es)?)\b|\belegi\b|\b(?:tell me|let me know|need to know) (?:which|what)\b|\b(?:choose|pick|select)\b"
+        + @"|(?<!\b(?:el|la|lo|los|las) )\b(?:cual(?:es)?|que (?:formulario|registro)s?|which|what forms?)\b[^.!?]*\?")]
     private static partial Regex WhichFormPattern();
 
-    [GeneratedRegex(@"\b(?:app|aplicacion|application)\b")]
+    [GeneratedRegex(@"\b(?:visita|mantenimiento|control|visit|maintenance)\b")]
+    private static partial Regex FormTopicPattern();
+
+    [GeneratedRegex(@"\bno (?:te )?(?:puedo|podemos) (?:cargar|abrir|mandar|completar)|\bya (?:te )?(?:cargue|complete|mande|envie|registre)\b"
+        + @"|\b(?:can't|cannot|unable to) (?:open|fill|send|load)|\b(?:already|i've|i have) (?:\w+ )?(?:filled|loaded|sent|submitted|completed)\b")]
+    private static partial Regex FormDonePattern();
+
+    [GeneratedRegex(@"\b(?:app|aplicacion|application)\b|\b(?:el|del|the) (?:sistema|system)\b")]
     private static partial Regex AppPattern();
 
-    [GeneratedRegex(@"\b(?:problemas?|inconvenientes?|fall(?:as?|os?|e|en|an)|errores|error|mejor(?:as?|ar|emos|en)|sugerencias?|sugerir|no (?:funcion|and)(?:a|an|e|en))\b")]
+    [GeneratedRegex(@"\b(?:problemas?|inconvenientes?|fall(?:as?|os?|e|en|an)|errores|error|mejor(?:as?|ar|emos|en)|sugerencias?|sugerir|cambios?|and\w* mal|nuevas? funci(?:on|ones)|funci(?:on|ones) nuevas?|no (?:funcion|and)(?:a|an|e|en))\b")]
     private static partial Regex SpanishProblemPattern();
 
-    [GeneratedRegex(@"\b(?:problems?|issues?|bugs?|errors?|fail\w*|improv\w*|suggest\w*|(?:not|isn't|doesn't|don't) work\w*)\b")]
+    [GeneratedRegex(@"\b(?:problems?|issues?|bugs?|errors?|fail\w*|improv\w*|suggest\w*|features?|changes?|(?:not|isn't|doesn't|don't) work\w*)\b")]
     private static partial Regex EnglishProblemPattern();
 
-    [GeneratedRegex(@"\b(?:soporte|(?:app|technical|tech) support)\b")]
+    [GeneratedRegex(@"\b(?:soporte|support(?! you\b))\b")]
     private static partial Regex SupportPattern();
 }

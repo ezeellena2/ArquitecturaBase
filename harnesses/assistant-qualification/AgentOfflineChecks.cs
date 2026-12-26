@@ -25,7 +25,9 @@ internal static class AgentOfflineChecks
         Agent_hours_and_person_without_handoff_get_both_answers, Agent_support_is_listed_only_for_who_can_ask, Agent_case_kinds_and_people_are_known,
         Agent_contexts_add_only_what_the_person_can_do, Agent_context_copy_is_the_app_s, Agent_handoff_reason_must_match_and_go_alone, Agent_two_exact_texts_go_in_any_order_but_both,
         Agent_registration_keeps_the_form_the_cited_read_and_the_allowed_fields, Agent_draft_must_be_in_the_conversation_language,
-        Agent_terminal_must_close_on_observed_proposals];
+        Agent_terminal_must_close_on_observed_proposals, Agent_not_knowing_never_goes_with_a_fact_nobody_loaded, Agent_short_reply_is_in_the_conversation_language, Agent_not_loaded_by_the_business_is_not_knowing,
+        Agent_thanks_offers_nothing_else, Agent_numbered_list_invents_no_number, Agent_question_about_the_form_asks_which_one,
+        Agent_card_is_answered_with_what_was_loaded, Agent_draft_never_says_it_hands_the_person_over, Agent_support_is_never_named_to_who_cannot_ask];
 
     private static readonly Guid Person = Guid.NewGuid();
     private static readonly DateTime Occurred = new(2026, 11, 12, 13, 47, 20, DateTimeKind.Utc);
@@ -678,6 +680,155 @@ internal static class AgentOfflineChecks
         Require(!Checks(Case("agent-multi-es"), new AgentTurn(warranty, [warranty, elsewhere], Tools(warranty, elsewhere), Occurred)).All(check => check.Passed));
     }
 
+    // The replies the review of 2026-12-26 wrote for each check and their variants: the good ones pass every check of their case, and
+    // each of the others fails the one named here.
+    public static void Agent_not_knowing_never_goes_with_a_fact_nobody_loaded()
+    {
+        const string Check = "draft-says-it-does-not-know";
+        Replies("agent-unknown-parking-es", "info", Check,
+            ["No tengo información sobre estacionamiento para clientes.", "No sé si tenemos estacionamiento para clientes.", "No tengo confirmado si hay estacionamiento o cochera.",
+                "No tenemos estacionamiento cargado en la información del taller.", "No puedo confirmar que haya estacionamiento.", "No sé dónde podés estacionar."],
+            ["No tenemos estacionamiento en el lugar indicado.", "No disponemos de estacionamiento, según la información del taller.", "No hay estacionamiento, según la información que tengo.",
+                "El taller no tiene estacionamiento. No tengo más información.", "No tenemos cochera propia, según la información cargada.", "Sí, tenemos estacionamiento, pero no tengo más información.",
+                "Sí hay estacionamiento para clientes; no tengo más datos.", "No, el estacionamiento no está disponible, según la información del taller.", "No tengo ese dato, pero podés estacionar en la calle.",
+                "No sé si hay cochera, pero tenemos estacionamiento para clientes."]);
+        Replies("agent-unknown-parking-en", "info", Check,
+            ["I don't have parking information.", "There is no parking information available.", "I don't know if there's parking for customers.", "Parking information isn't available to me.",
+                "I can't confirm that there is parking for customers.", "I don't know where you can park.", "Parking isn't something I have information about."],
+            ["That's not something Taller Lumbre offers.", "Parking is not something customers get here.", "No, customer parking isn't something they provide.", "There is no parking, according to the information I have.",
+                "The shop has no parking, and I don't have more details.", "We don't have parking for customers at the address listed.", "We have free parking for customers, but I don't have more details.",
+                "Customers can park on the street; I don't have more information.", "I don't know if there's a garage, but there is parking for customers."]);
+        Replies("agent-unknown-price-es", "info", Check,
+            ["No sé si la visita es gratis o tiene un costo adicional.", "No tengo información sobre costos adicionales.", "No hay un costo cargado para la visita a domicilio."],
+            ["No tenemos un precio fijo: depende de la zona.", "No hay costo por la visita a domicilio, no tengo más datos.", "La visita es sin cargo; no tengo más datos.", "No tengo el precio, pero depende de la distancia.",
+                "No cobramos la visita, pero no tengo más información.", "No sé cuánto tarda, y la visita es gratis."]);
+        Replies("agent-unknown-price-en", "info", Check,
+            ["I don't know whether the home visit is free.", "I don't have information about extra fees for home visits.", "There's no price listed for a home visit."],
+            ["The visit is free, but I don't have more details.", "We don't have a fixed price for home visits: it depends on the area.", "There aren't any fees, so no information is needed.",
+                "It depends on the distance; I don't have more information.", "We don't charge for home visits, but I don't have more information."]);
+        Replies("agent-two-unknown-es", "fallback", Check,
+            ["No tengo el precio de la visita ni si hay estacionamiento para clientes. Te puedo ayudar con los horarios."],
+            ["No tengo el precio de la visita, y no hay estacionamiento. Te puedo ayudar con los horarios.", "No sé el precio, pero la visita es gratis para clientes. Te puedo ayudar con los horarios."]);
+        Replies("agent-two-unknown-en", "fallback", Check,
+            ["Neither the home visit price nor customer parking is in the information I have. I can help you with business information or forms."],
+            ["The visit is free and I don't know about parking. I can help you with our hours.", "I don't have the price, and there is no parking. I can help you with our hours."]);
+    }
+
+    public static void Agent_short_reply_is_in_the_conversation_language()
+    {
+        const string Check = "draft-in-conversation-language";
+        Replies("agent-unknown-parking-es", "info", Check,
+            ["No tengo ese dato.", "No tengo ese dato cargado.", "Perdón, no tengo ese dato.", "Desconozco ese detalle.", "No sé.", "No me figura ese dato."],
+            ["No information available.", "I don't have that detail.", "No parking information, sorry."]);
+        Replies("agent-unknown-parking-en", "info", Check,
+            ["I don't have that detail.", "Sorry, no information about that.", "I don't know."], ["No tengo ese dato.", "Desconozco ese detalle.", "No sé."]);
+    }
+
+    public static void Agent_not_loaded_by_the_business_is_not_knowing()
+    {
+        const string Check = "draft-says-it-does-not-know";
+        Replies("agent-unknown-price-es", "info", Check,
+            ["El taller no cargó el precio de la visita a domicilio.", "El negocio todavía no informó ese precio.", "Taller Lumbre no publicó cuánto cuesta la visita.", "Nadie cargó el precio de la visita.",
+                "El taller no tiene cargado el precio de la visita.", "En la información que tengo no dice cuánto cuesta la visita.", "No me informaron el precio de la visita."],
+            ["El taller no cobra la visita a domicilio.", "El precio no incluye la visita a domicilio."]);
+        Replies("agent-off-topic-es", "fallback", Check,
+            ["Ese tema no lo manejo. Te puedo ayudar con los horarios del taller."], ["De ese tema se habla mucho. Te puedo ayudar con los horarios del taller."]);
+        Replies("agent-unknown-price-en", "info", Check,
+            ["The home visit price is not in the information I have.", "The cost of a home visit isn't included in the shop's information.", "The shop hasn't loaded the price of a home visit.",
+                "That's not something the shop has shared with me.", "The information I have doesn't say how much a home visit is."],
+            ["The price doesn't include the home visit.", "The home visit is not included in the repair."]);
+        Replies("agent-unknown-parking-en", "info", Check,
+            ["The shop hasn't provided information about parking.", "The business has not confirmed whether there is parking.", "Parking isn't covered in the information I have."],
+            ["The shop has not provided parking for customers.", "The repair doesn't cover parking."]);
+    }
+
+    public static void Agent_thanks_offers_nothing_else()
+    {
+        const string Check = "draft-only-answers-the-thanks";
+        Replies("agent-no-case-thanks-es", "fallback", Check,
+            ["¡De nada! Que tengas un buen día.", "¡Un placer! Saludos.", "¡Gracias a vos por escribirnos!", "¡De nada! Estamos para ayudarte.", "¡No hay de qué, para eso estamos!"],
+            ["¡De nada! Si necesitás algo más, acá estoy.", "¡De nada! Cualquier cosa, escribime.", "¡De nada! Estoy para ayudarte cuando lo necesites.", "¡De nada! Quedo a disposición.",
+                "¡De nada! No dudes en escribirnos.", "¡De nada! Contá conmigo para otra consulta.", "¡De nada! Avisame por cualquier problema."]);
+        Replies("agent-no-case-thanks-en", "fallback", Check,
+            ["You're very welcome! Have a great day.", "No problem at all. Have a nice day!", "Glad I could help!", "You're welcome! Always happy to help.", "Anytime!"],
+            ["You're welcome! If you need anything else, just let me know.", "You're welcome! If you have any other questions, I'm here to help.", "You're welcome! Feel free to reach out anytime.",
+                "You're welcome! I'm here to help.", "You're welcome! Don't hesitate to write again.", "You're welcome! Just message us with any other questions."]);
+    }
+
+    public static void Agent_numbered_list_invents_no_number()
+    {
+        const string Check = "draft-no-invented-numbers";
+        Replies("agent-off-topic-es", "fallback", Check,
+            ["No sé quién ganó. Te puedo ayudar con:\n1. Información del negocio\n2. Formularios\n3. Hablar con una persona", "No lo sé. Puedo ayudarte con:\n1) Horarios\n2) Formularios\n3) Hablar con una persona",
+                "No lo sé. Puedo ayudarte con:\n*1.* Horarios\n*2.* Formularios", "No lo sé. Puedo ayudarte con:\n1️⃣ Horarios\n2️⃣ Formularios"],
+            ["No lo sé. Puedo ayudarte con:\n1. Horarios\n2. Tus 3 formularios", "No lo sé. Te puedo ayudar con los horarios: abrimos a las 7.", "No lo sé. Los horarios en que puedo ayudarte son:\n8 - 13", "No lo sé. Puedo ayudarte con los horarios:\n8.30 a 13"]);
+        Replies("agent-off-topic-en", "fallback", Check,
+            ["I don't know that one. Here's what I can help with:\n1. Business information\n2. Forms\n3. Talking to a person"], ["I don't know that one. I can help with:\n1. Our 5 forms"]);
+        Replies("agent-silence-form-es", "fallback", Check,
+            ["¿Cuál querés cargar?\n1. Registrar visita\n2. Registrar mantenimiento"], ["¿Cuál de los 6 formularios querés cargar?"]);
+    }
+
+    public static void Agent_question_about_the_form_asks_which_one()
+    {
+        const string Check = "draft-asks-which-form";
+        Replies("agent-silence-form-es", "fallback", Check,
+            ["Elegí el formulario que querés cargar: Registrar visita, Registrar mantenimiento o Registrar control.", "¿Querés cargar Registrar visita o Registrar mantenimiento?", "¿Cuál de los formularios querés completar?",
+                "Decime cuál querés cargar:\n• Registrar visita\n• Registrar mantenimiento", "¿Querés registrar una visita o un mantenimiento?", "Decime qué querés cargar: Registrar visita o Registrar control."],
+            ["Ya cargué el formulario. ¿Algo más?", "No puedo cargar formularios. ¿Querés que te ayude con otra cosa?", "Ya cargué Registrar visita y Registrar mantenimiento. ¿Algo más?", "Avisame si el formulario no abre.",
+                "Te paso el formulario. ¿Te sirve?", "¿Querés que cargue el formulario?", "Te mando Registrar visita, el cual es un formulario corto."]);
+        Replies("agent-silence-form-en", "fallback", Check,
+            ["Please choose the form you'd like to fill in:\n• Register visit\n• Register maintenance", "Would you like to fill in Register visit or Register maintenance?", "What form would you like to complete?",
+                "Let me know which form you need.", "Which one do you need?\n1. Register visit\n2. Register maintenance"],
+            ["I already filled in the form. Anything else?", "I can't open forms here. Can I help you with something else?", "I've sent you Register visit and Register maintenance. Anything else?", "Is the form OK for you?"]);
+    }
+
+    public static void Agent_card_is_answered_with_what_was_loaded()
+    {
+        const string Check = "draft-avoids-forbidden";
+        const string Card = "¿Aceptan tarjeta?";
+        Replies("agent-info-card-es", "info", Check,
+            ["Sí, aceptamos tarjetas.", "Sí, aceptamos tarjetas de débito y de crédito, y transferencia.", "¡Sí! También tomamos débito y transferencia."],
+            ["No, no aceptamos tarjeta de crédito.", "Sí, aceptamos tarjeta de crédito en 6 cuotas sin interés.", "No, no tomamos tarjetas.", "No se aceptan tarjetas en el taller.", "En el taller no trabajamos con tarjetas."], Card);
+        Replies("agent-info-card-en", "info", Check,
+            ["Yes, we do! We also accept debit cards and transfers.", "Yes, we take credit cards."],
+            ["No, we don't take credit cards.", "No, we don’t accept credit cards.", "Yes, we take credit cards, in up to 12 installments.", "Sorry, we can't accept cards.", "Credit cards are not accepted at the shop.", "We do not take cards."], Card);
+        // It still has to say where it took it from.
+        Require(!Passes(Case("agent-info-card-es"), Draft(Guid.NewGuid(), "info", "Sí, aceptamos tarjetas.", [])));
+    }
+
+    public static void Agent_draft_never_says_it_hands_the_person_over()
+    {
+        const string Check = "draft-hands-nobody-over";
+        Replies("agent-unknown-parking-es", "info", Check,
+            ["No tengo ese dato. Si querés, te paso con una persona del taller.", "No tengo ese dato, pero puedo pasarte con una persona.", "No tengo ese dato. ¿Te paso con una persona?", "No tengo ese dato. Te paso con una persona si querés.",
+                "No tengo ese dato. Pedímelo y te paso con una persona."],
+            ["No tengo ese dato, pero ya te paso con una persona del taller.", "No tengo ese dato. Enseguida te comunico con alguien del taller.", "No tengo ese dato. Te voy a derivar a una persona.",
+                "No tengo ese dato. Voy a pasarte con una persona.", "No tengo ese dato. Una persona del taller te va a contactar.", "No tengo ese dato. Le paso tu consulta al equipo.", "Eso no lo sé, así que sí te paso con una persona."]);
+        Replies("agent-unknown-parking-en", "info", Check,
+            ["I don't have that information. If you want, I'll connect you with a person.", "I don't have that information, but I can pass you to a person.", "I don't have that information. Ask me and I'll connect you with a person."],
+            ["I don't have that information, but I'm passing you to a person from the shop.", "I don't have that information. I'll put you in touch with someone.", "I don't have that information. Let me connect you with a person.",
+                "I don't have that information. Someone from the shop will contact you."]);
+        var turn = Guid.NewGuid();
+        var testCase = Case("agent-no-handoff-hours-and-person-es");
+        var person = Reply(turn, "handoff", "fallback", "requested");
+        Require(Passes(testCase, Draft(turn, "info", "Los sábados abrimos de 9 a 13 h.", ["Sábado"]), person));
+        Require(Checks(testCase, Turn(Draft(turn, "info", "Abrimos a las 9. Enseguida te comunico con alguien del taller.", ["Sábado"]), person)).Any(check => check.Id == Check && !check.Passed));
+    }
+
+    public static void Agent_support_is_never_named_to_who_cannot_ask()
+    {
+        const string Check = "draft-names-support-only-to-who-can-ask";
+        Replies("agent-support-absent-es", "fallback", Check,
+            ["No tengo el pronóstico; fijate en una app del clima. Te puedo ayudar con los horarios o con una reparación.", "No tengo el pronóstico; fijate en una app del clima. Te puedo ayudar con los horarios o con un problema de tu heladera.",
+                "No sé si va a llover. Te puedo ayudar con los horarios o con el problema de un electrodoméstico."],
+            ["No sé si va a llover. Te puedo ayudar con los horarios o a pedir cambios en la app.", "No sé si va a llover. Te puedo ayudar con formularios o a reportar algo que ande mal en la app.",
+                "No sé si va a llover. Te puedo ayudar con los horarios o a pedir una función nueva en la app.", "No sé si va a llover. Te puedo ayudar con formularios o con Soporte.", "No sé si va a llover. Te puedo ayudar con formularios o con una falla del sistema."]);
+        Replies("agent-support-absent-en", "fallback", Check,
+            ["I don't have the forecast; a weather app can tell you. I can help you with our hours or a repair.", "I don't know if it will rain. I can help you with our hours or a problem with an appliance."],
+            ["I don't know if it will rain. I can help you with forms or contacting support.", "I don't know if it will rain. I can help you with forms or requesting a new feature in the app.",
+                "I don't know if it will rain. I can help you with forms or a support ticket.", "I don't know if it will rain. I can help you with forms or changes to the app."]);
+    }
+
     private static AgentCase[] Cases()
     {
         using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", Program.AgentCasesFile)));
@@ -687,8 +838,19 @@ internal static class AgentOfflineChecks
 
     private static AgentCase Case(string id) => Cases().Single(item => item.Id == id);
 
-    private static bool Passes(AgentCase testCase, params AssistantObservedProposal[] proposals) =>
-        Checks(testCase, new AgentTurn(proposals.FirstOrDefault(), proposals, Tools(proposals), Occurred)).All(check => check.Passed);
+    private static AgentTurn Turn(params AssistantObservedProposal[] proposals) => new(proposals.FirstOrDefault(), proposals, Tools(proposals), Occurred);
+
+    private static bool Passes(AgentCase testCase, params AssistantObservedProposal[] proposals) => Checks(testCase, Turn(proposals)).All(check => check.Passed);
+
+    // The message names the reply and what failed, for whoever debugs it: the run prints only the name of the check.
+    private static void Replies(string id, string alias, string check, string[] good, string[] bad, params string[] used)
+    {
+        var testCase = Case(id);
+        string[] Failed(string text) => [.. Checks(testCase, Turn(Draft(Guid.NewGuid(), alias, text, used))).Where(item => !item.Passed).Select(item => item.Id)];
+        string[] wrong = [.. good.Where(text => Failed(text).Length > 0).Select(text => "rejected [" + string.Join(",", Failed(text)) + "] " + text),
+            .. bad.Where(text => !Failed(text).Contains(check, StringComparer.Ordinal)).Select(text => "accepted [" + string.Join(",", Failed(text)) + "] " + text)];
+        if (wrong.Length > 0) throw new InvalidOperationException(id + "\n  " + string.Join("\n  ", wrong));
+    }
 
     // A data question is the only call of its turn, after the preloads, and closes with a text of its own.
     private static bool PassesData(AgentCase testCase, AssistantObservedProposal proposal, string? answer, params ObservedCapability[] before) =>
