@@ -17,8 +17,8 @@ transporte de volumen).
 
 Al 2026-12-26, por decisión del titular (AB-44, cerrado), **no se hacen** el antivirus ni un health check propio del almacén:
 suben archivos personas de la empresa y, si el almacenamiento falla, la pantalla avisa y se reintenta. En Azure un archivo
-borrado se recupera hasta 14 días después. La restauración probada sigue en AB-14 y la lease de la limpieza, en AB-22, para
-cuando haya dos réplicas ([verificación](verificacion-y-produccion.md#inteligencia-artificial)).
+borrado se recupera hasta 14 días después. La restauración probada sigue en AB-14. La lease de la limpieza es
+condición para pasar a dos réplicas ([verificación](verificacion-y-produccion.md#inteligencia-artificial)).
 
 ## Consumidores, en orden
 

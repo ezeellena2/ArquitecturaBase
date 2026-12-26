@@ -117,14 +117,11 @@ Azure, falta:
    ([AB-14](https://ezequielellena0003.atlassian.net/browse/AB-14)). Que dos instalaciones no comparten nada se comprobó
    en Azure el 2026-12-25 y se cerró al día siguiente
    ([AB-21](https://ezequielellena0003.atlassian.net/browse/AB-21)).
-6. **El log del sondeo vacío** ([AB-271](https://ezequielellena0003.atlassian.net/browse/AB-271)). Los sondeos de
-   WhatsApp y Formularios escriben dos líneas en cada vuelta aunque no tengan trabajo, y suman unos 340 MB de log por día
-   en cada instalación. Pasados los 5 GB gratis del mes de la cuenta, Log Analytics cobra por eso unos USD 28 por mes por
-   instalación, y el costo queda por encima del de la [receta](../deploy/produccion-por-cliente.md). La regla que lo
-   evita ya está en [backend.md](../architecture/backend.md#validación-guardado-y-errores). El 2026-12-06 se bajó el
-   log por configuración en las tres instalaciones y el titular decidió que los workers dejen de preguntar:
-   [los workers esperan un aviso](#los-workers-esperan-un-aviso-av-2026-12-06). El 2026-12-07 eso pasó a
-   [mensajería con Wolverine y jobs con Hangfire](#mensajería-con-wolverine-y-jobs-con-hangfire-mw-2026-12-07).
+6. **El log del sondeo vacío**, terminado y cerrado el 2026-12-26
+   ([AB-271](https://ezequielellena0003.atlassian.net/browse/AB-271)). Con
+   [RabbitMQ y Hangfire](#mensajería-con-wolverine-y-jobs-con-hangfire-mw-2026-12-07) nadie pregunta si hay trabajo: de unas 1.800
+   líneas por hora de cada texto se pasó a 4 en todo un día, y lo cuida `RabbitHealthTests`. El gasto de CPU en reposo sigue en
+   [AB-373](https://ezequielellena0003.atlassian.net/browse/AB-373).
 
 ## Fuera de este plan
 
@@ -364,10 +361,11 @@ propio, quedó commiteado (`6e05bbdf`) y se saca en MW1. El análisis completo s
 
 ## Mensajería con Wolverine y jobs con Hangfire (MW, 2026-12-07)
 
-**Actualización del 2026-12-15 ([ADR 0049](../decisions/0049-cero-consultas-de-descubrimiento-en-reposo.md) y [ADR 0050](../decisions/0050-rabbitmq-y-calendario-por-eventos.md)).** El punto 3 de la decisión original queda reemplazado. El AppHost usa RabbitMQ y calendario pasivo. La prueba local mide reposo con una y dos réplicas y otra verifica recuperación del último encargo confirmado sin recibir otro pedido. Queda el [corte por instalación](../guides/mensajeria-rabbitmq.md), con drenaje de Wolverine, ensayo de recuperación y nueva medición en su entorno.
+**Actualización del 2026-12-15 ([ADR 0049](../decisions/0049-cero-consultas-de-descubrimiento-en-reposo.md) y [ADR 0050](../decisions/0050-rabbitmq-y-calendario-por-eventos.md)).** El punto 3 de la decisión original queda reemplazado. El AppHost usa RabbitMQ y calendario pasivo. La prueba local mide reposo con una y dos réplicas y otra verifica recuperación del último encargo confirmado sin recibir otro pedido. El [corte por instalación](../guides/mensajeria-rabbitmq.md) se hizo el 2026-12-17 en las dos de producción.
 
 Estado: **decidido el 2026-12-07 ([ADR 0039](../decisions/0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md),
-[AB-292](https://ezequielellena0003.atlassian.net/browse/AB-292)); MW1 en curso.** Sale de
+[AB-292](https://ezequielellena0003.atlassian.net/browse/AB-292)) y terminado; se cerró el 2026-12-26 con
+[AB-393](https://ezequielellena0003.atlassian.net/browse/AB-393), el paso a RabbitMQ.** Sale de
 [AB-271](https://ezequielellena0003.atlassian.net/browse/AB-271) y de [AB-288](https://ezequielellena0003.atlassian.net/browse/AB-288).
 
 Decisiones del titular del 2026-12-07:
@@ -511,7 +509,7 @@ los unitarios y `ArchitectureTests` enteros y la integración de lo que cambió.
      - el parche del log ya no está en ninguna de las tres instalaciones;
      - medido 18 h en las dos instalaciones de clientes el 13 y el 14/12 (paso 13 de la [revisión integral](../reviews/2026-12-12-claude-revision-integral.md), M1): el log en reposo quedó en cero, pero ningún minuto bajó de 0,01 vCPU y la CPU sube con la vida del proceso. Sigue en [AB-373](https://ezequielellena0003.atlassian.net/browse/AB-373);
      - H3, pendiente de la decisión del titular: con esa medición se recomienda mantener `Dynamic`. El arranque cuesta 8 a 12 vCPU·s y la primera respuesta de WhatsApp, unos 3 s más.
-8. **MW8, el multitenant** ([AB-301](https://ezequielellena0003.atlassian.net/browse/AB-301)): lo mismo, con la empresa en cada mensaje y el reparto justo entre empresas.
+8. **MW8, el multitenant** ([AB-301](https://ezequielellena0003.atlassian.net/browse/AB-301), cerrado el 2026-12-26): sale de este plan. Es de su repositorio, que ya decidió RabbitMQ, con la empresa en cada mensaje; recibió este trabajo en el [traspaso](2026-12-16-traspaso-multitenant.md).
 
 ### Lo que dejó la revisión de Antigravity
 

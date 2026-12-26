@@ -36,11 +36,9 @@ acredita el refactor con Meta simulado; no reemplaza la prueba con teléfono.
   Alta/edición, Admin protegido, User inmutable, rol inexistente, rechazos de permisos y
   Cancelar/volver tienen evidencia con API real en la revisión del 2026-10-01.
 
-- [ ] **Reglas a Configuración** ([regla](../architecture/backend.md#reglas-de-negocio-en-configuración-2026-11-22)): con un
-  nombre de la aplicación y un remitente nuevos en Apariencia › «Nombre y correos», entrar con un código por correo y ver
-  los dos en el correo que llega; con la conexión de ARCA activa (después de la homologación), el renglón «Aviso de
-  vencimiento» de «Certificado», su diálogo (de 1 a 365) y que con sólo «Ver conexión» no tiene lápiz; opcional, «Páginas
-  de un PDF» en 2 y un PDF de tres páginas desde el celular: la respuesta dice «más de 2 páginas», una sola vez.
+- [x] **Cerrada el 2026-12-26 (AB-45): lo cubren las pruebas automáticas.** El nombre y el remitente de Apariencia salen en cada
+  correo (`EmailDeliveryTests`); el «Aviso de vencimiento» de ARCA acepta de 1 a 365 días y no tiene lápiz para quien sólo mira
+  (`ArcaSettingsPage.test.tsx`).
 
 Si se inicia Aspire, terminar con `aspire stop`. No enviar mensajes de prueba a terceros sin
 la autorización correspondiente al recorrido.
@@ -129,10 +127,8 @@ administrador desactiva su cuenta, que revoca todas las sesiones, y al reactivar
   ya programadas. Se quedan donde están, congelados en `docs/design` del front y en los lienzos de su
   [mapa](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md). Una pantalla nueva se sigue dibujando antes de
   programarse.
-- [ ] **«Ordenar por» con la pieza única para elegir** ([regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#ordenar-por-columnas--2026-11-22)):
-  `SortMenu` arma su lista con `Dialog` y las piezas de menú de antes, y OT1-C lo dibuja con el botón de barra y la lista
-  de `Picker` (DS1-A). Se cierra cuando `Picker` acepta dos grupos («Columna» y «Orden») y `SortMenu` lo usa, con sus
-  escenas a 1440, 390 y 320.
+- [x] **Cerrada el 2026-12-26 (AB-36): no cambia la app.** «Ordenar por» se ve y se usa bien con las piezas de menú de antes. Si
+  se toca esa lista, ahí mismo se pasa a `Picker` ([regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#ordenar-por-columnas--2026-11-22)).
 - [x] **Cerrada el 2026-12-26 (AB-86): no cambia la app.** Eran los dibujos en celular y de estados de pantallas ya programadas.
   Cómo se ven hoy lo guardan las capturas de sus escenas.
 - [ ] Completar la auditoría de accesibilidad móvil y objetivos táctiles del fundamento visual.
@@ -145,41 +141,30 @@ administrador desactiva su cuenta, que revoca todas las sesiones, y al reactivar
 
 ### Pruebas a mano del front: el criterio
 
-El código y la corrida completa del 2026-11-26 están en verde; queda mirarlos a mano. Los tableros se pasan al lienzo con el
-ítem de la biblioteca, arriba.
+El 2026-12-26 se cerraron las ocho: cada una se comparó con las pruebas y las escenas que corren en cada subida. Donde ninguna
+prueba llega, está dicho.
 
-- [ ] **Las acciones de un encabezado** ([regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#íconos-y-acciones)): con una conexión de ARCA
-  activa (después de la homologación), «Acciones de la conexión» › «Desconectar» va al final, en rojo y después de una
-  línea; abrir la confirmación y cancelarla devuelve el foco al ⋮.
-- [ ] **Diálogos con la lista de chequeo** ([regla](../../../ArquitecturaBaseFront/docs/design/dialogos-con-la-lista-de-chequeo.md#cómo-quedó-2026-11-11)): en
-  inglés y a 390 px, «Exportar respuestas a Excel», «Dar de baja», «Eliminar» y «Publicar en WhatsApp»: los datos en
-  `DataList`, un solo aviso y nada suelto; con el teclado, el foco vuelve a quien abrió cada uno. La prueba integral los
-  recorrió en español en la compu.
-- [ ] **El motivo de lo apagado** ([regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#el-motivo-de-lo-apagado--2026-11-09)): en un celular
-  real, tocar «Permitir elegir varias» de una pregunta del bloque y una (i): el motivo se abre arriba y la casilla no se
-  marca. Con el Narrador, Tab hasta un botón apagado: dice el nombre, «no disponible» y el motivo. El 24/11 se vieron el
-  toque a 390 px y el árbol de accesibilidad.
-- [ ] **Un dato por columna** ([regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#un-dato-por-columna--2026-11-09)): un dato por celda en un
-  catálogo sin permiso de edición y a 390 px («Texto» y «Código» aparte, «Se elimina al guardar» en «Estado»), en la
-  planilla de un formulario con bloque, documentos y una pregunta nueva («Corregida», «3 ítems», «2 documentos», sin «(desde
-  v3)»), en Usuarios («Correo», «WhatsApp», «Verificado»), en Datos de las personas («Estado», «Catálogo») y en Formularios
-  que faltan › Descartados («Descartó», «Descartado»).
-- [ ] **Una sola pieza para elegir** ([regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#elegir-de-una-lista)): en un celular real, la
-  pregunta de catálogo de la carga abre a pantalla completa con su nombre, la ×, el buscador (más de diez) y renglones de
-  56 px; al reabrirla, la elegida lleva su tilde; en una de elegir varias, marcar no cierra y «Listo (2)» deja los nombres o
-  «y N más». Opcional, con el Narrador: Roles nombra todas las elegidas y cada opción se lee con su descripción.
-- [ ] **Información del negocio** ([regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#información-del-negocio)): una franja que cierra pasada
-  la medianoche dice «del día siguiente»; dos días que se pisan se marcan al guardar, debajo de la semana; en un celular
-  real, una zona debajo de la otra en el orden de siempre, sin desplazar la página de costado. IN1-C, IN2, IN3, la sólo
-  lectura y la falta de permiso se probaron el 24/11.
-- [ ] **La falta de permiso** ([regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#la-falta-de-permiso--2026-11-24)): en un celular real, con la
-  cuenta sin «Información del negocio», `/configuracion/negocio` escrito a mano queda en su dirección, con su nombre en la
-  banda, «No tenés permiso» y «Volver al inicio». La compu y la 404 se probaron el 24/11.
-- [ ] **Tarjetas del chat** ([regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#tarjetas-con-datos-del-chat-y-datos-de-etiqueta-y-valor--2026-11-25)):
-  en el chat de Inicio, a 1440 y 390 px, una propuesta de catálogo desde una planilla (la ficha en `DataList`, la muestra con
-  «A · CUIT» y el pie «Primeras 3 de N filas»), una de formulario (las preguntas en una tabla) y una respuesta con fuentes
-  («Fuente verificada», «Abrir fuente» y «Consultado …» al pie); y «Enviar un formulario» del chat de WhatsApp con `DataList`
-  en su recuadro. La tarjeta de importación se vio el 25/11.
+- [x] **Las acciones de un encabezado** (AB-76, [regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#íconos-y-acciones)): «Desconectar» dentro de «Acciones de la
+  conexión», en rojo y con confirmación, y el foco que vuelve al ⋮ (`ArcaSettingsPage.test.tsx`).
+- [x] **Diálogos con la lista de chequeo** (AB-77, [regla](../../../ArquitecturaBaseFront/docs/design/dialogos-con-la-lista-de-chequeo.md#cómo-quedó-2026-11-11)):
+  los cuatro, en los dos idiomas y a 390 y 320 px (`ResponseExportDialog.test.tsx`, `FormDeactivationDialog.test.tsx`,
+  `FormDeletionDialog.test.tsx`, `formLanguages.spec.ts` y `formLifecycle.spec.ts`). Sin prueba queda a dónde vuelve el foco al
+  cerrar «Exportar».
+- [x] **El motivo de lo apagado** (AB-78, [regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#el-motivo-de-lo-apagado--2026-11-09)): el toque en la casilla y en la (i), y el
+  teclado (`disabledReasons.spec.ts`), y lo que lee un lector de pantalla (`DisabledReason.test.tsx`). Nadie lo escuchó con el
+  Narrador.
+- [x] **Un dato por columna** (AB-79, [regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#un-dato-por-columna--2026-11-09)): el catálogo, la planilla, Usuarios, Datos de las
+  personas y Descartados (`CatalogItemsTable.test.tsx`, `FormResponsesPage.rows.test.tsx`, `ResponseValue.test.tsx`,
+  `UsersPage.test.tsx`, `PersonDataPage.test.tsx` y `MissingFormsPage.test.tsx`).
+- [x] **Una sola pieza para elegir** (AB-80, [regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#elegir-de-una-lista)): a pantalla completa, con la tilde de la elegida y
+  «Listo (2)» (`pickers.spec.ts`, `Picker.test.tsx` y `EntryCatalogField.test.tsx`), con un celular simulado.
+- [x] **Información del negocio** (AB-81, [regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#información-del-negocio)): «del día siguiente», los días que se pisan y el ancho a
+  390 y 320 px (`BusinessInformationPage.test.tsx` y `business-information.spec.ts`).
+- [x] **La falta de permiso** (AB-82, [regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#la-falta-de-permiso--2026-11-24)): la pantalla a 1440, 390 y 320 px y la dirección
+  escrita a mano, que no cambia (`forbidden.spec.ts` y `ProtectedRoute.test.tsx`).
+- [x] **Tarjetas del chat** (AB-83, [regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#tarjetas-con-datos-del-chat-y-datos-de-etiqueta-y-valor--2026-11-25)):
+  las dos propuestas, el pie «Primeras 3 de N filas» y «Enviar un formulario» (`FormsProposalCard.test.tsx`,
+  `assistantSpreadsheets.spec.ts` y `WhatsAppForms.test.tsx`). Las fuentes al pie se sacaron el 2026-12-17 (`f7c80313`).
 
 ## Despliegue y operación
 
@@ -207,8 +192,8 @@ afuera por decisión del usuario del 2026-11-14 y sigue anotado, con su evidenci
 [revisión del núcleo](../reviews/2026-11-14-arquitectura-nucleo.md). Contrastado con el código el 2026-11-18.
 
 - [x] **Cerrada el 2026-12-26 (AB-46): hoy no puede pasar.** La lease de la limpieza de archivos (N28) hace falta recién con dos
-  réplicas, y cada instalación corre con una. Queda [abajo](#inteligencia-artificial), en AB-22. El borrado con el ETag del
-  listado ya está (9be27c20).
+  réplicas, y cada instalación corre con una. Queda
+  [abajo](#inteligencia-artificial), entre lo previo a dos réplicas. El borrado con el ETag del listado ya está (9be27c20).
 - [x] **Descartada el 2026-12-26 (AB-47).** Lo que se nota sólo con cientos de miles de cuentas o de archivos (N28, N29, N30, N32 y
   N34). Lo que pesaba antes de eso ya se hizo: la cola de correo sin esperas bloqueantes (fab6f27aa) y las consultas de
   usuarios y roles (589ee738a).
@@ -267,13 +252,13 @@ distinto de lo previsto. Esto quedó afuera. Contrastado con el código el 2026-
   pedidos lentos de una persona (`BusinessFormsApiRegistration.cs:20-23`). Ese `GlobalLimiter` es el único de la app: si otro
   módulo asignara uno, lo reemplazaría.
 - [x] **Cerrada el 2026-12-26 (AB-70): hoy no puede pasar.** Renovar la reserva de una acción que tarda (F32) hace falta recién con
-  dos réplicas: con una sola, nadie más la toma mientras se hace. Queda [abajo](#inteligencia-artificial), en AB-22.
+  dos réplicas: con una sola, nadie más la toma mientras se hace. Queda [abajo](#inteligencia-artificial), entre lo previo a eso.
 - [x] **Descartada el 2026-12-26 (AB-103).** Lo que pide volumen real y sus pruebas con millones de filas. Lo que pesaba antes de eso
   se hizo en diciembre ([EC-3 a EC-10](2026-12-08-escalabilidad-consultas-y-carga.md) y AB-327): el XLSX por partes, el tablero
   y la búsqueda, el borrado de opciones, las opciones por página y la carga de archivos sin pasarlos enteros por la memoria.
   Los escenarios que quedan siguen en la
-  [revisión](../reviews/2026-11-14-arquitectura-formularios.md#controles-y-pruebas-que-conviene-sumar). F46 pasa a
-  [ARCA](#arca-lo-que-quedó-fuera-de-los-arreglos-del-2026-11-14), en AB-105.
+  [revisión](../reviews/2026-11-14-arquitectura-formularios.md#controles-y-pruebas-que-conviene-sumar). F46 se descartó el mismo
+  día con lo de [ARCA](#arca-lo-que-quedó-fuera-de-los-arreglos-del-2026-11-14) (AB-105).
 
 ### Pruebas a mano de Formularios: el criterio
 
@@ -289,20 +274,20 @@ Van en la prueba integral; lo que quede abierto después se anota acá.
   el celular, con un formulario de WhatsApp que lo tenga en el bloque (como «Pedido por WhatsApp»), cambiar el valor limpia
   la opción elegida, también en un ítem (en WhatsApp Web ya filtró, el 21/11). En la app, un campo con un solo valor viene
   elegido y una lista dependiente dentro del bloque usa la respuesta de su mismo ítem (LD3-A).
-- [ ] **Sólo en la app** ([regla](../features/formularios.md#formularios-sólo-en-la-app--sa1-a-a-sa5-2026-11-09)): publicar al
-  instante, «Dónde se completa», volver a WhatsApp con Meta, la baja y que «Enviar formulario» no lo liste pasaron en la
-  prueba integral (20 y 21/11). Falta: con un envío abierto de la versión de WhatsApp, pasarlo a la app y responder ese
-  envío antes de que venza; que el asistente no lo ofrezca, y que un pedido por WhatsApp que lo nombra reciba que se
-  completa en la app, con el enlace a su carga (O55). Sin el módulo (SA5), con «Quitar WhatsApp» en una copia.
-- [ ] **El Excel en una hoja** ([regla](../features/formularios.md#el-bloque-de-renglones-en-la-lectura--rg4-a-2026-11-07)):
-  abrir en Excel el archivo de un formulario con bloque (como «Remito de prueba»), filtrar por una pregunta del ítem y armar
-  una tabla dinámica. La hoja única, las filas por ítem, las fechas y el inglés ya se vieron en la prueba integral.
-- [ ] **La respuesta como el formulario** ([regla](../features/formularios.md#la-respuesta-como-el-formulario--vf1-a-y-vf2-a-2026-11-22)):
-  a 390 px, abrir una respuesta desde la planilla: va a la pantalla completa, con la actividad en recuadros y un recuadro
-  por ítem del bloque. Aprobar con otra cuenta una respuesta con datos de catálogo y abrir el PDF nuevo: cada dato de la
-  opción en su renglón, no debajo del valor (R4). Con una cuenta que ve todas las respuestas sin «Corregir y anular
-  respuestas», una ajena no muestra «Corregir» ni «Anular», ni apagados. Opcional: lo que propuso el asistente lleva su
-  marca y sus datos en renglones propios (R1).
+- [x] **Sólo en la app** (AB-57, cerrada el 2026-12-26, [regla](../features/formularios.md#formularios-sólo-en-la-app--sa1-a-a-sa5-2026-11-09)):
+  responder un envío abierto después de pasarlo a la app (`WhatsAppFlowDeprecationIntegrationTests`), que el asistente no lo
+  ofrezca (`FormAppOnlyPublicationTests`) y el enlace a su carga cuando alguien lo pide por WhatsApp
+  (`FormMissingRequestServiceTests` y `WhatsAppAssistantTerminalPolicyTests`, O55). La copia sin el módulo de WhatsApp (SA5) no se
+  prueba: nadie la usa así.
+- [ ] **El Excel en una hoja** (AB-58, [regla](../features/formularios.md#el-bloque-de-renglones-en-la-lectura--rg4-a-2026-11-07)):
+  el 2026-12-26 se abrió con Excel, en español y en inglés, y el filtro por una pregunta del ítem y la tabla dinámica andan bien.
+  Falta un arreglo: un número entero de una respuesta sale con el separador colgado («100,»), porque las respuestas se escriben
+  con el formato `0.####` (`StreamingOpenXmlWorkbookWriter` y `ClosedXmlWorkbookWriter`). La exportación de catálogos ya lo evita
+  (`FormCatalogExportPolicy.Typed`).
+- [x] **La respuesta como el formulario** (AB-59, cerrada el 2026-12-26, [regla](../features/formularios.md#la-respuesta-como-el-formulario--vf1-a-y-vf2-a-2026-11-22)):
+  a 390 px con la actividad y un recuadro por ítem (`formResponseFull.spec.ts`, `formEntries.spec.ts` y `responsesRows.spec.ts`),
+  cada dato de catálogo en su renglón del PDF (`FormCatalogFieldsPdfTests`) y la respuesta ajena sin «Corregir» ni «Anular»
+  (`FormEntryCorrection.test.tsx`).
 - [ ] **Documentos por WhatsApp** ([regla](../features/formularios.md#la-bandeja-documentos-recibidos--doc5-a-2026-11-12)): lo
   que no recorrió la prueba integral. Con Meta: comprobantes reales de varios bancos y billeteras (seguro, con duda y sin
   reconocer), la vista oficial del Flow r14 y el pie «{formulario} · prellenado» de una carga por fila; calibrar los cupos
@@ -310,19 +295,17 @@ Van en la prueba integral; lo que quede abierto después se anota acá.
   (abajo, en IA). En la app: el tablero de un formulario (períodos, reparto por banco, «Ver como tabla», quien sólo carga,
   celular), DOC6 con tres sin clasificar parecidos, «Cómo viene leyendo» con sus ejemplos, y en Inicio una foto, un PDF y un
   Word con el clip.
-- [ ] **Acciones por resolver, F2** ([regla](../features/formularios.md#motor-de-acciones-y-aprobación--etapa-4-g5-y-g3g4)):
-  con una regla cuya acción falla sin reintento (por ejemplo, «Pedir aprobación» a un rol sin miembros), la columna «Reglas»
-  dice «Por resolver» para todo el que ve la planilla, y quien administra reglas y ve todas las respuestas tiene la pestaña
-  «Por resolver (N)», que filtra y cuenta respuestas. A quien cargó le llega un aviso, una sola vez. Al anular o corregir la
-  respuesta, deja de contar.
-- [ ] **Revisar un tema de «Formularios que faltan», F7** ([regla](../features/formularios.md#formularios-que-faltan--etapa-5)):
-  pedir por WhatsApp un formulario que no existe; el tema nuevo aparece sin revisar, con «Marcar como revisado». Hasta
-  revisarlo, el asistente no se lo ofrece a otra persona; después, sí, sólo con el nombre. Un tema descartado que otro pedido
-  reabre vuelve a quedar sin revisar.
-- [ ] **Confirmar un documento repetido, F13** ([regla](../features/formularios.md#la-bandeja-documentos-recibidos--doc5-a-2026-11-12)):
-  un comprobante que repite una respuesta guardada (la misma operación, monto y fecha) y quedó «para revisar acá». Al pasarlo
-  desde la bandeja, la app avisa que repite la guardada, con su número; sin confirmar no se guarda nada, y al confirmar pasa
-  igual.
+- [x] **Acciones por resolver, F2** (AB-60, cerrada el 2026-12-26, [regla](../features/formularios.md#motor-de-acciones-y-aprobación--etapa-4-g5-y-g3g4)):
+  el rol sin miembros (`FormActionDispatchServiceTests`), la marca, la pestaña y el conteo, que baja al anular o corregir
+  (`FormResponseUnresolvedActionsHttpTests` y `FormResponsesPage.unresolved.test.tsx`), y un solo aviso a quien cargó
+  (`FormActionStallNoticeIntegrationTests`).
+- [x] **Revisar un tema de «Formularios que faltan», F7** (AB-61, cerrada el 2026-12-26, [regla](../features/formularios.md#formularios-que-faltan--etapa-5)):
+  nace sin revisar (`BusinessFormMissingTopicTests` y `MissingFormsPage.test.tsx`), el asistente lo recibe recién revisado y uno
+  reabierto vuelve a quedar sin revisar (`FormMissingRequestHttpTests`), y viaja sólo el nombre
+  (`FormMissingRequestCapabilityTests`).
+- [x] **Confirmar un documento repetido, F13** (AB-62, cerrada el 2026-12-26, [regla](../features/formularios.md#la-bandeja-documentos-recibidos--doc5-a-2026-11-12)):
+  el aviso con el número de la respuesta guardada y el pase al confirmar (`FormReceivedDocumentHttpTests` y
+  `ReceivedDocumentsPage.test.tsx`), y el rechazo sin confirmar (`BusinessFormDocumentCaptureTests`).
 - [ ] **El teléfono, heredado de la Etapa 2 de catálogos** ([verificación de cierre](../features/formularios.md#verificación-de-cierre--2026-10-11)):
   los máximos de texto, una pregunta opcional sin responder frente a false y una sesión abierta de una versión anterior. Los
   decimales (12,50 y 12.50): hasta r15 WhatsApp rechazaba la coma (O29); con r16 pasa en WhatsApp Web y falta el celular
@@ -364,9 +347,10 @@ están en la [hoja de ruta](2026-10-31-arca-formularios-estandar.md#lo-que-sigue
   [corrida real](../guides/robot-arca.md#la-corrida-real) con las cuentas del usuario, sobre la imagen con Chromium
   publicada por primera vez ([receta](../guides/robot-arca.md#despliegue)). Mirar las tres opciones del modo a 390 px,
   «Volver a probar la clave de la plataforma» (H5), ARCA lenta frente a pantalla cambiada (H18), el correo cuando la
-  plataforma se rinde (H19), el punto de venta propio sin repetirlo (O10) y los menores de O9. Medir memoria y CPU de una
-  pasada de cada lado y de las dos juntas (H22) y anotarlo en [la guía](../guides/robot-arca.md#memoria-y-cpu-de-una-pasada);
-  si no entran en el despliegue, correr un lado por vez por host.
+  plataforma se rinde (H19), el punto de venta propio sin repetirlo (O10), los menores de O9 y, desde el 2026-12-26, el
+  consentimiento, que queda guardado sólo en la última corrida (O11). Medir memoria y CPU de una pasada de cada lado y de las dos
+  juntas (H22) y anotarlo en [la guía](../guides/robot-arca.md#memoria-y-cpu-de-una-pasada); si no entran en el despliegue, correr
+  un lado por vez por host.
 - [ ] **Arreglos de la revisión de ARCA** ([regla](../features/arca.md#emisión-de-comprobantes-etapas-3-y-4)): una venta con
   fecha anterior a la del último comprobante (el aviso en «¿La emito?» y la revisión con «Emitir con la fecha de hoy», H1 y
   B2), la «Factura» v2 que elige el cliente por inicial en WhatsApp (B5), «Factura C» en español con la cuenta en inglés
@@ -376,23 +360,25 @@ están en la [hoja de ruta](2026-10-31-arca-formularios-estandar.md#lo-que-sigue
 
 ## ARCA: lo que quedó fuera de los arreglos del 2026-11-14
 
-- [ ] **Con volumen real que medir:** más puntos de venta o lotes en la cola (lo que queda de H33, que pide revisar el
-  [ADR 0028](../decisions/0028-emision-de-comprobantes-arca.md)), leer sin lock el ticket vigente (H36) y sumar un cliente
-  nuevo sin cargar todo «Clientes» bajo su lock (H37). Los escenarios están en la
-  [revisión](../reviews/2026-11-14-arquitectura-arca.md#a-gran-escala). La limpieza que lista todo el almacén en cada copia
-  (H35) va con la del núcleo, en AB-22. Desde el 2026-12-26 suma F46 de
-  [Formularios](../reviews/2026-11-14-arquitectura-formularios.md): cuando una factura agrega un cliente nuevo, quien está
-  editando o importando «Clientes» recibe un 409 y tiene que volver a revisar.
-- [ ] **Observaciones menores, heredadas por confirmar** ([revisión](../reviews/2026-11-14-arquitectura-arca.md#observaciones-menores)):
-  O1 a O3, O5 a O8, O11, O12, lo que queda de O9 (que confirma la corrida real) y el aviso de O13 sobre el `Down` de
-  `AddArcaVouchers`. O4, O10, la espera de O9 y «siete tablas» ya están. Se contrastan con el código al tomarlas; O5 sigue
-  abierta: `catalogPartyLookup.ts` deja pasar once ceros.
+- [x] **Descartada el 2026-12-26 (AB-105): pide un volumen que nadie tiene.** Más puntos de venta o lotes en la cola (lo que queda
+  de H33), leer sin lock el ticket vigente (H36), sumar un cliente nuevo sin cargar todo «Clientes» bajo su lock (H37) y el 409 a
+  quien edita «Clientes» justo cuando una factura agrega uno (F46 de
+  [Formularios](../reviews/2026-11-14-arquitectura-formularios.md)). Los escenarios siguen en la
+  [revisión](../reviews/2026-11-14-arquitectura-arca.md#a-gran-escala). La limpieza que lista todo el almacén en cada copia (H35)
+  está abajo, entre lo previo a dos réplicas.
+- [x] **Descartada el 2026-12-26 (AB-75).** Las [observaciones menores](../reviews/2026-11-14-arquitectura-arca.md#observaciones-menores)
+  se leyeron una por una contra el código: O1 a O3, O5 a O8 y O13 son muy poco probables o no se notan, y los once ceros de O5 los
+  rechaza el servidor. O9 y O11 van con la corrida real del robot, arriba (AB-73), y O12 es parte de la confirmación atada a lo
+  mostrado ([V3](2026-12-18-arca-entregas.md#arreglos-de-la-verificación-del-2012), AB-425).
 
 ## Inteligencia artificial
 
 La [calificación OpenAI](../guides/configurar-ia.md#evidencia-para-habilitar-perfiles) registra el modelo de texto y STT exactos, sus perfiles/instrucciones y los 48 casos ficticios; no acredita otra cuenta, proveedor ni datos reales.
 
 - [ ] Verificar Anthropic con credenciales propias y calificar su modelo exacto antes de declararlo. Registrar proveedor, modelo, resultado, uso y límites sin secretos; las pruebas de OpenAI no lo sustituyen.
+  Es AB-54, que desde el 2026-12-26 suma lo que quedaba de AB-323: la prueba real de Gemini, DeepSeek, Model Studio y un servicio
+  compatible, y sacar de cada instalación las variables `ArtificialIntelligence__Assistant__ModelProfiles__*`
+  ([perfiles listados de antes](../guides/configurar-ia.md)).
 - [x] **Cerrada el 2026-12-26 (AB-15).** Qué hace OpenAI con los datos, según su
   [documentación](https://developers.openai.com/api/docs/guides/your-data), leída el 2026-12-25: no entrena con lo que llega
   por la API salvo permiso expreso, guarda registros para controlar abusos hasta 30 días, que pueden incluir el contenido, y
@@ -409,10 +395,12 @@ La [calificación OpenAI](../guides/configurar-ia.md#evidencia-para-habilitar-pe
   script frena uno que ya esté cargado en otra (AB-370). Comparten a propósito el cliente de Google para ingresar, la clave
   de Google Places, el proyecto de Jira de Soporte y el servicio que lee el gasto de IA. La casilla de correo de la segunda
   sigue en AB-374.
-- [ ] **Antes de pasar a dos réplicas (AB-22).** Hoy cada instalación corre con una. Es el único punto de «dos réplicas»: junta lo de
-  AB-46 y AB-70. Faltan la lease de la limpieza de archivos (N28 y H35) y renovar la reserva de una acción que tarda (F32),
-  cada una con su test de dos hosts, y el apagado con turnos en curso, que deben quedar Uncertain o Expired, sin reenviarse.
-  El anillo de IA ya va en los secretos de la Container App y la alerta de 5xx la crea el script.
+- **Antes de pasar a dos réplicas.** Es una condición, no una tarea: hoy cada instalación corre con una, y AB-22 se cerró el
+  2026-12-26. Quien lo proponga hace antes la lease de la limpieza de archivos (N28 y H35), renovar la reserva de una acción que
+  tarda (F32) y la de la secuencia de ARCA ([V6](2026-12-18-arca-entregas.md#arreglos-de-la-verificación-del-2012)), cada una con
+  su test de dos hosts. El apagado con turnos en curso, que pasa en cada publicación, ya está probado
+  (`AiAssistantCoordinatorShutdownTests` y `AiAssistantShutdownTests`), el anillo de IA va en los secretos de la Container App y
+  la alerta de 5xx la crea el script.
 
 - [ ] **Dictados del arnés sin rubro** (AB-145): los dictados «Parte de lluvias» de `home-authoring` y
   `channel-authoring` (casos y seis audios) se graban de nuevo como «Lectura de medidores», con la receta del
@@ -434,12 +422,11 @@ externo y la vigencia jurídica no se verificaron en esta auditoría.
 
 Se conservan estos pendientes del registro original para revisar antes de incorporar personas reales:
 
-- [ ] Procedimiento probado de borrado/anonimización: cuenta, roles/logins, códigos/enlaces/auditorías,
-  invitaciones, contactos, mensajes, lecturas por operador, operaciones salientes y receipts
-  (mensajes, lecturas y operaciones antes de contactos por sus FK Restrict), autorizaciones
-  y tokens OpenIddict, y copias de correos en Enviados de Gmail. ARCA se suma (H25): los comprobantes, su pedido y su PDF se
-  conservan durante el plazo fiscal que fija el negocio con su contador, y un pedido de borrado no los alcanza dentro de ese
-  plazo; la purga al vencer queda para después.
+- [x] **Cerrada el 2026-12-26 (AB-17): nadie lo pidió.** No hay un paso para borrar o anonimizar a una persona entera. Qué queda de
+  ella, dónde y hasta cuándo está en
+  [administración](../features/administracion.md#qué-queda-de-una-persona-y-dónde-2026-12-26). Si alguien lo pide, se decide con ese
+  caso y con un respaldo antes. Las copias en Enviados de la casilla se borran a mano, y ese pedido no alcanza a los comprobantes
+  de ARCA dentro del plazo fiscal que fija el negocio con su contador (H25).
 - [x] **Cerrada el 2026-12-25 (AB-37): el titular deja la política publicada como está.** Plazos y retención de los contactos y de las cuentas borradas; reflejar en la política y el procedimiento los que
   ya rigen. Los de `LoginCodes`, `LoginAudits` (IP, navegador y lo escrito en un fallido), `UserInvitations` y los tokens de
   OpenIddict los aplica la retención de N16 con los plazos que elige el administrador en Configuración general ›
@@ -523,8 +510,8 @@ La prueba integral del 2026-11-09 aprobó con el usuario los ocho puntos de reng
 - [ ] Por WhatsApp, volver con la flecha del ítem 3 al 2 y contestar «No» antes de enviar. La respuesta tiene que traer
   sólo los ítems 1 y 2. El 2026-11-07 se comprobó que llegan sólo las claves de lo visitado, y la prueba integral terminó
   con un «No» sin volver.
-- [ ] La lectura de una respuesta con ítems en inglés: la planilla, el detalle, el Excel y el PDF. La prueba integral la
-  recorrió en español.
+- [x] **Cerrada el 2026-12-26 (AB-65).** La lectura de una respuesta con ítems en inglés: la planilla y el detalle
+  (`responsesRows.spec.ts`), los datos (`FormRowsReadHttpTests`), el PDF (`FormPdfRendererTests`) y el Excel, abierto con Excel.
 - [ ] Los ejemplos HTTP exportados al front (`src/test/fixtures/forms-http/`) todavía dicen `flow-static-7.3-r11`. Se
   actualizan con la próxima exportación conjunta.
 
