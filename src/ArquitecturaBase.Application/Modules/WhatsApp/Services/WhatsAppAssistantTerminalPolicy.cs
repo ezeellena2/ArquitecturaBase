@@ -93,6 +93,23 @@ internal sealed class WhatsAppAssistantTerminalPolicy(IStructuredAuthoringPropos
         return new WhatsAppAssistantTerminalResponse(proposal.Id, automatic ? AssistantTerminalTexts.Get("MissingFormRequested", context.Culture) : null, context.Culture);
     }
 
+    /// <summary>
+    /// AB-352: the conversation goes to a person, so the file of its message goes to the inbox for the team, without a deadline: no form
+    /// went out to wait for. Only when its person could load it in this turn, with what the model read of it when it also proposed loading it.
+    /// </summary>
+    public async Task KeepForTeamAsync(WhatsAppAssistantReferenceRow reference, WhatsAppAssistantSourceRow source, AssistantOperationResponse operation,
+        CancellationToken ct)
+    {
+        var context = WhatsAppAssistantSuggestionPolicy.Context(reference);
+        var proposals = WhatsAppAssistantReplyPolicy.Proposals(operation);
+        if (context.AllowedCapabilities.Contains(WhatsAppAssistantSpreadsheetPolicy.ProposeRows))
+            await spreadsheets.KeepForTeamAsync(reference, source, proposals.FirstOrDefault(proposal => WhatsAppAssistantSpreadsheetPolicy.Handles(proposal.Capability)),
+                context.Culture, ct);
+        else if (context.AllowedCapabilities.Contains(WhatsAppAssistantDocumentPolicy.ProposeEntry))
+            await documents.KeepForTeamAsync(reference, proposals.FirstOrDefault(proposal => WhatsAppAssistantDocumentPolicy.Handles(proposal.Capability)),
+                context.Culture, ct);
+    }
+
     // «El formulario «…» ya existe y se completa desde la app: <link>», or without the link when the app has no public origin.
     private string AppOnlyText(StructuredAppOnlyForm form, string culture) => origin.Value is { } publicOrigin
         ? string.Format(System.Globalization.CultureInfo.InvariantCulture, AssistantTerminalTexts.Get("MissingFormInApp", culture), form.Name,

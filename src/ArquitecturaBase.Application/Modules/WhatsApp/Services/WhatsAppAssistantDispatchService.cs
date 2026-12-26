@@ -426,6 +426,12 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
             ? await loadTurns.PrepareAsync(original, outcome.Value, await SaidAsync(contactId, original.SourceMessageId, ct), ct,
                 (await reader.FindSourceAsync(contactId, original.SourceMessageId, ct))?.Document)
             : null;
+        // Casos del asistente: the agent's actions are checked against what is saved now, outside the contact/request transaction.
+        Result<WhatsAppAssistantReplyPlan>? reply = null;
+        if (outcome.IsSuccess && original.Kind == WhatsAppAssistantRequestKind.Automatic && selectedDefinition is null
+            && WhatsAppAssistantReplyPolicy.Handles(outcome.Value))
+            reply = await automatic.PrepareReplyAsync(original, outcome.Value, ct);
+        await KeepForTeamAsync(original, outcome, reply, ct);
         Result<WhatsAppAssistantTerminalResponse?>? terminal = null;
         // Task 9 of the documents: a read document's proposal, or a document alone that closed without one, goes to the inbox.
         // VC1-A (task 29): and so do the rows of a spreadsheet; what the inbox did not register, or registered before, is not said.
@@ -439,7 +445,8 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
         var current = !(quota || outcome.IsSuccess && WhatsAppAssistantTerminalPolicy.RegistersRows(original, outcome.Value))
             || await reader.FindLatestSourceAsync(contactId, ct) is {} newest
                 && MakesRequest(original.SourceMessageId, original.AttachmentMessageId, original.PreviousRequestId.HasValue, newest);
-        if (current && outcome.IsSuccess && (outcome.Value.Proposal?.Capability is {} capability && WhatsAppAssistantTerminalPolicy.Handles(capability)
+        // AB-352: with several proposals the reply says what goes out, so none of them is registered here as if it had come alone.
+        if (reply is null && current && outcome.IsSuccess && (outcome.Value.Proposal?.Capability is {} capability && WhatsAppAssistantTerminalPolicy.Handles(capability)
                 || WhatsAppAssistantSupportPolicy.Handles(outcome.Value.Proposal)
                 || document)
             && await reader.FindSourceAsync(contactId,original.SourceMessageId,ct) is {} terminalSource)
@@ -447,11 +454,6 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
         if (current && quota && await reader.FindSourceAsync(contactId, original.SourceMessageId, ct) is { Spreadsheet: {} quotaSheet } quotaSource
             && WhatsAppAssistantSpreadsheetPolicy.Loads(quotaSheet))
             terminal = await automatic.RegisterSpreadsheetOverQuotaAsync(original, quotaSource, ct);
-        // Casos del asistente: the agent's actions are checked against what is saved now, outside the contact/request transaction.
-        Result<WhatsAppAssistantReplyPlan>? reply = null;
-        if (outcome.IsSuccess && original.Kind == WhatsAppAssistantRequestKind.Automatic && selectedDefinition is null
-            && WhatsAppAssistantReplyPolicy.Handles(outcome.Value))
-            reply = await automatic.PrepareReplyAsync(original, outcome.Value, ct);
         // Owner reads and account verification are outside the contact/request transaction.
         // A load's proposal is no form offer: it is not observed as one.
         Result<WhatsAppAssistantSuggestionView> observed = loadPlan is not null ? WhatsAppAssistantErrors.InvalidProposal
@@ -599,6 +601,18 @@ internal sealed partial class WhatsAppAssistantDispatchService(WhatsAppAssistant
                 row.FinishWithoutReply(view.Response.State == WhatsAppAssistantRequestState.Blocked, proposals.NowUtc);
             return Result.Success();
         }, CommitPolicy.OnSuccess, ct);
+    }
+
+    // AB-352: a reply that hands the conversation to a person leaves its file in the inbox for the team, whatever the model proposed with it.
+    // Before the unit of work, like any registration of the inbox: an attempt that does not commit registers it again, which adds nothing.
+    private async Task KeepForTeamAsync(WhatsAppAssistantReferenceRow original, Result<AssistantOperationResponse> outcome,
+        Result<WhatsAppAssistantReplyPlan>? reply, CancellationToken ct)
+    {
+        if (original.AttachmentMessageId is not { } attached || reply is not { IsSuccess: true } plan
+            || plan.Value.Steps.All(step => step.Record.Kind != WhatsAppAssistantActionKind.Handoff)
+            || await reader.FindLatestSourceAsync(original.ContactId, ct) is not { } source
+            || !MakesRequest(original.SourceMessageId, attached, original.PreviousRequestId.HasValue, source)) return;
+        await automatic.KeepForTeamAsync(original, source, outcome.Value, ct);
     }
 
     // B1 and CC-D7: a load spends an offer of the day when it starts, unless the question that chose its form already spent it; over the

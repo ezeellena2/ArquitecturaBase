@@ -839,7 +839,7 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
     }, Ct);
 
     /// <summary>A one-page PDF with a title of its own, so no two documents repeat each other.</summary>
-    private static byte[] Pdf()
+    internal static byte[] Pdf()
     {
         using var output = new MemoryStream();
         using (var pdf = SKDocument.CreatePdf(output, new SKDocumentPdfMetadata { Title = Guid.NewGuid().ToString("N") }))

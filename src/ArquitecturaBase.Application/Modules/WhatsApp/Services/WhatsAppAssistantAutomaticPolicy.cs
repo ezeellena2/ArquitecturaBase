@@ -32,6 +32,15 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
         return await terminals.RegisterSpreadsheetOverQuotaAsync(reference,source,ct);
     }
 
+    /// <summary>AB-352: the file of a conversation that goes to a person, outside the transaction and while the reference may still answer.</summary>
+    public async Task KeepForTeamAsync(WhatsAppAssistantReferenceRow reference,WhatsAppAssistantSourceRow source,AssistantOperationResponse operation,CancellationToken ct)
+    {
+        var nowUtc=clock.GetUtcNow().UtcDateTime;
+        if(reference.State==WhatsAppAssistantRequestState.Pending && reference.ContentExpiresAtUtc>nowUtc && source.ContentExpiresAtUtc>nowUtc
+            && await reader.ExistsCurrentContextAsync(reference,nowUtc,ct))
+            await terminals.KeepForTeamAsync(reference,source,operation,ct);
+    }
+
     public Task<Result<AssistantOperationResponse>> SettleAsync(Result<AssistantOperationResponse> outcome,CancellationToken ct)=>replies.SettleAsync(outcome,ct);
     // Casos del asistente: the actions of a reply are checked outside the unit of work and queued inside it, in order.
     public Task<Result<WhatsAppAssistantReplyPlan>> PrepareReplyAsync(WhatsAppAssistantReferenceRow reference,AssistantOperationResponse operation,CancellationToken ct)=>

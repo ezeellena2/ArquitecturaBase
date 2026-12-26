@@ -87,6 +87,17 @@ internal sealed class WhatsAppAssistantSpreadsheetPolicy(IStructuredDocumentRows
     }
 
     /// <summary>
+    /// AB-352: the spreadsheet of a conversation that goes to a person, in the inbox for the team from the start, without a deadline: no load
+    /// goes out. What the inbox answers is not said.
+    /// </summary>
+    public async Task KeepForTeamAsync(WhatsAppAssistantReferenceRow reference, WhatsAppAssistantSourceRow source, AssistantObservedProposal? proposal,
+        string culture, CancellationToken ct)
+    {
+        if (source.Spreadsheet is not { } sheet || sheet.MessageId != reference.AttachmentMessageId || Prepared(sheet) is not { DataRowCount: not null } prepared) return;
+        await rows.RegisterRowsAsync(Request(reference, source, sheet, prepared, culture, proposal, null, null), ct);
+    }
+
+    /// <summary>
     /// VC1-A (rule B7): over the day's quota a spreadsheet to load is not interpreted; it goes to the inbox unclassified, outside any transaction,
     /// and the person is told with the documents' text, which answers no proposal. Registering it again answers the same while nothing answered
     /// it; what the inbox did not take is not said.
@@ -232,8 +243,8 @@ internal sealed class WhatsAppAssistantSpreadsheetPolicy(IStructuredDocumentRows
         (await agents.FindMainAsync(ct))?.Limits.MaxSpreadsheetLoads ?? WhatsAppAssistantAgentLimits.DefaultSpreadsheetLoads;
 
     private static StructuredDocumentRowsRegistrationRequest Request(WhatsAppAssistantReferenceRow reference, WhatsAppAssistantSourceRow source,
-        WhatsAppAssistantSpreadsheetRow sheet, StructuredSpreadsheet prepared, string culture, AssistantObservedProposal? proposal, DateTime expiresAtUtc,
-        int maxLoads) =>
+        WhatsAppAssistantSpreadsheetRow sheet, StructuredSpreadsheet prepared, string culture, AssistantObservedProposal? proposal, DateTime? expiresAtUtc,
+        int? maxLoads) =>
         new(WhatsAppReceivedDocumentPreparationPolicy.ChannelId, SourceId(sheet.MessageId), reference.SubjectUserId, culture, source.OccurredAtUtc,
             new StructuredDocumentCopy(sheet.StorageKey, WhatsAppMessage.SpreadsheetName(sheet.FileName, prepared.MediaType), prepared.MediaType, sheet.Size, sheet.Sha256, null))
         {
