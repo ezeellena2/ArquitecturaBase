@@ -2,7 +2,11 @@
 
 Propuesta del 2026-11-17, a pedido del usuario. Cada caso de uso tendría un recorrido en un navegador real contra la API, la base
 y el ingreso reales, y los proveedores externos serían dobles. La corrida guarda video y traza de cada recorrido, para ver
-pantalla por pantalla qué hizo. **Sin programar.** Las decisiones de abajo son recomendaciones que el usuario tiene que confirmar.
+pantalla por pantalla qué hizo. **Sin programar.** Las decisiones de abajo son recomendaciones sin confirmar.
+
+**Cerrado sin hacer el 2026-12-26 (AB-98), por decisión del titular.** Habría que escribir 44 recorridos, mantenerlos con cada cambio de
+pantalla y correrlos hasta 45 minutos con la PC quieta. Ninguna prueba automática recorre la app de punta a punta: eso se sigue
+probando a mano en el navegador. Si hace falta, se retoma desde acá.
 
 ## Por qué
 

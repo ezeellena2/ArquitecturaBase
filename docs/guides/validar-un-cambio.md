@@ -32,8 +32,10 @@ el usuario y operación), seguí [revisar la arquitectura de un desarrollo](revi
    código, ni los textos, ni los datos de ejemplo, ni los tests, ni las capturas nombran a un cliente o a sus sistemas;
    como los repositorios son públicos, tampoco los commits ni la documentación. Tampoco es de un rubro (decisión del
    usuario del 2026-11-30): el sistema es el mismo para todas las empresas, y ni el código, ni los ejemplos, ni los datos
-   de prueba se escriben para una actividad. De los clientes se habla sólo para desplegar: cada empresa tiene su
-   instalación y su base, que en Azure y en GitHub llevan el nombre corto del cliente (aclarado el 2026-11-30).
+   de prueba se escriben para una actividad. La excepción son los servicios oficiales de ARCA de un sector, cada uno
+   dentro de su familia y apagado ([ADR 0057](../decisions/0057-servicios-de-arca-de-un-sector.md), 2026-12-26). De los
+   clientes se habla sólo para desplegar: cada empresa tiene su instalación y su base, que en Azure y en GitHub
+   llevan el nombre corto del cliente (aclarado el 2026-11-30).
 5. **Una regla de negocio ajustable va a Configuración** (2026-11-21): un tope, un plazo, un cupo o una espera que un
    administrador querría cambiar va a la configuración de su dueño, con su valor por defecto, y no a una constante. Lo
    que fija un proveedor o una norma y lo técnico quedan en el código

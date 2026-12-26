@@ -280,8 +280,8 @@ antes de obtener datos. Ensayar primero consulta y después cada transición per
 ## Cierre técnico y operativo
 
 - [ ] Mantener las fronteras del [ADR 0025](../decisions/0025-familias-de-servicios-arca.md) y la separación de
-  [código exclusivo](../decisions/0048-codigo-propio-de-cada-empresa.md). Resolver primero el alcance sectorial
-  pendiente de ADR según la hoja de ruta. Una familia sólo usa `Connection` y registra `IArcaServiceDefinition`.
+  [código exclusivo](../decisions/0048-codigo-propio-de-cada-empresa.md). El alcance sectorial lo fija el
+  [ADR 0057](../decisions/0057-servicios-de-arca-de-un-sector.md). Una familia sólo usa `Connection` y registra `IArcaServiceDefinition`.
   No activar al conectar todos los servicios del catálogo. Diseñar por separado una autenticación diferente como WSAUTH.
 - [ ] Probar primero en rojo reglas puras y contratos con datos sintéticos. Para cada efecto externo inyectar corte
   antes del envío, después de aceptar, antes de persistir y durante entrega del archivo. Probar dos operadores y dos

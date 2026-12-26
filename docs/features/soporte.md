@@ -941,7 +941,8 @@ contra el modelo real la decide el titular antes de ofrecer la capacidad en prod
 ## Lo que no entra
 
 - **El pedido desde el asistente de Inicio (SO4):** una acción declarada del
-  [ADR 0034](../decisions/0034-acciones-del-asistente.md), cuando esté la primera etapa de su motor (los pedidos por
+  [ADR 0034](../decisions/0034-acciones-del-asistente.md), cuando esté la primera etapa de su motor. Desde el
+  2026-12-26 se sigue en [AB-352](../plans/2026-12-17-ab-352-herramientas-del-asistente.md) (los pedidos por
   WhatsApp sí entran desde la fase 7, con su propia capacidad).
 - **Los avisos que llegan solos (JT17):** el número en el menú, el aviso con la app abierta y las respuestas del soporte por
   WhatsApp. Para tenerlos haría falta algo que revise solo, una consulta periódica o un webhook.

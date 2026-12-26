@@ -7,11 +7,22 @@ para que cada empresa los arme sola, a mano o con la IA. Sale de un relevamiento
 parte, las [acciones del asistente](#acciones-del-asistente), en el [ADR 0034](../decisions/0034-acciones-del-asistente.md).
 El 2026-11-30 el plan dejó de ser de un rubro (AB-145): el mapa y los ejemplos sirven para cualquier empresa.
 
+**En espera desde el 2026-12-26, por decisión del titular (AB-40, cerrado).** Queda como una lista de ideas, sin un orden fijo: cada
+capacidad se hace cuando una empresa la pida, con su ticket y su diseño. Estas ya tienen su lugar:
+
+- **C1,** varios ítems de un mensaje: AB-152, después de [ordenar el motor](2026-12-17-ab-352-herramientas-del-asistente.md#el-orden).
+- **C2,** confirmar en el chat: hecha, en los formularios marcados «Conversando con el asistente» (AB-338).
+- **C3,** el alta de una persona, y las demás [acciones del asistente](#acciones-del-asistente): AB-352, que reúne AB-41 y AB-392.
+- **C8,** las [notificaciones](#c8-notificaciones): tienen tableros y esperan que el titular elija. No tienen ticket.
+- **C11,** preguntar por los datos: AB-352.
+- **C15,** los catálogos desde la base de la empresa: AB-351.
+
 ## Lo que decidió el usuario
 
 No se vuelve a preguntar (2026-11-19):
 
-- **Nada por cliente.** No se hacen formularios ni desarrollos para una empresa: cada cliente configura su negocio.
+- **Nada por cliente.** No se hacen formularios ni desarrollos para una empresa: cada cliente configura su negocio. Desde el
+  2026-12-15, lo exclusivo de una empresa va en su carpeta privada ([ADR 0048](../decisions/0048-codigo-propio-de-cada-empresa.md)).
 - **Si falta algo, se mejora la dinámica de la plataforma**, para que se pueda crear lo que cada negocio necesite.
 - **Todo lo que hacen los otros sistemas importa**, porque la idea es que los clientes se pasen: otros sistemas de gestión,
   un bot de audio y las planillas que completan al ERP.
@@ -294,7 +305,8 @@ saldo o un flujo; no crece con cada cliente, cada proceso ni cada pregunta. Esta
 ## Acciones del asistente
 
 La IA prepara y la pantalla de siempre confirma, para crear, editar o eliminar cualquier cosa, a mano o con la IA, en Inicio y
-por WhatsApp. Decidido el 2026-11-19 y sin programar: se programa después de la prueba integral, cuando lo decida el usuario.
+por WhatsApp. Decidido el 2026-11-19 y sin programar: desde el 2026-12-26 se hace dentro de
+[AB-352](2026-12-17-ab-352-herramientas-del-asistente.md), que reúne AB-41 y AB-392.
 La decisión está en el [ADR 0034](../decisions/0034-acciones-del-asistente.md), que enmienda los puntos 2 y 3 del
 [ADR 0020](../decisions/0020-motor-unico-de-ia-con-capacidades.md); el punto 4 del
 [ADR 0033](../decisions/0033-motores-configurables-para-procesos.md) se ajusta a ella.
@@ -724,7 +736,7 @@ Tomadas el 2026-12-01: en cada una, el usuario eligió la primera, que era la re
 
 ## Etapas
 
-Recomendadas; el orden lo decide el usuario (PC1).
+Eran las recomendadas. Desde el 2026-12-26 no hay un orden fijo (PC1): cada capacidad se hace cuando una empresa la pida.
 
 0. **Diseño, antes de programar:** el [ADR 0033](../decisions/0033-motores-configurables-para-procesos.md), en borrador, con
    las reglas de arriba, y el esquema y los tableros de cada motor nuevo. Las acciones del asistente ya tienen su ADR, el
@@ -742,7 +754,8 @@ de C3 entra en la 2 y las respuestas de los formularios, a las que C1 les suma v
 
 ## Decisiones
 
-Recomendadas primero. Están tomadas una parte de PC2 y PC4.
+Recomendadas primero. Están tomadas una parte de PC2, PC3 y PC4. PC1, PC5 y lo que falta de PC2 ya no se esperan desde el
+2026-12-26 (AB-40, cerrado): se deciden con el primer pedido que las necesite.
 
 - **PC1. El orden de las etapas.** El de arriba (recomendado: empieza por lo que se carga todos los días y no espera a Meta);
   las órdenes primero; o los saldos primero.
@@ -780,8 +793,8 @@ opciones», que reemplaza la lista: las ubicaciones una vez por período, artíc
 
 - Todo va por organización, como el resto de Formularios. Los estándares de la biblioteca los comparte la plataforma entre
   organizaciones; los propios (C16) son de cada una.
-- Con MO1-B el administrador prende y apaga cada módulo; estas capacidades se prenden con Formularios. MO1-B todavía no tiene
-  documento ([Pr-4 del barrido del 18/11](../reviews/2026-11-18-barrido-documental.md#pr-4-crm-y-módulos-activables)).
+- Cada instalación prende sus módulos y, dentro de uno prendido, el administrador configura sus funciones (MO1-B,
+  [ADR 0040](../decisions/0040-modulos-habilitados-por-instalacion.md)). Estas capacidades se prenden con Formularios.
 - La visita comercial se cruza con el CRM que se está diseñando: si el CRM registra actividades con clientes, la visita pasa a
   ser una de ellas.
 - Lo que se programe va en un traspaso al multitenant.

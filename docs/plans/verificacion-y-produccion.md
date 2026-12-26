@@ -316,7 +316,8 @@ que desde el 2026-12-26 reúne AB-25, AB-26, AB-30, AB-51, AB-56, AB-63 y AB-64.
 
 Lo programado de las seis etapas de ARCA está en [ARCA](../features/arca.md); estas comprobaciones necesitan ARCA real
 (homologación con una CUIT del usuario, la clave fiscal de la plataforma o la imagen publicada). Las familias que siguen
-están en la [hoja de ruta](2026-10-31-arca-formularios-estandar.md#lo-que-sigue), y cuál va primero se decide en AB-428.
+están, en su orden, en la [hoja de ruta](2026-10-31-arca-formularios-estandar.md#lo-que-sigue); las de un sector, con el
+[ADR 0057](../decisions/0057-servicios-de-arca-de-un-sector.md).
 Desde el 2026-12-26 es una sola prueba, AB-33, que reúne AB-34, AB-35, AB-72 y AB-74. El robot va aparte, en AB-73.
 
 - [ ] **Conexión en homologación** ([regla](../features/arca.md#la-prueba)): con un certificado de WSASS para una CUIT del

@@ -4,7 +4,8 @@
 
 **Aceptada**, 2026-11-04, por decisión del usuario. Rige desde la etapa 1 de ARCA. Complementa el
 [ADR 0023](0023-arca-como-modulo-opcional.md), que fija el módulo y sus credenciales. Desde el 2026-11-30 sus ejemplos no
-nombran a un rubro (AB-145).
+nombran a un rubro (AB-145). Las familias de un sector siguen el [ADR 0057](0057-servicios-de-arca-de-un-sector.md),
+de 2026-12-26.
 
 ## Contexto
 

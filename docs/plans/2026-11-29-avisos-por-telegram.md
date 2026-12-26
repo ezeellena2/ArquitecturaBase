@@ -1,6 +1,11 @@
 # Avisos al titular por Telegram
 
-Estado: **plan del 2026-11-29, sin programar.** El titular pidió enterarse en el celular de los fallos de la app y de lo
+Estado: **cerrado sin hacer el 2026-12-26 (AB-121), por decisión del titular.** Cada instalación ya manda un correo ante varios
+errores seguidos, y en 30 días saltó dos veces. Queda sin aviso una caída mientras nadie usa la app: controlarla cada cinco
+minutos desde dos regiones cuesta unos USD 10 por mes por instalación (precio público de Azure, 26/12/2026). Para que suene en
+el celular alcanza con sumar la app de Azure a ese aviso, sin programar.
+
+Lo que sigue es el plan del 2026-11-29. El titular pidió enterarse en el celular de los fallos de la app y de lo
 que convenga mirar, sin pagar por mensaje como en WhatsApp. La Bot API de Telegram es gratis, no tiene plantillas ni
 aprobación y llega al instante. Ticket: [AB-121](https://ezequielellena0003.atlassian.net/browse/AB-121).
 

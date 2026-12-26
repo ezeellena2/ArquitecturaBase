@@ -49,7 +49,7 @@ El orden recomendado permite probar un caso completo temprano y avanzar con las 
 
 ### Alcance y ubicación de cada cambio
 
-La ampliación solicitada incluye investigar y planificar todos los sectores. La restricción de AB-145 del 30/11/2026 sigue vigente para la implementación. Antes del primer desarrollo sectorial, un ADR debe resolver su distribución como capacidad opcional reutilizable y sus pruebas de retirada. Una regla exclusiva va al repositorio privado según el [ADR 0048](../decisions/0048-codigo-propio-de-cada-empresa.md). Evitar nombres de empresas en ejemplos, pruebas, código, archivos y capturas.
+La ampliación solicitada incluye investigar y planificar todos los sectores. Desde el 26/12/2026 el [ADR 0057](../decisions/0057-servicios-de-arca-de-un-sector.md) acota la restricción de AB-145: los servicios oficiales de ARCA de un sector van en la base, apagados, y cada uno se puede quitar solo. Una regla exclusiva va al repositorio privado según el [ADR 0048](../decisions/0048-codigo-propio-de-cada-empresa.md). Evitar nombres de empresas en ejemplos, pruebas, código, archivos y capturas.
 
 Cada familia de ARCA se incorpora por separado según el [ADR 0025](../decisions/0025-familias-de-servicios-arca.md). SENASA y las entidades de pago conservan sus propias identidades y autorizaciones. El asistente utiliza [acciones declaradas](../decisions/0034-acciones-del-asistente.md) y los mismos casos de uso que las pantallas. Un procedimiento sin acceso automático conserva preparación, guía, seguimiento y archivo siempre que tenga sentido.
 

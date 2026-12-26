@@ -358,6 +358,15 @@ sello se escribe un despliegue después del que ya lo lee (I4).
 - **UA-E5 · Hacer lo mismo.** En Inicio: cargar un formulario, un comprobante o una planilla y pedir soporte. En WhatsApp:
   usuarios, roles, ayuda y conexiones MCP, con los permisos de la cuenta vinculada.
 
+**Lo que se juntó acá el 2026-12-26,** por decisión del titular. No cambia las etapas:
+
+- **AB-392, pedir soporte desde Inicio,** ya es parte de UA-E5 y necesita las piezas de UA5-A. La persona revisa el pedido y lo
+  confirma, y un reintento no lo manda dos veces ([Soporte](../features/soporte.md#lo-que-no-entra)).
+- **AB-41, preparar el alta de una persona,** es el primer ejemplo de esas piezas: el asistente carga los datos y la pantalla de
+  siempre confirma ([acciones del asistente](2026-11-19-procesos-cargados-a-mano.md#acciones-del-asistente)).
+- **AB-152, varios ítems en un mensaje,** sigue con su ticket y entra después del paso 3 de [el orden](#el-orden), porque toca lo
+  que ese paso ordena ([C1](2026-11-19-procesos-cargados-a-mano.md#c1-varios-ítems-de-un-solo-mensaje)).
+
 La corrección de la instrucción que culpa a la cuenta no espera a UA-E4: es un arreglo chico y aparte.
 
 ### Cómo se sabe si anda

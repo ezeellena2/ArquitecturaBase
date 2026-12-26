@@ -4,9 +4,10 @@
 
 **Propuesta**, 2026-11-19. Sale de [procesos cargados a mano](../plans/2026-11-19-procesos-cargados-a-mano.md#cómo-se-construye):
 el usuario decidió que no hay desarrollos por cliente y que la plataforma se vuelve más dinámica, para que cada empresa arme sus
-procesos a mano o con la IA interna. No se programa nada hasta que el usuario la acepte, y la lista sigue congelada hasta la
-prueba integral. Su punto 4 sigue al [ADR 0034](0034-acciones-del-asistente.md), aceptado el mismo día; su punto 7 dice desde
-el 2026-11-30 que no hay paquetes por rubro (AB-145).
+procesos a mano o con la IA interna. No se programa nada hasta que el usuario la acepte. Está en espera desde el
+2026-12-26 (AB-40, cerrado): cada capacidad se decide cuando una empresa la pida, y lo exclusivo de una empresa sigue el
+[ADR 0048](0048-codigo-propio-de-cada-empresa.md). Su punto 4 sigue al [ADR 0034](0034-acciones-del-asistente.md), aceptado el
+mismo día; su punto 7 dice desde el 2026-11-30 que no hay paquetes por rubro (AB-145).
 
 ## Contexto
 
