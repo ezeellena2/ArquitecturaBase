@@ -555,6 +555,10 @@ elegido y puede empezar aunque el back siga con otra.
     titular, 2026-12-25: en el chat se ve sólo el nombre del archivo, y en Manual el asistente no procesa lo que reenvían).
   - Cuando llega junto con otra cosa y no pasa a una persona, entonces no se registra. Se prueban los dos, el archivo sin mensaje y el que se
     manda dos veces. Si deja de ser un cambio chico, se frena y se le cuenta al titular.
+  - **Programada** el 2026-12-25 en `030947b9a`, `b06925f21`, `4262f4e27`, `948a04257`, `03d315b57` y `945bc7828`; va la revisión. **Sin
+    resolver:** el archivo no queda guardado si se deriva por el tope de ofrecimientos del día, porque falla un formulario que se completa
+    conversando, porque falla el motor sin agente guardado, o durante una carga conversando. Lo decide el titular.
+  - **Para el cierre:** contar lo del archivo en `docs/features/whatsapp-servicios.md`.
 - [ ] **3. Casos de calificación** (back, `harnesses/assistant-qualification`).
   - Cuando corre `--self-test`, entonces los cuatro `agent-unknown-*` y los dos `agent-off-topic-*` esperan una respuesta.
   - Cuando corre `--self-test`, entonces también están una pregunta del negocio sin caso y el pedido de una persona sin caso.
