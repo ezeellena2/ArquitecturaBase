@@ -276,7 +276,7 @@ public sealed class FormReceivedDocumentRowHttpTests(ApiFactory factory)
             var fits = row.Number != 7;
             Assert.Equal((fits ? "proposed" : "unclassified", fits, JsonValueKind.Null), (document.GetProperty("state").GetString(),
                 document.GetProperty("forReview").GetBoolean(), document.GetProperty("replyExpiresAtUtc").ValueKind));
-            Assert.Equal([("received", fits ? "sure" : "unknown")], detail.GetProperty("history").EnumerateArray()
+            Assert.Equal([("received", fits ? "team" : "unknown")], detail.GetProperty("history").EnumerateArray()
                 .Select(step => (step.GetProperty("kind").GetString(), step.GetProperty("detail").GetString())));
         }
         using var discarded = await reviewer.PostAsJsonAsync($"/api/forms/documents/{reply.Rows[0].DocumentId}/discard", new { expectedRevision = 1 }, Ct);

@@ -19,6 +19,11 @@ internal sealed class FormReceivedDocumentRecorder(IFormReceivedDocumentReposito
     IFormReceivedDocumentProtector protector, FormReceivedDocumentContentPolicy contents, TimeProvider clock)
 {
     public const string DetailKind = "event";
+    /// <summary>
+    /// AB-352: how a recognized document or row that waited for nobody arrived. «sure» or «doubt» would read as a form its person let expire,
+    /// and none was sent to them.
+    /// </summary>
+    public const string ForTeam = "team";
 
     public Result<FormReceivedDocument> Register(Guid documentId, string? storageKey, StructuredDocumentRegistrationRequest request,
         FormReceivedDocumentClassification classification)
@@ -47,7 +52,9 @@ internal sealed class FormReceivedDocumentRecorder(IFormReceivedDocumentReposito
         };
         if (classified.IsFailure) return classified.Error;
         documents.Add(document);
-        var recorded = Record(documentId, FormReceivedDocumentEventKind.Received, null, JsonNamingPolicy.CamelCase.ConvertName(classification.Reply.Kind.ToString()));
+        var arrived = request.ReplyExpiresAtUtc is null && classification.Reply.Kind is StructuredDocumentReplyKind.Sure or StructuredDocumentReplyKind.Doubt
+            ? ForTeam : JsonNamingPolicy.CamelCase.ConvertName(classification.Reply.Kind.ToString());
+        var recorded = Record(documentId, FormReceivedDocumentEventKind.Received, null, arrived);
         return recorded.IsFailure ? recorded.Error : document;
     }
 

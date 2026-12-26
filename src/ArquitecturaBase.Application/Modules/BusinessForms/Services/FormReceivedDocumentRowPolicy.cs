@@ -110,7 +110,8 @@ internal sealed class FormReceivedDocumentRowPolicy(IFormReceivedDocumentReader 
     /// </summary>
     internal static FormReceivedDocumentRowClassified Classified(StructuredDocumentRowKind kind, int? load, int loads, bool waits = true) => kind switch
     {
-        StructuredDocumentRowKind.Load when !waits => new(FormReceivedDocumentState.Proposed, null, null, [(FormReceivedDocumentEventKind.Received, "sure")]),
+        StructuredDocumentRowKind.Load when !waits => new(FormReceivedDocumentState.Proposed, null, null,
+            [(FormReceivedDocumentEventKind.Received, FormReceivedDocumentRecorder.ForTeam)]),
         StructuredDocumentRowKind.Load => new(FormReceivedDocumentState.Proposed, null, null,
             [(FormReceivedDocumentEventKind.Received, "sure"), (FormReceivedDocumentEventKind.Sent, $"{load}/{loads}")]),
         StructuredDocumentRowKind.NotSendable => new(FormReceivedDocumentState.Proposed, null, FormReceivedDocumentNotSentReason.NotSendable,

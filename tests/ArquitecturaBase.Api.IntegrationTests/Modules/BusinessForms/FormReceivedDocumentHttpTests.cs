@@ -173,7 +173,11 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         };
 
         using var reviewer = scenario.Client(scenario.Reviewer);
-        var document = (await (await reviewer.GetAsync($"/api/forms/documents/{first.Id}", Ct)).ReadJsonAsync()).GetProperty("document");
+        var detail = await (await reviewer.GetAsync($"/api/forms/documents/{first.Id}", Ct)).ReadJsonAsync();
+        var document = detail.GetProperty("document");
+        // «sure» or «doubt» would read as a form its person let expire, and none was sent to them.
+        Assert.Equal([("received", outcome == "none" ? "unknown" : "team")], detail.GetProperty("history").EnumerateArray()
+            .Select(step => (step.GetProperty("kind").GetString(), step.GetProperty("detail").GetString())));
         Assert.Equal((outcome == "none" ? "unclassified" : "proposed", outcome != "none", JsonValueKind.Null),
             (document.GetProperty("state").GetString(), document.GetProperty("forReview").GetBoolean(), document.GetProperty("replyExpiresAtUtc").ValueKind));
 
@@ -472,7 +476,9 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
     public async Task The_detail_shows_the_reading_the_proposal_and_the_history_and_the_file_is_never_stored()
     {
         await using var scenario = await FormReceivedDocumentScenario.CreateAsync(factory, Ct);
-        var sent = await scenario.SendAsync(Ct);
+        // Its form was sent and its person let it expire: it arrived «sure», which tells it from one that waited for nobody (AB-352).
+        var now = factory.Clock.GetUtcNow().UtcDateTime;
+        var sent = await scenario.SendAsync(Ct, replyExpiresAtUtc: now.AddSeconds(-1), receivedAtUtc: now.AddDays(-1));
         using var reviewer = scenario.Client(scenario.Reviewer);
         using var english = scenario.Client(scenario.Reviewer, "en");
         using var reader = scenario.Client(scenario.Reader);

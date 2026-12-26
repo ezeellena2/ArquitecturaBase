@@ -170,8 +170,8 @@ public sealed class FormReceivedDocumentRowTests
         Assert.Equal((FormReceivedDocumentState.Unclassified, "unknown"), (unmatched.State, unmatched.ReasonCode));
         Assert.Equal([(FormReceivedDocumentEventKind.Received, "unknown")], unmatched.Steps);
         Assert.Equal([(FormReceivedDocumentEventKind.Received, "sure"), (FormReceivedDocumentEventKind.Sent, "2/3")], load.Steps);
-        // AB-352: a load of a spreadsheet that waits for nobody was not sent.
-        Assert.Equal([(FormReceivedDocumentEventKind.Received, "sure")], FormReceivedDocumentRowPolicy.Classified(StructuredDocumentRowKind.Load, 2, 3, waits: false).Steps);
+        // AB-352: a load of a spreadsheet that waits for nobody was not sent, and its detail is not the one of a load whose person let it expire.
+        Assert.Equal([(FormReceivedDocumentEventKind.Received, "team")], FormReceivedDocumentRowPolicy.Classified(StructuredDocumentRowKind.Load, 2, 3, waits: false).Steps);
     }
 
     // A spreadsheet over the fifty rows to load enters discarded with its own reason, not as one that cannot be read.
