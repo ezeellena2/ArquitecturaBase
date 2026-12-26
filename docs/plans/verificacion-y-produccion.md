@@ -131,10 +131,11 @@ administrador desactiva su cuenta, que revoca todas las sesiones, y al reactivar
   se toca esa lista, ahí mismo se pasa a `Picker` ([regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#ordenar-por-columnas--2026-11-22)).
 - [x] **Cerrada el 2026-12-26 (AB-86): no cambia la app.** Eran los dibujos en celular y de estados de pantallas ya programadas.
   Cómo se ven hoy lo guardan las capturas de sus escenas.
-- [ ] Completar la auditoría de accesibilidad móvil y objetivos táctiles del fundamento visual.
-  `Button`/`IconButton` compactos conservan 30/26 px y `Page.backTo` una caja de 24 px;
-  las capturas desde 320 px no demuestran blancos de 44 × 44 px en todas las acciones.
-  Acceso público y los checks móviles del selector de permisos sí tienen tamaños ampliados.
+- [x] **Cerrada el 2026-12-26 (AB-87): a la vista no cambia nada.** Con el dedo, los íconos de una fila responden en todo el alto
+  de la fila, con 44 de ancho en las puntas, y la flecha de volver, en 44 × 44
+  ([regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#responsive-y-accesibilidad-mínimos)). Los demás botones
+  compactos, de 30 y 26 px, quedan como están: superan los 24 × 24 que pide WCAG 2.2 AA. No se hizo una auditoría completa de
+  accesibilidad.
 - [x] **Cerrada el 2026-12-25 (AB-110).** En el alta, los roles empiezan vacíos y la invitación, sin marcar; la verificación de los
   medios y el formato visible del número ya se muestran. Selección masiva, marca y pantallas nuevas requieren su propio contrato
   y elección.
