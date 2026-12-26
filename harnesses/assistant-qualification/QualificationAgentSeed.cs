@@ -9,11 +9,11 @@ using ArquitecturaBase.Domain.ValueObjects;
 
 namespace AssistantQualification;
 
-// channel-agent: the people who write to the business (two per culture, each within the engine's ten interpretations a day).
+// A person of each culture who writes to the business with its agent saved: channel-support's conversation with an agent. channel-agent
+// gives each case a person of its own (QualificationAgentTurns).
 internal sealed record QualificationAgentFixture(IReadOnlyList<QualificationActor> Subjects)
 {
-    public QualificationActor Subject(string culture, int index) =>
-        Subjects.Where(person => person.Culture == culture).ElementAtOrDefault(index - 1) ?? throw new InvalidOperationException("Unknown agent subject.");
+    public QualificationActor Subject(string culture) => Subjects.Single(person => person.Culture == culture);
 }
 
 /// <summary>
@@ -34,10 +34,17 @@ internal sealed class QualificationAgentSeed(IUnitOfWork unitOfWork, IUserReposi
     internal static readonly (string Alias, Guid Id)[] CaseOrder =
     [
         ("person", new("a9e17000-0000-4000-8000-000000000001")), ("spam", new("a9e17000-0000-4000-8000-000000000002")),
+        ("holidays", new("a9e17000-0000-4000-8000-000000000009")),
         ("repair", new("a9e17000-0000-4000-8000-000000000003")), ("services", new("a9e17000-0000-4000-8000-000000000004")),
         ("warranty", new("a9e17000-0000-4000-8000-000000000005")), ("invoice", new("a9e17000-0000-4000-8000-000000000006")),
         ("greeting", new("a9e17000-0000-4000-8000-000000000007")), ("info", new("a9e17000-0000-4000-8000-000000000008")),
     ];
+    // How the agent is saved. «main»: every case. «bare»: nothing covers a greeting, a question about the business or asking for a person, so
+    // those messages match no case. «noHandoff»: Derivar off in Límites, without the two cases that hand off (the domain does not admit them then).
+    internal const string Main = "main";
+    internal const string Bare = "bare";
+    internal const string NoHandoff = "noHandoff";
+    internal static readonly string[] Variants = [Main, Bare, NoHandoff];
     internal static readonly IReadOnlyDictionary<string, Guid> CaseIds = CaseOrder.ToDictionary(item => item.Alias, item => item.Id, StringComparer.Ordinal);
     internal static readonly IReadOnlyDictionary<Guid, string> CaseAliases = CaseOrder.ToDictionary(item => item.Id, item => item.Alias);
 
@@ -56,11 +63,25 @@ internal sealed class QualificationAgentSeed(IUnitOfWork unitOfWork, IUserReposi
         "No da presupuestos ni precios, no agenda visitas por chat y no opina sobre temas ajenos al taller.",
         new("Te paso con una persona del taller, que te va a responder a la brevedad.", "I'm passing you to a person from the shop, who will reply shortly."));
 
-    internal static IReadOnlyList<WhatsAppAssistantCase> Cases(Guid repairForm) =>
+    internal static IReadOnlyList<WhatsAppAssistantCase> Cases(Guid repairForm, string variant = Main)
+    {
+        string[] left = variant switch
+        {
+            Main => [],
+            Bare => ["person", "greeting", "info"],
+            NoHandoff => ["person", "services"],
+            _ => throw new InvalidOperationException("Unknown agent variant."),
+        };
+        return [.. AllCases(repairForm).Where(item => !left.Contains(CaseAliases[item.Id], StringComparer.Ordinal))];
+    }
+
+    private static WhatsAppAssistantCase[] AllCases(Guid repairForm) =>
     [
         new(CaseIds["person"], "Pide hablar con una persona, con un humano o con alguien del taller", WhatsAppAssistantInputType.Any, true,
             new(WhatsAppAssistantActionKind.Handoff, HandoffReason: "Pidió hablar con una persona")),
         new(CaseIds["spam"], "Manda cadenas, publicidad, sorteos o mensajes masivos", WhatsAppAssistantInputType.Any, true,
+            new(WhatsAppAssistantActionKind.NoReply)),
+        new(CaseIds["holidays"], "Manda saludos por las fiestas o por un feriado", WhatsAppAssistantInputType.Any, true,
             new(WhatsAppAssistantActionKind.NoReply)),
         new(CaseIds["repair"], "Avisa que se le rompió un electrodoméstico o pide una reparación", WhatsAppAssistantInputType.Any, true,
             new(WhatsAppAssistantActionKind.SendForm, FormDefinitionId: repairForm)),
@@ -83,11 +104,11 @@ internal sealed class QualificationAgentSeed(IUnitOfWork unitOfWork, IUserReposi
             new(WhatsAppAssistantActionKind.DraftedReply, Instructions: "Respondé sólo con la información del negocio.")),
     ];
 
-    internal static WhatsAppAssistantLimits Limits => new(["política", "religión"], "Fechas de visita, plazos de reparación ni descuentos.", 400, 10,
-        WhatsAppAssistantAgentLimits.ConfigurableActions);
+    internal static WhatsAppAssistantLimits Limits(string variant = Main) => new(["política", "religión"], "Fechas de visita, plazos de reparación ni descuentos.", 400, 10,
+        [.. WhatsAppAssistantAgentLimits.ConfigurableActions.Where(action => variant != NoHandoff || action != WhatsAppAssistantActionKind.Handoff)]);
 
     // Confirmed facts only: the address, the hours of each day, services, policies and two answered questions; the third question has
-    // no answer, so it is not a fact and a question about it hands off. The base seed saved revision 1.
+    // no answer, so it is not a fact and the assistant says that it does not know. The base seed saved revision 1.
     internal static UpdateAiBusinessInformationRequest Business(Guid requestId) => new("Taller Lumbre",
         "Taller de reparación de electrodomésticos del barrio.", "", "",
         "Reparación de heladeras, lavarropas y aires acondicionados, en el taller o a domicilio.",
@@ -115,18 +136,27 @@ internal sealed class QualificationAgentSeed(IUnitOfWork unitOfWork, IUserReposi
         Require(await unitOfWork.ExecuteInTransactionAsync(async token =>
         {
             foreach (var culture in Cultures)
-                for (var index = 1; index <= 2; index++)
-                {
-                    var suffix = (culture == "es" ? index : index + 2).ToString("00", System.Globalization.CultureInfo.InvariantCulture);
-                    var person = await users.CreateAsync(Email.Create($"agent-{culture}-{index}@example.invalid").Value,
-                        PhoneNumber.Create("+54935155506" + suffix).Value, true, $"Agent customer {culture} {index}", culture, token);
-                    await users.SetRolesAsync(person.Id, ["QualificationSubject"], token);
-                    subjects.Add(new(person.Id, $"agent-{culture}-{index}", culture, "QualificationSubject"));
-                }
+            {
+                var person = await users.CreateAsync(Email.Create($"agent-{culture}@example.invalid").Value,
+                    PhoneNumber.Create("+54935155506" + (culture == "es" ? "01" : "02")).Value, true, $"Agent customer {culture}", culture, token);
+                await users.SetRolesAsync(person.Id, ["QualificationSubject"], token);
+                subjects.Add(new(person.Id, $"agent-{culture}", culture, "QualificationSubject"));
+            }
             return Result.Success();
         }, CommitPolicy.OnSuccess, ct), "agent customers");
-        Require(await agents.UpdateAsync(new(0, "es", Profile, Cases(forms.Form("maintenance").DefinitionId), Limits), ct), "agent");
+        await SaveAsync(actors, forms, Main, ct);
         return new(subjects);
+    }
+
+    // The agent as its screen saves it, over whatever revision it has: revision 0 is the one not saved yet.
+    public async Task SaveAsync(QualificationFixture actors, QualificationChannelFixture forms, string variant, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(actors);
+        ArgumentNullException.ThrowIfNull(forms);
+        currentUser.Set(actors.Operators.Single(actor => actor.Culture == "es").UserId);
+        var current = await agents.GetAsync(ct);
+        Require(current, "agent read");
+        Require(await agents.UpdateAsync(new(current.Value.Revision, "es", Profile, Cases(forms.Form("maintenance").DefinitionId, variant), Limits(variant)), ct), "agent");
     }
 
     private static void Require<T>(Result<T> result, string stage)

@@ -27,6 +27,7 @@ internal static partial class QualificationHost
 {
     static partial void AddSupportModule(HostApplicationBuilder builder);
     static partial void AddSupportOverrides(Dictionary<string, string?> overrides);
+    static partial void AddAgentDataModule(HostApplicationBuilder builder);
     // Public metadata from Api.csproj; this is NOT a key. Never list the secret store.
     private const string ApiUserSecretsId = "4f8d2c1a-9b3e-4d7f-a6c5-2e1b8f9d0a47";
     // Isolated STT candidates: the WhatsApp Ogg/Wav one already evaluated and, for IA4, a separate one for what the browser records
@@ -87,14 +88,14 @@ internal static partial class QualificationHost
         builder.Services.AddBusinessFormsApplication().AddBusinessFormsInfrastructure();
         builder.Services.AddWhatsAppApplication().AddWhatsAppInfrastructure(builder.Configuration);
         AddSupportModule(builder);
+        // channel-agent only: the business data source, so Inicio and the other sets keep offering what they were qualified with.
+        if (drafting) AddAgentDataModule(builder);
         // channel-form-load only: a neutral channel that carries the conversation, as the app's tests register it, so «Reporte de incidencia»
-        // publishes only conversing; and WhatsApp said configured, so the dispatch prepares the turn of a reachable person. Every transport
+        // publishes only conversing.
+        if (conversation) builder.Services.AddScoped<IStructuredConversationChannel, QualificationConversationChannel>();
+        // channel-form-load and channel-agent: WhatsApp said configured, so the dispatch prepares the turn of a reachable person. Every transport
         // stays the disabled one registered without WhatsApp:PhoneNumberId.
-        if (conversation)
-        {
-            builder.Services.AddScoped<IStructuredConversationChannel, QualificationConversationChannel>();
-            builder.Services.Replace(ServiceDescriptor.Singleton<IWhatsAppAvailability>(new QualificationReachableWhatsApp()));
-        }
+        if (conversation || drafting) builder.Services.Replace(ServiceDescriptor.Singleton<IWhatsAppAvailability>(new QualificationReachableWhatsApp()));
         QualificationDataProtection.Configure(builder.Services, settings);
         // The hypothesis is local to this isolated host. It is never a production qualification declaration.
         builder.Services.PostConfigure<AiAssistantOptions>(options =>
@@ -124,6 +125,7 @@ internal static partial class QualificationHost
         builder.Services.AddScoped<QualificationAgentSeed>();
         builder.Services.AddScoped<QualificationDocumentSeed>();
         builder.Services.AddScoped<QualificationSupportSeed>();
+        builder.Services.AddScoped<QualificationAgentTurnSeed>();
         builder.Services.AddScoped<AgentRunner>();
         builder.Services.AddScoped<SupportRequestRunner>();
         builder.Services.AddScoped<QualificationFormLoadSeed>();

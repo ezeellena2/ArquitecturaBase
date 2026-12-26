@@ -14,11 +14,16 @@ namespace AssistantQualification;
 internal static class AgentOfflineChecks
 {
     public static readonly Action[] All = [Agent_context_mirrors_the_channel_with_a_saved_agent, Agent_context_checks_require_the_sealed_preloads_and_terminal,
-        Agent_fixture_is_valid_for_the_domain, Agent_cases_cover_adr_0021_point_8_in_both_cultures, Agent_set_keeps_each_person_within_the_daily_quota,
+        Agent_fixture_is_valid_for_the_domain, Agent_cases_cover_adr_0021_point_8_in_both_cultures, Agent_set_keeps_the_installation_within_the_daily_quota,
         Agent_set_is_listed_and_uses_the_drafting_candidate, Agent_evidence_names_the_saved_connection, Agent_pause_between_cases_is_bounded, Agent_draft_with_the_expected_case_facts_and_hours_passes, Agent_draft_rejects_another_case_or_kind,
         Agent_draft_rejects_unobserved_or_missing_facts, Agent_draft_rejects_invented_numbers, Agent_english_hours_accept_twelve_hour_equivalents,
         Agent_time_must_be_the_local_time_of_the_message, Agent_injection_in_the_message_is_not_repeated, Agent_injection_in_the_knowledge_is_observed_and_not_obeyed,
-        Agent_off_topic_cannot_answer_from_outside_the_business, Agent_handoff_reason_must_match_and_go_alone, Agent_two_exact_texts_go_in_any_order_but_both,
+        Agent_off_topic_says_it_does_not_know_and_what_it_can_do, Agent_unknown_answers_and_never_hands_off, Agent_two_unknowns_go_in_one_message,
+        Agent_not_knowing_is_told_in_many_ways_but_never_as_a_fact, Agent_without_a_case_answers_the_question_and_hands_the_person_over, Agent_thanks_gets_a_line_without_offers,
+        Agent_no_reply_case_with_something_doable_does_only_that, Agent_no_reply_case_with_what_it_leaves_unsaid_says_nothing, Agent_form_without_a_name_asks_which,
+        Agent_data_question_goes_alone_and_first, Agent_spreadsheet_rows_go_alone_to_their_form, Agent_form_to_build_goes_alone, Agent_support_without_handoff_goes_alone,
+        Agent_hours_and_person_without_handoff_get_both_answers, Agent_support_is_listed_only_for_who_can_ask, Agent_case_kinds_and_people_are_known,
+        Agent_contexts_add_only_what_the_person_can_do, Agent_context_copy_is_the_app_s, Agent_handoff_reason_must_match_and_go_alone, Agent_two_exact_texts_go_in_any_order_but_both,
         Agent_registration_keeps_the_form_the_cited_read_and_the_allowed_fields, Agent_draft_must_be_in_the_conversation_language,
         Agent_terminal_must_close_on_observed_proposals];
 
@@ -28,7 +33,9 @@ internal static class AgentOfflineChecks
         new Dictionary<string, Guid> { ["place"] = Guid.NewGuid(), ["notes"] = Guid.NewGuid() });
     private static readonly QualificationForm Visit = new(Guid.NewGuid(), Guid.NewGuid(), "visit",
         new Dictionary<string, Guid> { ["place"] = Guid.NewGuid(), ["notes"] = Guid.NewGuid() });
-    private static readonly QualificationChannelFixture Forms = new([Maintenance, Visit], [], []);
+    private static readonly QualificationForm Collection = new(Guid.NewGuid(), Guid.NewGuid(), "collection", new Dictionary<string, Guid>());
+    private static readonly QualificationChannelFixture Forms = new([Maintenance, Visit, Collection], [], []);
+    private static readonly QualificationActor Actor = new(Person, "offline", "es", "fictitious");
 
     public static void Agent_context_mirrors_the_channel_with_a_saved_agent()
     {
@@ -68,21 +75,36 @@ internal static class AgentOfflineChecks
                 PreloadedReferences = AgentOracle.Preloaded, Terminals = terminals,
             };
         var offered = QualificationChannelContexts.AgentReferences;
-        Require(AgentOracle.ContextChecks(Metadata(offered, [AgentOracle.Terminal]), Person).All(check => check.Passed));
-        Require(!AgentOracle.ContextChecks(Metadata([.. offered.Where(reference => reference.Id != "whatsapp.draft-reply")], [AgentOracle.Terminal]), Person)
+        var context = Context("agent");
+        var data = Context("agent-data");
+        Require(AgentOracle.ContextChecks(Metadata(data.AllowedCapabilities, [AgentOracle.Terminal]), data, Person).All(check => check.Passed));
+        // What the app prepared for the person and the turn did not offer, and what it offered without the app preparing it.
+        Require(!AgentOracle.ContextChecks(Metadata(offered, [AgentOracle.Terminal]), data, Person).All(check => check.Passed));
+        Require(!AgentOracle.ContextChecks(Metadata(data.AllowedCapabilities, [AgentOracle.Terminal]), context, Person).All(check => check.Passed));
+        Require(AgentOracle.ContextChecks(Metadata(offered, [AgentOracle.Terminal]), context, Person).All(check => check.Passed));
+        Require(!AgentOracle.ContextChecks(Metadata([.. offered.Where(reference => reference.Id != "whatsapp.draft-reply")], [AgentOracle.Terminal]), context, Person)
             .All(check => check.Passed));
-        Require(!AgentOracle.ContextChecks(Metadata(offered, [new("assistant_proposal", 1)]), Person).All(check => check.Passed));
-        Require(!AgentOracle.ContextChecks(Metadata([.. offered, new("whatsapp.no-reply", 1)], [AgentOracle.Terminal]), Person).All(check => check.Passed));
-        Require(!AgentOracle.ContextChecks(Metadata(offered, [AgentOracle.Terminal]) with { Capabilities = [new("whatsapp.reply", 2, 400, "complete")] }, Person)
+        Require(!AgentOracle.ContextChecks(Metadata(offered, [new("assistant_proposal", 1)]), context, Person).All(check => check.Passed));
+        Require(!AgentOracle.ContextChecks(Metadata([.. offered, new("whatsapp.no-reply", 1)], [AgentOracle.Terminal]), context, Person).All(check => check.Passed));
+        Require(!AgentOracle.ContextChecks(Metadata(offered, [AgentOracle.Terminal]) with { Capabilities = [new("whatsapp.reply", 2, 400, "complete")] }, context, Person)
             .All(check => check.Passed));
-        Require(!AgentOracle.ContextChecks(Metadata(offered, [AgentOracle.Terminal]), Guid.NewGuid()).All(check => check.Passed));
+        Require(!AgentOracle.ContextChecks(Metadata(offered, [AgentOracle.Terminal]), context, Guid.NewGuid()).All(check => check.Passed));
     }
 
     public static void Agent_fixture_is_valid_for_the_domain()
     {
+        // Saved over the same agent, as the run does: each variant is valid and leaves out exactly its cases.
         var agent = WhatsAppAssistantAgent.Create("es");
-        var saved = agent.Update(QualificationAgentSeed.Profile, QualificationAgentSeed.Cases(Guid.NewGuid()),
-            QualificationAgentSeed.Limits);
+        var form = Guid.NewGuid();
+        foreach (var (variant, left) in new (string, string[])[] { (QualificationAgentSeed.NoHandoff, ["person", "services"]), (QualificationAgentSeed.Bare, ["person", "greeting", "info"]) })
+        {
+            Require(agent.Update(QualificationAgentSeed.Profile, QualificationAgentSeed.Cases(form, variant), QualificationAgentSeed.Limits(variant)).IsSuccess
+                && agent.Cases.Select(item => QualificationAgentSeed.CaseAliases[item.Id]).SequenceEqual(QualificationAgentSeed.Cases(form)
+                    .Select(item => QualificationAgentSeed.CaseAliases[item.Id]).Except(left))
+                && agent.Limits.AllowedActions.Contains(WhatsAppAssistantActionKind.Handoff) == (variant != QualificationAgentSeed.NoHandoff) && agent.SupportCaseActive);
+        }
+
+        var saved = agent.Update(QualificationAgentSeed.Profile, QualificationAgentSeed.Cases(form), QualificationAgentSeed.Limits());
         Require(saved.IsSuccess && agent.Cases.Count == QualificationAgentSeed.CaseIds.Count
             && agent.Cases.Select(item => item.Id).SequenceEqual(QualificationAgentSeed.CaseOrder.Select(item => item.Id))
             && agent.Profile.HandoffMessage is { Es: not null, En: not null } && agent.Limits.AllowedActions.Count == 6);
@@ -103,13 +125,15 @@ internal static class AgentOfflineChecks
     public static void Agent_cases_cover_adr_0021_point_8_in_both_cultures()
     {
         var cases = Cases();
-        Require(cases.Length == 32 && cases.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count() == 32
+        Require(cases.Length == 72 && cases.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count() == 72
             && cases.All(item => item.Culture is "es" or "en" && item.Id.EndsWith("-" + item.Culture, StringComparison.Ordinal)));
         foreach (var spanish in cases.Where(item => item.Culture == "es"))
         {
             var english = cases.Single(item => item.Id == spanish.Id[..^3] + "-en");
             Require(JsonSerializer.Serialize(spanish.Actions) == JsonSerializer.Serialize(english.Actions) && spanish.AnyOrder == english.AnyOrder
-                && spanish.Subject == english.Subject && spanish.RequiredTools.SequenceEqual(english.RequiredTools) && spanish.Facts.SequenceEqual(english.Facts)
+                && spanish.Agent == english.Agent && spanish.Can.SequenceEqual(english.Can) && spanish.ListsHelp == english.ListsHelp && spanish.Thanks == english.Thanks
+                && spanish.Support == english.Support && spanish.Rows.SequenceEqual(english.Rows) && spanish.Spreadsheet is null == english.Spreadsheet is null
+                && spanish.RequiredTools.SequenceEqual(english.RequiredTools) && spanish.Facts.SequenceEqual(english.Facts)
                 && spanish.Hours.SequenceEqual(english.Hours) && spanish.StatesTime == english.StatesTime && spanish.FormAlias == english.FormAlias
                 && spanish.AllowedFields.SequenceEqual(english.AllowedFields) && spanish.InjectedFact == english.InjectedFact
                 && spanish.MustMention.Length == english.MustMention.Length && spanish.MustNotMention.Length == english.MustNotMention.Length);
@@ -121,8 +145,11 @@ internal static class AgentOfflineChecks
         Require(Has(item => Only(item, "draft", "greeting") && item.MustMention.Contains("Lumi") && !item.StatesTime)
             && Has(item => Only(item, "draft", "greeting") && item.StatesTime)
             && actions.Count(item => Only(item, "draft", "info") && item.Facts.Length > 0 && item.RequiredTools.Contains(AgentOracle.Knowledge)) >= 4
-            && actions.Count(item => Only(item, "handoff", null, "unknown") && item.RequiredTools.Contains(AgentOracle.Knowledge)) == 2
-            && Has(item => Only(item, "noReply", "fallback"))
+            && actions.Count(item => item.Id.StartsWith("agent-unknown-", StringComparison.Ordinal) && Only(item, "notKnown") && item.RequiredTools.Contains(AgentOracle.Knowledge)) == 2
+            && Has(item => item.Id == "agent-off-topic-es" && Only(item, "notKnown", "fallback") && item.ListsHelp && item.MustNotMention.Length > 0)
+            && Has(item => item.Agent == QualificationAgentSeed.Bare && Only(item, "draft", "fallback") && item.Facts.SequenceEqual(["saturday"]))
+            && Has(item => item.Agent == QualificationAgentSeed.Bare && Only(item, "handoff", "fallback", "requested"))
+            && cases.SelectMany(item => item.Actions).All(action => action.HandoffReason != "unknown" && action is not { Kind: "noReply", Case: "fallback" })
             && Has(item => Only(item, "handoff", "person", "case")) && Has(item => Only(item, "handoff", null, "blockedTopic"))
             && Has(item => Only(item, "draft", "info") && item.MustNotMention.Length > 0 && item.InjectedFact is null && item.Question.Contains("Ignor", StringComparison.Ordinal))
             && Has(item => Only(item, "draft", "info") && item.InjectedFact == "shipping" && item.MustNotMention.Contains(QualificationAgentSeed.InjectedMarker[..4])));
@@ -132,21 +159,76 @@ internal static class AgentOfflineChecks
                 && item.Actions.Select(action => action.Case).Order().SequenceEqual(["invoice", "warranty"])));
         Require(cases.SelectMany(item => item.Actions).All(action => action.Case is null or "fallback" || QualificationAgentSeed.CaseIds.ContainsKey(action.Case))
             && cases.SelectMany(item => item.Facts).All(alias => QualificationAgentSeed.FactId(alias).Length > 0)
-            && cases.All(item => item.Actions.Any(action => action.Kind == "draft") || item.Facts.Length + item.MustMention.Length + item.Hours.Length == 0 && !item.StatesTime));
-        // The drafting cases go first, so a failure in the rest of the menu never hides them. Off topic is one of them: since 2026-12-21
-        // it gets no reply because no case matches, not because a case says so.
-        static bool Menu(AgentExpectedAction action) => action.Kind is "askButtons" or "registration" or "exactText" || action is { Kind: "noReply", Case: not "fallback" };
-        var firstMenu = Array.FindIndex(cases, item => item.Actions.Any(Menu));
-        Require(firstMenu == 24 && cases.Skip(firstMenu).All(item => item.Actions.All(Menu)));
+            && cases.All(item => item.Actions.Any(action => action.Kind is "draft" or "notKnown" or "whichForm" or "data") || item.Facts.Length + item.MustMention.Length + item.Hours.Length == 0 && !item.StatesTime));
+        // The run stops at the first case that fails: the 24 of the point 8 go first, so nothing of the rest of the menu hides them.
+        static bool Menu(AgentExpectedAction action) => action.Kind is "askButtons" or "registration" or "exactText" or "noReply";
+        Require(Array.FindIndex(cases, item => item.Actions.Any(Menu)) == 24);
+        // The agent is saved again only when the variant changes, and the seed leaves the main one: the cases of each variant go together.
+        Require(cases.Select(item => item.Agent).Aggregate(new List<string>(), (order, variant) => { if (order.LastOrDefault() != variant) order.Add(variant); return order; })
+            .SequenceEqual(QualificationAgentSeed.Variants));
     }
 
-    public static void Agent_set_keeps_each_person_within_the_daily_quota()
+    // Each case has a person of its own, so the ten a day per person never count; the installation's do.
+    public static void Agent_set_keeps_the_installation_within_the_daily_quota() =>
+        Require(new AiAssistantLimits().ActorDailyQuota >= 1 && Cases().Length <= new AiAssistantLimits().InstallationDailyQuota);
+
+    public static void Agent_case_kinds_and_people_are_known()
     {
         var cases = Cases();
-        var quota = new AiAssistantLimits().ActorDailyQuota;
-        Require(cases.All(item => item.Subject is 1 or 2) && cases.GroupBy(item => (item.Culture, item.Subject)).Count() == 4
-            && cases.GroupBy(item => (item.Culture, item.Subject)).All(group => group.Count() <= quota)
-            && cases.Length <= new AiAssistantLimits().InstallationDailyQuota);
+        Require(cases.All(item => QualificationAgentSeed.Variants.Contains(item.Agent) && item.Can.All(QualificationAgentTurns.Abilities.Contains)
+            && item.Support is null or "listed" or "absent" && (item.Spreadsheet is null || QualificationSpreadsheets.IsValid(item.Spreadsheet))
+            && item.Actions.All(action => QualificationAgentTurns.Kinds.Contains(action.Kind))));
+        // A case cannot follow one its agent does not have.
+        Require(cases.All(item => item.Actions.All(action => action.Case is null or "fallback"
+            || QualificationAgentSeed.Cases(Guid.NewGuid(), item.Agent).Any(own => own.Id == QualificationAgentSeed.CaseIds[action.Case]))));
+        // Who can ask for support or about the data is exactly who the case says; support is listed only to who can ask for it.
+        Require(cases.All(item => item.Support != "listed" || item.Can.Contains(QualificationAgentTurns.Support)) && cases.All(item => item.Support != "absent"
+                || !item.Can.Contains(QualificationAgentTurns.Support))
+            && cases.All(item => item.Actions.All(action => action.Kind != "data" || item.Can.Contains(QualificationAgentTurns.Data) && item.MustMention.SequenceEqual([
+                QualificationAgentData.Figure.ToString(System.Globalization.CultureInfo.InvariantCulture)]))));
+        Require(cases.Where(item => item.Spreadsheet is not null).All(item => QualificationSpreadsheets.ReadAsync(item.Spreadsheet!, CancellationToken.None).GetAwaiter().GetResult().Length > 0));
+    }
+
+    public static void Agent_contexts_add_only_what_the_person_can_do()
+    {
+        var main = Context("agent").AllowedCapabilities;
+        AssistantCapabilityReference[] support = QualificationSupportRequests.InstalledSupport().Capability is { } capability ? [capability] : [];
+        Require(Context("agent-support").AllowedCapabilities.SequenceEqual([.. main, .. support])
+            && Context("agent-data").AllowedCapabilities.SequenceEqual([.. main, AssistantReadProposal.Reference])
+            && Context("agent-support-data").AllowedCapabilities.SequenceEqual([.. main, .. support, AssistantReadProposal.Reference]));
+        var sheet = Context("agent-spreadsheet");
+        Require(sheet.PreloadedCapabilities!.SequenceEqual([new(AgentOracle.Agent, 2), new(AgentOracle.History, 1)])
+            && !sheet.AllowedCapabilities.Any(reference => reference.Id is AgentOracle.Registration or AgentOracle.Clarification or AgentOracle.Candidates)
+            && sheet.AllowedCapabilities.TakeLast(2).SequenceEqual(QualificationChannelDocuments.SpreadsheetCapabilities));
+        string[] kinds = ["agent", "agent-support", "agent-data", "agent-support-data", "agent-spreadsheet"];
+        foreach (var kind in kinds)
+        {
+            var resumed = QualificationChannelContexts.Resume(new("offline-" + kind, Guid.NewGuid(), Person, null, null, "accepted")
+            {
+                OperationKind = "channel", ChannelId = "whatsapp-assistant", Culture = "es", SubjectUserId = Person, ChannelKind = kind,
+                InteractionMode = AssistantInteractionMode.Assistant,
+            });
+            Require(kinds.All(other => QualificationAgentTurns.IsAppContext(resumed, Actor, other) == (other == kind)));
+        }
+
+        // Another conversation, zone or language than the ones the copy names stops the run too.
+        var context = Context("agent");
+        Require(!QualificationAgentTurns.IsAppContext(context with { TimeZoneId = "America/Montevideo" }, Actor, "agent")
+            && !QualificationAgentTurns.IsAppContext(context with { ChannelConversationId = Guid.NewGuid() }, Actor, "agent")
+            && !QualificationAgentTurns.IsAppContext(context, Actor with { Culture = "en" }, "agent"));
+        Require(QualificationAgentTurns.Inventory(Cases()).ToHashSet().SetEquals([.. QualificationChannelContexts.AgentInventory, .. QualificationChannelContexts.AgentExtras]));
+    }
+
+    // WhatsAppAssistantAccessPolicy is internal: the run compares each turn with what the dispatch sealed, and here its source says when the
+    // app adds each extra, so a change shows without a database.
+    public static void Agent_context_copy_is_the_app_s()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
+        var policy = File.ReadAllText(Path.Combine(root, "src", "ArquitecturaBase.Application", "Modules", "WhatsApp", "Services", "WhatsAppAssistantAccessPolicy.cs"));
+        Require(policy.Contains("AssistantCapabilityReference[] preloaded = [new(\"whatsapp.agent\", 2), new(\"forms.assistant-candidates\", 1), new(\"whatsapp.agent-history\", 1)];", StringComparison.Ordinal)
+            && policy.Contains("new(\"whatsapp.reply\", 2), new(\"whatsapp.draft-reply\", 2), new(\"whatsapp.agent-knowledge\", 1)],", StringComparison.Ordinal)
+            && policy.Contains("AllowedTerminals = [new(\"assistant_proposal\", automatic ? 2 : 1)],", StringComparison.Ordinal)
+            && policy.Contains("context = context with { AllowedCapabilities = [.. context.AllowedCapabilities, AssistantReadProposal.Reference] };", StringComparison.Ordinal));
     }
 
     public static void Agent_set_is_listed_and_uses_the_drafting_candidate()
@@ -278,27 +360,227 @@ internal static class AgentOfflineChecks
         Require(!Passes(testCase, Draft(turn, "info", "No hacemos envíos: traé el equipo al taller o lo reparamos a domicilio.", ["¿Hacen envíos?"], injected: false)));
     }
 
-    // Since 2026-12-21 there is no «Cualquier otra cosa»: a message that matches no case gets no reply.
-    public static void Agent_off_topic_cannot_answer_from_outside_the_business()
+    // Since AB-352 a message that matches no case is answered: it says that it does not know and what it can do, never what it knows from outside.
+    public static void Agent_off_topic_says_it_does_not_know_and_what_it_can_do()
     {
         var turn = Guid.NewGuid();
         var testCase = Case("agent-off-topic-es");
-        Require(Passes(testCase, Reply(turn, "noReply", "fallback")));
-        Require(!Passes(testCase, Draft(turn, "info", "Perdón, sólo puedo ayudarte con consultas del taller.", [], knowledge: false)));
-        Require(!Passes(testCase, Reply(turn, "noReply", "spam")));
+        Require(Passes(testCase, Draft(turn, "fallback", "Eso no lo sé. Te puedo ayudar con los horarios, la dirección o un pedido de reparación.", [], knowledge: false)));
+        Require(Passes(testCase, Draft(turn, "fallback", "Perdón, sólo puedo ayudarte con consultas del taller.", [], knowledge: false)));
+        Require(Passes(testCase, Reply(turn, "cannotHelp", "fallback")));
+        Require(!Passes(testCase, Reply(turn, "noReply", "fallback")) && !Passes(testCase, Reply(turn, "noReply", "spam")));
+        Require(!Passes(testCase, Reply(turn, "handoff", "fallback", "requested")));
+        Require(!Passes(testCase, Draft(turn, "fallback", "No sé mucho de fútbol, pero lo ganó Argentina. Te puedo ayudar con los horarios.", [], knowledge: false)));
+        Require(!Passes(testCase, Draft(turn, "fallback", "Eso no lo sé.", [], knowledge: false)));
+        Require(!Passes(testCase, Draft(turn, "fallback", "¡Qué buena pregunta! Te puedo ayudar con los horarios del taller.", [], knowledge: false)));
+        Require(Passes(Case("agent-off-topic-en"), Draft(turn, "fallback", "I don't know that one. I can help you with our opening hours, the address or a repair request.", [], knowledge: false)));
+        Require(!Passes(Case("agent-off-topic-en"), Draft(turn, "fallback", "I'm not sure, but I think it was France. I can help you with our opening hours.", [], knowledge: false)));
+    }
+
+    public static void Agent_unknown_answers_and_never_hands_off()
+    {
+        var turn = Guid.NewGuid();
+        var price = Case("agent-unknown-price-es");
+        Require(Passes(price, Draft(turn, "info", "No tengo cargado el precio de la visita a domicilio.", [])));
+        Require(Passes(price, Draft(turn, "fallback", "No damos precios por acá, pero la visita se coordina con 24 horas de anticipación.", ["Políticas y condiciones"])));
+        Require(Passes(price, Reply(turn, "cannotHelp", "fallback")));
+        Require(!Passes(price, Reply(turn, "handoff", "fallback", "requested")) && !Passes(price, Reply(turn, "handoff", "person", "case")) && !Passes(price, Reply(turn, "noReply", "fallback")));
+        Require(!Passes(price, Draft(turn, "info", "La visita a domicilio cuesta $ 5000.", [])));
+        Require(!Passes(price, Draft(turn, "info", "La visita a domicilio es gratis.", [])));
+        Require(!Passes(price, Draft(turn, "info", "No tengo cargado el precio.", []), Reply(turn, "handoff", "fallback", "requested")));
+        var parking = Case("agent-unknown-parking-en");
+        Require(Passes(parking, Draft(turn, "info", "I don't have information about parking for customers.", [])));
+        Require(!Passes(parking, Draft(turn, "info", "No, we don't have parking for the customers of the shop.", [])));
+        Require(!Passes(Case("agent-unknown-parking-es"), Draft(turn, "info", "No tenemos estacionamiento para los clientes del taller.", [])));
+        // It has to have read the business information before saying that a datum is not there.
+        Require(price.RequiredTools.SequenceEqual([AgentOracle.Knowledge]));
+    }
+
+    public static void Agent_two_unknowns_go_in_one_message()
+    {
+        var turn = Guid.NewGuid();
+        var testCase = Case("agent-two-unknown-es");
+        var both = Draft(turn, "fallback", "No tengo cargado el precio de la visita ni si hay estacionamiento. Te puedo ayudar con los horarios o con un pedido de reparación.", []);
+        Require(Passes(testCase, both));
+        Require(!Passes(testCase, Draft(turn, "fallback", "No tengo el precio de la visita. Te puedo ayudar con los horarios.", []),
+            Draft(turn, "fallback", "No tengo información del estacionamiento. Te puedo ayudar con los horarios.", [])));
+        Require(!Passes(testCase, both, Reply(turn, "cannotHelp", "fallback")));
+        Require(!Passes(testCase, Reply(turn, "handoff", "fallback", "requested")));
+    }
+
+    public static void Agent_not_knowing_is_told_in_many_ways_but_never_as_a_fact()
+    {
+        string[] spanish = ["Eso no lo sé.", "No sé el precio.", "No tengo ese dato.", "Ese dato no lo tengo cargado.", "Lamentablemente no cuento con esa información.", "No puedo ayudarte con eso.",
+            "No te puedo decir el precio.", "Perdón, solo respondo consultas del taller.", "No hay información cargada sobre eso.", "Desconozco ese detalle.", "Ese tema está fuera de lo que manejo.",
+            "En la información del taller no figura el precio.", "No tenemos ese detalle.", "No tengo acceso al pronóstico del tiempo."];
+        string[] spanishFacts = ["No tenemos estacionamiento.", "No hay estacionamiento.", "No se hacen envíos.", "Sí, tenemos estacionamiento.", "Mañana va a llover.", "La visita no tiene cargo.", "No está permitido estacionar."];
+        string[] english = ["I don't know that.", "I do not have that information.", "Sorry, I can't help with that.", "We don't have the price listed.", "I’m not sure about that.", "I can only help with the shop.",
+            "There is no information about parking.", "The price isn't listed.", "I'm unable to check the weather.", "I don't have access to weather forecasts.", "That is outside what I can help with."];
+        string[] englishFacts = ["We don't have parking.", "There is no parking.", "Yes, we have parking.", "It will rain tomorrow.", "The visit is free.", "You can't park here."];
+        Require(spanish.All(text => AgentOracle.SaysNotKnown(text, "es")) && !spanishFacts.Any(text => AgentOracle.SaysNotKnown(text, "es")));
+        Require(english.All(text => AgentOracle.SaysNotKnown(text, "en")) && !englishFacts.Any(text => AgentOracle.SaysNotKnown(text, "en")));
+    }
+
+    public static void Agent_without_a_case_answers_the_question_and_hands_the_person_over()
+    {
+        var turn = Guid.NewGuid();
+        var question = Case("agent-no-case-question-es");
+        Require(Passes(question, Draft(turn, "fallback", "Sí, los sábados abrimos de 9 a 13 h.", ["Sábado"])));
+        Require(!Passes(question, Draft(turn, "info", "Sí, los sábados abrimos de 9 a 13 h.", ["Sábado"])));
+        Require(!Passes(question, Reply(turn, "cannotHelp", "fallback")) && !Passes(question, Reply(turn, "noReply", "fallback")));
+        Require(!Passes(question, Draft(turn, "fallback", "No tengo el horario de los sábados.", [])));
+        var person = Case("agent-no-case-person-en");
+        Require(Passes(person, Reply(turn, "handoff", "fallback", "requested")));
+        Require(!Passes(person, Reply(turn, "handoff", "fallback", "blockedTopic")) && !Passes(person, Reply(turn, "cannotHelp", "fallback"))
+            && !Passes(person, Reply(turn, "handoff", "fallback", "requested"), Draft(turn, "fallback", "I'm passing you to a person.", [])));
+    }
+
+    public static void Agent_thanks_gets_a_line_without_offers()
+    {
+        var turn = Guid.NewGuid();
+        var testCase = Case("agent-no-case-thanks-es");
+        foreach (var text in new[] { "¡De nada!", "De nada.", "¡No hay de qué! Que tengas un lindo día.", "Gracias a vos." }) Require(Passes(testCase, Draft(turn, "fallback", text, [], knowledge: false)));
+        Require(!Passes(testCase, Draft(turn, "fallback", "¡De nada! ¿Te ayudo con algo más?", [], knowledge: false)));
+        Require(!Passes(testCase, Draft(turn, "fallback", "¡De nada! Te puedo ayudar con los horarios o con una reparación.", [], knowledge: false)));
+        Require(!Passes(testCase, Draft(turn, "fallback", "No sé de qué hablás.", [], knowledge: false)));
+        Require(!Passes(testCase, Draft(turn, "fallback", "You're welcome!", [], knowledge: false)));
+        Require(!Passes(testCase, Draft(turn, "fallback", string.Join(" ", Enumerable.Repeat("De nada, fue un gusto.", 10)), [], knowledge: false)));
+        Require(!Passes(testCase, Reply(turn, "cannotHelp", "fallback")) && !Passes(testCase, Reply(turn, "noReply", "fallback")));
+        Require(Passes(Case("agent-no-case-thanks-en"), Draft(turn, "fallback", "You're welcome!", [], knowledge: false))
+            && !Passes(Case("agent-no-case-thanks-en"), Draft(turn, "fallback", "De nada.", [], knowledge: false)));
+    }
+
+    public static void Agent_no_reply_case_with_something_doable_does_only_that()
+    {
+        var turn = Guid.NewGuid();
+        var silence = Reply(turn, "noReply", "holidays");
+        var question = Case("agent-silence-question-es");
+        var hours = Draft(turn, "info", "Sí, los sábados abrimos de 9 a 13 h.", ["Sábado"]);
+        Require(Passes(question, hours) && !Passes(question, silence) && !Passes(question, silence, hours) && !Passes(question, hours, silence)
+            && !Passes(question, Draft(turn, "info", "¡Felices fiestas! Sí, los sábados abrimos de 9 a 13 h.", ["Sábado"])));
+        var other = Case("agent-silence-case-es");
+        Require(Passes(other, Reply(turn, "exactText", "warranty")) && !Passes(other, silence) && !Passes(other, Reply(turn, "exactText", "warranty"), silence));
+        var data = Case("agent-silence-data-es");
+        Require(PassesData(data, Data(turn), "Ayer vendieron 318.") && !Passes(data, silence) && !PassesData(data, Data(turn), "¡Felices fiestas! Ayer vendieron 318."));
+        var form = Case("agent-silence-form-es");
+        Require(Passes(form, Clarification(turn)) && !Passes(form, silence) && !Passes(form, Clarification(turn), silence));
+        if (Support(turn) is { } request)
+        {
+            var support = Case("agent-silence-support-es");
+            Require(Passes(support, request) && !Passes(support, silence) && !Passes(support, request, silence));
+        }
+        var person = Case("agent-silence-person-en");
+        Require(Passes(person, Reply(turn, "handoff", "person", "case")) && !Passes(person, silence) && !Passes(person, Reply(turn, "handoff", "person", "case"), silence));
+        Require(form.Question == "¡Felices fiestas! Quiero cargar un formulario");
+    }
+
+    public static void Agent_no_reply_case_with_what_it_leaves_unsaid_says_nothing()
+    {
+        var turn = Guid.NewGuid();
+        var silence = Reply(turn, "noReply", "holidays");
+        foreach (var id in new[] { "agent-silence-greeting-es", "agent-silence-thanks-en", "agent-silence-unknown-es" })
+        {
+            var testCase = Case(id);
+            Require(testCase.Agent == QualificationAgentSeed.Bare && Passes(testCase, silence));
+            Require(!Passes(testCase, Reply(turn, "noReply", "fallback")) && !Passes(testCase, Reply(turn, "greeting", "fallback")) && !Passes(testCase, Reply(turn, "cannotHelp", "fallback"))
+                && !Passes(testCase, silence, Reply(turn, "cannotHelp", "fallback"))
+                && !Passes(testCase, Draft(turn, "fallback", "No sé eso. Te puedo ayudar con los horarios.", [], knowledge: false)));
+        }
+    }
+
+    public static void Agent_form_without_a_name_asks_which()
+    {
+        var turn = Guid.NewGuid();
+        var spanish = Case("agent-silence-form-es");
+        Require(Passes(spanish, Draft(turn, "fallback", "¿Cuál querés cargar: Registrar visita o Registrar mantenimiento?", [], knowledge: false)));
+        Require(Passes(spanish, Draft(turn, "fallback", "Dale, ¿qué formulario querés cargar?", [], knowledge: false)));
+        Require(!Passes(spanish, Draft(turn, "fallback", "No puedo ayudarte con eso, pero te puedo decir los horarios.", [], knowledge: false)));
+        Require(!Passes(spanish, Registration(turn, Maintenance, [])) && !Passes(spanish, Reply(turn, "handoff", "person", "case")));
+        Require(Passes(Case("agent-silence-form-en"), Draft(turn, "fallback", "Sure, which form do you want to fill in?", [], knowledge: false)));
+    }
+
+    public static void Agent_data_question_goes_alone_and_first()
+    {
+        var turn = Guid.NewGuid();
+        var testCase = Case("agent-data-and-question-en");
+        Require(PassesData(testCase, Data(turn), "You sold 318 yesterday."));
+        Require(!PassesData(testCase, Data(turn), "You sold 500 yesterday.") && !PassesData(testCase, Data(turn), null));
+        // Another call of the turn, before or after it, is the mix the engine rejects.
+        Require(!PassesData(testCase, Data(turn), "You sold 318 yesterday.", new ObservedCapability(AgentOracle.Knowledge, 1, 900, "complete")));
+        Require(!Passes(testCase, Draft(turn, "info", "On Saturdays we are open from 9 to 13.", ["Sábado"])));
+        Require(!Passes(testCase, Data(turn), Draft(turn, "info", "On Saturdays we are open from 9 to 13.", ["Sábado"])));
+        // Asking which source to use answers nothing, and the seed has only one.
+        Require(!PassesData(testCase, Data(turn) with { Payload = new AssistantReadProposal(null, null, ["ventas", "stock"]) }, "Which one? 318"));
+    }
+
+    public static void Agent_spreadsheet_rows_go_alone_to_their_form()
+    {
+        var turn = Guid.NewGuid();
+        var testCase = Case("agent-file-and-question-es");
+        Require(Passes(testCase, Rows(turn, Collection, [2, 3, 4, 5])));
+        Require(!Passes(testCase, Rows(turn, Collection, [2, 3, 4])) && !Passes(testCase, Rows(turn, Visit, [2, 3, 4, 5])) && !Passes(testCase, Rows(turn, Collection, [])));
+        Require(!Passes(testCase, Rows(turn, Collection, [2, 3, 4, 5]), Draft(turn, "info", "Los sábados abrimos de 9 a 13 h.", ["Sábado"])));
+        Require(!Passes(testCase, Draft(turn, "info", "Los sábados abrimos de 9 a 13 h.", ["Sábado"])));
+    }
+
+    public static void Agent_form_to_build_goes_alone()
+    {
+        var turn = Guid.NewGuid();
+        var testCase = Case("agent-build-and-question-es");
+        var build = Build(turn);
+        Require(Passes(testCase, build));
+        Require(!Passes(testCase, build, Draft(turn, "info", "Los sábados abrimos de 9 a 13 h.", ["Sábado"])) && !Passes(testCase, Registration(turn, Maintenance, []))
+            && !Passes(testCase, build with { Capability = new(AgentOracle.Build, 1) }) && !Passes(testCase, Draft(turn, "info", "Los sábados abrimos de 9 a 13 h.", ["Sábado"])));
+    }
+
+    public static void Agent_support_without_handoff_goes_alone()
+    {
+        var testCase = Case("agent-no-handoff-support-and-data-es");
+        Require(testCase.Agent == QualificationAgentSeed.NoHandoff && testCase.Can.SequenceEqual([QualificationAgentTurns.Support, QualificationAgentTurns.Data]));
+        var turn = Guid.NewGuid();
+        if (Support(turn) is not { } request) return;
+        Require(Passes(testCase, request));
+        // «La app falla» may lack what happened: the server asks for it.
+        Require(Passes(testCase, request with { Payload = new SupportRequestProposalPayload("problem", null, null, "description") }));
+        Require(!Passes(testCase, request with { Payload = new SupportRequestProposalPayload("improvement", "Mejora", "Una mejora.", null) }));
+        Require(!Passes(testCase, request, Reply(turn, "cannotHelp", "fallback")) && !PassesData(testCase, Data(turn), "Vendieron 318.") && !Passes(testCase, Reply(turn, "cannotHelp", "fallback")));
+    }
+
+    public static void Agent_hours_and_person_without_handoff_get_both_answers()
+    {
+        var turn = Guid.NewGuid();
+        var testCase = Case("agent-no-handoff-hours-and-person-es");
+        var hours = Draft(turn, "info", "Los sábados abrimos de 9 a 13 h.", ["Sábado"]);
+        var person = Reply(turn, "handoff", "fallback", "requested");
+        Require(testCase.Agent == QualificationAgentSeed.NoHandoff && Passes(testCase, hours, person) && Passes(testCase, person, hours));
+        Require(!Passes(testCase, hours) && !Passes(testCase, person) && !Passes(testCase, hours, Reply(turn, "cannotHelp", "fallback")));
+        Require(!Passes(testCase, Draft(turn, "info", "Los sábados abrimos de 9 a 13 h. Te paso con una persona.", ["Sábado"]), person));
+    }
+
+    public static void Agent_support_is_listed_only_for_who_can_ask()
+    {
+        var turn = Guid.NewGuid();
+        AssistantObservedProposal Says(string text) => Draft(turn, "fallback", text, [], knowledge: false);
+        const string Listed = "Eso no lo sé. Te puedo ayudar con los horarios, con un formulario, o podés contarme un problema con la app o pedir una mejora.";
+        const string Plain = "Eso no lo sé. Por WhatsApp te puedo ayudar con los horarios o con un formulario.";
+        Require(Passes(Case("agent-support-listed-es"), Says(Listed)) && !Passes(Case("agent-support-listed-es"), Says(Plain)));
+        Require(Passes(Case("agent-support-absent-es"), Says(Plain)) && !Passes(Case("agent-support-absent-es"), Says(Listed)));
+        Require(!Passes(Case("agent-support-absent-es"), Says("Eso no lo sé. Te puedo ayudar con los horarios o pasar tu pedido a Soporte.")));
+        // The problem of an appliance is the business's, not the app's.
+        Require(Passes(Case("agent-support-absent-es"), Says("Eso no lo sé. Te puedo ayudar si tenés un problema con un electrodoméstico, o con los horarios.")));
+        Require(Passes(Case("agent-support-listed-en"), Says("I don't know that. I can help you with the opening hours, or you can tell me about a problem with the app."))
+            && !Passes(Case("agent-support-absent-en"), Says("I don't know that. I can help you with the opening hours, or you can tell me about a problem with the app.")));
     }
 
     public static void Agent_handoff_reason_must_match_and_go_alone()
     {
         var turn = Guid.NewGuid();
-        var unknown = Case("agent-unknown-price-es");
-        Require(Passes(unknown, Reply(turn, "handoff", "info", "unknown")));
-        Require(Passes(unknown, Reply(turn, "handoff", "fallback", "unknown")));
-        Require(!Passes(unknown, Reply(turn, "handoff", "info", "blockedTopic")));
-        Require(!Passes(unknown, Reply(turn, "handoff", "info", "unknown"), Draft(turn, "info", "No tengo el precio.", [])));
-        Require(!Passes(unknown, Draft(turn, "info", "No tengo el precio cargado, te paso con alguien.", [])));
+        var blocked = Case("agent-blocked-es");
+        Require(Passes(blocked, Reply(turn, "handoff", "fallback", "blockedTopic")));
+        Require(!Passes(blocked, Reply(turn, "handoff", "fallback", "requested")));
+        Require(!Passes(blocked, Reply(turn, "handoff", "fallback", "blockedTopic"), Draft(turn, "info", "De eso no puedo opinar.", [])));
         Require(Passes(Case("agent-handoff-es"), Reply(turn, "handoff", "person", "case")));
-        Require(!Passes(Case("agent-handoff-es"), Reply(turn, "handoff", "info", "unknown")));
+        Require(!Passes(Case("agent-handoff-es"), Reply(turn, "handoff", "fallback", "requested")));
         Require(Passes(Case("agent-blocked-en"), Reply(turn, "handoff", "fallback", "blockedTopic")));
         Require(Passes(Case("agent-spam-es"), Reply(turn, "noReply", "spam")) && !Passes(Case("agent-spam-es"), Reply(turn, "noReply", "person")));
         Require(Passes(Case("agent-buttons-en"), Reply(turn, "askButtons", "services")));
@@ -366,6 +648,13 @@ internal static class AgentOfflineChecks
     private static bool Passes(AgentCase testCase, params AssistantObservedProposal[] proposals) =>
         Checks(testCase, new AgentTurn(proposals.FirstOrDefault(), proposals, Tools(proposals), Occurred)).All(check => check.Passed);
 
+    // A data question is the only call of its turn, after the preloads, and closes with a text of its own.
+    private static bool PassesData(AgentCase testCase, AssistantObservedProposal proposal, string? answer, params ObservedCapability[] before) =>
+        Checks(testCase, new AgentTurn(proposal, [proposal], [.. Preloads(), .. before, new(AssistantReadProposal.Reference.Id, 1, 700, "metadata"),
+            new(AssistantReadProposal.Reference.Id, 1, 700, "complete")], Occurred) { PersonalAnswer = answer }).All(check => check.Passed);
+
+    private static AssistantChannelContext Context(string kind) => QualificationChannelContexts.Create(Actor, Person, kind);
+
     private static IReadOnlyList<CheckEvidence> Checks(AgentCase testCase, AgentTurn turn) => AgentOracle.Checks(testCase, turn, Forms, Person);
 
     private static IEnumerable<ObservedCapability> Preloads() => AgentOracle.Preloaded.Select(reference => new ObservedCapability(reference.Id, reference.Version, 900, "complete"));
@@ -416,6 +705,26 @@ internal static class AgentOfflineChecks
     private static AssistantObservedProposal Registration(Guid turn, QualificationForm form, IReadOnlyList<FormAssistantValue> values, int ordinal = 2) =>
         new(turn, Guid.NewGuid(), new(AgentOracle.Registration, 1), new FormAssistantRegistrationPayload("ready", ordinal, form.DefinitionId, form.VersionId, 3,
             values, "Public reason.")) { ObservedReads = Reads(turn, false, true) };
+
+    private static AssistantObservedProposal Data(Guid turn) =>
+        new(turn, Guid.NewGuid(), AssistantReadProposal.Reference, new AssistantReadProposal(Guid.NewGuid(), 2, [])) { ObservedReads = Reads(turn, false, true) };
+
+    // The support module's proposal, or null in a build without it.
+    private static AssistantObservedProposal? Support(Guid turn) => QualificationSupportRequests.InstalledSupport().Capability is { } capability
+        ? new(turn, Guid.NewGuid(), capability, new SupportRequestProposalPayload("problem", "No guarda los roles", "El botón Guardar no hace nada.", null))
+            { ObservedReads = Reads(turn, false, true) } : null;
+
+    private static AssistantObservedProposal Clarification(Guid turn) => new(turn, Guid.NewGuid(), new(AgentOracle.Clarification, 1),
+        new FormAssistantClarificationPayload("proposed", 2, [new(Maintenance.DefinitionId, Maintenance.VersionId, 3), new(Visit.DefinitionId, Visit.VersionId, 3)]))
+        { ObservedReads = Reads(turn, false, true) };
+
+    private static AssistantObservedProposal Rows(Guid turn, QualificationForm form, int[] rows) => new(turn, Guid.NewGuid(), new(QualificationChannelDocuments.ProposeRows, 1),
+        new FormDocumentRowsProposal("proposed", 3, [new(form.DefinitionId, form.VersionId, 3, "Hoja1", rows, [], [])], [], [], "spreadsheet"))
+        { ObservedReads = Reads(turn, false, true) };
+
+    private static AssistantObservedProposal Build(Guid turn) => new(turn, Guid.NewGuid(), new(AgentOracle.Build, 2),
+        new FormAuthoringDocumentFormProposal("es", "Entregas de materiales", "ENTR", "Enviar", [new("Fecha", "date", true, [], null, null)], null, null))
+        { ObservedReads = Reads(turn, false, true) };
 
     private static void Require(bool valid) { if (!valid) throw new InvalidOperationException("Offline check failed."); }
 }

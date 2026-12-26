@@ -24,7 +24,7 @@ internal static partial class Program
         "AiAssistantCoordinator.cs","EmailDeliveryProcessor.cs","WhatsAppInboundProcessor.cs","FormActionProcessor.cs",
         "QualificationAuthoringSeed.cs","QualificationSpreadsheets.cs","AiAssistantFileTurnService.cs","BusinessFormAttachmentReader.cs",
         "Program.Documents.cs","DocumentRunner.cs","QualificationDocuments.cs","FormDocumentReader.cs","AgentRunner.cs","AgentOracle.cs",
-        "QualificationAgentSeed.cs","WhatsAppAssistantAgentService.cs","WhatsAppAssistantAgentCapabilitySource.cs","AiBusinessInformationService.cs",
+        "QualificationAgentSeed.cs","QualificationAgentTurns.cs","ExternalDatabasesQualificationModule.cs","ExternalQueryCapabilitySource.cs","WhatsAppAssistantAgentService.cs","WhatsAppAssistantAgentCapabilitySource.cs","AiBusinessInformationService.cs",
         "QualificationHomeDocuments.cs","AuthoringOracle.Document.cs","AiAssistantDocumentService.cs",
         "Program.ChannelDocuments.cs","QualificationChannelDocuments.cs","QualificationDocumentSeed.cs","ChannelDocumentOracle.cs",
         "Program.FormsDocuments.cs","QualificationFormsDocuments.cs","FormsDocumentRunner.cs","FormDocumentAuthoringPolicy.cs",
@@ -176,6 +176,8 @@ internal static partial class Program
                         forms=await scope.ServiceProvider.GetRequiredService<QualificationFormSeed>().CreateAsync(fixture,ct);
                     if(channelDocuments)(fixture,forms)=await scope.ServiceProvider.GetRequiredService<QualificationDocumentSeed>().CreateAsync(fixture,forms!,ct);
                     if(formsDocuments)fixture=await scope.ServiceProvider.GetRequiredService<QualificationDocumentSeed>().CreateReviewersAsync(fixture,ct);
+                    // A spreadsheet to load needs a form that reads documents. Neither offers itself, so the form candidates stay the same.
+                    if(agentSet)forms=await scope.ServiceProvider.GetRequiredService<QualificationFormSeed>().CreateReadingFormsAsync(fixture,forms!,ct);
                     if(agentSet || channelSupport)agent=await scope.ServiceProvider.GetRequiredService<QualificationAgentSeed>().CreateAsync(fixture,forms!,ct);
                     if(channelSupport)support=await scope.ServiceProvider.GetRequiredService<QualificationSupportSeed>().CreateAsync(agent!,ct);
                     if(formLoadSet is not null)formLoads=await scope.ServiceProvider.GetRequiredService<QualificationFormLoadSeed>().CreateAsync(fixture,formLoadSet,ct);
@@ -195,7 +197,7 @@ internal static partial class Program
                 if(channelSpreadsheets)if(!await RunChannelsAsync(host,settings,fixture,forms!,ChannelSpreadsheetFile,QualificationChannelContexts.References,ct))return 1;
                 if(documentSet is not null)if(!await RunDocumentsAsync(host,settings,fixture,documentSet,ct))return 1;
                 if(homeDocumentSet is not null)if(!await RunHomeAsync(host,settings,fixture,forms,QualificationHomeDocuments.CaseFile,HomeAuthoringCapabilities,ct,homeDocumentSet))return 1;
-                if(agentSet && agent is not null)if(!await RunAgentAsync(host,settings,agent,forms!,agentSmoke,agentPause,ct))return 1;
+                if(agentSet && agent is not null)if(!await RunAgentAsync(host,settings,fixture,forms!,agentSmoke,agentPause,ct))return 1;
                 if(channelDocumentSet is not null)if(!await RunChannelDocumentsAsync(host,settings,fixture,forms!,channelDocumentSet,ct))return 1;
                 if(formsDocumentSet is not null)if(!await RunFormsDocumentsAsync(host,settings,fixture,forms!,formsDocumentSet,ct))return 1;
                 if(supportSet is not null)if(!await RunSupportRequestsAsync(host,settings,support!,agent!,forms!,supportSet,ct))return 1;
@@ -390,28 +392,52 @@ internal static partial class Program
         }
         return true;
     }
-    // channel-agent: each case in its own scope, in the fixture's order (the drafting cases first); it stops at the first failed check.
-    private static async Task<bool> RunAgentAsync(IHost host,QualificationSettings settings,QualificationAgentFixture agent,QualificationChannelFixture forms,bool smoke,TimeSpan pause,CancellationToken ct)
+    // channel-agent: the agent is saved again when a case needs it another way (the cases of each one go together); then each case seeds its
+    // person and message in a scope of its own, as they arrive, and the dispatch prepares the turn in another one. A turn the app did not
+    // prepare as the copy says stops the run before its ledger and the provider, and so does the first failed check.
+    private static async Task<bool> RunAgentAsync(IHost host,QualificationSettings settings,QualificationFixture fixture,QualificationChannelFixture forms,bool smoke,TimeSpan pause,CancellationToken ct)
     {
-        var definitions=Definitions(host,QualificationChannelContexts.AgentInventory);
         var cases=await CasesAsync<AgentCase>(AgentCasesFile,ct);
+        await PrepareAgentAsync(host,cases,ct);
+        var definitions=Definitions(host,QualificationAgentTurns.Inventory(cases));
         (string File,string Model,string Id) candidate;
         await using(var connectionScope=host.Services.CreateAsyncScope())
             candidate=AgentCandidate(await connectionScope.ServiceProvider.GetRequiredService<IAiConnectionReader>().FindAsync(ct));
         Console.WriteLine("qualification-agent-model: "+candidate.Model);
-        var first=true;
-        foreach(var testCase in smoke ? cases.Take(1) : cases)
+        var first=true;var saved=QualificationAgentSeed.Main;
+        foreach(var (ordinal,testCase) in (smoke ? cases.Take(1) : cases).Index())
         {
             // A provider that limits per minute (OpenRouter's 429, ProviderLimited) is given room between cases; never within one.
             if(!first && pause>TimeSpan.Zero)await Task.Delay(pause,ct);
             first=false;
+            var seeded=await SeedAgentCaseAsync(host,fixture,forms,testCase,ordinal,saved,ct);saved=testCase.Agent;
             await using var scope=host.Services.CreateAsyncScope();
-            var observed=await scope.ServiceProvider.GetRequiredService<AgentRunner>().RunAsync(testCase,agent,forms,ct);
+            var runner=scope.ServiceProvider.GetRequiredService<AgentRunner>();
+            var observed=await runner.RunAsync(testCase,seeded,forms,ct);
+            if(observed is null)
+            {
+                Console.Error.WriteLine("qualification-agent-not-prepared: "+testCase.Id+" "+runner.NotPrepared);
+                return false;
+            }
             var evidence=await EvidenceAsync(testCase.Id,observed.Metadata.Stamps.ChannelId,testCase.Culture,observed.Result.State,observed.Result.FailureCode,
                 observed.Metadata,observed.ElapsedSeconds,observed.Measurements,observed.Checks,definitions,AgentCasesFile,false,ct,candidate);
             if(!await SaveAsync(settings,evidence,ct))return false;
         }
         return true;
+    }
+    // The roles of what the cases' people can do and, when some case asks about the data, the fictitious source.
+    private static async Task PrepareAgentAsync(IHost host,AgentCase[] cases,CancellationToken ct)
+    {
+        await using var scope=host.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<QualificationAgentTurnSeed>().CreateRolesAsync(cases,ct);
+        if(cases.Any(item=>item.Can.Contains(QualificationAgentTurns.Data,StringComparer.Ordinal)) && QualificationAgentData.Installed().Seed is {} seed)
+            await seed(scope.ServiceProvider,ct);
+    }
+    private static async Task<AgentSeededCase> SeedAgentCaseAsync(IHost host,QualificationFixture fixture,QualificationChannelFixture forms,AgentCase testCase,int ordinal,string saved,CancellationToken ct)
+    {
+        await using var scope=host.Services.CreateAsyncScope();
+        if(testCase.Agent!=saved)await scope.ServiceProvider.GetRequiredService<QualificationAgentSeed>().SaveAsync(fixture,forms,testCase.Agent,ct);
+        return await scope.ServiceProvider.GetRequiredService<QualificationAgentTurnSeed>().PrepareAsync(testCase,ordinal,ct);
     }
     private static async Task<bool> RunAudioAsync(IHost host,QualificationSettings settings,QualificationFixture fixture,CancellationToken ct)
     {

@@ -19,7 +19,7 @@ internal sealed class SupportRequestRunner(
     QualificationMeasurements measurements)
 {
     public static QualificationActor ActorFor(SupportRequestCase testCase, QualificationSupportFixture support, QualificationAgentFixture agent) =>
-        testCase.ContextKind == "agent" ? agent.Subject(testCase.Culture, 1) : support.Actor(testCase.Culture);
+        testCase.ContextKind == "agent" ? agent.Subject(testCase.Culture) : support.Actor(testCase.Culture);
 
     public async Task<AudioObservation> NormalizeVoiceNoteAsync(SupportRequestCase testCase, QualificationActor actor, CancellationToken ct)
     {

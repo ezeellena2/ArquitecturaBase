@@ -50,11 +50,18 @@ internal static class QualificationChannelContexts
         new("whatsapp.reply",2), new("whatsapp.draft-reply",2), new("whatsapp.agent-knowledge",1)];
     // The stamps of channel-agent: what the context offers plus what it preloads.
     public static readonly AssistantCapabilityReference[] AgentInventory = [..AgentReferences, ..AgentPreloaded];
+    // What WhatsAppAssistantAccessPolicy adds to that context for some people only: the support request for who may ask for it, the business
+    // query for who may ask about the data and, with a spreadsheet to load, its rows instead of what registers with text. In the app's order.
+    public static AssistantCapabilityReference[] AgentExtras => [..SupportReference, AssistantReadProposal.Reference, ..QualificationChannelDocuments.SpreadsheetCapabilities];
+    private static AssistantCapabilityReference[] SupportReference => QualificationSupportRequests.InstalledSupport().Capability is {} support ? [support] : [];
+    // The ledger names which of those contexts the turn sealed, so a resume rebuilds exactly that one.
+    private static readonly string[] AgentKinds = ["agent", "agent-support", "agent-data", "agent-support-data", "agent-spreadsheet"];
+    public static string AgentKind(bool support, bool data, bool spreadsheet) => spreadsheet ? "agent-spreadsheet" : "agent"+(support ? "-support" : "")+(data ? "-data" : "");
     // "author" is the automatic conversation of a recipient who may build forms and catalogs (Actor equal to Subject); "agent", the
     // automatic conversation of whoever writes to a business with a saved agent (Actor equal to Subject too).
     // channel-documents (task 17a): the person's own automatic conversation with a read document or a spreadsheet to load, as the harness's
     // copy of WhatsAppAssistantAccessPolicy turns it (QualificationChannelDocuments.Context): with its request, alone, or a form chosen from the list.
-    private static readonly string[] Kinds = ["auto", "manual", "catalog", "no-forms", "author", "agent", ..QualificationChannelDocuments.LoadingKinds];
+    private static readonly string[] Kinds = ["auto", "manual", "catalog", "no-forms", "author", ..AgentKinds, ..QualificationChannelDocuments.LoadingKinds];
     public static AssistantChannelContext Create(QualificationActor actor, Guid subject, string kind, Guid? sourceRecordId = null, Guid? focusDefinitionId = null)
     {
         if(!Kinds.Contains(kind,StringComparer.Ordinal)) throw new ArgumentException("Unknown qualification channel kind.",nameof(kind));
@@ -64,11 +71,14 @@ internal static class QualificationChannelContexts
             return QualificationChannelDocuments.Context(Create(actor,subject,"auto"),kind,focusDefinitionId);
         }
         if(focusDefinitionId is not null) throw new ArgumentException("Only a chosen form fixes its focus.",nameof(focusDefinitionId));
-        if(kind == "agent")
+        if(AgentKinds.Contains(kind,StringComparer.Ordinal))
         {
             if(subject != actor.UserId || sourceRecordId is not null) throw new ArgumentException("An agent conversation is the person's own.",nameof(subject));
-            return new("whatsapp-assistant", actor.UserId, subject, actor.Culture, "America/Argentina/Buenos_Aires", new([], []), AgentReferences,
+            AssistantCapabilityReference[] offered = [..AgentReferences, ..(kind.Contains("-support",StringComparison.Ordinal) ? SupportReference : []),
+                ..(kind.EndsWith("-data",StringComparison.Ordinal) ? new[] { AssistantReadProposal.Reference } : [])];
+            var own = new AssistantChannelContext("whatsapp-assistant", actor.UserId, subject, actor.Culture, "America/Argentina/Buenos_Aires", new([], []), offered,
                 [new("assistant_proposal",2)]) { InteractionMode = AssistantInteractionMode.Assistant, PreloadedCapabilities = AgentPreloaded };
+            return kind == "agent-spreadsheet" ? QualificationChannelDocuments.Context(own,"sheet-loader",null) : own;
         }
         var manual = kind == "manual";
         return new(manual ? "whatsapp-manual" : "whatsapp-assistant", actor.UserId, subject, actor.Culture, "America/Argentina/Buenos_Aires",

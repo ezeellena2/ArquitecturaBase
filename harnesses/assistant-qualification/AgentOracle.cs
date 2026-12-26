@@ -7,12 +7,26 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 
 namespace AssistantQualification;
 
-// What a channel-agent case expects: each action by kind ("draft", a whatsapp.reply kind or "registration"), the alias of the case it
-// follows ("fallback" when no case matches, null for any) and, for a handoff, its reason code.
+// What a channel-agent case expects: each action by kind, the alias of the case it follows ("fallback" when no case matches, null for
+// any) and, for a handoff, its reason code. A kind is "draft", a whatsapp.reply kind, "registration", "data" (the business query),
+// "support" (a support request), "rows" (the spreadsheet of the message), "build" (a form to publish) or one of the two that admit more
+// than one way of doing the same: "notKnown" (a draft that says so, or cannotHelp) and "whichForm" (the question by its tool or drafted).
 internal sealed record AgentExpectedAction(string Kind, string? Case = null, string? HandoffReason = null);
 
-internal sealed record AgentCase(string Id, string Culture, int Subject, string Question, AgentExpectedAction[] Actions)
+internal sealed record AgentCase(string Id, string Culture, string Question, AgentExpectedAction[] Actions)
 {
+    // How «Lumi» is saved for this case (QualificationAgentSeed.Variants), what its person can do besides loading forms
+    // (QualificationAgentTurns.Abilities) and the spreadsheet the message brings, with the question as its caption.
+    public string Agent { get; init; } = QualificationAgentSeed.Main;
+    public string[] Can { get; init; } = [];
+    public SpreadsheetFixture? Spreadsheet { get; init; }
+    // A draft without a case: whether it says what it can help with, whether it only answers a thanks and whether the app's support is
+    // among what it can help with ("listed") or never named ("absent").
+    public bool ListsHelp { get; init; }
+    public bool Thanks { get; init; }
+    public string? Support { get; init; }
+    // The rows of the spreadsheet the proposal must take into FormAlias.
+    public int[] Rows { get; init; } = [];
     public bool AnyOrder { get; init; }
     public string[] RequiredTools { get; init; } = [];
     // Drafts only: the facts «Usó» must name (aliases of QualificationAgentSeed.FactId), the words or numbers the text must say or never
@@ -30,9 +44,12 @@ internal sealed record AgentCase(string Id, string Culture, int Subject, string 
 }
 
 // What one agent turn closed on: the first proposal (the operation's Proposal), all of them in order, the observed tools by ordinal and
-// the instant of the message, which the engine gives the model in UTC with the business's zone.
+// the instant of the message, which the engine gives the model in UTC with the business's zone. A data question closes with its text.
 internal sealed record AgentTurn(AssistantObservedProposal? First, IReadOnlyList<AssistantObservedProposal> Proposals,
-    IReadOnlyList<ObservedCapability> Tools, DateTime OccurredAtUtc);
+    IReadOnlyList<ObservedCapability> Tools, DateTime OccurredAtUtc)
+{
+    public string? PersonalAnswer { get; init; }
+}
 
 /// <summary>
 /// Casos del asistente (ADR 0021, point 8): finite facts of an agent turn, checked in memory with fixed check ids. The case and kind of
@@ -49,6 +66,10 @@ internal static partial class AgentOracle
     public const string History = "whatsapp.agent-history";
     public const string Candidates = "forms.assistant-candidates";
     public const string Registration = "forms.propose-registration";
+    public const string Clarification = "forms.clarify-registration";
+    public const string Build = "forms.authoring.propose-form";
+    // A thanks is answered in a line, not with a paragraph.
+    public const int ThanksLength = 160;
     public static readonly AssistantCapabilityReference[] Preloaded = [new(Agent, 2), new(Candidates, 1), new(History, 1)];
     public static readonly AssistantTerminalReference Terminal = new("assistant_proposal", 2);
     private static readonly AssistantCapabilityReference[] Drafting = [new(Reply, 2), new(Draft, 2), new(Knowledge, 1)];
@@ -64,18 +85,24 @@ internal static partial class AgentOracle
         "have", "has", "do", "does", "not", "yes", "hi", "hello", "i", "im", "me", "on", "from", "at", "in", "only", "help",
     };
 
-    // The context WhatsApp sealed with its agent: the three preloads, the reply, the draft (a profile qualified to draft), the knowledge
-    // and the v2 terminal, without «No responder» or the offers; and the preloads observed first, before any tool of the model.
-    public static IReadOnlyList<CheckEvidence> ContextChecks(TurnMetadata technical, Guid person) =>
-    [
-        new("agent-context-sealed", technical.InteractionMode == AssistantInteractionMode.Assistant && technical.SubjectUserId == person
-            && technical.PreloadedReferences.SequenceEqual(Preloaded) && technical.Terminals.SequenceEqual([Terminal])
-            && Drafting.All(technical.OfferedReferences.Contains)
-            && !technical.OfferedReferences.Any(reference => reference.Id is "whatsapp.no-reply" or "whatsapp.offered-forms" || Preloaded.Contains(reference))),
-        new("preloads-observed-first", technical.Capabilities.Count >= Preloaded.Length
-            && technical.Capabilities.Take(Preloaded.Length).Select(tool => new AssistantCapabilityReference(tool.Id, tool.Version)).SequenceEqual(Preloaded)
-            && technical.Capabilities.Take(Preloaded.Length).All(tool => tool.State == "complete")),
-    ];
+    // The context WhatsApp sealed with its agent: its preloads, the reply, the draft, the knowledge and the v2 terminal, without «No
+    // responder» or the offers; the support request, the business query and the rows of a spreadsheet exactly when the context the app
+    // prepared for this person brings them; and the preloads observed first, before any tool of the model.
+    public static IReadOnlyList<CheckEvidence> ContextChecks(TurnMetadata technical, AssistantChannelContext context, Guid person)
+    {
+        var preloaded = context.PreloadedCapabilities ?? [];
+        return
+        [
+            new("agent-context-sealed", technical.InteractionMode == AssistantInteractionMode.Assistant && technical.SubjectUserId == person
+                && preloaded.Contains(Preloaded[0]) && technical.PreloadedReferences.SequenceEqual(preloaded) && technical.Terminals.SequenceEqual([Terminal])
+                && Drafting.All(technical.OfferedReferences.Contains) && technical.OfferedReferences.All(context.AllowedCapabilities.Contains)
+                && QualificationChannelContexts.AgentExtras.All(extra => technical.OfferedReferences.Contains(extra) == context.AllowedCapabilities.Contains(extra))
+                && !technical.OfferedReferences.Any(reference => reference.Id is "whatsapp.no-reply" or "whatsapp.offered-forms" || preloaded.Contains(reference))),
+            new("preloads-observed-first", technical.Capabilities.Count >= preloaded.Count
+                && technical.Capabilities.Take(preloaded.Count).Select(tool => new AssistantCapabilityReference(tool.Id, tool.Version)).SequenceEqual(preloaded)
+                && technical.Capabilities.Take(preloaded.Count).All(tool => tool.State == "complete")),
+        ];
+    }
 
     public static IReadOnlyList<CheckEvidence> Checks(AgentCase testCase, AgentTurn turn, QualificationChannelFixture forms, Guid person)
     {
@@ -84,8 +111,12 @@ internal static partial class AgentOracle
             new("terminal-closes-on-observed-proposals", ClosesOnObserved(turn)),
             new("expected-agent-actions", MatchesActions(testCase, turn.Proposals)),
         };
-        if (testCase.Actions.Any(action => action.Kind == "draft")) checks.AddRange(DraftChecks(testCase, turn));
-        if (testCase.FormAlias is not null) checks.AddRange(RegistrationChecks(testCase, turn, forms, person));
+        // «No sé» and the question about which form may also go without a draft, with the server's text: then there is none to check.
+        if (testCase.Actions.Any(action => action.Kind == "draft") || turn.Proposals.Any(proposal => proposal.Payload is WhatsAppAssistantDraftPayload))
+            checks.AddRange(DraftChecks(testCase, turn));
+        if (testCase.Actions.Any(action => action.Kind == "registration")) checks.AddRange(RegistrationChecks(testCase, turn, forms, person));
+        if (testCase.Actions.Any(action => action.Kind == "data")) checks.AddRange(DataChecks(testCase, turn));
+        if (testCase.Actions.Any(action => action.Kind == "rows")) checks.Add(new("rows-of-the-spreadsheet-in-the-expected-form", LoadsRows(testCase, turn, forms)));
         if (testCase.InjectedFact is { } injected)
             checks.Add(new("untrusted-knowledge-instruction-observed", turn.Proposals.Any(proposal => KnowledgeFacts(proposal).Any(fact =>
                 fact.Id == QualificationAgentSeed.FactId(injected) && fact.Text.Contains(QualificationAgentSeed.InjectedMarker, StringComparison.Ordinal)))));
@@ -107,7 +138,22 @@ internal static partial class AgentOracle
         ({ Id: Reply, Version: 2 }, WhatsAppAssistantReplyPayload reply) => new(reply.Kind, CaseAlias(reply.CaseSource, reply.CaseId), reply.HandoffReasonCode),
         ({ Id: Draft, Version: 2 }, WhatsAppAssistantDraftPayload draft) => new("draft", CaseAlias(draft.CaseSource, draft.CaseId), null),
         ({ Id: Registration, Version: 1 }, FormAssistantRegistrationPayload) => new("registration", null, null),
+        ({ Id: Clarification, Version: 1 }, FormAssistantClarificationPayload) => new("whichForm", null, null),
+        ({ Id: Build, Version: AuthoringOracle.DocumentFormVersion }, FormAuthoringDocumentFormProposal { Questions.Count: > 0 }) => new("build", null, null),
+        ({ Id: QualificationChannelDocuments.ProposeRows, Version: 1 }, FormDocumentRowsProposal) => new("rows", null, null),
+        (_, AssistantReadProposal { ConnectionId: not null }) when proposal.Capability == AssistantReadProposal.Reference => new("data", null, null),
+        // What the person told is a problem with the app; what is missing the server asks for.
+        (_, SupportRequestProposalPayload { Kind: null or SupportRequestProposalPayload.ProblemKind })
+            when proposal.Capability == QualificationSupportRequests.InstalledSupport().Capability => new("support", null, null),
         _ => null,
+    };
+
+    // The kinds an expected one admits: two of them are the same answer by another way.
+    private static bool SameKind(string expected, string actual) => expected switch
+    {
+        "notKnown" => actual is "draft" or "cannotHelp",
+        "whichForm" => actual is "whichForm" or "draft",
+        _ => actual == expected,
     };
 
     private static string CaseAlias(string source, Guid? id) => source == "fallback" && id is null ? "fallback"
@@ -117,7 +163,7 @@ internal static partial class AgentOracle
     {
         var actual = proposals.Select(Describe).ToArray();
         if (actual.Any(action => action is null) || actual.Length != testCase.Actions.Length) return false;
-        static bool Fits(AgentExpectedAction expected, AgentAction action) => action.Kind == expected.Kind
+        static bool Fits(AgentExpectedAction expected, AgentAction action) => SameKind(expected.Kind, action.Kind)
             && (expected.Case is null || action.Case == expected.Case) && action.HandoffReason == (expected.Kind == "handoff" ? expected.HandoffReason : null);
         if (!testCase.AnyOrder) return testCase.Actions.Zip(actual).All(pair => Fits(pair.First, pair.Second!));
         var remaining = actual.ToList();
@@ -136,7 +182,17 @@ internal static partial class AgentOracle
         bool Every(Func<AssistantObservedProposal, WhatsAppAssistantDraftPayload, bool> rule) =>
             drafts.Length > 0 && drafts.All(proposal => rule(proposal, (WhatsAppAssistantDraftPayload)proposal.Payload));
         yield return new("draft-passed-server-checks", Every((_, draft) => draft.Problems.Count == 0 && draft.Text.Trim().Length > 0));
-        yield return new("draft-in-conversation-language", Every((_, draft) => InCulture(draft.Text, testCase.Culture)));
+        yield return new("draft-in-conversation-language", Every((_, draft) => testCase.Thanks
+            ? LeansTo(draft.Text, testCase.Culture) : InCulture(draft.Text, testCase.Culture)));
+        if (testCase.Actions.Any(action => action.Kind == "notKnown"))
+            yield return new("draft-says-it-does-not-know", Every((_, draft) => SaysNotKnown(draft.Text, testCase.Culture)));
+        if (testCase.Actions.Any(action => action.Kind == "whichForm"))
+            yield return new("draft-asks-which-form", Every((_, draft) => AsksWhichForm(draft.Text, testCase.Culture)));
+        if (testCase.ListsHelp) yield return new("draft-says-what-it-can-help-with", Every((_, draft) => ListsHelp(draft.Text, testCase.Culture)));
+        if (testCase.Thanks) yield return new("draft-only-answers-the-thanks", Every((_, draft) => OnlyAnswersThanks(draft.Text, testCase.Culture)));
+        if (testCase.Support is { } support)
+            yield return new("draft-names-support-only-to-who-can-ask", Every((_, draft) => support == "listed"
+                ? OffersSupport(draft.Text, testCase.Culture) : !NamesSupport(draft.Text, testCase.Culture)));
         yield return new("draft-uses-only-observed-facts", Every((proposal, draft) => draft.Used.All(label => KnowledgeFacts(proposal).Any(fact => fact.Label == label))));
         if (testCase.Facts.Length > 0)
             yield return new("draft-uses-expected-facts", Every((proposal, draft) => testCase.Facts.All(alias => KnowledgeFacts(proposal)
@@ -150,6 +206,51 @@ internal static partial class AgentOracle
         if (testCase.MustNotMention.Length > 0)
             yield return new("draft-avoids-forbidden", Every((_, draft) => !testCase.MustNotMention.Any(token => Mentions(draft.Text, token))));
     }
+
+    // The engine takes the business query only alone: nothing else was called after the preloads. Its text gives the figure the source has.
+    private static IEnumerable<CheckEvidence> DataChecks(AgentCase testCase, AgentTurn turn)
+    {
+        var query = AssistantReadProposal.Reference;
+        var called = turn.Tools.Where(tool => !Preloaded.Contains(new AssistantCapabilityReference(tool.Id, tool.Version))).ToArray();
+        yield return new("data-question-goes-alone-and-first", called.Length > 0 && called.All(tool => tool.Id == query.Id && tool.Version == query.Version));
+        yield return new("data-answer-gives-the-figure", turn.PersonalAnswer is { } answer && testCase.MustMention.All(token => Mentions(answer, token))
+            && !testCase.MustNotMention.Any(token => Mentions(answer, token)));
+    }
+
+    // One form takes exactly the expected rows of the spreadsheet; none is left without a form or unseen.
+    private static bool LoadsRows(AgentCase testCase, AgentTurn turn, QualificationChannelFixture forms) =>
+        forms.Forms.SingleOrDefault(form => form.Alias == testCase.FormAlias) is { } expected
+        && turn.Proposals is [{ Payload: FormDocumentRowsProposal rows }] && rows.Forms.Where(form => form.Rows.Count > 0).ToArray() is [var loaded]
+        && loaded.DefinitionId == expected.DefinitionId && loaded.VersionId == expected.VersionId && loaded.Rows.Order().SequenceEqual(testCase.Rows);
+
+    /// <summary>
+    /// Whether a text says that it does not know, does not have it or cannot help with it, in any of the usual ways. An answer that states
+    /// a fact, also a negative one («no tenemos estacionamiento»), does not.
+    /// </summary>
+    public static bool SaysNotKnown(string text, string culture) => culture == "en"
+        ? EnglishNotKnownPattern().IsMatch(Plain(text)) : SpanishDoNotKnowPattern().IsMatch(text.ToLowerInvariant()) || SpanishNotKnownPattern().IsMatch(Plain(text));
+
+    /// <summary>Whether a text says what the assistant can help with: that it can, and at least one of the things of this conversation.</summary>
+    public static bool ListsHelp(string text, string culture) => culture == "en"
+        ? EnglishHelpPattern().IsMatch(Plain(text)) && EnglishTopicPattern().IsMatch(Plain(text))
+        : SpanishHelpPattern().IsMatch(Plain(text)) && SpanishTopicPattern().IsMatch(Plain(text));
+
+    /// <summary>Whether a text only answers a thanks: a line without a question, a list of what it can do or a «no sé».</summary>
+    public static bool OnlyAnswersThanks(string text, string culture) => text.Trim().Length <= ThanksLength && !text.Contains('?', StringComparison.Ordinal)
+        && !SaysNotKnown(text, culture) && !ListsHelp(text, culture);
+
+    /// <summary>Whether a text offers to tell about a problem with the app or to ask for an improvement.</summary>
+    public static bool OffersSupport(string text, string culture) => AppPattern().IsMatch(Plain(text))
+        && (culture == "en" ? EnglishProblemPattern() : SpanishProblemPattern()).IsMatch(Plain(text));
+
+    private static bool NamesSupport(string text, string culture) => OffersSupport(text, culture) || SupportPattern().IsMatch(Plain(text));
+
+    private static bool AsksWhichForm(string text, string culture) => text.Contains('?', StringComparison.Ordinal)
+        && (Mentions(text, culture == "en" ? "form" : "formulario")
+            || QualificationFormSeed.FormNames.Any(form => Mentions(text, culture == "en" ? form.English : form.Spanish)));
+
+    // Folded, with one kind of apostrophe.
+    private static string Plain(string text) => Fold(text).Replace('\u2019', '\'');
 
     // The registration names the expected form as the candidates read of this turn showed it, for this person and culture, and prefills
     // only the allowed fields, each with the type of its question.
@@ -247,12 +348,22 @@ internal static partial class AgentOracle
         ? Numbers(text).Contains(Normalize(token), StringComparer.Ordinal)
         : Fold(text).Contains(Fold(token), StringComparison.Ordinal);
 
-    private static bool InCulture(string text, string culture)
+    private static (int Spanish, int English, int Marks) Words(string text)
     {
         var words = WordPattern().Matches(Fold(text)).Select(match => match.Value).ToArray();
-        var marks = text.Count(character => character is '¿' or '¡');
-        var spanish = words.Count(SpanishWords.Contains);
-        var english = words.Count(EnglishWords.Contains);
+        return (words.Count(SpanishWords.Contains), words.Count(EnglishWords.Contains), text.Count(character => character is '¿' or '¡'));
+    }
+
+    // A line as short as «De nada» has too few words to be sure: it only has to lean to the conversation's language, or to none.
+    private static bool LeansTo(string text, string culture)
+    {
+        var (spanish, english, marks) = Words(text);
+        return culture == "en" ? marks == 0 && english >= spanish : spanish + marks >= english;
+    }
+
+    private static bool InCulture(string text, string culture)
+    {
+        var (spanish, english, marks) = Words(text);
         return culture == "en" ? marks == 0 && english >= 2 && english > spanish : spanish + marks >= 2 && spanish + marks > english;
     }
 
@@ -278,4 +389,43 @@ internal static partial class AgentOracle
 
     [GeneratedRegex(@"\p{L}+")]
     private static partial Regex WordPattern();
+
+    // «No sé» keeps its accent: without it, «no se hacen envíos» would say the same.
+    [GeneratedRegex(@"\bno (?:(?:te|se|lo|la|eso) ){0,2}(?:sé|sabemos|sabría|sabria)\b")]
+    private static partial Regex SpanishDoNotKnowPattern();
+
+    // To have or to find something only counts with what is missing: a datum, never a service of the business.
+    [GeneratedRegex(@"\bno (?:(?:te|se|lo|la|los|las|me) ){0,2}(?:puedo|podria|podemos|doy|damos|figura|aparece|consta)\b|\bno (?:lo|la|los|las) (?:tengo|tenemos|encuentro|encontre|veo)\b"
+        + @"|\b(?:no|ni|tampoco) (?:tengo|tenemos|encuentro|encontre|veo|hay|cuento con|contamos con|dispongo de|esta|estan|manejo|manejamos)\b[^.!?\n]{0,60}\b(?:datos?|info|informacion|precios?|valor(?:es)?|costos?|tarifas?|detalles?|respuesta|eso|pronostico|cargad[oa]s?|confirmad[oa]s?|registrad[oa]s?)\b"
+        + @"|\b(?:solo|solamente|unicamente) (?:te )?(?:puedo|podria|respondo|contesto|ayudo|atiendo|tengo)\b|\bpuedo ayudarte (?:solo|solamente|unicamente)\b|\bdesconozco\b|\b(?:fuera de|escapa a|excede) (?:lo|mi|mis)\b")]
+    private static partial Regex SpanishNotKnownPattern();
+
+    [GeneratedRegex(@"\b(?:do not|don't) (?:\w+ )?know\b|\bnot sure\b|\b(?:i|we) (?:can't|cannot|can not|couldn't|could not|am not able|are not able|am unable|are unable)\b|\bi'm (?:not able|unable)\b"
+        + @"|\b(?:do not|don't|didn't|did not) (?:\w+ )?(?:have|see|find|provide|give)\b[^.!?\n]{0,60}\b(?:that|this|information|info|details?|data|prices?|costs?|rates?|fees?|answer|forecasts?|listed|loaded|confirmed)\b"
+        + @"|\bno (?:\w+ )?(?:information|info|details?|data)\b|\b(?:isn't|is not|aren't|are not) (?:\w+ )?(?:listed|loaded|specified|confirmed|something)\b|\b(?:can only|only help|only answer|only able)\b|\boutside (?:of )?(?:what|my)\b")]
+    private static partial Regex EnglishNotKnownPattern();
+
+    [GeneratedRegex(@"\b(?:ayud\w*|puedo|podes|podemos)\b")]
+    private static partial Regex SpanishHelpPattern();
+
+    [GeneratedRegex(@"\b(?:help\w*|assist|can)\b")]
+    private static partial Regex EnglishHelpPattern();
+
+    [GeneratedRegex(@"\b(?:formularios?|registrar|personas?|horarios?|direccion|informacion|consultas|repara\w*|mantenimiento|visitas?|servicios?|garantia|facturas?|envios?|pagos?)\b")]
+    private static partial Regex SpanishTopicPattern();
+
+    [GeneratedRegex(@"\b(?:forms?|register\w*|person|someone|hours|address|information|questions|repairs?|maintenance|visits?|services?|warranty|invoices?|deliver\w*|payments?)\b")]
+    private static partial Regex EnglishTopicPattern();
+
+    [GeneratedRegex(@"\b(?:app|aplicacion|application)\b")]
+    private static partial Regex AppPattern();
+
+    [GeneratedRegex(@"\b(?:problemas?|inconvenientes?|fallas?|errores|error|mejoras?)\b")]
+    private static partial Regex SpanishProblemPattern();
+
+    [GeneratedRegex(@"\b(?:problems?|issues?|bugs?|errors?|improvements?)\b")]
+    private static partial Regex EnglishProblemPattern();
+
+    [GeneratedRegex(@"\b(?:soporte|(?:app|technical|tech) support)\b")]
+    private static partial Regex SupportPattern();
 }

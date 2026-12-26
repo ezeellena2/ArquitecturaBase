@@ -238,8 +238,8 @@ internal sealed class QualificationConversationChannel : IStructuredConversation
     public string ChannelId => "qualification-conversation";
 }
 
-// The dispatch interprets only for a person it can reach (WhatsAppFormActionPolicy), so the channel-form-load host says WhatsApp is
-// configured. Every transport stays the one registered without WhatsApp:PhoneNumberId (the send queue drops what reaches it), there is
+// The dispatch interprets only for a person it can reach (WhatsAppFormActionPolicy), so the host of channel-form-load and channel-agent
+// says WhatsApp is configured. Every transport stays the one registered without WhatsApp:PhoneNumberId (the send queue drops what reaches it), there is
 // no webhook, and the harness never completes the turn: the server's answer to a proposal is the integration tests'.
 internal sealed class QualificationReachableWhatsApp : IWhatsAppAvailability
 {
