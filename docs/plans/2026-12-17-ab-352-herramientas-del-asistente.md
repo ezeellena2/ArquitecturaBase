@@ -567,12 +567,17 @@ elegido y puede empezar aunque el back siga con otra.
     corrida completa de GitHub, al subir, y el examen real.
   - **Para el cierre:** contar lo del archivo en `docs/features/whatsapp-servicios.md`, y cambiar el texto del comprobante repetido que cita
     `docs/features/whatsapp.md` (línea 481).
-- [ ] **3. Casos de calificación** (back, `harnesses/assistant-qualification`). Partida `63711a80d`.
+- [x] **3. Casos de calificación** (back, `harnesses/assistant-qualification`). Partida `63711a80d`.
   - Cuando corre `--self-test`, entonces los cuatro `agent-unknown-*` y los dos `agent-off-topic-*` esperan una respuesta.
   - Cuando corre `--self-test`, entonces también están una pregunta del negocio sin caso y el pedido de una persona sin caso.
   - Cuando se arma el examen, entonces incluye «No responder» junto con cada cosa que el asistente sabe hacer y junto con lo que calla, dos
     preguntas que no sabe, un dato junto con otra cosa, un archivo o el armado de un formulario junto con una
     pregunta, «La app falla. ¿Y cuánto vendimos?» con Derivar apagado, y Soporte en la lista con quien puede pedirlo y con quien no.
+  - **Terminada el 2026-12-26** en `8ce1af622` y `0e39c1178`: `channel-agent` pasa de 32 a 72 casos, y cada turno lo arma el despacho de la
+    app. Pasan los 342 controles sin red. Va la revisión final del back y el front juntos, sobre `0e39c1178` y `a2f241b2`.
+  - **El examen real** repite enteros los dos sets que leen lo que cambió: `channel-agent` (72) y `channel-support` (14). Espera el visto
+    bueno del titular.
+  - **Para el cierre:** las guías para quitar Soporte y las bases externas nombran los casos nuevos y `Modules/ExternalDatabases` del arnés.
 - [x] **4. Textos de la pantalla Asistente** (front). Para el «no sé» en Probar, el titular eligió NS1-A (2026-12-24), en la página
   «Probar» del lienzo [Asistente · ordenar los casos](https://claude.ai/artifact/2fc81XvqQ9sw6eYxhsvyNu).
   - Cuando una acción sale sin un caso (`caseSource: "Fallback"`), entonces el renglón «Caso» de Probar dice «Ninguno encajó», en vez de
