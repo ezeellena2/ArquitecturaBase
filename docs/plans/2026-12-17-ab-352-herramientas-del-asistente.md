@@ -575,8 +575,16 @@ elegido y puede empezar aunque el back siga con otra.
     pregunta, «La app falla. ¿Y cuánto vendimos?» con Derivar apagado, y Soporte en la lista con quien puede pedirlo y con quien no.
   - **Terminada el 2026-12-26** en `8ce1af622` y `0e39c1178`: `channel-agent` pasa de 32 a 72 casos, y cada turno lo arma el despacho de la
     app. Pasan los 342 controles sin red. Va la revisión final del back y el front juntos, sobre `0e39c1178` y `a2f241b2`.
-  - **El examen real** repite enteros los dos sets que leen lo que cambió: `channel-agent` (72) y `channel-support` (14). Espera el visto
-    bueno del titular.
+  - **El examen real, aprobado por el titular el 2026-12-26,** para cuando la revisión final termine sin errores, con hasta dos repeticiones
+    por grupo. Las instalaciones de clientes usan modelos distintos, así que se corre con los dos y se informa cada uno por separado:
+    1. `channel-agent` (72) con la conexión ya guardada en la app local, OpenRouter con `openai/gpt-6.1-terra`, y `--pause-seconds 30`:
+       OpenRouter corta a los 20 pedidos por minuto.
+    2. Después se levanta la app y el titular carga OpenAI con `gpt-6.1-sol`. Con ésa van `channel-support` (14), que sólo anda con OpenAI,
+       y otra vez `channel-agent` (72).
+    Nada se sube ni se publica sin su «sí».
+  - **Al cerrar, corregir este plan** (el titular, 2026-12-26): no hay lista de veinte preguntas ni la escribe él (UA-E0, «Cómo se sabe si
+    anda» y la línea de los pasos 1 y 2); UA-E3 se le consulta antes de programarla; y «Para después de M2» suma los formularios y los
+    archivos.
   - **Para el cierre:** las guías para quitar Soporte y las bases externas nombran los casos nuevos y `Modules/ExternalDatabases` del arnés.
 - [x] **4. Textos de la pantalla Asistente** (front). Para el «no sé» en Probar, el titular eligió NS1-A (2026-12-24), en la página
   «Probar» del lienzo [Asistente · ordenar los casos](https://claude.ai/artifact/2fc81XvqQ9sw6eYxhsvyNu).
