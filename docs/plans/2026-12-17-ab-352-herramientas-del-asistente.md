@@ -591,6 +591,10 @@ elegido y puede empezar aunque el back siga con otra.
   - **Arreglo del examen, vuelta 1,** en `843d57e63`, y revisada: quedan diez errores en la herramienta de prueba, ninguno en la app. Rechaza
     respuestas buenas, acepta malas y no deja leer lo que contestó la IA. Va la vuelta 2, la última, con partida `843d57e63`. Después del examen,
     un agente lee también las respuestas aprobadas.
+  - **El examen no se corta por una respuesta mala** (el titular, 2026-12-26; va en la vuelta 2). En `channel-agent` y `channel-support`, si una
+    respuesta no pasa un control, guarda la pregunta, la respuesta y el control, sigue con el caso siguiente y al final lista los fallados y
+    termina en rojo. Si falla la lectura del audio o de la foto de un caso de Soporte, cuenta como fallado y sigue. Se corta sólo si falla
+    la conexión con la IA, si el caso no se pudo preparar o si se acaba el tiempo.
   - **AB-87 (front),** de otro chat, llegó después de la revisión final. Si sale en esta publicación, se revisa antes del freno 2.
   - **El examen real, aprobado por el titular el 2026-12-26,** para cuando la revisión final termine sin errores, con hasta dos repeticiones
     por grupo. Las instalaciones de clientes usan modelos distintos, así que se corre con los dos y se informa cada uno por separado:
