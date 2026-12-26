@@ -576,6 +576,9 @@ elegido y puede empezar aunque el back siga con otra.
     pregunta, «La app falla. ¿Y cuánto vendimos?» con Derivar apagado, y Soporte en la lista con quien puede pedirlo y con quien no.
   - **Terminada el 2026-12-26** en `8ce1af622` y `0e39c1178`: `channel-agent` pasa de 32 a 72 casos, y cada turno lo arma el despacho de la
     app. Pasan los 342 controles sin red. Va la revisión final del back y el front juntos, sobre `0e39c1178` y `a2f241b2`.
+  - **Revisión final, 2026-12-26:** el back y el front juntos, sin errores en el comportamiento de la app. La guía del arnés pasaba el tope de
+    tamaño y daba rojo en GitHub: ya está en `d8521df72`. El control del examen rechaza algunos «no sé» correctos: va su arreglo, con partida
+    `4cd62f18e`, antes del examen real.
   - **El examen real, aprobado por el titular el 2026-12-26,** para cuando la revisión final termine sin errores, con hasta dos repeticiones
     por grupo. Las instalaciones de clientes usan modelos distintos, así que se corre con los dos y se informa cada uno por separado:
     1. `channel-agent` (72) con la conexión ya guardada en la app local, OpenRouter con `openai/gpt-6.1-terra`, y `--pause-seconds 30`:
