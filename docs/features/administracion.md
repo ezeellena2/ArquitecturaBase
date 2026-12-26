@@ -222,3 +222,31 @@ ajustes generales (fuera de rango, `Settings.System.RetentionInvalid`). Los apli
 ingreso](identidad.md#retención-de-los-datos-del-ingreso-n16-2026-11-16), que los lee de la base al empezar cada corrida. La
 política de privacidad es un sitio aparte (P1-A): la (i) de la zona avisa que tiene que prometer los mismos plazos, como
 repite la [guía de despliegue](../guides/despliegue.md#retención-de-los-datos-del-ingreso).
+
+### Qué queda de una persona y dónde (2026-12-26)
+
+No hay un paso para borrar a una persona entera: nadie lo pidió (AB-17). Eliminar su cuenta le corta el acceso y la saca de las
+listas, pero la fila conserva sus datos, para poder restaurarla. Lo demás se borra solo al cumplir su plazo, salvo los contactos de
+WhatsApp y las respuestas. Los plazos son los iniciales, y los que nombran una pantalla los cambia el administrador ahí.
+
+| Qué | Dónde | Hasta cuándo |
+|---|---|---|
+| Nombre, correo, número, roles y vínculo con Google | La cuenta | Sin plazo, también eliminada |
+| Código de ingreso, con su destino y la dirección de quien lo pidió | `LoginCodes` | 30 días (Configuración general) |
+| IP y navegador de cada ingreso | `LoginAudits` | 12 meses (Configuración general); la fila sigue sin ellos |
+| Invitaciones | `UserInvitations` | 30 días (Configuración general), salvo la última de cada cuenta |
+| Sesiones | OpenIddict | 14 días después de vencer |
+| Correos y códigos por salir | `QueuedDeliveries` | Al salir o en un día, cifrados |
+| Nombre y número de un contacto | WhatsApp | Sin plazo; no se borra a mano |
+| Texto de los mensajes y contenido del asistente de WhatsApp | WhatsApp | 90 días (Configuración › WhatsApp) |
+| Conversaciones con el asistente de Inicio | IA | 30 días (Configuración › IA) |
+| Respuestas y sus archivos | Formularios | Sin plazo: son registros del negocio (AB-16) |
+| Documentos recibidos | Formularios | Los descartados, 90 días (Configuración › Formularios); los confirmados, como su respuesta |
+| Pedidos de soporte cerrados | Soporte | 90 días (Configuración › Soporte); el ticket de Jira sigue |
+| Comprobantes, su pedido y su PDF | ARCA | El plazo fiscal que fija el negocio con su contador |
+| Respaldos de la base y archivos borrados | Azure | 14 días |
+
+Si alguien lo pide, iría como un puerto del núcleo que implementa cada módulo
+([F10](../reviews/2026-11-14-arquitectura-formularios.md)), y tiene que borrar también las versiones de sus archivos
+([Azure](../deploy/azure-setup.md)). `PersonalDataRetentionTests` cuida que ninguna tabla del núcleo con datos personales quede
+sin plazo o sin un motivo escrito.
