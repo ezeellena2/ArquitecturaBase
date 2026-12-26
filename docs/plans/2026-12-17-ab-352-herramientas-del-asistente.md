@@ -558,6 +558,12 @@ elegido y puede empezar aunque el back siga con otra.
   - **Programada** el 2026-12-25 en `030947b9a`, `b06925f21`, `4262f4e27`, `948a04257`, `03d315b57` y `945bc7828`; va la revisión. **Sin
     resolver:** el archivo no queda guardado si se deriva por el tope de ofrecimientos del día, porque falla un formulario que se completa
     conversando, porque falla el motor sin agente guardado, o durante una carga conversando. Lo decide el titular.
+  - **Revisada** el 2026-12-25: siete criterios bien y el del archivo a medias. Va la primera vuelta de arreglo, con partida `57fb1f125`:
+    1. «Documentos recibidos» dice que venció sin que la persona lo confirmara, y a la persona no se le pidió nada: el archivo que queda
+       para el equipo se guarda con otro detalle.
+    2. Se guardaba el documento de quien no podía cargar archivos en ese turno.
+    3. Las pruebas que faltan: esas dos, y el pedido que deja de valer antes de guardar.
+    4. El archivo repetido que sólo quedó para el equipo dice «ya me llegó», no «ya se cargó», y si no se pudo guardar queda un registro.
   - **Para el cierre:** contar lo del archivo en `docs/features/whatsapp-servicios.md`.
 - [ ] **3. Casos de calificación** (back, `harnesses/assistant-qualification`).
   - Cuando corre `--self-test`, entonces los cuatro `agent-unknown-*` y los dos `agent-off-topic-*` esperan una respuesta.
