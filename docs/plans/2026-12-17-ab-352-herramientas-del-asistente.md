@@ -604,7 +604,8 @@ elegido y puede empezar aunque el back siga con otra.
   - **AB-87 (front),** de otro chat, llegó después de la revisión final y ya está en `main`, en `cd0b34b7`: sale en esta publicación. Va su
     revisión, a la vez que la del examen.
   - **AB-87, revisada** el 2026-12-26: dos errores chicos con el dedo. La zona de la flecha de volver tapa 3 px de un botón que bajó de renglón, y
-    una tabla se desplaza 1 px. Va su arreglo, con partida `cd0b34b7`. En las filas altas la zona queda en 36 px y se corrige el texto.
+    una tabla se desplaza 1 px. Va su arreglo, con partida `cd0b34b7`. En las filas altas la zona queda como está y se corrige el texto.
+    **Arreglada** en `6abfb84e` y `afc439c5`: la zona de los íconos de fila queda en 35 px de alto. Falta la suite visual entera, en GitHub.
   - **El examen real, aprobado por el titular el 2026-12-26,** para cuando la revisión final termine sin errores, con hasta dos repeticiones
     por grupo. Las instalaciones de clientes usan modelos distintos, así que se corre con los dos y se informa cada uno por separado:
     1. `channel-agent` (72) con la conexión ya guardada en la app local, OpenRouter con `openai/gpt-6.1-terra`, y `--pause-seconds 30`:
