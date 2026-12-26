@@ -4,11 +4,18 @@ Inventario del 2026-11-22, condensado el 2026-11-26. Lo decidido y programado (T
 23/11) está en la [regla general](../architecture/backend.md#reglas-de-negocio-en-configuración-2026-11-22) y en cada feature;
 el inventario completo y las decisiones se recuperan desde la [procedencia](../history/README.md#cierre-del-2026-11-26).
 
-## Para decidir
+## Elegido, sin programar
 
-- **Los cupos de la IA por persona, en pantalla** (RC5, O35): consultas y lecturas por persona y día (10 y 10; por
-  instalación, 100 y 50, `AiAssistantLimits`) siguen en `appsettings`. Propuesta: Configuración › IA con el valor de
-  `appsettings` como techo, porque el negocio paga su propia clave.
+- **Los topes diarios de la IA, en pantalla** (RC5, O35; AB-32): **LU1-A**, elegida por el titular el 2026-12-26
+  ([diseño](../../../ArquitecturaBaseFront/docs/design/limites-de-uso-ia.md)). Va después de la segunda publicación de AB-352. Hoy se
+  elige sólo el de Inicio (`homeDailyQuota`); los demás salen de `AiAssistantLimits`. En el back:
+  - Se guardan cuatro números con la conexión: consultas (10 por persona y 100 de toda la empresa) y fotos y PDF (10 y 50).
+  - El valor de `appsettings` pasa a ser el inicial y deja de ser el techo, porque el negocio paga su propia clave. El máximo es de
+    1.000 consultas y 500 fotos y PDF por día, y el de cada persona no supera el de la empresa.
+  - El de consultas por persona vale igual en Inicio y en los demás canales, que se siguen contando por separado.
+  - La lectura de la conexión suma lo que la empresa usó hoy.
+  - WhatsApp contesta `AssistantLimitReached` cuando el motor rechaza una consulta por cupo (`Ai.Assistant.QuotaExceeded`). Hoy
+    contesta `AssistantRetry`, como si fuera una falla (`WhatsAppAssistantReplyPolicy`).
 
 ## Propuestas sin decidir
 

@@ -152,7 +152,8 @@ Decisión en el [ADR 0046](../decisions/0046-proveedor-y-modelo-elegidos-por-cad
    objetivo falla, ubicá SQL, locks o capacidad antes de cambiar contratos o índices.
 7. **Calibración** (AB-32): con el uso real, aprobá cuotas, capacidad y retención. Se cierra
    cuando la feature y configurar IA dejan de marcarlas como propuestas. Si superan un techo de
-   código, el cambio lleva pruebas.
+   código, el cambio lleva pruebas. Las cuotas diarias las va a elegir cada instalación en pantalla
+   ([LU1-A](2026-11-22-reglas-a-configuracion.md#elegido-sin-programar), 2026-12-26).
 
 Referencias: PostgreSQL, [particionado](https://www.postgresql.org/docs/current/ddl-partitioning.html)
 y [vacuum](https://www.postgresql.org/docs/current/routine-vacuuming.html). El plan original
