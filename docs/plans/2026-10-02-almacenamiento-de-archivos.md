@@ -12,9 +12,13 @@ proveedores) se recupera desde Git: `git show 4b151eb6:docs/plans/2026-10-02-alm
 Al 2026-11-18 (contrastado con el código): el PDF de la Etapa 4 de formularios, los archivos del asistente y el PDF
 fiscal de ARCA ya usan el mismo almacén; la limpieza borra con el ETag del listado (N28, 9be27c20) y la guía de
 [Azure](../deploy/azure-setup.md) crea el contenedor con borrado temporal, versionado y feed de cambios (N15, e870c645).
-Siguen sin hacer el health check del almacén, el antivirus, la política de respaldo probada, la retención por propósito,
-la lease de la limpieza antes de pasar de una réplica y los consumidores sin alcance (fondo del chat, documentos desde la
-web, transporte de volumen).
+Siguen sin hacer la retención por propósito y los consumidores sin alcance (fondo del chat, documentos desde la web,
+transporte de volumen).
+
+Al 2026-12-26, por decisión del titular (AB-44, cerrado), **no se hacen** el antivirus ni un health check propio del almacén:
+suben archivos personas de la empresa y, si el almacenamiento falla, la pantalla avisa y se reintenta. En Azure un archivo
+borrado se recupera hasta 14 días después. La restauración probada sigue en AB-14 y la lease de la limpieza, en AB-22, para
+cuando haya dos réplicas ([verificación](verificacion-y-produccion.md#inteligencia-artificial)).
 
 ## Consumidores, en orden
 
@@ -42,8 +46,7 @@ Valen para cualquier consumidor; no se vuelven a preguntar.
   de forma explícita (`AzureCliCredential` con `az login`, o `VisualStudioCredential`); en Azure,
   identidad administrada. Si la elegida falla no se prueba otra en silencio. La connection string
   es alternativa local en user-secrets, no el mecanismo principal.
-- **La API no crea contenedores al arrancar.** Se preparan antes; con archivos habilitados, un
-  health check de acceso sin escribir queda pendiente operativo. AppHost provisiona Azurite
+- **La API no crea contenedores al arrancar.** Se preparan antes. AppHost provisiona Azurite
   por defecto en local; para Azure real se desactiva explícitamente en user-secrets.
 - **Azure real para cerrar.** Azurite sirve para pruebas repetibles; una integración no se da por
   cerrada solo con el emulador. Tampoco alcanza la prueba con CLI de la guía: prueba acceso, no
@@ -70,9 +73,7 @@ Valen para cualquier consumidor; no se vuelven a preguntar.
 
 | Pendiente | Se cierra cuando |
 | --- | --- |
-| Health check de acceso a storage | Verifica acceso al contenedor configurado sin escribir; no convierte una falla transitoria en un requisito de aprovisionamiento cloud al arrancar. |
-| Antivirus antes de producción | Elegido con el despliegue (por ejemplo, Defender for Storage) y documentado en [despliegue](../guides/despliegue.md). Un escáner caído no aprueba. |
-| Respaldo y restauración | Política que cubra PostgreSQL y objetos juntos (RPO/RTO, región, plazo) y una restauración probada. Versionado o soft delete del proveedor no reemplazan el backup. |
+| Respaldo y restauración (AB-14) | Política que cubra PostgreSQL y objetos juntos (RPO/RTO, región, plazo) y una restauración probada. Versionado o soft delete del proveedor no reemplazan el backup. |
 | Retención y purga | Plazo por propósito decidido por negocio. No usar lifecycle del proveedor para borrar contenido referenciado. Los archivos de formularios siguen a la respuesta (sin plazo hoy). |
 | Fondo del chat | Elegir alcance (por operador, global o por conversación), permisos y tablero; recién entonces diseñar preferencia, versiones y selección con revisión y 409. |
 | Documentos desde la web e historial | Uso concreto elegido; cuarentena y escaneo; versiones y restauración solo si el producto las pide. |

@@ -113,9 +113,10 @@ Azure, falta:
    Azure.
 4. **De la marca**, el logo en el PDF de una respuesta
    ([AB-269](https://ezequielellena0003.atlassian.net/browse/AB-269)).
-5. **Las pruebas a mano del despliegue:** que dos instalaciones no comparten nada
-   ([AB-21](https://ezequielellena0003.atlassian.net/browse/AB-21)) y restaurar a un momento dado
-   ([AB-14](https://ezequielellena0003.atlassian.net/browse/AB-14)).
+5. **La prueba a mano del despliegue:** restaurar a un momento dado
+   ([AB-14](https://ezequielellena0003.atlassian.net/browse/AB-14)). Que dos instalaciones no comparten nada se comprobó
+   en Azure el 2026-12-25 y se cerró al día siguiente
+   ([AB-21](https://ezequielellena0003.atlassian.net/browse/AB-21)).
 6. **El log del sondeo vacío** ([AB-271](https://ezequielellena0003.atlassian.net/browse/AB-271)). Los sondeos de
    WhatsApp y Formularios escriben dos líneas en cada vuelta aunque no tengan trabajo, y suman unos 340 MB de log por día
    en cada instalación. Pasados los 5 GB gratis del mes de la cuenta, Log Analytics cobra por eso unos USD 28 por mes por

@@ -22,15 +22,14 @@ acredita el refactor con Meta simulado; no reemplaza la prueba con teléfono.
   respuesta manual, código en Manual y nueva invitación + WANT_TO_ENTER histórico → `/login` →
   código. Comprobar payload real de la plantilla y receipts con el titular del teléfono.
   Usar [la guía local](../guides/whatsapp-en-local.md#probar-acceso-y-atención-separados--2026-10-02).
-  Los tests automáticos con Meta simulado no cierran esta prueba.
+  Los tests automáticos con Meta simulado no cierran esta prueba. Es de AB-30, que desde el 2026-12-26 suma desvincular el
+  número desde Mi perfil, lo que quedaba de AB-23.
 
-- [ ] Completar los recorridos con proveedores externos: Google real, SMTP real e invitaciones
-  y verificar/vincular/desvincular teléfono con Meta, además de los casos del refactor anterior.
-  No volver a declarar ausentes los recorridos locales acreditados el 2026-10-01. Registrar
-  entorno, versión, resultados y límites; una suite automática no prueba al proveedor real.
-- [ ] Comprobar el arranque real con una base nueva aislada, migraciones, seed e ingreso del
-  administrador inicial. Las pruebas automáticas de bases vacías y el bundle ya pasaron;
-  queda la experiencia de la aplicación levantada, sin borrar la base habitual.
+- [x] **Cerrada el 2026-12-26 (AB-23).** Los recorridos con proveedores externos: en las dos instalaciones de producción se
+  usaron de verdad el ingreso con Google, el código por correo, el código por WhatsApp y vincular un número (registros de
+  Azure de 29 días, leídos el 2026-12-25). La invitación por WhatsApp y desvincular el número siguen arriba, en AB-30.
+- [x] **Cerrada el 2026-12-26 (AB-42).** El arranque real con una base nueva: el 2026-12-06 la segunda instalación de producción
+  aplicó las 157 migraciones, corrió el seed y entró su administrador inicial. La base habitual no se tocó.
 - [x] Completar en roles los caminos de salida con cambios (migas, menú, Atrás y recarga) y los escenarios
   responsive/teclado: en la prueba integral, con RO3-D, las migas, el menú lateral, Atrás, el teclado y 390/320 px el
   2026-11-19, y la recarga con el aviso del navegador el 2026-11-24.
@@ -126,20 +125,16 @@ administrador desactiva su cuenta, que revoca todas las sesiones, y al reactivar
   la conexión en ese momento, y la pantalla avisa y deja reintentar. El emisor en todos los consumidores, el límite de imports de
   Sonner, la espera de un 429 y la cancelación en el clasificador, el adaptador sin props y su montaje único ya están
   (2026-10-03); no se vuelven a abrir.
-- [ ] Sincronizar biblioteca y lienzo externos según el [fundamento visual](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md), incluidos los tableros de Inicio (2026-10-04) y del panel (2026-10-05).
-  Incluye las piezas de WhatsApp que quedaron atrás, los tokens Campo y roles de Apariencia, filtros, layout y editor
-  de roles; corregir el texto de invitación y notas antiguas del lienzo. Esta auditoría no accedió a esos artefactos.
-  También los tableros de los lienzos provisorios y apartes del [mapa](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md),
-  ya congelados en `docs/design` del front porque el Sistema visual es de otra cuenta: los de Formularios (CW, LD y CP;
-  SA; CM; EX, DL y XL), roles (RO3-D), el motivo de lo apagado, un dato por columna, las acciones de un encabezado,
-  desplegables, información del negocio, sin permiso, ordenar por columnas y tarjetas del chat.
+- [x] **Cerrada el 2026-12-26 (AB-85): no cambia la app.** Era pasar a la biblioteca y al lienzo general los tableros de pantallas
+  ya programadas. Se quedan donde están, congelados en `docs/design` del front y en los lienzos de su
+  [mapa](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md). Una pantalla nueva se sigue dibujando antes de
+  programarse.
 - [ ] **«Ordenar por» con la pieza única para elegir** ([regla](../../../ArquitecturaBaseFront/docs/design/visual-baseline.md#ordenar-por-columnas--2026-11-22)):
   `SortMenu` arma su lista con `Dialog` y las piezas de menú de antes, y OT1-C lo dibuja con el botón de barra y la lista
   de `Picker` (DS1-A). Se cierra cuando `Picker` acepta dos grupos («Columna» y «Orden») y `SortMenu` lo usa, con sus
   escenas a 1440, 390 y 320.
-- [ ] Completar los tableros responsive y estados que todavía enumera el fundamento. Roles,
-  Configuración y acceso público ya tienen evidencia local a 320 px; no declarar todos los
-  tableros móviles ausentes ni todos los recorridos verificados.
+- [x] **Cerrada el 2026-12-26 (AB-86): no cambia la app.** Eran los dibujos en celular y de estados de pantallas ya programadas.
+  Cómo se ven hoy lo guardan las capturas de sus escenas.
 - [ ] Completar la auditoría de accesibilidad móvil y objetivos táctiles del fundamento visual.
   `Button`/`IconButton` compactos conservan 30/26 px y `Page.backTo` una caja de 24 px;
   las capturas desde 320 px no demuestran blancos de 44 × 44 px en todas las acciones.
@@ -192,16 +187,16 @@ El código y la corrida completa del 2026-11-26 están en verde; queda mirarlos 
   `/health` sano, el issuer público y el ingreso con Google como administrador ([Azure dev](../deploy/azure-dev.md#comprobaciones-todavía-externas)).
 - [x] El disparador del front (2026-11-26): variable `DEV_DEPLOY_ENABLED` y secret `BACKEND_WORKFLOW_TOKEN`, un PAT que
   vence el 2027-11-26 ([etapa 5](../deploy/azure-dev.md#etapa-5-permitir-que-un-push-del-front-solicite-la-publicación)).
-- [ ] WhatsApp en Azure dev: prendido y con el webhook de Meta apuntando a Azure (2026-11-26); falta un mensaje real que
-  llegue a la bandeja de Azure.
-- [ ] Lo que queda de la [lista antes del primer despliegue](../guides/despliegue.md#lista-antes-del-primer-despliegue): respaldo
-  de los PFX aparte de la Container App, destino de OpenTelemetry y cupo de Gmail anotado (la alerta de 5xx y el
-  presupuesto los crea el script desde el 2026-11-27). Probar en Azure el código por correo, la renovación de la sesión y
-  un reinicio.
-- [ ] Planificar WhatsApp en producción: el piloto de formularios del 2026-10-11 ya usó una cuenta
-  configurada, con pago y número reales. Falta el número de producción y su PIN, las plantillas en su
-  cuenta, HTTPS/webhook propio, secreto de la app requerido, monitoreo del token y del costo, y el
-  control de cambio de identidad (un número reciclado llega con otro BSUID y no traslada la cuenta).
+- [x] **Cerrada el 2026-12-26 (AB-20).** WhatsApp en Azure dev: ese ambiente está apagado desde el 2026-12-20. En producción los
+  mensajes reales llegan: la primera instalación procesó 294 avisos del webhook en 29 días.
+- [x] **Cerrada el 2026-12-26 (AB-12).** La [lista antes del primer despliegue](../guides/despliegue.md#lista-antes-del-primer-despliegue):
+  las dos instalaciones de producción están publicadas, con su cupo de correo, su alerta de 5xx y su presupuesto, y ahí ya
+  pasaron el código por correo, la renovación de la sesión y los reinicios. El destino de OpenTelemetry es opcional y no se
+  hace. La copia de los PFX fuera de Azure pasa a la restauración, [abajo](#inteligencia-artificial) (AB-14).
+- [x] **Cerrada el 2026-12-26 (AB-13).** WhatsApp en producción: la primera instalación tiene su número con PIN, sus plantillas de
+  acceso, su webhook con HTTPS y su aplicación de Meta, con un token sin vencimiento; el costo se ve en Consumo. Un número
+  reciclado llega con otro BSUID: entra como contacto nuevo y no traslada la cuenta. El control extra de cambio de identidad
+  se descartó por improbable.
 - [x] **Descartada el 2026-12-25 (AB-146).** Los datos de ejemplo de dev y de la base local quedan como están: ningún cliente los ve
   y sirven para las pruebas a mano. La regla de no nombrar rubros sigue para los repos.
 
@@ -211,16 +206,15 @@ Las 31 tareas de los arreglos del núcleo están programadas (15 y 16/11). Esto 
 afuera por decisión del usuario del 2026-11-14 y sigue anotado, con su evidencia, en la
 [revisión del núcleo](../reviews/2026-11-14-arquitectura-nucleo.md). Contrastado con el código el 2026-11-18.
 
-- [ ] **Antes de pasar de una réplica:** la lease de la limpieza de archivos (N28). Hoy cada copia recorre todo el contenedor;
-  el borrado con el ETag del listado ya está (9be27c20). Se cierra con la lease y un test de dos hosts.
-- [ ] **Con volumen real que medir:** un solo lock y un correo por vez en la cola (N29); listar sólo lo pendiente en la
-  limpieza (N28); el índice y los trigramas de la búsqueda de usuarios (N30); los conteos de personas en cada lectura de roles
-  (N32); y un control que impida crear índices que bloquean tablas grandes en una migración (N34: el renombre y el borrado
-  ya los frena `MigrationCoexistenceTests`). Se cierran con `EXPLAIN ANALYZE` sobre datos de ese tamaño.
-- [ ] **Pruebas reales:** carga del pedido de código y de `/health` contra el plan de la base (N6 y N29); listado, conteos y
-  catálogo de roles con un millón de cuentas (N30 a N32); el primer despliegue con los chequeos de Container Apps,
-  `AllowedHosts`, `ForwardedHeaders`, `Caching:KeyPrefix`, el pool y la consola JSON (N6, N10, N17 y N19); y restaurar base
-  y contenedor juntos (N15, abajo en IA).
+- [x] **Cerrada el 2026-12-26 (AB-46): hoy no puede pasar.** La lease de la limpieza de archivos (N28) hace falta recién con dos
+  réplicas, y cada instalación corre con una. Queda [abajo](#inteligencia-artificial), en AB-22. El borrado con el ETag del
+  listado ya está (9be27c20).
+- [x] **Descartada el 2026-12-26 (AB-47).** Lo que se nota sólo con cientos de miles de cuentas o de archivos (N28, N29, N30, N32 y
+  N34). Lo que pesaba antes de eso ya se hizo: la cola de correo sin esperas bloqueantes (fab6f27aa) y las consultas de
+  usuarios y roles (589ee738a).
+- [x] **Cerrada el 2026-12-26 (AB-43).** Las pruebas reales del núcleo: los chequeos de Container Apps, `ForwardedHeaders`,
+  `Caching:KeyPrefix` y la consola JSON se ven andando en las instalaciones. La carga con un millón de cuentas se descartó:
+  ninguna empresa está cerca de ese tamaño. Restaurar la base y el contenedor juntos (N15) sigue abajo, en IA.
 - [x] **Observaciones menores (AB-48, 2026-12-24).** O1 está hecha: los 429 de negocio mandan `Retry-After`. El titular
   descartó O2, O5, O7, O10 y lo que quedaba de O8: son coincidencias entre versiones o al confirmar, limpieza interna y
   comentarios.
@@ -272,13 +266,14 @@ distinto de lo previsto. Esto quedó afuera. Contrastado con el código el 2026-
 - **Aceptado por diseño:** 2c-5 (F11). El tope de dos exportaciones o importaciones a la vez por copia lo pueden ocupar dos
   pedidos lentos de una persona (`BusinessFormsApiRegistration.cs:20-23`). Ese `GlobalLimiter` es el único de la app: si otro
   módulo asignara uno, lo reemplazaría.
-- [ ] **Antes de pasar de una réplica:** la reserva de una acción que no se renueva (F32). Se cierra con la renovación y un
-  test de dos hosts.
-- [ ] **Con volumen real que medir:** lo demás de F33, F34 a F36, F39, F41 a F46, el aviso de «hay más» de F48 y escribir el
-  XLSX por partes (F11). Los escenarios están en la revisión.
-- [ ] **Pruebas reales:** las de la [revisión](../reviews/2026-11-14-arquitectura-formularios.md#controles-y-pruebas-que-conviene-sumar):
-  millones de filas con `EXPLAIN ANALYZE`, exportaciones y cargas a la vez midiendo la memoria, los encabezados de uso de
-  Meta y un despliegue gradual con dos versiones.
+- [x] **Cerrada el 2026-12-26 (AB-70): hoy no puede pasar.** Renovar la reserva de una acción que tarda (F32) hace falta recién con
+  dos réplicas: con una sola, nadie más la toma mientras se hace. Queda [abajo](#inteligencia-artificial), en AB-22.
+- [x] **Descartada el 2026-12-26 (AB-103).** Lo que pide volumen real y sus pruebas con millones de filas. Lo que pesaba antes de eso
+  se hizo en diciembre ([EC-3 a EC-10](2026-12-08-escalabilidad-consultas-y-carga.md) y AB-327): el XLSX por partes, el tablero
+  y la búsqueda, el borrado de opciones, las opciones por página y la carga de archivos sin pasarlos enteros por la memoria.
+  Los escenarios que quedan siguen en la
+  [revisión](../reviews/2026-11-14-arquitectura-formularios.md#controles-y-pruebas-que-conviene-sumar). F46 pasa a
+  [ARCA](#arca-lo-que-quedó-fuera-de-los-arreglos-del-2026-11-14), en AB-105.
 
 ### Pruebas a mano de Formularios: el criterio
 
@@ -382,9 +377,12 @@ están en la [hoja de ruta](2026-10-31-arca-formularios-estandar.md#lo-que-sigue
 ## ARCA: lo que quedó fuera de los arreglos del 2026-11-14
 
 - [ ] **Con volumen real que medir:** más puntos de venta o lotes en la cola (lo que queda de H33, que pide revisar el
-  [ADR 0028](../decisions/0028-emision-de-comprobantes-arca.md)), la limpieza que lista todo el almacén en cada copia (H35,
-  del núcleo, junto con N28), leer sin lock el ticket vigente (H36) y sumar un cliente nuevo sin cargar todo «Clientes» bajo
-  su lock (H37). Los escenarios están en la [revisión](../reviews/2026-11-14-arquitectura-arca.md#a-gran-escala).
+  [ADR 0028](../decisions/0028-emision-de-comprobantes-arca.md)), leer sin lock el ticket vigente (H36) y sumar un cliente
+  nuevo sin cargar todo «Clientes» bajo su lock (H37). Los escenarios están en la
+  [revisión](../reviews/2026-11-14-arquitectura-arca.md#a-gran-escala). La limpieza que lista todo el almacén en cada copia
+  (H35) va con la del núcleo, en AB-22. Desde el 2026-12-26 suma F46 de
+  [Formularios](../reviews/2026-11-14-arquitectura-formularios.md): cuando una factura agrega un cliente nuevo, quien está
+  editando o importando «Clientes» recibe un 409 y tiene que volver a revisar.
 - [ ] **Observaciones menores, heredadas por confirmar** ([revisión](../reviews/2026-11-14-arquitectura-arca.md#observaciones-menores)):
   O1 a O3, O5 a O8, O11, O12, lo que queda de O9 (que confirma la corrida real) y el aviso de O13 sobre el `Down` de
   `AddArcaVouchers`. O4, O10, la espera de O9 y «siete tablas» ya están. Se contrastan con el código al tomarlas; O5 sigue
@@ -395,18 +393,26 @@ están en la [hoja de ruta](2026-10-31-arca-formularios-estandar.md#lo-que-sigue
 La [calificación OpenAI](../guides/configurar-ia.md#evidencia-para-habilitar-perfiles) registra el modelo de texto y STT exactos, sus perfiles/instrucciones y los 48 casos ficticios; no acredita otra cuenta, proveedor ni datos reales.
 
 - [ ] Verificar Anthropic con credenciales propias y calificar su modelo exacto antes de declararlo. Registrar proveedor, modelo, resultado, uso y límites sin secretos; las pruebas de OpenAI no lo sustituyen.
-- [ ] Revisar egress y retención de las cuentas OpenAI y Anthropic antes de usar datos reales
-  (`store:false` no es retención cero). Hasta entonces, el piloto usa datos ficticios.
+- [x] **Cerrada el 2026-12-26 (AB-15).** Qué hace OpenAI con los datos, según su
+  [documentación](https://developers.openai.com/api/docs/guides/your-data), leída el 2026-12-25: no entrena con lo que llega
+  por la API salvo permiso expreso, guarda registros para controlar abusos hasta 30 días, que pueden incluir el contenido, y
+  la retención cero necesita su aprobación. La app manda `store:false`, que no es retención cero. Lo de Anthropic se mira al
+  verificarlo (AB-54).
 - [ ] Restaurar en un ambiente aislado la base, el anillo de claves y el `InstallationId`, y comprobar que se
   descifran la credencial, los comprobantes y el contenido del asistente antes de habilitar tráfico. El contenedor de
   archivos privados se restaura a la misma hora que la base ([Azure](../deploy/azure-setup.md#restaurar-a-un-momento-dado)),
   y se comprueba que abren una foto de una respuesta, un PDF de ARCA y un archivo del asistente, y que un archivo borrado
-  por la limpieza se recupera del borrado temporal (N15).
-- [ ] Probar una segunda instalación independiente (base, anillo e ID, UserSecretsId, prefijo de Redis,
-  origen y credenciales propios) y comprobar que no comparte nada con la primera.
-- [ ] En el despliegue: anillo de IA en secrets o Key Vault, el destino de OpenTelemetry y la alerta de 5xx, como
-  dice la [guía](../guides/despliegue.md#logs-trazas-y-alertas) (la consola ya escribe JSON con el `TraceId` y el
-  `UserId`, N10), dos réplicas reales y apagado con turnos en curso (deben quedar Uncertain o Expired, sin reenviarse).
+  por la limpieza se recupera del borrado temporal (N15). Es AB-14, que desde el 2026-12-26 suma lo que quedaba de AB-12:
+  guardar fuera de Azure una copia de los PFX de cada instalación, que hoy viven sólo como secretos de su Container App.
+- [x] **Cerrada el 2026-12-26 (AB-21).** Dos instalaciones independientes: se compararon en Azure las dos de producción, sin leer los
+  secretos. Cada una tiene su base, su Redis con su prefijo, sus archivos, su origen, su remitente y sus secretos, y el
+  script frena uno que ya esté cargado en otra (AB-370). Comparten a propósito el cliente de Google para ingresar, la clave
+  de Google Places, el proyecto de Jira de Soporte y el servicio que lee el gasto de IA. La casilla de correo de la segunda
+  sigue en AB-374.
+- [ ] **Antes de pasar a dos réplicas (AB-22).** Hoy cada instalación corre con una. Es el único punto de «dos réplicas»: junta lo de
+  AB-46 y AB-70. Faltan la lease de la limpieza de archivos (N28 y H35) y renovar la reserva de una acción que tarda (F32),
+  cada una con su test de dos hosts, y el apagado con turnos en curso, que deben quedar Uncertain o Expired, sin reenviarse.
+  El anillo de IA ya va en los secretos de la Container App y la alerta de 5xx la crea el script.
 
 - [ ] **Dictados del arnés sin rubro** (AB-145): los dictados «Parte de lluvias» de `home-authoring` y
   `channel-authoring` (casos y seis audios) se graban de nuevo como «Lectura de medidores», con la receta del
@@ -442,14 +448,16 @@ Se conservan estos pendientes del registro original para revisar antes de incorp
   conversaciones de Inicio a los de Configuración › IA (30) y los documentos recibidos a los de Configuración › Formularios
   (90), mientras la Api corre; ninguna limpia con la Api apagada. La política publicada tiene que prometer los valores
   configurados (P1-A).
-- [ ] Revisión profesional de transferencias internacionales, registro de la base, domicilio del
-  responsable y plazos prometidos. Es una consulta pendiente heredada, no asesoramiento jurídico.
-- [ ] Alinear nombre del negocio en web/correos/orientación de acceso y política; enlazarla desde
-  login, registro, canje histórico, pie y comunicaciones de acceso antes de crear cuenta.
-  El bot anterior está retirado; las superficies nuevas se diseñan primero.
-- [ ] Canal humano de contacto en los recursos de acceso de ambos idiomas y un remitente propio para correo;
-  revisar el tratamiento de los datos por los proveedores.
-- [ ] Revisar que las suscripciones del webhook incluyan solo los campos usados (`messages`).
+- [x] **Cerrada el 2026-12-26 (AB-38): sale del tablero.** La revisión profesional de transferencias internacionales, registro de la
+  base, domicilio del responsable y plazos es una consulta a un abogado, no una tarea de la app. Esto no dice que no haga
+  falta: queda a criterio del titular.
+- [x] **Cerrada el 2026-12-26 (AB-39).** El nombre del negocio ya sale de Configuración › Apariencia, en la web y en los correos. El
+  enlace a la política en la pantalla de ingreso no se hace; si más adelante hace falta, se dibuja primero.
+- [x] **Cerrada el 2026-12-26 (AB-89).** Los errores de ingreso mandan, en los dos idiomas, a hablar con un administrador. La primera
+  instalación manda los correos desde la casilla de su dominio y la de la segunda sigue en AB-374. Lo de los proveedores
+  está en AB-15, arriba.
+- [x] **Cerrada el 2026-12-26 (AB-90).** En 29 días la primera instalación recibió 3 cambios que no eran mensajes, el último el
+  2026-12-14, y los descartó: `WhatsAppWebhookReader` ignora los demás campos y los cuenta en el registro.
 - [x] **Cerrada el 2026-12-25 (AB-91).** El código de vinculación sigue con la plantilla del ingreso; qué cuenta lo pidió
   (`LoginCode.RequestedByUserId`) se conserva lo mismo que el código, 30 días por defecto.
 - [x] **Descartada el 2026-12-25 (AB-92).** No hay lista de «no me invites»: invita sólo quien administra usuarios, a su gente. Del
