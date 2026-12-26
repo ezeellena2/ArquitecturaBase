@@ -184,7 +184,9 @@ public sealed class WhatsAppAssistantDocumentTests
     [Theory]
     [InlineData("es", "REC-000123", "Este comprobante ya se cargó el 20/10/2026 en REC-000123. No lo cargo de nuevo.")]
     [InlineData("en", "REC-000123", "This receipt was already loaded on 10/20/2026 in REC-000123. I won't load it again.")]
-    [InlineData("es", null, "Este comprobante ya se cargó el 20/10/2026. No lo cargo de nuevo.")]
+    // Without a number it is another document of the inbox, which may only be there for the team: it arrived, it was not loaded.
+    [InlineData("es", null, "Este comprobante ya me llegó el 20/10/2026. No lo cargo de nuevo.")]
+    [InlineData("en", null, "This receipt already reached me on 10/20/2026. I won't load it again.")]
     public async Task A_repeated_document_says_when_and_where_it_was_loaded(string culture, string? number, string text)
     {
         var a = await ArrangeAsync(culture: culture);
@@ -629,6 +631,7 @@ public sealed class WhatsAppAssistantDocumentTests
         public List<StructuredDocumentRegistrationRequest> Registrations { get; } = [];
         public List<StructuredDocumentSendRequest> Sends { get; } = [];
         public List<StructuredDocumentChoiceRequest> Others { get; } = [];
+        public StructuredDocumentLoading Loading { get; set; } = new(true, true);
         public StructuredDocumentRegistration Registration { get; set; } = new(Guid.NewGuid(), StructuredDocumentReplyKind.Unavailable);
         public StructuredDocumentSendPreparation Preparation { get; set; } = new(StructuredDocumentSendState.Unavailable);
         public StructuredDocumentChoiceState OtherState { get; set; } = StructuredDocumentChoiceState.Recorded;
@@ -636,7 +639,7 @@ public sealed class WhatsAppAssistantDocumentTests
         public Action? OnRegister { get; set; }
 
         public Task<StructuredDocumentLoading> FindLoadingAsync(Guid personUserId, CancellationToken cancellationToken) =>
-            Task.FromResult(new StructuredDocumentLoading(true, true));
+            Task.FromResult(Loading);
 
         public Task<StructuredDocumentRegistration> RegisterAsync(StructuredDocumentRegistrationRequest request, CancellationToken cancellationToken)
         {
