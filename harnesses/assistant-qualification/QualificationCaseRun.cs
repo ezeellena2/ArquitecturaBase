@@ -9,7 +9,7 @@ namespace AssistantQualification;
 internal sealed record CaseStep(string Id, IReadOnlyList<string> Failed, string? StoppedBy = null)
 {
     public static CaseStep From(string id, AssistantOperationResponse result, TurnMetadata metadata, IReadOnlyList<CheckEvidence> checks) =>
-        new(id, [.. checks.Where(check => !check.Passed).Select(check => check.Id)], QualificationCaseRun.StopReason(result.State, result.FailureCode, metadata.ProviderSteps));
+        new(id, [.. checks.Where(check => !check.Passed).Select(check => check.Id)], QualificationCaseRun.StopReason(result.State, result.FailureCode, metadata.ProviderSteps, metadata.UsageUnknown));
 }
 
 /// <summary>
@@ -70,13 +70,15 @@ internal static class QualificationCaseRun
 
     /// <summary>
     /// Why a turn that ended stops the run, or null when what it ended with is the model's: a completed one, or an answer the server did
-    /// not take (invalid, incomplete, over the limits). A provider's code this does not know is the connection's.
+    /// not take (invalid, incomplete, over the limits) or in which it refused. The engine gives a refusal the code of a request the provider
+    /// rejected, and only the refusal has its usage known. A provider's code this does not know is the connection's.
     /// </summary>
-    public static string? StopReason(string state, string? code, int providerSteps)
+    public static string? StopReason(string state, string? code, int providerSteps, bool usageUnknown)
     {
         if (state == "completed") return null;
+        var refused = code == AiAssistantErrors.ProviderRejected.Code && !usageUnknown;
         var reason = state == "uncertain" || code is null || code == AiAssistantErrors.ConnectionChanged.Code || code == AiAssistantErrors.Unavailable.Code
-                || code.StartsWith(Provider, StringComparison.Ordinal) && code != AiAssistantErrors.ProviderIncomplete.Code ? "connection"
+                || code.StartsWith(Provider, StringComparison.Ordinal) && code != AiAssistantErrors.ProviderIncomplete.Code && !refused ? "connection"
             : state is "expired" or "canceled" || code == AiAssistantErrors.Expired.Code || code == AiAssistantErrors.Canceled.Code
                 || code == AiAssistantErrors.Interrupted.Code ? "time"
             : providerSteps == 0 ? "preparation" : null;
@@ -87,7 +89,7 @@ internal static class QualificationCaseRun
     private static string StopReason(Exception error) => error switch
     {
         TimeoutException or OperationCanceledException => "time " + error.GetType().Name,
-        _ when error.Data[QualificationRejections.CodeKey] is string code => StopReason("failed", code, 0)!,
+        _ when error.Data[QualificationRejections.CodeKey] is string code => StopReason("failed", code, 0, usageUnknown: true)!,
         _ => "error " + error.GetType().Name,
     };
 

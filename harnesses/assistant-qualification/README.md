@@ -121,8 +121,8 @@ Los sets cortan ante el primer control fallido. `channel-agent` y `channel-suppo
 | Cómo terminó el turno | Qué hace la corrida |
 |---|---|
 | `completed` | Falla el caso si no pasa un control, y sigue |
-| `failed` por lo que contestó la IA, con al menos una llamada hecha: `InvalidOutput`, `ToolRejected`, `LimitExceeded`, `ProposalTooLarge`, `ProviderIncomplete`, `ExecutionFailed` y otros que no están abajo | Falla el caso y sigue |
-| `uncertain`, `Provider*` (salvo `ProviderIncomplete`), `ConnectionChanged`, `Unavailable` o sin código | Corta: `connection` |
+| `failed` por lo que contestó la IA, con al menos una llamada hecha: `InvalidOutput`, `ToolRejected`, `LimitExceeded`, `ProposalTooLarge`, `ProviderIncomplete`, `ProviderRejected` con el consumo conocido (la IA se negó a contestar), `ExecutionFailed` y otros que no están abajo | Falla el caso y sigue |
+| `uncertain`, `Provider*` (también `ProviderRejected` con el consumo desconocido, cuando el proveedor rechazó el pedido; salvo lo de la fila anterior), `ConnectionChanged`, `Unavailable` o sin código | Corta: `connection` |
 | `expired`, `canceled`, `Interrupted`, o se acabó la espera del arnés | Corta: `time` |
 | La app no preparó el turno, el motor no lo aceptó (un cupo, por ejemplo) o falló sin llamar a la IA | Corta: `preparation` |
 | Otro error del arnés o de la base, también al sembrar el caso | Corta: `error` y su tipo |

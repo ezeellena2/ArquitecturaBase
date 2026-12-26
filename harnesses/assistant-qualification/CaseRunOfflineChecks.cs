@@ -59,6 +59,9 @@ internal static class CaseRunOfflineChecks
             Require(exit != 0 && ran.SequenceEqual(["one", "two"]) && printed.Contains("qualification-stopped: two " + reason + " " + code)
                 && printed.Contains("qualification-failed: one [draft-mentions-expected]") && printed.Contains("qualification-not-run: three, four"));
         }
+        // Only a rejection tells the model's answer from the provider's by its usage: any other provider's code stops, also with it known.
+        foreach (var code in new[] { AiAssistantErrors.ProviderLimited.Code, "Ai.Assistant.ProviderSomethingNew" })
+            Require(Turn("one", "failed", code, 1, usageUnknown: false).StoppedBy == "connection " + code);
         // The app did not prepare the turn: it never reached the engine.
         Require(Run(Three, (id, _) => [() => Task.FromResult(new CaseStep(id, [], "preparation context-differs"))]).Printed.Contains("qualification-stopped: one preparation context-differs"));
         InvalidOperationException rejected = new("rejected") { Data = { [QualificationRejections.CodeKey] = "Ai.Assistant.QuotaExceeded" } };
@@ -86,6 +89,10 @@ internal static class CaseRunOfflineChecks
             var (exit, printed) = Run(Three, (id, _) => [() => { ran.Add(id); return Task.FromResult(id == "two" ? Turn(id, "failed", code.Code, 1) : Turn(id, "completed", null, 1)); }]);
             Require(exit != 0 && ran.SequenceEqual(Three) && printed.Contains("qualification-failed: two [completed]") && printed.Contains("qualification-failed-cases: 1"));
         }
+        // The model answered and refused, which its known usage tells: the case failed. A request the provider rejected has none, and stops above.
+        var after = new List<string>();
+        var (code3, told) = Run(Three, (id, _) => [() => { after.Add(id); return Task.FromResult(id == "two" ? Turn(id, "failed", AiAssistantErrors.ProviderRejected.Code, 1, usageUnknown: false) : Turn(id, "completed", null, 1)); }]);
+        Require(code3 != 0 && after.SequenceEqual(Three) && told.Contains("qualification-failed: two [completed]") && told.Contains("qualification-failed-cases: 1"));
         // A completed turn whose answer the engine does not give back, because it cites what it did not read: also the model's.
         InvalidOperationException refused = new("refused") { Data = { [QualificationRejections.CodeKey] = AiAssistantErrors.InvalidOutput.Code } };
         var rest = new List<string>();
@@ -136,8 +143,8 @@ internal static class CaseRunOfflineChecks
         Require(status.WaitNeutralAsync(entry, CancellationToken.None).GetAwaiter().GetResult()?.State == "completed" && operations.Reads == 1);
     }
 
-    private static CaseStep Turn(string id, string state, string? code, int steps) => CaseStep.From(id, new(Guid.NewGuid(), state, null, null, code),
-        new(steps, 0, 0, null, null, true, null, new("connection", 1, "hash", "capabilities-v1", 1, "whatsapp-assistant"), []), [new("completed", state == "completed")]);
+    private static CaseStep Turn(string id, string state, string? code, int steps, bool usageUnknown = true) => CaseStep.From(id, new(Guid.NewGuid(), state, null, null, code),
+        new(steps, 0, 0, usageUnknown ? null : 900, usageUnknown ? null : 12, usageUnknown, null, new("connection", 1, "hash", "capabilities-v1", 1, "whatsapp-assistant"), []), [new("completed", state == "completed")]);
 
     private static Func<Task<CaseStep>> Step(List<string> ran, string id, string[] failed) => () => { ran.Add(id); return Task.FromResult(new CaseStep(id, failed)); };
 
