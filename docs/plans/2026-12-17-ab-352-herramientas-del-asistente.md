@@ -588,6 +588,10 @@ elegido y puede empezar aunque el back siga con otra.
   - **Revisión final, 2026-12-26:** el back y el front juntos, sin errores en el comportamiento de la app. La guía del arnés pasaba el tope de
     tamaño y daba rojo en GitHub: ya está en `d8521df72`. El control del examen rechaza algunos «no sé» correctos: va su arreglo, con partida
     `4cd62f18e`, antes del examen real.
+  - **Arreglo del examen, vuelta 1,** en `843d57e63`, y revisada: quedan diez errores en la herramienta de prueba, ninguno en la app. Rechaza
+    respuestas buenas, acepta malas y no deja leer lo que contestó la IA. Va la vuelta 2, la última, con partida `843d57e63`. Después del examen,
+    un agente lee también las respuestas aprobadas.
+  - **AB-87 (front),** de otro chat, llegó después de la revisión final. Si sale en esta publicación, se revisa antes del freno 2.
   - **El examen real, aprobado por el titular el 2026-12-26,** para cuando la revisión final termine sin errores, con hasta dos repeticiones
     por grupo. Las instalaciones de clientes usan modelos distintos, así que se corre con los dos y se informa cada uno por separado:
     1. `channel-agent` (72) con la conexión ya guardada en la app local, OpenRouter con `openai/gpt-6.1-terra`, y `--pause-seconds 30`:
