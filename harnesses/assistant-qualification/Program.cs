@@ -23,7 +23,7 @@ internal static partial class Program
         "AiAssistantAccessGuard.cs","AiAssistantOperations.cs","AiAssistantCapabilityCatalogPolicy.cs","AiAssistantTurnRunner.cs",
         "AiAssistantCoordinator.cs","EmailDeliveryProcessor.cs","WhatsAppInboundProcessor.cs","FormActionProcessor.cs",
         "QualificationAuthoringSeed.cs","QualificationSpreadsheets.cs","AiAssistantFileTurnService.cs","BusinessFormAttachmentReader.cs",
-        "Program.Documents.cs","DocumentRunner.cs","QualificationDocuments.cs","FormDocumentReader.cs","AgentRunner.cs","AgentOracle.cs",
+        "Program.Documents.cs","DocumentRunner.cs","QualificationDocuments.cs","FormDocumentReader.cs","AgentRunner.cs","AgentOracle.cs","QualificationPrivateReplies.cs","QualificationCaseRun.cs",
         "QualificationAgentSeed.cs","QualificationAgentTurns.cs","ExternalDatabasesQualificationModule.cs","ExternalQueryCapabilitySource.cs","WhatsAppAssistantAgentService.cs","WhatsAppAssistantAgentCapabilitySource.cs","AiBusinessInformationService.cs",
         "QualificationHomeDocuments.cs","AuthoringOracle.Document.cs","AiAssistantDocumentService.cs",
         "Program.ChannelDocuments.cs","QualificationChannelDocuments.cs","QualificationDocumentSeed.cs","ChannelDocumentOracle.cs",
@@ -143,6 +143,7 @@ internal static partial class Program
             var formLoadSet=channelFormLoad && !args.Contains("--resume",StringComparer.Ordinal)?await QualificationFormLoads.LoadVerifiedAsync(CancellationToken.None):null;
             if(moduleSet is not null && !args.Contains("--resume",StringComparer.Ordinal))_=await moduleSet.ListAsync(CancellationToken.None);
             var settings=QualificationSettings.FromEnvironment(RequiredOption(args,"--run-id"),RequiredOption(args,"--repository"),RequiredOption(args,"--output"));
+            QualificationPrivateReplies.RequireOutsideRepository(settings,selected);
             using var timeout=new CancellationTokenSource(TimeSpan.FromHours(2));var ct=timeout.Token;
             if(diagnose)return await DiagnoseExistingFixtureAsync(settings,ct);
             Directory.CreateDirectory(settings.OutputDirectory);
@@ -150,7 +151,7 @@ internal static partial class Program
             using var host=QualificationHost.Build(settings,agentSet,channelFormLoad);
             // Resume can read the fixture before host.StartAsync, and the WhatsApp chat content it holds is encrypted (H16).
             await QualificationHost.FixChatContentProtectorAsync(host,ct);
-            if(args.Contains("--resume",StringComparer.Ordinal))return await ResumeAsync(host,settings,ct);
+            if(args.Contains("--resume",StringComparer.Ordinal))return await ResumeAsync(host,settings,selected,ct);
             if(continuing)
             {
                 if(selected!="stage5-all")throw new InvalidOperationException("Existing full runs retain their complete case inventory.");
@@ -197,10 +198,10 @@ internal static partial class Program
                 if(channelSpreadsheets)if(!await RunChannelsAsync(host,settings,fixture,forms!,ChannelSpreadsheetFile,QualificationChannelContexts.References,ct))return 1;
                 if(documentSet is not null)if(!await RunDocumentsAsync(host,settings,fixture,documentSet,ct))return 1;
                 if(homeDocumentSet is not null)if(!await RunHomeAsync(host,settings,fixture,forms,QualificationHomeDocuments.CaseFile,HomeAuthoringCapabilities,ct,homeDocumentSet))return 1;
-                if(agentSet && agent is not null)if(!await RunAgentAsync(host,settings,fixture,forms!,agentSmoke,agentPause,ct))return 1;
+                if(agentSet && agent is not null)return await RunAgentAsync(host,settings,fixture,forms!,agentSmoke,agentPause,ct);
                 if(channelDocumentSet is not null)if(!await RunChannelDocumentsAsync(host,settings,fixture,forms!,channelDocumentSet,ct))return 1;
                 if(formsDocumentSet is not null)if(!await RunFormsDocumentsAsync(host,settings,fixture,forms!,formsDocumentSet,ct))return 1;
-                if(supportSet is not null)if(!await RunSupportRequestsAsync(host,settings,support!,agent!,forms!,supportSet,ct))return 1;
+                if(supportSet is not null)return await RunSupportRequestsAsync(host,settings,support!,agent!,forms!,supportSet,ct);
                 if(formLoadSet is not null)if(!await RunFormLoadsAsync(host,settings,formLoads!,formLoadSet,ct))return 1;
                 if(moduleSet is not null)if(!await moduleSet.RunAsync(host,settings,ct))return 1;
                 return 0; // Mechanical checks do not declare production qualification.
@@ -394,8 +395,8 @@ internal static partial class Program
     }
     // channel-agent: the agent is saved again when a case needs it another way (the cases of each one go together); then each case seeds its
     // person and message in a scope of its own, as they arrive, and the dispatch prepares the turn in another one. A turn the app did not
-    // prepare as the copy says stops the run before its ledger and the provider, and so does the first failed check.
-    private static async Task<bool> RunAgentAsync(IHost host,QualificationSettings settings,QualificationFixture fixture,QualificationChannelFixture forms,bool smoke,TimeSpan pause,CancellationToken ct)
+    // prepare as the copy says stops the run before its ledger and the provider; a failed check does not (QualificationCaseRun).
+    private static async Task<int> RunAgentAsync(IHost host,QualificationSettings settings,QualificationFixture fixture,QualificationChannelFixture forms,bool smoke,TimeSpan pause,CancellationToken ct)
     {
         var cases=await CasesAsync<AgentCase>(AgentCasesFile,ct);
         await PrepareAgentAsync(host,cases,ct);
@@ -404,26 +405,26 @@ internal static partial class Program
         await using(var connectionScope=host.Services.CreateAsyncScope())
             candidate=AgentCandidate(await connectionScope.ServiceProvider.GetRequiredService<IAiConnectionReader>().FindAsync(ct));
         Console.WriteLine("qualification-agent-model: "+candidate.Model);
-        var first=true;var saved=QualificationAgentSeed.Main;
-        foreach(var (ordinal,testCase) in (smoke ? cases.Take(1) : cases).Index())
+        var saved=QualificationAgentSeed.Main;
+        return await QualificationCaseRun.RunAsync(smoke?[cases[0]]:cases,testCase=>testCase.Id,(testCase,ordinal)=>[async()=>
         {
             // A provider that limits per minute (OpenRouter's 429, ProviderLimited) is given room between cases; never within one.
-            if(!first && pause>TimeSpan.Zero)await Task.Delay(pause,ct);
-            first=false;
+            if(ordinal>0 && pause>TimeSpan.Zero)await Task.Delay(pause,ct);
             var seeded=await SeedAgentCaseAsync(host,fixture,forms,testCase,ordinal,saved,ct);saved=testCase.Agent;
             await using var scope=host.Services.CreateAsyncScope();
             var runner=scope.ServiceProvider.GetRequiredService<AgentRunner>();
-            var observed=await runner.RunAsync(testCase,seeded,forms,ct);
+            var observed=await QualificationPrivateReplies.KeepAsync(settings,testCase.Id,testCase.Question,()=>runner.Observed,()=>runner.RunAsync(testCase,seeded,forms,ct),
+                turn=>turn is null?new(null,StoppedBy:runner.NotPrepared):new(turn.Result,turn.Metadata,turn.Checks));
             if(observed is null)
             {
                 Console.Error.WriteLine("qualification-agent-not-prepared: "+testCase.Id+" "+runner.NotPrepared);
-                return false;
+                return new(testCase.Id,[],"preparation "+runner.NotPrepared);
             }
             var evidence=await EvidenceAsync(testCase.Id,observed.Metadata.Stamps.ChannelId,testCase.Culture,observed.Result.State,observed.Result.FailureCode,
                 observed.Metadata,observed.ElapsedSeconds,observed.Measurements,observed.Checks,definitions,AgentCasesFile,false,ct,candidate);
-            if(!await SaveAsync(settings,evidence,ct))return false;
-        }
-        return true;
+            await SaveAsync(settings,evidence,ct);
+            return CaseStep.From(testCase.Id,observed.Result,observed.Metadata,observed.Checks);
+        }]);
     }
     // The roles of what the cases' people can do and, when some case asks about the data, the fictitious source.
     private static async Task PrepareAgentAsync(IHost host,AgentCase[] cases,CancellationToken ct)
@@ -507,7 +508,7 @@ internal static partial class Program
         foreach(var gap in gaps)Console.Error.WriteLine("qualification-home-offer-differs: Home must "+gap);
         return gaps.Count==0;
     }
-    private static async Task<int> ResumeAsync(IHost host,QualificationSettings settings,CancellationToken ct)
+    private static async Task<int> ResumeAsync(IHost host,QualificationSettings settings,string selected,CancellationToken ct)
     {
         var paths=Directory.GetFiles(Path.Combine(settings.OutputDirectory,"ledger"),"*.json");
         if(paths.Length==0)throw new InvalidOperationException("No qualification requests to observe.");
@@ -527,7 +528,9 @@ internal static partial class Program
                     "document"=>(await runner.WaitDocumentAsync(entry,ct))?.State,
                     _=>(await runner.WaitNeutralAsync(entry,ct))?.State,
                 };
-                complete &= state=="completed";Console.WriteLine(entry.CaseId+": "+(state??"not-observable"));
+                // The sets that go on after a failed case: a completed turn is not a passed one.
+                var notPassed=state=="completed" && QualificationPrivateReplies.Keeps(selected)?await QualificationCaseRun.NotPassedAsync(settings,entry.CaseId,ct):null;
+                complete &= state=="completed" && notPassed is null;Console.WriteLine(entry.CaseId+": "+(state??"not-observable")+(notPassed is null?"":" "+notPassed));
             }
         }
         finally{await host.StopAsync(CancellationToken.None);}

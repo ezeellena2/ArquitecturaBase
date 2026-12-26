@@ -70,6 +70,7 @@ internal static class OfflineChecks
             .Concat(AuthoringOfflineChecks.All).Concat(DictationOfflineChecks.All).Concat(WhatsAppDictationOfflineChecks.All).Concat(SpreadsheetOfflineChecks.All)
             .Concat(DocumentOfflineChecks.All).Concat(AgentOfflineChecks.All).Concat(HomeDocumentOfflineChecks.All).Concat(ChannelDocumentOfflineChecks.All)
             .Concat(FormsDocumentOfflineChecks.All).Concat(FormSeedOfflineChecks.All).Concat(SupportRequestOfflineChecks.All).Concat(FormLoadOfflineChecks.All)
+            .Concat(PrivateReplyOfflineChecks.All).Concat(CaseRunOfflineChecks.All)
             .Concat(Program.ModuleSets().SelectMany(set => set.OfflineChecks)))
         {
             try { check(); Console.WriteLine(check.Method.Name + ": pass"); }

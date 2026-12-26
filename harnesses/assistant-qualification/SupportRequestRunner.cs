@@ -18,6 +18,9 @@ internal sealed class SupportRequestRunner(
     TimeProvider clock, QualificationUpdates updates,
     QualificationMeasurements measurements)
 {
+    // What the engine answered last, also when the turn does not end or something fails after it.
+    public AssistantOperationResponse? Observed { get; private set; }
+
     public static QualificationActor ActorFor(SupportRequestCase testCase, QualificationSupportFixture support, QualificationAgentFixture agent) =>
         testCase.ContextKind == "agent" ? agent.Subject(testCase.Culture) : support.Actor(testCase.Culture);
 
@@ -209,7 +212,7 @@ internal sealed class SupportRequestRunner(
         {
             var read = await operations.GetAsync(context, requestId, ct);
             if (read.IsFailure) throw QualificationRejections.Stop(phase, read.Error);
-            outcome = read.Value;
+            Observed = outcome = read.Value;
             if (outcome.State is not ("pending" or "running" or "queued")) break;
         }
 

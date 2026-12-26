@@ -19,6 +19,9 @@ internal sealed class AgentRunner(IWhatsAppAssistantDispatchService dispatch, IA
     // Why a case stopped before its ledger and the provider, as a fixed code: the app did not prepare the turn as the copy says.
     public string? NotPrepared { get; private set; }
 
+    // What the engine answered last, also when the turn does not end or something fails after it.
+    public AssistantOperationResponse? Observed { get; private set; }
+
     /// <summary>The operation the app would send to the engine for this message, or null with the reason in <see cref="NotPrepared"/>.</summary>
     public async Task<AssistantOperationRequest?> PrepareAsync(AgentCase testCase, AgentSeededCase seeded, CancellationToken ct)
     {
@@ -71,7 +74,7 @@ internal sealed class AgentRunner(IWhatsAppAssistantDispatchService dispatch, IA
         {
             var read = await operations.GetAsync(context, requestId, ct);
             if (read.IsFailure) throw QualificationRejections.Stop("agent-status", read.Error);
-            outcome = read.Value;
+            Observed = outcome = read.Value;
             if (outcome.State is not ("pending" or "running" or "queued")) break;
         }
         if (outcome is null || outcome.State is "pending" or "running" or "queued") throw new TimeoutException("Retain the existing qualification request identity.");

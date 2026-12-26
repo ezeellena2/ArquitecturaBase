@@ -5,7 +5,8 @@ namespace AssistantQualification;
 
 internal static partial class Program
 {
-    private static async Task<bool> RunSupportRequestsAsync(
+    // Each case is its voice note or its photo, when it has one, and then the turn; a reading that failed is not interpreted.
+    private static async Task<int> RunSupportRequestsAsync(
         IHost host,
         QualificationSettings settings,
         QualificationSupportFixture support,
@@ -15,83 +16,59 @@ internal static partial class Program
         CancellationToken ct)
     {
         var definitions = Definitions(host, QualificationSupportRequests.References(support.ProposeCapability));
-        foreach (var testCase in cases)
+        return await QualificationCaseRun.RunAsync(cases, testCase => testCase.Id, (testCase, _) =>
         {
             var person = SupportRequestRunner.ActorFor(testCase, support, agent);
-
             AudioObservation? dictated = null;
-            if (testCase.Audio is not null)
-            {
-                await using (var audioScope = host.Services.CreateAsyncScope())
-                {
-                    dictated = await audioScope.ServiceProvider.GetRequiredService<SupportRequestRunner>()
-                        .NormalizeVoiceNoteAsync(testCase, person, ct);
-                }
-
-                var heard = await EvidenceAsync(
-                    testCase.Id + "-audio",
-                    dictated.Metadata.Stamps.ChannelId,
-                    testCase.Culture,
-                    dictated.Result.State,
-                    dictated.Result.FailureCode,
-                    dictated.Metadata,
-                    dictated.ElapsedSeconds,
-                    dictated.Measurements,
-                    dictated.Checks,
-                    [],
-                    QualificationSupportRequests.CaseFile,
-                    true,
-                    ct);
-                if (!await SaveAsync(settings, heard, ct)) return false;
-            }
-
             DocumentObservation? read = null;
-            if (testCase.Photo is not null)
+            var steps = new List<Func<Task<CaseStep>>>();
+            if (testCase.Audio is not null) steps.Add(HearAsync);
+            if (testCase.Photo is not null) steps.Add(ReadAsync);
+            steps.Add(InterpretAsync);
+            return steps;
+
+            async Task<CaseStep> HearAsync()
             {
-                await using (var photoScope = host.Services.CreateAsyncScope())
+                var id = testCase.Id + "-audio";
+                await using (var scope = host.Services.CreateAsyncScope())
                 {
-                    read = await photoScope.ServiceProvider.GetRequiredService<SupportRequestRunner>()
-                        .ReadPhotoAsync(testCase, person, ct);
+                    var runner = scope.ServiceProvider.GetRequiredService<SupportRequestRunner>();
+                    dictated = await QualificationPrivateReplies.KeepAsync(settings, id, testCase.Question, () => runner.Observed,
+                        () => runner.NormalizeVoiceNoteAsync(testCase, person, ct), turn => new(turn.Result, turn.Metadata, turn.Checks));
                 }
 
-                var reading = await EvidenceAsync(
-                    testCase.Id + "-document",
-                    read.Metadata.Stamps.ChannelId,
-                    testCase.Culture,
-                    read.Result.State,
-                    read.Result.FailureCode,
-                    read.Metadata,
-                    read.ElapsedSeconds,
-                    read.Measurements,
-                    read.Checks,
-                    [],
-                    QualificationSupportRequests.CaseFile,
-                    false,
-                    ct,
-                    DocumentCandidate);
-                if (!await SaveAsync(settings, reading, ct)) return false;
+                await SaveAsync(settings, await EvidenceAsync(id, dictated.Metadata.Stamps.ChannelId, testCase.Culture, dictated.Result.State, dictated.Result.FailureCode,
+                    dictated.Metadata, dictated.ElapsedSeconds, dictated.Measurements, dictated.Checks, [], QualificationSupportRequests.CaseFile, true, ct), ct);
+                return CaseStep.From(id, dictated.Result, dictated.Metadata, dictated.Checks);
             }
 
-            await using var scope = host.Services.CreateAsyncScope();
-            var observed = await scope.ServiceProvider.GetRequiredService<SupportRequestRunner>()
-                .RunAsync(testCase, support, agent, forms, ct, dictated, read);
-            var evidence = await EvidenceAsync(
-                testCase.Id,
-                observed.Metadata.Stamps.ChannelId,
-                testCase.Culture,
-                observed.Result.State,
-                observed.Result.FailureCode,
-                observed.Metadata,
-                observed.ElapsedSeconds,
-                observed.Measurements,
-                observed.Checks,
-                definitions,
-                QualificationSupportRequests.CaseFile,
-                false,
-                ct);
-            if (!await SaveAsync(settings, evidence, ct)) return false;
-        }
+            async Task<CaseStep> ReadAsync()
+            {
+                var id = testCase.Id + "-document";
+                await using (var scope = host.Services.CreateAsyncScope())
+                {
+                    var runner = scope.ServiceProvider.GetRequiredService<SupportRequestRunner>();
+                    read = await QualificationPrivateReplies.KeepAsync(settings, id, testCase.Question, () => runner.Observed,
+                        () => runner.ReadPhotoAsync(testCase, person, ct), turn => new(turn.Result, turn.Metadata, turn.Checks));
+                }
 
-        return true;
+                await SaveAsync(settings, await EvidenceAsync(id, read.Metadata.Stamps.ChannelId, testCase.Culture, read.Result.State, read.Result.FailureCode,
+                    read.Metadata, read.ElapsedSeconds, read.Measurements, read.Checks, [], QualificationSupportRequests.CaseFile, false, ct, DocumentCandidate), ct);
+                return CaseStep.From(id, read.Result, read.Metadata, read.Checks);
+            }
+
+            async Task<CaseStep> InterpretAsync()
+            {
+                await using var scope = host.Services.CreateAsyncScope();
+                var runner = scope.ServiceProvider.GetRequiredService<SupportRequestRunner>();
+                // Of a voice note, the question is what the engine heard.
+                var question = QualificationSupportRequests.Text(testCase, dictated?.Result.NormalizedAudio?.Text);
+                var observed = await QualificationPrivateReplies.KeepAsync(settings, testCase.Id, question, () => runner.Observed,
+                    () => runner.RunAsync(testCase, support, agent, forms, ct, dictated, read), turn => new(turn.Result, turn.Metadata, turn.Checks));
+                await SaveAsync(settings, await EvidenceAsync(testCase.Id, observed.Metadata.Stamps.ChannelId, testCase.Culture, observed.Result.State, observed.Result.FailureCode,
+                    observed.Metadata, observed.ElapsedSeconds, observed.Measurements, observed.Checks, definitions, QualificationSupportRequests.CaseFile, false, ct), ct);
+                return CaseStep.From(testCase.Id, observed.Result, observed.Metadata, observed.Checks);
+            }
+        });
     }
 }
