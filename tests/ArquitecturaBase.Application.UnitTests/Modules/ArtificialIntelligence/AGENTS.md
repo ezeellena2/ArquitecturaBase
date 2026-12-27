@@ -53,3 +53,5 @@ SealedVersion (I4) sella con la versión anterior de una capacidad y consulta, r
 Document (ReadDocument) espeja al audio: aceptación, replay, validación, que no toma ni espera el lugar de la interpretación, la capacidad, los cupos (por persona entre canales y de la instalación, fuera del global y de los de interpretaciones y audio), el pedido al proveedor, el avance, el cierre, Get, el aviso y `AiAssistantDocumentPolicy` (el descriptor, el idioma normalizado antes de validar y la lectura entera bajo su techo).
 
 ContextPolicy.Snapshot (AB-352) compara byte por byte el pedido completo de diez clases de turno con `Fixtures/llm-request-*.json`: textos y orden de las funciones. Ordenar el motor no los cambia; se cambian sólo con una tarea que decide otro pedido al modelo.
+
+Aceptar y armar el pedido (AB-352): cada rechazo de Operations, AudioOperations y HomeAttachment afirma su error, que no quedó turno, recibo, conversación ni commit y cuánto se descifró (nada, salvo el archivo heredado que se abre y no se entiende); ContextPolicy, el turno que tomó otra copia, lo que ya no se puede ver y el modelo cambiado sin descifrar, y las instrucciones de cada sello.

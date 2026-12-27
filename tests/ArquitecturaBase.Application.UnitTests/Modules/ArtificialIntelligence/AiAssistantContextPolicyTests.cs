@@ -59,6 +59,42 @@ public sealed partial class AiAssistantContextPolicyTests
         Assert.Equal(1, host.Protector.Decryptions);
     }
 
+    [Fact]
+    public async Task A_turn_taken_by_another_copy_is_not_prepared()
+    {
+        var host = new Host("es");
+        host.Reader.Row = host.Reader.Row with { Fence = host.Claim.Fence + 1, AttemptId = Guid.NewGuid() };
+
+        var result = await host.Policy.PrepareAsync(host.Claim, TestContext.Current.CancellationToken);
+
+        Assert.Equal(AiAssistantErrors.FenceRejected, result.Error);
+        Assert.Equal(0, host.Protector.Decryptions);
+    }
+
+    [Fact]
+    public async Task A_conversation_with_data_the_person_can_no_longer_see_is_blocked()
+    {
+        var host = new Host("es");
+        host.Reader.Row = host.Reader.Row with { RequiredPermissions = ["fictional.secret.read"] };
+
+        var result = await host.Policy.PrepareAsync(host.Claim, TestContext.Current.CancellationToken);
+
+        Assert.Equal(AiAssistantErrors.ContentBlocked, result.Error);
+        Assert.Equal(0, host.Protector.Decryptions);
+    }
+
+    [Fact]
+    public async Task A_changed_model_invalidates_a_common_turn()
+    {
+        var host = new Host("es");
+        host.Reader.Row = host.Reader.Row with { Model = "accepted-model" };
+
+        var result = await host.Policy.PrepareAsync(host.Claim, TestContext.Current.CancellationToken);
+
+        Assert.Equal(AiAssistantErrors.ConnectionChanged, result.Error);
+        Assert.Equal(0, host.Protector.Decryptions);
+    }
+
     private sealed class Host
     {
         public InMemoryUserAccounts Users { get; } = new();

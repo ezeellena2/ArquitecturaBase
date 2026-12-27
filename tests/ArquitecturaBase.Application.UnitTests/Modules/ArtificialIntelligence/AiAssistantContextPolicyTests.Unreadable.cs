@@ -72,4 +72,20 @@ public sealed partial class AiAssistantContextPolicyTests
 
         Assert.Equal(AiAssistantErrors.Unavailable, result.Error);
     }
+
+    // Unlike an earlier turn, what the person asks now is never skipped.
+    [Theory]
+    [InlineData("current-content", 1)]
+    [InlineData("transcript-content", 2)]
+    public async Task A_question_or_a_dictation_that_cannot_be_opened_is_unavailable(string unreadable, int decryptions)
+    {
+        var host = new Host("es");
+        host.Reader.Row = host.Reader.Row with { AudioRequestId = Guid.NewGuid(), ProtectedTranscript = "transcript-content" };
+        host.Protector.Unreadable.Add(unreadable);
+
+        var result = await host.Policy.PrepareAsync(host.Claim, TestContext.Current.CancellationToken);
+
+        Assert.Equal(AiAssistantErrors.ContentUnavailable, result.Error);
+        Assert.Equal(decryptions, host.Protector.Decryptions);
+    }
 }

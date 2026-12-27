@@ -131,6 +131,23 @@ public sealed partial class AiAssistantContextPolicyTests
         else Assert.DoesNotContain(request.Tools, tool => tool.Name == offer.Name);
     }
 
+    [Fact]
+    public async Task A_past_business_read_sends_only_its_question()
+    {
+        var host = new Host("es", sources: [new SnapshotPersonalSource()]);
+        host.Protector.Contents["query-question"] = "¿Cuánto vendimos ayer?";
+        host.Protector.Contents["query-answer"] = """{"kind":"answer","text":"Se vendieron 1.234 unidades","evidenceIds":[]}""";
+        var current = host.Reader.Row;
+        host.Reader.History = [current, current with { Id = Guid.NewGuid(), Ordinal = 2, State = AiAssistantTurnState.Completed,
+            ProtectedQuestion = "query-question", ProtectedAnswer = "query-answer", ToolResults = [new(1, AssistantReadProposal.Reference.Id, 1, "unread-result")] }];
+
+        var result = await host.Policy.PrepareAsync(host.Claim, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(["¿Cuánto vendimos ayer?", "[business_query]", "Current question" + host.HomeTime],
+            result.Value.ProviderRequest.Messages.Select(message => message.Text));
+    }
+
     // I20: opening Home asks only how many turns are waiting, which the index by state answers; the measurement of the whole table, which
     // the reader double refuses, stays for the worker.
     [Theory]

@@ -44,6 +44,21 @@ public sealed class AiAssistantAudioExecutionTests
         Assert.True((await f.ContextPolicy.PrepareAsync(f.Claim, Ct)).IsFailure);
         Assert.Equal(0, f.Client.Calls);
     }
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_audio_outside_its_profile_is_rejected(bool tooLarge)
+    {
+        var f = new AssistantAudioExecutionFixture();
+        var profile = f.Inner.AudioProfiles[0];
+        f.Inner.AudioProfiles[0] = tooLarge ? profile with { MaximumAudioBytes = 41 } : profile with { ContentTypes = ["audio/wav"] };
+
+        var result = await f.ContextPolicy.PrepareAsync(f.Claim, Ct);
+
+        Assert.Equal(AiAssistantErrors.ContentUnavailable, result.Error);
+        Assert.Equal((0, 0), (f.Client.Calls, f.Inner.Work.Commits));
+    }
+
     [Fact]
     public async Task A_normalized_result_is_a_complete_technical_terminal_without_a_model_tool_call()
     {

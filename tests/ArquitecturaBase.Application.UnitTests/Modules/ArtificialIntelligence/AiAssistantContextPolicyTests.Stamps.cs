@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Resources;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 
@@ -92,6 +93,27 @@ public sealed partial class AiAssistantContextPolicyTests
         // Casos del asistente: the time goes at the end of the current message, so the instructions stay the same from turn to turn.
         Assert.Contains("2026-06-01T23:45:00.0000000Z", result.Value.ProviderRequest.Messages[^1].Text, StringComparison.Ordinal);
         Assert.DoesNotContain("2026-06-01T23:45:00.0000000Z", result.Value.ProviderRequest.SystemPrompt, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("home", 1, "Prompt.SystemV1")]
+    [InlineData("home", 2, "Prompt.SystemV2")]
+    [InlineData("fixture-channel", 1, "Prompt.CapabilitiesV1")]
+    public async Task Each_stamp_and_channel_reads_its_own_instructions(string channelId, int version, string prompt)
+    {
+        var host = new Host("en");
+        var captured = CapturedHomeProfile(host);
+        captured = captured with
+        {
+            InstructionsId = channelId == "home" ? "home-system" : "capabilities-v1", InstructionsVersion = version,
+            ChannelContext = captured.ChannelContext with { ChannelId = channelId, AllowedTerminals = [new("assistant_answer", version)] },
+        };
+        host.Reader.Row = host.Reader.Row with { ChannelId = channelId, ExecutionProfileJson = JsonSerializer.Serialize(captured, AiAssistantResponsePolicy.JsonOptions) };
+
+        var result = await host.Policy.PrepareAsync(host.Claim, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
+        Assert.Equal(AssistantTexts.Prompt(prompt, "en"), result.Value.ProviderRequest.SystemPrompt);
     }
 
     private static AiAssistantExecutionProfileSnapshot CapturedHomeProfile(Host host) =>
