@@ -708,8 +708,8 @@ anota acá. Lo que ya se sabe:
 - [x] **B12. Fotos que usan varios cortes** (**riesgo**). **Terminada el 2026-12-26** en `14a967da2`,
   `c02b8f4c9` y `297a8132e`. Cuando cambia el orden de dos funciones, la firma, un propósito de cifrado o el número
   de una acción, entonces falla.
-- [ ] **B7. Aceptar y armar el pedido.** Adelantada, con partida `297a8132e`. Cuando se rechaza un pedido, entonces no queda nada guardado y no se descifró nada.
-- [ ] **B8. Hacer lo que pide la IA.** Cuando se corta un turno, entonces no se leyó nada ni se llamó de más a la IA.
+- [x] **B7. Aceptar y armar el pedido.** **Terminada el 2026-12-26** en `587dc85d2` y `6b99d0ad5`. Cuando se rechaza un pedido, entonces no queda nada guardado y no se descifró nada.
+- [ ] **B8. Hacer lo que pide la IA.** Adelantada, con partida `6b99d0ad5`. Cuando se corta un turno, entonces no se leyó nada ni se llamó de más a la IA.
 - [ ] **B9. La consulta de la base, sin base.** Cuando la IA contesta con datos sin leer, mal armados o mezclados, entonces da el error de hoy.
 - [ ] **T4. Acciones y precargas del motor** (**riesgo**: permisos y datos). Cuando la persona perdió el permiso, entonces no se lee nada. Cuando
   se mezclan datos propios con una herramienta externa, entonces la segunda vuelve «no disponible». Cuando una acción falla, entonces la
