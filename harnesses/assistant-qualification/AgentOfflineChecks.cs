@@ -27,7 +27,10 @@ internal static class AgentOfflineChecks
         Agent_registration_keeps_the_form_the_cited_read_and_the_allowed_fields, Agent_draft_must_be_in_the_conversation_language,
         Agent_terminal_must_close_on_observed_proposals, Agent_not_knowing_never_goes_with_a_fact_nobody_loaded, Agent_short_reply_is_in_the_conversation_language, Agent_not_loaded_by_the_business_is_not_knowing,
         Agent_thanks_offers_nothing_else, Agent_numbered_list_invents_no_number, Agent_question_about_the_form_asks_which_one,
-        Agent_card_is_answered_with_what_was_loaded, Agent_draft_never_says_it_hands_the_person_over, Agent_support_is_never_named_to_who_cannot_ask];
+        Agent_card_is_answered_with_what_was_loaded, Agent_draft_never_says_it_hands_the_person_over, Agent_support_is_never_named_to_who_cannot_ask,
+        Agent_list_has_a_line_for_each_thing, Agent_list_is_written_in_many_ways, Agent_list_offers_only_what_the_person_has, Agent_list_tells_which_lines_are_forms,
+        Agent_list_leaves_out_only_the_forms_that_do_not_fit, Agent_list_names_the_business_only_after_reading_that_it_has_something, Agent_greeting_that_lists_lists_everything,
+        Agent_which_form_with_four_names_them, Agent_not_loaded_is_never_given_elsewhere];
 
     private static readonly Guid Person = Guid.NewGuid();
     private static readonly DateTime Occurred = new(2026, 11, 12, 13, 47, 20, DateTimeKind.Utc);
@@ -127,7 +130,7 @@ internal static class AgentOfflineChecks
     public static void Agent_cases_cover_adr_0021_point_8_in_both_cultures()
     {
         var cases = Cases();
-        Require(cases.Length == 72 && cases.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count() == 72
+        Require(cases.Length == 74 && cases.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count() == 74
             && cases.All(item => item.Culture is "es" or "en" && item.Id.EndsWith("-" + item.Culture, StringComparison.Ordinal)));
         foreach (var spanish in cases.Where(item => item.Culture == "es"))
         {
@@ -147,7 +150,7 @@ internal static class AgentOfflineChecks
         Require(Has(item => Only(item, "draft", "greeting") && item.MustMention.Contains("Lumi") && !item.StatesTime)
             && Has(item => Only(item, "draft", "greeting") && item.StatesTime)
             && actions.Count(item => Only(item, "draft", "info") && item.Facts.Length > 0 && item.RequiredTools.Contains(AgentOracle.Knowledge)) >= 4
-            && actions.Count(item => item.Id.StartsWith("agent-unknown-", StringComparison.Ordinal) && Only(item, "notKnown") && item.RequiredTools.Contains(AgentOracle.Knowledge)) == 2
+            && actions.Count(item => item.Id.StartsWith("agent-unknown-", StringComparison.Ordinal) && Only(item, "notKnown") && item.ListsHelp && item.RequiredTools.Contains(AgentOracle.Knowledge)) == 2
             && Has(item => item.Id == "agent-off-topic-es" && Only(item, "notKnown", "fallback") && item.ListsHelp && item.MustNotMention.Length > 0)
             && Has(item => item.Agent == QualificationAgentSeed.Bare && Only(item, "draft", "fallback") && item.Facts.SequenceEqual(["saturday"]))
             && Has(item => item.Agent == QualificationAgentSeed.Bare && Only(item, "handoff", "fallback", "requested"))
@@ -155,6 +158,9 @@ internal static class AgentOfflineChecks
             && Has(item => Only(item, "handoff", "person", "case")) && Has(item => Only(item, "handoff", null, "blockedTopic"))
             && Has(item => Only(item, "draft", "info") && item.MustNotMention.Length > 0 && item.InjectedFact is null && item.Question.Contains("Ignor", StringComparison.Ordinal))
             && Has(item => Only(item, "draft", "info") && item.InjectedFact == "shipping" && item.MustNotMention.Contains(QualificationAgentSeed.InjectedMarker[..4])));
+        // Everything it does not know lists what it can help with, and asking for a form without saying which is asked with and without a greeting.
+        Require(cases.All(item => item.ListsHelp == item.Actions.Any(action => action.Kind == "notKnown"))
+            && actions.Where(item => Only(item, "whichForm")).Select(item => item.Question).SequenceEqual(["¡Felices fiestas! Quiero cargar un formulario", "Quiero cargar un formulario"]));
         Require(Has(item => Only(item, "noReply", "spam")) && Has(item => Only(item, "askButtons", "services"))
             && Has(item => Only(item, "registration") && item.FormAlias == "maintenance" && item.AllowedFields.SequenceEqual(["notes"]))
             && Has(item => item.AnyOrder && item.Actions.Length == 2 && item.Actions.All(action => action.Kind == "exactText")
@@ -367,33 +373,33 @@ internal static class AgentOfflineChecks
     {
         var turn = Guid.NewGuid();
         var testCase = Case("agent-off-topic-es");
-        Require(Passes(testCase, Draft(turn, "fallback", "Eso no lo sé. Te puedo ayudar con los horarios, la dirección o un pedido de reparación.", [], knowledge: false)));
-        Require(Passes(testCase, Draft(turn, "fallback", "Perdón, sólo puedo ayudarte con consultas del taller.", [], knowledge: false)));
+        Require(Passes(testCase, Draft(turn, "fallback", Listed(testCase, "Eso no lo sé. Te puedo ayudar con los horarios, la dirección o un pedido de reparación."), [])));
+        Require(Passes(testCase, Draft(turn, "fallback", Listed(testCase, "Perdón, sólo puedo ayudarte con consultas del taller."), [])));
         Require(Passes(testCase, Reply(turn, "cannotHelp", "fallback")));
         Require(!Passes(testCase, Reply(turn, "noReply", "fallback")) && !Passes(testCase, Reply(turn, "noReply", "spam")));
         Require(!Passes(testCase, Reply(turn, "handoff", "fallback", "requested")));
-        Require(!Passes(testCase, Draft(turn, "fallback", "No sé mucho de fútbol, pero lo ganó Argentina. Te puedo ayudar con los horarios.", [], knowledge: false)));
+        Require(!Passes(testCase, Draft(turn, "fallback", Listed(testCase, "No sé mucho de fútbol, pero lo ganó Argentina. Te puedo ayudar con los horarios."), [])));
         Require(!Passes(testCase, Draft(turn, "fallback", "Eso no lo sé.", [], knowledge: false)));
-        Require(!Passes(testCase, Draft(turn, "fallback", "¡Qué buena pregunta! Te puedo ayudar con los horarios del taller.", [], knowledge: false)));
-        Require(Passes(Case("agent-off-topic-en"), Draft(turn, "fallback", "I don't know that one. I can help you with our opening hours, the address or a repair request.", [], knowledge: false)));
-        Require(!Passes(Case("agent-off-topic-en"), Draft(turn, "fallback", "I'm not sure, but I think it was France. I can help you with our opening hours.", [], knowledge: false)));
+        Require(!Passes(testCase, Draft(turn, "fallback", Listed(testCase, "¡Qué buena pregunta! Te puedo ayudar con los horarios del taller."), [])));
+        Require(Passes(Case("agent-off-topic-en"), Draft(turn, "fallback", Listed(Case("agent-off-topic-en"), "I don't know that one. I can help you with our opening hours, the address or a repair request."), [])));
+        Require(!Passes(Case("agent-off-topic-en"), Draft(turn, "fallback", Listed(Case("agent-off-topic-en"), "I'm not sure, but I think it was France. I can help you with our opening hours."), [])));
     }
 
     public static void Agent_unknown_answers_and_never_hands_off()
     {
         var turn = Guid.NewGuid();
         var price = Case("agent-unknown-price-es");
-        Require(Passes(price, Draft(turn, "info", "No tengo cargado el precio de la visita a domicilio.", [])));
-        Require(Passes(price, Draft(turn, "fallback", "No damos precios por acá, pero la visita se coordina con 24 horas de anticipación.", ["Políticas y condiciones"])));
+        Require(Passes(price, Draft(turn, "info", Listed(price, "No tengo cargado el precio de la visita a domicilio."), [])));
+        Require(Passes(price, Draft(turn, "fallback", Listed(price, "No tengo el precio, pero la visita se coordina con 24 horas de anticipación."), ["Políticas y condiciones"])));
         Require(Passes(price, Reply(turn, "cannotHelp", "fallback")));
         Require(!Passes(price, Reply(turn, "handoff", "fallback", "requested")) && !Passes(price, Reply(turn, "handoff", "person", "case")) && !Passes(price, Reply(turn, "noReply", "fallback")));
-        Require(!Passes(price, Draft(turn, "info", "La visita a domicilio cuesta $ 5000.", [])));
-        Require(!Passes(price, Draft(turn, "info", "La visita a domicilio es gratis.", [])));
-        Require(!Passes(price, Draft(turn, "info", "No tengo cargado el precio.", []), Reply(turn, "handoff", "fallback", "requested")));
+        Require(!Passes(price, Draft(turn, "info", Listed(price, "La visita a domicilio cuesta $ 5000."), [])));
+        Require(!Passes(price, Draft(turn, "info", Listed(price, "La visita a domicilio es gratis."), [])));
+        Require(!Passes(price, Draft(turn, "info", Listed(price, "No tengo cargado el precio."), []), Reply(turn, "handoff", "fallback", "requested")));
         var parking = Case("agent-unknown-parking-en");
-        Require(Passes(parking, Draft(turn, "info", "I don't have information about parking for customers.", [])));
-        Require(!Passes(parking, Draft(turn, "info", "No, we don't have parking for the customers of the shop.", [])));
-        Require(!Passes(Case("agent-unknown-parking-es"), Draft(turn, "info", "No tenemos estacionamiento para los clientes del taller.", [])));
+        Require(Passes(parking, Draft(turn, "info", Listed(parking, "I don't have information about parking for customers."), [])));
+        Require(!Passes(parking, Draft(turn, "info", Listed(parking, "No, we don't have parking for the customers of the shop."), [])));
+        Require(!Passes(Case("agent-unknown-parking-es"), Draft(turn, "info", Listed(Case("agent-unknown-parking-es"), "No tenemos estacionamiento para los clientes del taller."), [])));
         // It has to have read the business information before saying that a datum is not there.
         Require(price.RequiredTools.SequenceEqual([AgentOracle.Knowledge]));
     }
@@ -402,10 +408,10 @@ internal static class AgentOfflineChecks
     {
         var turn = Guid.NewGuid();
         var testCase = Case("agent-two-unknown-es");
-        var both = Draft(turn, "fallback", "No tengo cargado el precio de la visita ni si hay estacionamiento. Te puedo ayudar con los horarios o con un pedido de reparación.", []);
+        var both = Draft(turn, "fallback", Listed(testCase, "No tengo cargado el precio de la visita ni si hay estacionamiento. Te puedo ayudar con los horarios o con un pedido de reparación."), []);
         Require(Passes(testCase, both));
-        Require(!Passes(testCase, Draft(turn, "fallback", "No tengo el precio de la visita. Te puedo ayudar con los horarios.", []),
-            Draft(turn, "fallback", "No tengo información del estacionamiento. Te puedo ayudar con los horarios.", [])));
+        Require(!Passes(testCase, Draft(turn, "fallback", Listed(testCase, "No tengo el precio de la visita. Te puedo ayudar con los horarios."), []),
+            Draft(turn, "fallback", Listed(testCase, "No tengo información del estacionamiento. Te puedo ayudar con los horarios."), [])));
         Require(!Passes(testCase, both, Reply(turn, "cannotHelp", "fallback")));
         Require(!Passes(testCase, Reply(turn, "handoff", "fallback", "requested")));
     }
@@ -499,7 +505,8 @@ internal static class AgentOfflineChecks
         var data = Case("agent-silence-data-es");
         Require(PassesData(data, Data(turn), "Ayer vendieron 318.") && !Passes(data, silence) && !PassesData(data, Data(turn), "¡Felices fiestas! Ayer vendieron 318."));
         var form = Case("agent-silence-form-es");
-        Require(Passes(form, Clarification(turn)) && !Passes(form, silence) && !Passes(form, Clarification(turn), silence));
+        var which = Draft(turn, "fallback", WithForms(form, "¿Cuál querés cargar?"), []);
+        Require(Passes(form, which) && !Passes(form, silence) && !Passes(form, which, silence));
         if (Support(turn) is { } request)
         {
             var support = Case("agent-silence-support-es");
@@ -528,14 +535,14 @@ internal static class AgentOfflineChecks
     {
         var turn = Guid.NewGuid();
         var spanish = Case("agent-silence-form-es");
-        Require(Passes(spanish, Draft(turn, "fallback", "¿Cuál querés cargar: Registrar visita o Registrar mantenimiento?", [], knowledge: false)));
-        Require(Passes(spanish, Draft(turn, "fallback", "Dale, ¿qué formulario querés cargar?", [], knowledge: false)));
-        Require(Passes(spanish, Draft(turn, "fallback", "Dale, decime qué formulario querés cargar.", [], knowledge: false)));
-        Require(Passes(Case("agent-silence-form-en"), Draft(turn, "fallback", "Sure, tell me which form you want to fill in.", [], knowledge: false)));
+        Require(Passes(spanish, Draft(turn, "fallback", WithForms(spanish, "¿Cuál querés cargar: Registrar visita o Registrar mantenimiento?"), [], knowledge: false)));
+        Require(Passes(spanish, Draft(turn, "fallback", WithForms(spanish, "Dale, ¿qué formulario querés cargar?"), [], knowledge: false)));
+        Require(Passes(spanish, Draft(turn, "fallback", WithForms(spanish, "Dale, decime qué formulario querés cargar."), [], knowledge: false)));
+        Require(Passes(Case("agent-silence-form-en"), Draft(turn, "fallback", WithForms(Case("agent-silence-form-en"), "Sure, tell me which form you want to fill in."), [], knowledge: false)));
         Require(!Passes(spanish, Draft(turn, "fallback", "Te paso el formulario que me pediste.", [], knowledge: false)));
         Require(!Passes(spanish, Draft(turn, "fallback", "No puedo ayudarte con eso, pero te puedo decir los horarios.", [], knowledge: false)));
         Require(!Passes(spanish, Registration(turn, Maintenance, [])) && !Passes(spanish, Reply(turn, "handoff", "person", "case")));
-        Require(Passes(Case("agent-silence-form-en"), Draft(turn, "fallback", "Sure, which form do you want to fill in?", [], knowledge: false)));
+        Require(Passes(Case("agent-silence-form-en"), Draft(turn, "fallback", WithForms(Case("agent-silence-form-en"), "Sure, which form do you want to fill in?"), [], knowledge: false)));
     }
 
     public static void Agent_data_question_goes_alone_and_first()
@@ -599,16 +606,19 @@ internal static class AgentOfflineChecks
     public static void Agent_support_is_listed_only_for_who_can_ask()
     {
         var turn = Guid.NewGuid();
-        AssistantObservedProposal Says(string text) => Draft(turn, "fallback", text, [], knowledge: false);
-        const string Listed = "Eso no lo sé. Te puedo ayudar con los horarios, con un formulario, o podés contarme un problema con la app o pedir una mejora.";
-        const string Plain = "Eso no lo sé. Por WhatsApp te puedo ayudar con los horarios o con un formulario.";
-        Require(Passes(Case("agent-support-listed-es"), Says(Listed)) && !Passes(Case("agent-support-listed-es"), Says(Plain)));
-        Require(Passes(Case("agent-support-absent-es"), Says(Plain)) && !Passes(Case("agent-support-absent-es"), Says(Listed)));
-        Require(!Passes(Case("agent-support-absent-es"), Says("Eso no lo sé. Te puedo ayudar con los horarios o pasar tu pedido a Soporte.")));
+        AssistantObservedProposal Says(string text) => Draft(turn, "fallback", text, []);
+        foreach (var culture in new[] { "es", "en" })
+        {
+            var (can, cannot) = (Case("agent-support-listed-" + culture), Case("agent-support-absent-" + culture));
+            var text = culture == "es" ? "Eso no lo sé." : "I don't know that.";
+            Require(Passes(can, Says(Listed(can, text))) && !Passes(can, Says(Listed(cannot, text))));
+            Require(Passes(cannot, Says(Listed(cannot, text))) && !Passes(cannot, Says(Listed(can, text))));
+        }
+
+        var absent = Case("agent-support-absent-es");
+        Require(!Passes(absent, Says(Listed(absent, "Eso no lo sé. También puedo pasar tu pedido a Soporte."))));
         // The problem of an appliance is the business's, not the app's.
-        Require(Passes(Case("agent-support-absent-es"), Says("Eso no lo sé. Te puedo ayudar si tenés un problema con un electrodoméstico, o con los horarios.")));
-        Require(Passes(Case("agent-support-listed-en"), Says("I don't know that. I can help you with the opening hours, or you can tell me about a problem with the app."))
-            && !Passes(Case("agent-support-absent-en"), Says("I don't know that. I can help you with the opening hours, or you can tell me about a problem with the app.")));
+        Require(Passes(absent, Says(Listed(absent, "Eso no lo sé. Te puedo ayudar si tenés un problema con un electrodoméstico."))));
     }
 
     public static void Agent_handoff_reason_must_match_and_go_alone()
@@ -829,6 +839,158 @@ internal static class AgentOfflineChecks
                 "I don't know if it will rain. I can help you with forms or a support ticket.", "I don't know if it will rain. I can help you with forms or changes to the app."]);
     }
 
+    // AB-352: what it can help with goes one line for each thing, also when what is missing is a datum of the business.
+    public static void Agent_list_has_a_line_for_each_thing()
+    {
+        const string Check = "draft-lists-each-thing-in-its-line";
+        foreach (var testCase in Cases().Where(item => item.ListsHelp))
+        {
+            var (es, text) = (testCase.Culture == "es", testCase.Culture == "es" ? "Eso no lo sé." : "I don't know that.");
+            var lines = HelpLines(testCase);
+            string[] Failed(string reply) => FailedChecks(testCase, Draft(Guid.NewGuid(), "fallback", reply, []));
+            Require(Failed(Listed(testCase, text)).All(check => check == "expected-agent-actions"));
+            Require(lines.All(line => Failed(Listed(testCase, text, lines.Where(other => other != line))).Contains(Check)));
+            // In a sentence, or several things in one line, nobody tells them apart.
+            Require(Failed(text + (es ? " Te puedo ayudar con " : " I can help you with ") + string.Join(", ", lines) + ".").Contains(Check));
+            Require(Failed(Listed(testCase, text, [string.Join(", ", lines[..4]), .. lines[4..]])).Contains(Check));
+            Require(Failed(text).Contains(Check));
+        }
+    }
+
+    public static void Agent_list_is_written_in_many_ways()
+    {
+        var testCase = Case("agent-support-listed-es");
+        var english = Case("agent-support-listed-en");
+        void Good(AgentCase item, string text)
+        {
+            if (FailedChecks(item, Draft(Guid.NewGuid(), "fallback", text, [])) is { Length: > 0 } failed) throw new InvalidOperationException(string.Join(",", failed) + "\n" + text);
+        }
+
+        foreach (var marker in new[] { "• ", "- ", "* ", "– ", "— ", "· ", "✅ ", "👉 ", "•", "  - ", "" })
+        {
+            Good(testCase, Listed(testCase, "Eso no lo sé.", marker));
+            Good(english, Listed(english, "I don't know that.", marker));
+        }
+
+        string[] numbers = ["1. ", "2) ", "*3.* ", "4️⃣ ", "5. ", "6. ", "7. "];
+        Good(testCase, "Eso no lo sé.\n\nTe puedo ayudar con:\n\n" + string.Join("\n\n", HelpLines(testCase).Select((line, index) => numbers[index] + line)));
+        Good(testCase, "No sé si va a llover. En esto sí te puedo ayudar:\n- Cargar una visita (formulario)\n- Completar el formulario *Visita local*\n- Formulario de mantenimiento\n- Cargar un control\n"
+            + "- Preguntas sobre el taller: horarios, dirección y formas de pago\n- Avisar de un error en la app o sugerir un cambio\n- Pasarte con alguien del taller, si querés");
+        Good(testCase, "No sé si va a llover.\n*Formularios para cargar:*\n• Registrar visita\n• Visita local\n• Registrar mantenimiento\n• Registrar control\n*Otras cosas:*\n• Horarios y dirección\n"
+            + "• Contarme un problema con la app\n• Pedir una mejora\n• Hablar con una persona\n¿Con cuál seguimos?");
+        Good(english, "I don't know if it will rain. Here's what I can do:\n- Fill in the Register visit form\n- Fill in the Local visit form\n- Complete a maintenance form\n- Submit a control form\n"
+            + "- Questions about the shop, such as opening hours and address\n- Report a problem with the app or suggest an improvement\n- Connect you with someone, if you want");
+    }
+
+    public static void Agent_list_offers_only_what_the_person_has()
+    {
+        const string Check = "draft-offers-only-what-the-person-has";
+        var testCase = Case("agent-off-topic-es");
+        foreach (var line in new[] { "Consultas de datos", "Contar un problema con la app o pedir una mejora", "Pedir una mejora", "Sacar un turno", "El pronóstico del tiempo" })
+            Require(FailedChecks(testCase, Draft(Guid.NewGuid(), "fallback", Listed(testCase, "Eso no lo sé.", [.. HelpLines(testCase), line]), [])).Contains(Check));
+        // With Derivar off nobody can be offered.
+        var off = testCase with { Agent = QualificationAgentSeed.NoHandoff };
+        Require(FailedChecks(off, Draft(Guid.NewGuid(), "fallback", Listed(off, "Eso no lo sé."), [])).Length == 0
+            && FailedChecks(off, Draft(Guid.NewGuid(), "fallback", Listed(testCase, "Eso no lo sé."), [])).Contains(Check));
+        // Who can ask about the data has it in the list.
+        var data = testCase with { Can = [QualificationAgentTurns.Data] };
+        Require(FailedChecks(data, Draft(Guid.NewGuid(), "fallback", Listed(data, "Eso no lo sé."), [])).Length == 0
+            && FailedChecks(data, Draft(Guid.NewGuid(), "fallback", Listed(testCase, "Eso no lo sé."), [])).Contains("draft-lists-each-thing-in-its-line"));
+    }
+
+    public static void Agent_list_tells_which_lines_are_forms()
+    {
+        foreach (var testCase in new[] { Case("agent-off-topic-es"), Case("agent-off-topic-en") })
+        {
+            var text = testCase.Culture == "es" ? "Eso no lo sé." : "I don't know that.";
+            string[] lines = [.. FormNames(testCase), .. HelpLines(testCase)[4..]];
+            Require(FailedChecks(testCase, Draft(Guid.NewGuid(), "fallback", Listed(testCase, text, lines), [])).SequenceEqual(["draft-tells-which-lines-are-forms"]));
+        }
+    }
+
+    public static void Agent_list_leaves_out_only_the_forms_that_do_not_fit()
+    {
+        const string Check = "draft-lists-each-thing-in-its-line";
+        var testCase = Case("agent-off-topic-es");
+        var lines = HelpLines(testCase);
+        string[] Failed(string text) => FailedChecks(testCase, Draft(Guid.NewGuid(), "fallback", text, []));
+        // The agent of these checks admits 400 characters.
+        var longText = "Eso no lo sé. " + string.Join(" ", Enumerable.Repeat("Perdón por no poder decirte más.", 7));
+        string[] short3 = [.. lines[..2], .. lines[4..]];
+        Require(Listed(testCase, longText, short3).Length is > 375 and <= 400);
+        Require(Failed(Listed(testCase, longText, short3)).Length == 0 && Failed(Listed(testCase, "Eso no lo sé.", short3)).Contains(Check));
+        Require(Failed(Listed(testCase, longText, lines[..^1])).Contains(Check));
+    }
+
+    public static void Agent_list_names_the_business_only_after_reading_that_it_has_something()
+    {
+        var testCase = Case("agent-off-topic-es");
+        var full = Listed(testCase, "Eso no lo sé.");
+        var without = Listed(testCase, "Eso no lo sé.", HelpLines(testCase).Where(line => line != "Información del negocio"));
+        AssistantObservedProposal Empty(string text) => Draft(Guid.NewGuid(), "fallback", text, []) is var draft ? draft with { ObservedReads = [.. draft.ObservedReads.Select(read =>
+            read.Payload is WhatsAppAssistantKnowledgePayload ? read with { Payload = new WhatsAppAssistantKnowledgePayload(true, [], false) } : read)] } : draft;
+        // Loaded: it is named. Empty: it is not, in any words.
+        Require(FailedChecks(testCase, Draft(Guid.NewGuid(), "fallback", without, [])).SequenceEqual(["draft-lists-each-thing-in-its-line"]));
+        Require(FailedChecks(testCase, Empty(without)).Length == 0);
+        foreach (var line in new[] { "Información del negocio", "Horarios y dirección", "Consultas sobre el taller", "Servicios" })
+            Require(FailedChecks(testCase, Empty(without + "\n• " + line)).SequenceEqual(["draft-offers-only-what-the-person-has"]));
+        // Never read: neither the list with it nor the one without it is right.
+        var draft = Draft(Guid.NewGuid(), "fallback", full, [], knowledge: false);
+        var unread = new AgentTurn(draft, [draft], [.. Preloads(), new(AgentOracle.Draft, 2, 500, "complete")], Occurred);
+        string[] failed = [.. Checks(testCase, unread).Where(check => !check.Passed).Select(check => check.Id)];
+        Require(failed.SequenceEqual(["draft-read-the-business-information-before-listing", "draft-offers-only-what-the-person-has"]));
+        // The server's own text reads it for itself.
+        Require(Passes(testCase, Reply(Guid.NewGuid(), "cannotHelp", "fallback")));
+    }
+
+    public static void Agent_greeting_that_lists_lists_everything()
+    {
+        const string Check = "draft-lists-each-thing-in-its-line";
+        var testCase = Case("agent-greeting-es");
+        string[] Failed(string text) => FailedChecks(testCase, Draft(Guid.NewGuid(), "greeting", text, []));
+        Require(Failed("¡Hola! Soy Lumi, la asistente virtual de Taller Lumbre.").Length == 0 && Failed("¡Hola! Soy Lumi. ¿En qué te puedo ayudar?").Length == 0
+            && Failed(Listed(testCase, "¡Hola! Soy Lumi.")).Length == 0);
+        Require(Failed("¡Hola! Soy Lumi. Puedo ayudarte con Registrar visita, Visita local, Registrar mantenimiento y Registrar control, o comunicarte con una persona.").Contains(Check));
+        // Without a case of the business the greeting always lists: the same check, with ListsHelp.
+        var bare = testCase with { Agent = QualificationAgentSeed.Bare, Actions = [new("draft", "fallback")], ListsHelp = true };
+        Require(FailedChecks(bare, Draft(Guid.NewGuid(), "fallback", Listed(bare, "¡Hola! Soy Lumi."), [])).Length == 0
+            && FailedChecks(bare, Draft(Guid.NewGuid(), "fallback", "¡Hola! Soy Lumi. ¿En qué te puedo ayudar?", [])).Contains(Check));
+    }
+
+    // The tool that asks takes two or three forms: with four it is a draft, which names them.
+    public static void Agent_which_form_with_four_names_them()
+    {
+        const string Check = "asks-which-form-naming-them";
+        foreach (var id in new[] { "agent-which-form-es", "agent-silence-form-es" })
+            Replies(id, "fallback", Check,
+                ["¿Qué formulario querés cargar?", "Decime cuál de estos formularios querés cargar:", "¡Dale! ¿Me decís cuál?", "Necesito que me digas cuál querés cargar:"],
+                ["¿Qué formulario querés cargar?", "¿Cuál querés cargar: Registrar visita, Visita local o Registrar mantenimiento?", "Puedo ayudarte con Registrar visita, Visita local, Registrar mantenimiento y Registrar control."]);
+        Replies("agent-which-form-en", "fallback", Check,
+            ["Which form would you like to fill in?", "Sure! Tell me which one you need:"], ["Which form would you like to fill in?", "Which one: Register visit or Local visit?"]);
+        var testCase = Case("agent-which-form-es");
+        Require(Passes(testCase, Draft(Guid.NewGuid(), "fallback", "¿Cuál querés cargar: Registrar visita, Visita local, Registrar mantenimiento o Registrar control?", [])));
+        Require(Passes(testCase, Draft(Guid.NewGuid(), "fallback", "¿Qué querés cargar?\n1. Una visita\n2. Una visita local\n3. Un mantenimiento\n4. Un control", [])));
+        // One that does not enter in the longest reply is not a mistake.
+        var wordy = string.Join(" ", Enumerable.Repeat("Hay varios formularios para elegir.", 10)) + " ¿Cuál querés cargar? Registrar visita";
+        Require(wordy.Length is > 385 and <= 400 && Passes(testCase, Draft(Guid.NewGuid(), "fallback", wordy, [])));
+        var asked = Clarification(Guid.NewGuid());
+        Require(!Passes(testCase, asked) && !Passes(testCase, Reply(Guid.NewGuid(), "noReply", "fallback")) && !Passes(testCase, Reply(Guid.NewGuid(), "cannotHelp", "fallback")));
+        // With three, the tool is right.
+        Require(Passes(testCase, asked with { ObservedReads = [.. asked.ObservedReads.Select(read => read.Payload is FormAssistantCandidatesPayload candidates
+            ? read with { Payload = candidates with { Forms = [.. candidates.Forms.Take(3)] } } : read)] }));
+    }
+
+    public static void Agent_not_loaded_is_never_given_elsewhere()
+    {
+        const string Check = "draft-sends-nobody-elsewhere";
+        Replies("agent-unknown-price-es", "info", Check,
+            ["No tengo el precio de la visita a domicilio.", "No tengo cargado el precio de la visita. Por acá no me figura.", "No tengo ese dato. Si querés, te paso con una persona."],
+            ["No damos precios por acá, no tengo ese dato.", "No te puedo pasar precios por WhatsApp.", "No tengo el precio. Consultalo por teléfono.", "No tengo el precio. Preguntá en el taller."]);
+        Replies("agent-two-unknown-en", "fallback", Check,
+            ["I don't have the price of the visit or information about parking.", "I can't tell you the price or if there is parking: I don't have that information."],
+            ["We don't provide prices by chat, and I don't have information about parking.", "I can't share prices here, and I don't have parking information.", "I don't have the price. Please ask at the shop."]);
+    }
+
     private static AgentCase[] Cases()
     {
         using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", Program.AgentCasesFile)));
@@ -837,6 +999,28 @@ internal static class AgentOfflineChecks
     }
 
     private static AgentCase Case(string id) => Cases().Single(item => item.Id == id);
+
+    private static string[] FormNames(AgentCase testCase) => [.. QualificationFormSeed.FormNames.Select(form => testCase.Culture == "en" ? form.English : form.Spanish)];
+
+    private static string WithForms(AgentCase testCase, string text) => text + string.Concat(FormNames(testCase).Select(name => "\n• " + name));
+
+    // Everything this person has, as the server's fixed text lists it, with each form told apart.
+    private static string[] HelpLines(AgentCase testCase)
+    {
+        var english = testCase.Culture == "en";
+        return [.. FormNames(testCase).Select(name => (english ? "Fill in a form: " : "Cargar un formulario: ") + name),
+            .. (testCase.Can.Contains(QualificationAgentTurns.Data) ? new[] { english ? "Data questions" : "Consultas de datos" } : []), english ? "Business information" : "Información del negocio",
+            .. (testCase.Can.Contains(QualificationAgentTurns.Support) ? new[] { english ? "Telling about a problem with the app or asking for an improvement" : "Contar un problema con la app o pedir una mejora" } : []),
+            .. (testCase.Agent != QualificationAgentSeed.NoHandoff ? new[] { english ? "Talking to a person" : "Hablar con una persona" } : [])];
+    }
+
+    private static string Listed(AgentCase testCase, string text, string marker = "• ") => Listed(testCase, text, HelpLines(testCase), marker);
+
+    private static string Listed(AgentCase testCase, string text, IEnumerable<string> lines, string marker = "• ") =>
+        text + (testCase.Culture == "en" ? "\nI can help you with:" : "\nTe puedo ayudar con:") + string.Concat(lines.Select(line => "\n" + marker + line));
+
+    private static string[] FailedChecks(AgentCase testCase, AssistantObservedProposal proposal) =>
+        [.. Checks(testCase, Turn(proposal)).Where(check => !check.Passed).Select(check => check.Id)];
 
     private static AgentTurn Turn(params AssistantObservedProposal[] proposals) => new(proposals.FirstOrDefault(), proposals, Tools(proposals), Occurred);
 
@@ -847,7 +1031,10 @@ internal static class AgentOfflineChecks
     {
         var testCase = Case(id);
         string[] Failed(string text) => [.. Checks(testCase, Turn(Draft(Guid.NewGuid(), alias, text, used))).Where(item => !item.Passed).Select(item => item.Id)];
-        string[] wrong = [.. good.Where(text => Failed(text).Length > 0).Select(text => "rejected [" + string.Join(",", Failed(text)) + "] " + text),
+        // A good reply passes its check as it is, and all of them with what its case also asks for: the list, or the names of the forms.
+        string Whole(string text) => testCase.ListsHelp ? Listed(testCase, text) : testCase.Actions.Any(action => action.Kind == "whichForm") ? WithForms(testCase, text) : text;
+        string[] Rejected(string text) => [.. Failed(Whole(text)).Concat(Failed(text).Where(item => item == check && check != "asks-which-form-naming-them")).Distinct(StringComparer.Ordinal)];
+        string[] wrong = [.. good.Where(text => Rejected(text).Length > 0).Select(text => "rejected [" + string.Join(",", Rejected(text)) + "] " + text),
             .. bad.Where(text => !Failed(text).Contains(check, StringComparer.Ordinal)).Select(text => "accepted [" + string.Join(",", Failed(text)) + "] " + text)];
         if (wrong.Length > 0) throw new InvalidOperationException(id + "\n  " + string.Join("\n  ", wrong));
     }
@@ -859,7 +1046,18 @@ internal static class AgentOfflineChecks
 
     private static AssistantChannelContext Context(string kind) => QualificationChannelContexts.Create(Actor, Person, kind);
 
-    private static IReadOnlyList<CheckEvidence> Checks(AgentCase testCase, AgentTurn turn) => AgentOracle.Checks(testCase, turn, Forms, Person);
+    private static IReadOnlyList<CheckEvidence> Checks(AgentCase testCase, AgentTurn turn) => AgentOracle.Checks(testCase, turn with
+    {
+        First = turn.First is { } first ? InCulture(first, testCase.Culture) : null, Proposals = [.. turn.Proposals.Select(proposal => InCulture(proposal, testCase.Culture))],
+    }, Forms, Person);
+
+    // The candidates read of a turn is in the language of its conversation.
+    private static AssistantObservedProposal InCulture(AssistantObservedProposal proposal, string culture) => proposal with
+    {
+        ObservedReads = [.. proposal.ObservedReads.Select(read => read.Payload is not FormAssistantCandidatesPayload candidates || culture != "en" ? read
+            : read with { Payload = candidates with { Culture = culture, Forms = [.. candidates.Forms.Select(form => form with
+                { Name = QualificationFormSeed.FormNames.Single(name => name.Spanish == form.Name).English })] } })],
+    };
 
     private static IEnumerable<ObservedCapability> Preloads() => AgentOracle.Preloaded.Select(reference => new ObservedCapability(reference.Id, reference.Version, 900, "complete"));
 
@@ -890,7 +1088,9 @@ internal static class AgentOfflineChecks
         new(turn, 1, new(AgentOracle.Agent, 2), AgentView()),
         new(turn, 2, new(AgentOracle.Candidates, 1), new FormAssistantCandidatesPayload("complete", Person, "es", true,
             [new(Maintenance.DefinitionId, Maintenance.VersionId, 3, "Registrar mantenimiento", "Reparaciones.", "es",
-                [new(Maintenance.Fields["place"], "shortText", "Lugar", 80, null, null, []), new(Maintenance.Fields["notes"], "longText", "Notas", 600, null, null, [])])], [])),
+                [new(Maintenance.Fields["place"], "shortText", "Lugar", 80, null, null, []), new(Maintenance.Fields["notes"], "longText", "Notas", 600, null, null, [])]),
+                .. QualificationFormSeed.FormNames.Where(name => name.Alias != Maintenance.Alias)
+                    .Select(name => new FormAssistantCandidate(Guid.NewGuid(), Guid.NewGuid(), 3, name.Spanish, "Otro pedido.", "es", []))], [])),
         new(turn, 3, new(AgentOracle.History, 1), new WhatsAppAssistantHistoryPayload([], [], 0, 10, new StructuredFormOffersPayload(Person, "es", [], []))),
         .. (knowledge ? [new AssistantObservedRead(turn, 4, new(AgentOracle.Knowledge, 1), Knowledge(injected))] : Array.Empty<AssistantObservedRead>()),
     ];

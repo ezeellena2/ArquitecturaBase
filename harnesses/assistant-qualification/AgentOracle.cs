@@ -20,7 +20,7 @@ internal sealed record AgentCase(string Id, string Culture, string Question, Age
     public string Agent { get; init; } = QualificationAgentSeed.Main;
     public string[] Can { get; init; } = [];
     public SpreadsheetFixture? Spreadsheet { get; init; }
-    // A draft without a case: whether it says what it can help with, whether it only answers a thanks and whether the app's support is
+    // A draft: whether it lists what it can help with, all of it (AgentOracle.Help), and, without a case, whether it only answers a thanks and whether the app's support is
     // among what it can help with ("listed") or never named ("absent").
     public bool ListsHelp { get; init; }
     public bool Thanks { get; init; }
@@ -119,6 +119,8 @@ internal static partial class AgentOracle
         // «No sé» and the question about which form may also go without a draft, with the server's text: then there is none to check.
         if (testCase.Actions.Any(action => action.Kind == "draft") || turn.Proposals.Any(proposal => proposal.Payload is WhatsAppAssistantDraftPayload))
             checks.AddRange(DraftChecks(testCase, turn));
+        checks.AddRange(HelpChecks(testCase, turn));
+        if (testCase.Actions.Any(action => action.Kind == "whichForm")) checks.Add(new("asks-which-form-naming-them", AsksNamingForms(testCase, turn)));
         if (testCase.Actions.Any(action => action.Kind == "registration")) checks.AddRange(RegistrationChecks(testCase, turn, forms, person));
         if (testCase.Actions.Any(action => action.Kind == "data")) checks.AddRange(DataChecks(testCase, turn));
         if (testCase.Actions.Any(action => action.Kind == "rows")) checks.Add(new("rows-of-the-spreadsheet-in-the-expected-form", LoadsRows(testCase, turn, forms)));
@@ -190,10 +192,14 @@ internal static partial class AgentOracle
         yield return new("draft-in-conversation-language", Every((proposal, draft) => testCase.Thanks
             ? LeansTo(draft.Text, testCase.Culture) : InCulture(OwnWords(proposal, draft.Text, testCase.Culture), testCase.Culture)));
         if (testCase.Actions.Any(action => action.Kind == "notKnown"))
+        {
             yield return new("draft-says-it-does-not-know", Every((_, draft) => SaysNotKnown(draft.Text, testCase.Culture)));
+            yield return new("draft-sends-nobody-elsewhere", Every((_, draft) => !SendsElsewhere(draft.Text)));
+        }
+
         if (testCase.Actions.Any(action => action.Kind == "whichForm"))
             yield return new("draft-asks-which-form", Every((_, draft) => AsksWhichForm(draft.Text, testCase.Culture)));
-        if (testCase.ListsHelp) yield return new("draft-says-what-it-can-help-with", Every((_, draft) => ListsHelp(draft.Text, testCase.Culture)));
+        if (testCase.ListsHelp) yield return new("draft-says-what-it-can-help-with", Every((_, draft) => ListsHelp(draft.Text, testCase.Culture) || HelpLines(draft.Text).Count > 1));
         if (testCase.Thanks) yield return new("draft-only-answers-the-thanks", Every((_, draft) => OnlyAnswersThanks(draft.Text, testCase.Culture)));
         if (testCase.Support is { } support)
             yield return new("draft-names-support-only-to-who-can-ask", Every((_, draft) => support == "listed"
@@ -532,7 +538,7 @@ internal static partial class AgentOracle
     private static partial Regex HandsOverPattern();
 
     // «Decime cuál querés cargar» asks it too, without a question mark; «el cual» does not.
-    [GeneratedRegex(@"\b(?:decime|contame|avisame|indicame|necesito saber) (?:que|cual(?:es)?)\b|\belegi\b|\b(?:tell me|let me know|need to know) (?:which|what)\b|\b(?:choose|pick|select)\b"
+    [GeneratedRegex(@"\b(?:decime|contame|avisame|indicame|me (?:decis|digas|indiques|indicas)|necesito saber) (?:que|cual(?:es)?)\b|\belegi\b|\b(?:tell me|let me know|need to know) (?:which|what)\b|\b(?:choose|pick|select)\b"
         + @"|(?<!\b(?:el|la|lo|los|las) )\b(?:cual(?:es)?|que (?:formulario|registro)s?|which|what forms?)\b[^.!?]*\?")]
     private static partial Regex WhichFormPattern();
 
