@@ -13,5 +13,6 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Modules/WhatsApp/Fixtures/flow-static-7.3-r*-*.json" LogicalName="FlowProfile.%(Filename).json" />
+    <EmbeddedResource Include="Modules/ArtificialIntelligence/Fixtures/llm-request-*.json" LogicalName="LlmRequest.%(Filename).json" />
   </ItemGroup>
 </Project>

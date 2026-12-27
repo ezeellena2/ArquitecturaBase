@@ -1,0 +1,30 @@
+{
+  "Request": {
+    "Provider": 0,
+    "Model": "audio-model",
+    "ApiKey": "fictional-key",
+    "SystemPrompt": "",
+    "Messages": [],
+    "Tools": [],
+    "ToolResults": [],
+    "Continuation": null,
+    "MaxOutputTokens": 0,
+    "MaxResponseBytes": 262144,
+    "MaxContinuationBytes": 131072,
+    "Endpoint": null,
+    "PreferredToolName": null,
+    "Audio": {
+      "StorageKey": "fixture/audio/nota.ogg",
+      "Name": "nota.ogg",
+      "ContentType": "audio/ogg; codecs=opus",
+      "Size": 2048,
+      "Sha256": "abababababababababababababababababababababababababababababababab",
+      "ExpiresAtUtc": "2000-01-31T00:00:00Z"
+    },
+    "AudioMaximumBytes": 1000000,
+    "Document": null,
+    "DocumentMaximumBytes": 0,
+    "LowReasoningEffort": false
+  },
+  "ValidatedByOwner": []
+}
