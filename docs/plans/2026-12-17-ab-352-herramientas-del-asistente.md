@@ -624,7 +624,10 @@ elegido y puede empezar aunque el back siga con otra.
     El examen controla las tres, también en los casos de precio y estacionamiento, y suma «Quiero cargar un formulario» sin saludo, en los dos
     idiomas.
     **Hecho el 2026-12-27** en `698792e4c` (instrucciones) y `210df2be7` (examen, 74 casos). Se suma un saludo sin caso en los dos idiomas, que
-    faltaba para controlar la lista: quedan 76. Va la corrida 2 con OpenRouter.
+    faltaba para controlar la lista: quedan 76, en `98e404c48`.
+    **Corrida 2 con OpenRouter, en verde el 2026-12-27:** 76 de 76 casos y 1214 de 1214 controles, sin cortes. Queda una corrida sin usar. Para
+    después: la lista repite «Formulario para completar:» en cada renglón (alcanza un título y debajo los nombres), y con un largo máximo de 400
+    caracteres entran unos cinco formularios.
   - **Lo que sigue, aprobado el mismo día.** Vale sobre lo de arriba:
     - Se repite el examen con OpenRouter (quedan 2 corridas). Si falla por estos mismos textos, se corrigen y se usa la que queda, sin
       preguntarle.
