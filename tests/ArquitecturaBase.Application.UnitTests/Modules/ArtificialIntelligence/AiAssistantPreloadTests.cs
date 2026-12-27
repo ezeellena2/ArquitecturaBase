@@ -1,5 +1,7 @@
+using System.Text;
 using System.Text.Json;
 using ArquitecturaBase.Application.Models.Assistant;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Resources;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
@@ -229,6 +231,29 @@ public sealed class AiAssistantPreloadTests
         scenario.Source.CurrentName = new string('x', 20_000);
         Assert.Equal(AiAssistantErrors.LimitExceeded, (await scenario.Execution.PreloadAsync(Asked(scenario), Ct)).Error);
     }
+
+    // The question alone fits to the last byte; the read made before it is what passes the limit, before the provider.
+    [Fact]
+    public async Task Preloads_that_make_the_request_too_large_stop_before_the_provider()
+    {
+        var scenario = Scenario();
+        var limit = new AiAssistantLimits().ContextBytes;
+        var asked = Asked(scenario);
+        AiAssistantExecutionContextResponse Asking(int length) => asked with { ProviderRequest = asked.ProviderRequest with { Messages = [new("user", new string('a', length))] } };
+        var context = Asking(limit - RequestBytes(Asking(0).ProviderRequest));
+        Assert.Equal(limit, RequestBytes(context.ProviderRequest));
+
+        var prepared = await scenario.Execution.PreloadAsync(context, Ct);
+
+        Assert.True(prepared.IsFailure);
+        Assert.Equal(AiAssistantErrors.LimitExceeded, prepared.Error);
+        Assert.Equal(1, scenario.Source.ReadExecutions);
+        Assert.Empty(scenario.Store.Tools);
+        Assert.Equal((0, 0), (scenario.Store.Turn.ProviderSteps, scenario.Work.Commits));
+    }
+
+    private static int RequestBytes(LlmConversationRequest request) => Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(
+        new { request.Model, request.SystemPrompt, request.Messages, request.Tools, request.ToolResults, request.Continuation }, AiAssistantResponsePolicy.JsonOptions));
 
     [Fact]
     public async Task A_turn_without_preloads_is_prepared_unchanged()

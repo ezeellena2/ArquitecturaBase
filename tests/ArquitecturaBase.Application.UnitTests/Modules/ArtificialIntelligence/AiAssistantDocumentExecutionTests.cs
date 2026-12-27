@@ -176,6 +176,26 @@ public sealed class AiAssistantDocumentExecutionTests
     }
 
     [Fact]
+    public async Task A_permission_lost_while_a_document_was_read_discards_it()
+    {
+        var f = new AssistantDocumentExecutionFixture();
+        Assert.True((await f.Dispatch.BeginProviderStepAsync(f.Claim, Ct)).Value);
+        var context = await f.ContextAsync(Ct);
+        var read = await f.Execution.CallProviderAsync(context, Ct);
+        Assert.True(read.IsSuccess);
+        f.Inner.Permissions.Permissions[f.Inner.ActorId] = [];
+
+        var result = await f.Execution.AdvanceAsync(context, read.Value, Ct);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(AiAssistantErrors.Forbidden, result.Error);
+        Assert.Null(f.Turn.ProtectedAnswer);
+        Assert.Equal(AiAssistantTurnState.Running, f.Turn.State);
+        Assert.Empty(f.Inner.Store.Tools);
+        Assert.Equal((1, 1, 0), (f.Client.Calls, f.Inner.Work.Commits, f.Inner.Source.Executions));
+    }
+
+    [Fact]
     public async Task An_interpretation_never_accepts_a_reading()
     {
         var f = new AssistantDocumentExecutionFixture();

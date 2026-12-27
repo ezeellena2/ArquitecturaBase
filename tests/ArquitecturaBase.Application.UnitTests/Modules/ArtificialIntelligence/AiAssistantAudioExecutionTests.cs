@@ -74,6 +74,26 @@ public sealed class AiAssistantAudioExecutionTests
         Assert.Null(result.Value.Proposal);
         Assert.Equal(0, f.Inner.Source.Executions);
     }
+    [Fact]
+    public async Task A_permission_lost_while_an_audio_was_heard_discards_it()
+    {
+        var f = new AssistantAudioExecutionFixture();
+        Assert.True((await f.Dispatch.BeginProviderStepAsync(f.Claim, Ct)).Value);
+        var context = await f.ContextAsync(Ct);
+        var heard = await f.Execution.CallProviderAsync(context, Ct);
+        Assert.True(heard.IsSuccess);
+        f.Inner.Permissions.Permissions[f.Inner.ActorId] = [];
+
+        var result = await f.Execution.AdvanceAsync(context, heard.Value, Ct);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(AiAssistantErrors.Forbidden, result.Error);
+        Assert.Null(f.Turn.ProtectedAnswer);
+        Assert.Equal(AiAssistantTurnState.Running, f.Turn.State);
+        Assert.Empty(f.Inner.Store.Tools);
+        Assert.Equal((1, 1, 0), (f.Client.Calls, f.Inner.Work.Commits, f.Inner.Source.Executions));
+    }
+
     [Theory]
     [InlineData("tool")]
     [InlineData("tooLong")]
