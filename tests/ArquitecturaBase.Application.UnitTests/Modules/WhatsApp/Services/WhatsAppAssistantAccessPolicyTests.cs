@@ -222,6 +222,51 @@ public sealed class WhatsAppAssistantAccessPolicyTests
         var reference = Reference(f, captured.Value.Context with { InteractionMode = mode });
         Assert.Equal(WhatsAppAssistantErrors.StateConflict, await f.Policy.RevalidateAsync(f.Contact, reference, Ct));
     }
+
+    // AB-352: the person may ask for the data; what is missing is a verified connection.
+    [Fact]
+    public async Task The_business_read_is_not_added_without_a_verified_connection()
+    {
+        var h = WithBusinessRead(new FakePersonalReadSource { SourceCodes = [] });
+
+        var captured = await h.Policy.CaptureAsync(h.Contact, null, Ct);
+
+        Assert.True(captured.IsSuccess);
+        Assert.Equal(["forms.propose-registration", "forms.clarify-registration", "whatsapp.decline-form", "forms.missing-request.propose",
+            "forms.catalog-filters.metadata", "forms.catalog-filters.propose", "forms.authoring.forms", "forms.authoring.catalogs",
+            "forms.authoring.propose-form", "forms.authoring.propose-catalog", "forms.authoring.propose-import", "forms.authoring.decline",
+            "whatsapp.reply", "whatsapp.draft-reply", "whatsapp.agent-knowledge"],
+            captured.Value.Context.AllowedCapabilities.Select(capability => capability.Id));
+    }
+
+    // AB-352: the reference is still valid, so only the answer with data stops: its connection changed or the permission was lost.
+    [Fact]
+    public async Task An_answer_with_data_the_person_can_no_longer_see_does_not_go_out()
+    {
+        var h = WithBusinessRead(new FakePersonalReadSource());
+        var captured = await h.Policy.CaptureAsync(h.Contact, null, Ct);
+        Assert.True(captured.IsSuccess);
+        var reference = Reference(h, captured.Value.Context) with { ActorUserId = h.Subject.Id, Kind = WhatsAppAssistantRequestKind.Automatic };
+        var read = new AssistantReadProposal(Guid.NewGuid(), 7, []);
+        Assert.Null(await h.Policy.RevalidateAsync(h.Contact, reference, Ct, read));
+
+        Assert.Equal(WhatsAppAssistantErrors.Forbidden, await h.Policy.RevalidateAsync(h.Contact, reference, Ct, read with { Revision = 8 }));
+        h.Permissions.Permissions[h.Subject.Id] = [];
+        Assert.Equal(WhatsAppAssistantErrors.Forbidden, await h.Policy.RevalidateAsync(h.Contact, reference, Ct, read));
+        Assert.Null(await h.Policy.RevalidateAsync(h.Contact, reference, Ct));
+    }
+
+    private static WhatsAppAssistantContextFixture WithBusinessRead(FakePersonalReadSource source)
+    {
+        var h = new WhatsAppAssistantContextFixture();
+        h.Agents.Agent = new(1, "es", new("Asistente", "", "", "", "", new("Te paso con una persona.", null)), [],
+            WhatsAppAssistantAgentLimits.DefaultLimits);
+        h.Contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);
+        h.Permissions.Permissions[h.Subject.Id] = ["reports.read"];
+        h.Sources.Add(source);
+        return h;
+    }
+
     private static WhatsAppAssistantReferenceRow Reference(WhatsAppAssistantContextFixture h,ArquitecturaBase.Application.Models.Assistant.AssistantChannelContext context)=>
         new(Guid.CreateVersion7(),h.Contact.Id,Guid.CreateVersion7(),h.Operator.Id,h.Subject.Id,WhatsAppAssistantRequestKind.Manual,h.Contact.ModeRevision,h.Contact.LinkRevision,JsonSerializer.Serialize(context,JsonSerializerOptions.Web),h.Clock.GetUtcNow().UtcDateTime.AddHours(1),WhatsAppAssistantRequestState.Pending,null,null,null);
 }

@@ -117,11 +117,34 @@ public sealed class AiAssistantCapabilityCatalogTests
         Assert.Single(result.Value.Terminals);
     }
 
+    // AB-352: the file is a spreadsheet because the read's own definition admits it: only the catalog leaves the read out.
+    [Theory]
+    [InlineData(true, AssistantAttachmentKind.None, true)]
+    [InlineData(false, AssistantAttachmentKind.None, false)]
+    [InlineData(true, AssistantAttachmentKind.Spreadsheet, false)]
+    public async Task The_business_read_is_offered_only_with_a_verified_connection_and_without_a_file(bool verified,
+        AssistantAttachmentKind file, bool offered)
+    {
+        var actor = Guid.NewGuid();
+        var permissions = new FakePermissionService();
+        permissions.Permissions[actor] = [ArtificialIntelligencePermissions.AssistantUse];
+        var other = new PreparedAssistantCapabilitySource([PreparedAssistantCapabilitySource.Definition("fictional.read")]);
+        var catalog = new AiAssistantCapabilityCatalogPolicy([other, new Personal { SourceCodes = verified ? ["test"] : [] }], permissions);
+
+        var result = await catalog.BuildAsync(Context(actor, new("fictional.read", 1), AssistantReadProposal.Reference), file, Ct);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(offered ? ["fictional.read", "business_query"] : ["fictional.read"],
+            result.Value.Capabilities.Select(definition => definition.Id));
+        Assert.Equal(0, other.Calls);
+    }
+
     private sealed class Personal : IAssistantPersonalReadSource
     {
+        public IReadOnlyList<string> SourceCodes { get; init; } = ["test"];
         public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } =
             [PreparedAssistantCapabilitySource.Definition(AssistantReadProposal.Reference.Id, 1, AssistantCapabilityKind.Proposal, [])];
-        public Task<IReadOnlyList<string>> ListSourceCodesAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>(["test"]);
+        public Task<IReadOnlyList<string>> ListSourceCodesAsync(CancellationToken cancellationToken) => Task.FromResult(SourceCodes);
         public Task<bool> CanDeliverAsync(AssistantChannelContext context, AssistantReadProposal proposal, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
         public Task<ArquitecturaBase.Domain.Results.Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request,
