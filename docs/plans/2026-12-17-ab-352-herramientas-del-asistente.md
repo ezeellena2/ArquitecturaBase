@@ -598,7 +598,9 @@ elegido y puede empezar aunque el back siga con otra.
   - **Vuelta 2 hecha** el 2026-12-26 en `43fe1aa4e`, `018da1e02` y `5569277cf`: 362 controles sin red en verde. Va su revisión, antes de gastar.
   - **Vuelta 2, revisada** el 2026-12-26: los diez errores están corregidos y queda uno, de la herramienta: si la IA se niega a contestar, la
     corrida se corta como si fallara la conexión. El titular aprobó un arreglo más, sin otra revisión completa, con partida `ed3bd5529`.
-    Hecho en `7637ab589`. Va el examen real con OpenRouter (72), sobre ese commit.
+    Hecho en `7637ab589`. Examen real con OpenRouter, corrida 1 (quedan 2): 70 de 72. Los dos fallados son uno,
+    del asistente: con «¡Felices fiestas! Quiero cargar un formulario» y cuatro formularios, calla. Además, en diez respuestas no dice todo en qué
+    puede ayudar. Se le consulta al titular antes de corregir las instrucciones.
   - **Los errores que sean sólo de la herramienta del examen** se arreglan con sus pruebas y se sigue sin preguntarle (el titular, 2026-12-26).
     Los del asistente, y gastar más corridas que las aprobadas, se le consultan.
   - **AB-87 (front),** de otro chat, llegó después de la revisión final y ya está en `main`, en `cd0b34b7`: sale en esta publicación. Va su
@@ -700,7 +702,7 @@ anota acá. Lo que ya se sabe:
 - Sin T0 ni B3 no hay medición de antes ni de ramas. Las fotos que piden T4 a T16 son las de B12 y las de cada tabla.
 
 - [ ] **B1. Límite en la compilación.** Cuando se agrega una función de más de 25 caminos en un archivo sin excepción, entonces no compila.
-  Cuando se compila lo de hoy, entonces no hay advertencias.
+  Cuando se compila lo de hoy, entonces no hay advertencias. Adelantada mientras se espera al titular; partida `6d61f5dc3`.
 - [ ] **B12. Fotos que usan varios cortes** (**riesgo**). Cuando cambia el orden de dos funciones, la firma, un propósito de cifrado o el número
   de una acción, entonces falla.
 - [ ] **B7. Aceptar y armar el pedido.** Cuando se rechaza un pedido, entonces no queda nada guardado y no se descifró nada.
