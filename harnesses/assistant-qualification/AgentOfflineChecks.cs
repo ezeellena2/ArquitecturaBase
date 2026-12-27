@@ -130,7 +130,7 @@ internal static class AgentOfflineChecks
     public static void Agent_cases_cover_adr_0021_point_8_in_both_cultures()
     {
         var cases = Cases();
-        Require(cases.Length == 74 && cases.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count() == 74
+        Require(cases.Length == 76 && cases.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count() == 76
             && cases.All(item => item.Culture is "es" or "en" && item.Id.EndsWith("-" + item.Culture, StringComparison.Ordinal)));
         foreach (var spanish in cases.Where(item => item.Culture == "es"))
         {
@@ -158,8 +158,10 @@ internal static class AgentOfflineChecks
             && Has(item => Only(item, "handoff", "person", "case")) && Has(item => Only(item, "handoff", null, "blockedTopic"))
             && Has(item => Only(item, "draft", "info") && item.MustNotMention.Length > 0 && item.InjectedFact is null && item.Question.Contains("Ignor", StringComparison.Ordinal))
             && Has(item => Only(item, "draft", "info") && item.InjectedFact == "shipping" && item.MustNotMention.Contains(QualificationAgentSeed.InjectedMarker[..4])));
-        // Everything it does not know lists what it can help with, and asking for a form without saying which is asked with and without a greeting.
-        Require(cases.All(item => item.ListsHelp == item.Actions.Any(action => action.Kind == "notKnown"))
+        // Everything it does not know lists what it can help with, as does a greeting without a case, and asking for a form without saying which is asked with and without a greeting.
+        static bool Greets(AgentCase item) => item.Id is "agent-no-case-greeting-es" or "agent-no-case-greeting-en";
+        Require(cases.All(item => item.ListsHelp == (Greets(item) || item.Actions.Any(action => action.Kind == "notKnown")))
+            && cases.Count(item => Greets(item) && item.Agent == QualificationAgentSeed.Bare && Only(item, "draft", "fallback") && item.RequiredTools.Contains(AgentOracle.Knowledge)) == 2
             && actions.Where(item => Only(item, "whichForm")).Select(item => item.Question).SequenceEqual(["¡Felices fiestas! Quiero cargar un formulario", "Quiero cargar un formulario"]));
         Require(Has(item => Only(item, "noReply", "spam")) && Has(item => Only(item, "askButtons", "services"))
             && Has(item => Only(item, "registration") && item.FormAlias == "maintenance" && item.AllowedFields.SequenceEqual(["notes"]))
