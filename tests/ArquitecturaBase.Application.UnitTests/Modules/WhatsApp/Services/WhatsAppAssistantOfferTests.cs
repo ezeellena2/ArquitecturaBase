@@ -59,9 +59,9 @@ public sealed class WhatsAppAssistantOfferTests
     // While both deployments live together, each copy tells the model its own text of the version a turn sealed: a change here has to
     // work next to the copies that still have the other text.
     [Theory]
-    [InlineData(WhatsAppAssistantAgentCapabilitySource.AgentId, "1A18AF170F510667")]
-    [InlineData(WhatsAppAssistantAgentCapabilitySource.ReplyId, "74D0B495643364D1")]
-    [InlineData(WhatsAppAssistantAgentCapabilitySource.DraftId, "040D17E6FD12ADA0")]
+    [InlineData(WhatsAppAssistantAgentCapabilitySource.AgentId, "4494F9A5BD198C85")]
+    [InlineData(WhatsAppAssistantAgentCapabilitySource.ReplyId, "2AA60A1D9E2956F6")]
+    [InlineData(WhatsAppAssistantAgentCapabilitySource.DraftId, "515BBD1BA897B4B3")]
     public void What_the_model_reads_of_each_second_version_changes_only_on_purpose(string id, string fingerprint) =>
         Assert.Equal(fingerprint, Fingerprint(id, 2));
 

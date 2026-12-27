@@ -54,7 +54,7 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
     {
         string agent = Definition(AgentCapability, 2).Description, reply = Definition(ReplyCapability, 2).Description, draft = Definition(DraftCapability, 2).Description;
 
-        const string help = "the form candidates by name (leave out any link, phone, email or price in it), data questions when the business query is available, the business information when it has confirmed facts, "
+        const string help = "the form candidates by name (leave out any link, phone, email or price in it), data questions when the business query is available, the business information when you read it in this turn and it has confirmed facts, "
             + "telling about a problem with the app or asking for an improvement when you have the tool that proposes a support request (in those words, not as support), "
             + "and talking to a person when handoff is in allowedActions";
         Assert.Contains(help, agent, StringComparison.Ordinal);
@@ -119,6 +119,45 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
             Assert.Contains("only gives thanks or asks for nothing", text, StringComparison.Ordinal);
             Assert.DoesNotContain("unknown", text, StringComparison.Ordinal);
         });
+    }
+
+    // Asking for a form without saying which is something it can do, with any number of forms: the tool that asks takes two or three.
+    [Fact]
+    public void The_second_versions_ask_which_form_when_the_person_does_not_say_it()
+    {
+        foreach (var id in new[] { AgentCapability, ReplyCapability, DraftCapability })
+        {
+            var text = Definition(id, 2).Description;
+            Assert.Contains("Asking to fill in, load or send a form without saying which one is something that you can do, alone or next to a greeting, a thanks or something that matches a noReply case: "
+                + "never stay silent and never say that you do not know", text, StringComparison.Ordinal);
+            Assert.Contains("with two or three that plausibly match, propose the question about which form with its tool; with four or more, propose one draft without a case that asks which one and names them, "
+                + "one line for each, as many as fit in the maximum reply length", text, StringComparison.Ordinal);
+            Assert.Contains("That question goes alone", text, StringComparison.Ordinal);
+            Assert.Contains("a form, also without saying which one, or another of the actions that go alone", text, StringComparison.Ordinal);
+        }
+    }
+
+    // What it can help with is a list like the server's, with the business information only after reading it, and never before a data question.
+    [Fact]
+    public void The_second_versions_list_what_they_can_help_with_after_reading_the_business_information()
+    {
+        foreach (var id in new[] { AgentCapability, DraftCapability })
+        {
+            var text = Definition(id, 2).Description;
+            Assert.Contains("one line for each of those things, all of them and nothing else", text, StringComparison.Ordinal);
+            Assert.Contains("the line of a form says that it is a form to fill in and gives its name", text, StringComparison.Ordinal);
+            Assert.Contains("If they do not all fit in the maximum reply length, leave out the last forms, never something else", text, StringComparison.Ordinal);
+            Assert.Contains("read the business information, unless you already read it in this turn: name it only when it has confirmed facts, and leave it out when it is empty or could not be read",
+                text, StringComparison.Ordinal);
+            Assert.Contains("A message whose data question goes to the business query has neither this list nor that read: the business query is still the first and only call", text, StringComparison.Ordinal);
+        }
+
+        foreach (var id in new[] { AgentCapability, ReplyCapability, DraftCapability })
+        {
+            var text = Definition(id, 2).Description;
+            Assert.Contains("also when a case matched and the business did not load the detail that the person asks for", text, StringComparison.Ordinal);
+            Assert.Contains("Never say or suggest that a detail nobody loaded is given in another way or place", text, StringComparison.Ordinal);
+        }
     }
 
     // The server takes together only replies and drafts (WhatsAppAssistantReplyPolicy.IsAgent), and the engine takes the business query only
