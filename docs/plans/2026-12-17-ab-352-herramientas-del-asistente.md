@@ -615,6 +615,21 @@ elegido y puede empezar aunque el back siga con otra.
     2. Después se levanta la app y el titular carga OpenAI con `gpt-6.1-sol`. Con ésa van `channel-support` (14), que sólo anda con OpenAI,
        y otra vez `channel-agent` (72).
     Nada se sube ni se publica sin su «sí».
+  - **Arreglo de las instrucciones del asistente, aprobado por el titular el 2026-12-27.** Partida `c83db5a2f`. Sólo textos de la versión 2:
+    1. Cuando alguien pide cargar un formulario y no dice cuál, con o sin saludo, entonces pregunta cuál: con dos o tres que encajen, con la
+       herramienta de hoy; con cuatro o más, los nombra, y si no entran todos, los que entren.
+    2. Cuando va a decir en qué puede ayudar, entonces antes lee la información del negocio, y no la ofrece si está vacía.
+    3. Cuando dice en qué puede ayudar, entonces va un renglón por cosa, como el texto fijo «Te puedo ayudar con:».
+
+    El examen controla las tres, también en los casos de precio y estacionamiento, y suma «Quiero cargar un formulario» sin saludo, en los dos
+    idiomas.
+  - **Lo que sigue, aprobado el mismo día.** Vale sobre lo de arriba:
+    - Se repite el examen con OpenRouter (quedan 2 corridas). Si falla por estos mismos textos, se corrigen y se usa la que queda, sin
+      preguntarle.
+    - Después se le avisa que cargue la clave de OpenAI. Hasta ese aviso no toca esa pantalla, porque el examen lee la conexión en cada pregunta.
+    - **Si los dos exámenes dan bien, se suben los dos repos y se lanza la publicación en las dos instalaciones,** sin otro «sí». La aprueba él
+      en GitHub.
+    - Apenas GitHub da verde sigue T4, sin esperar esa aprobación.
   - **Al cerrar, corregir este plan** (el titular, 2026-12-26): no hay lista de veinte preguntas ni la escribe él (UA-E0, «Cómo se sabe si
     anda» y la línea de los pasos 1 y 2); UA-E3 se le consulta antes de programarla. Lo de los formularios y los archivos ya está abajo.
   - **Para el cierre:** las guías para quitar Soporte y las bases externas nombran los casos nuevos y `Modules/ExternalDatabases` del arnés.
@@ -648,6 +663,9 @@ en ese momento, porque tiene costo.
 **Para después, un error anterior a este cambio:** con «Responder con la información del negocio» apagado en Límites, el contexto igual
 ofrece la consulta de datos (`WhatsAppAssistantAccessPolicy.CaptureAsync`), la IA acepta la pregunta y la entrega siempre se rechaza.
 No se arregla en este paso.
+
+**Para después de la parte 1 de los pasos 2 y 3** (el titular, 2026-12-27): al contestar un dato, el asistente escribe el mes con letras, y la
+regla es la fecha sólo con números.
 
 **Para después de la parte 3 del paso 3** (el titular, 2026-12-25 y 2026-12-26). Cambia respuestas, así que no va dentro de ningún corte:
 1. Que una consulta de datos, un formulario o un archivo puedan salir junto con otra respuesta. Hoy van solos (`AiAssistantExecutionService`)
@@ -691,7 +709,7 @@ y ninguna tarea cambia lo que hace la app.
 - **B1, B12, B7, B8 y B9 se adelantan** mientras se espera la clave del titular, su «sí» o la corrida de GitHub. No demoran la segunda
   publicación y no corren mientras anda el examen. Van a `main` sin subir. La segunda publicación sube hasta el commit anterior a la primera
   de ellas; si después hubo que guardar algo que tiene que salir, van juntas, porque son sólo pruebas y el límite de la compilación.
-- **Después de la segunda publicación sigue T4 sin preguntar.** Si se ve que la parte 1 no llega al lunes, se le avisa al titular apenas se sepa.
+- **Apenas GitHub da verde en la segunda subida sigue T4 sin preguntar,** sin esperar que el titular apruebe la publicación (2026-12-27). Si se ve que la parte 1 no llega al lunes, se le avisa al titular apenas se sepa.
 - **Al terminar la parte 1 se frena hasta el 2027-01-01 a las 21:00,** cuando se renueva el cupo semanal.
 - **Las pruebas de una situación no se editan** en la tarea que mueve ese código: sólo puede cambiar cómo se construye el objeto.
 
