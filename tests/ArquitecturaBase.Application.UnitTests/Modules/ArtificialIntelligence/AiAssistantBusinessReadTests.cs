@@ -1,0 +1,253 @@
+using System.Text;
+using System.Text.Json;
+using ArquitecturaBase.Application.Channels.SystemQueries;
+using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Interfaces.Integrations.Assistant;
+using ArquitecturaBase.Application.Models.Assistant;
+using ArquitecturaBase.Application.Models.SystemQueries;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
+using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
+using ArquitecturaBase.Application.UnitTests.TestDoubles.Users;
+using ArquitecturaBase.Application.UnitTests.TestFeatures.Files;
+using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.ArtificialIntelligence;
+using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
+using ArquitecturaBase.Domain.Results;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
+
+namespace ArquitecturaBase.Application.UnitTests.Modules.ArtificialIntelligence;
+
+// AB-352: the read of the business database, seen from the engine: its source is a double and no database is involved.
+public sealed class AiAssistantBusinessReadTests
+{
+    private const string Query = "business_query";
+    private const string Answer = "business_answer";
+    private const string OtherRead = "users.summary";
+    private const string ExternalTool = "external_123";
+    private static readonly AiAssistantLimits Limits = new();
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static LlmConversationResponse Calls(params LlmToolCall[] calls) => new("tools", calls, "opaque", null);
+    private static LlmToolCall Call(string name, string callId, string arguments = "{}") => new(callId, name, arguments);
+
+    // Without a chosen source nothing was read, so an amount is sent back to be corrected: one more step, if its result still fits.
+    [Fact]
+    public async Task A_correction_that_does_not_fit_ends_the_turn()
+    {
+        var host = new Host();
+        host.Source.AsksForTheSource = true;
+        var asked = await host.ReadAsync();
+        var invented = Calls(Call(Answer, "closing", """{"text":"You sold 1250."}"""));
+        var retry = await host.Service.AdvanceAsync(asked, invented, Ct);
+        Assert.True(retry.IsSuccess);
+        Assert.Null(retry.Value.Answer);
+        var correction = Assert.Single(retry.Value.Context.ProviderRequest.ToolResults);
+        Assert.Contains("No business data has been read.", correction.ResultJson, StringComparison.Ordinal);
+        var room = Limits.ToolAggregateBytes - Encoding.UTF8.GetByteCount(correction.ResultJson);
+        Assert.True((await host.Service.AdvanceAsync(asked with { ToolBytes = room }, invented, Ct)).IsSuccess);
+
+        var result = await host.Service.AdvanceAsync(asked with { ToolBytes = room + 1 }, invented, Ct);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(AiAssistantErrors.LimitExceeded, result.Error);
+        Assert.Equal((0, 1), (host.Client.Calls, host.Source.BusinessReads));
+    }
+
+    [Fact]
+    public async Task A_business_answer_beside_another_action_is_rejected()
+    {
+        var host = new Host();
+        var read = await host.ReadAsync();
+        var closing = Call(Answer, "closing", """{"text":"You sold 1250."}""");
+        var alone = await host.Service.AdvanceAsync(read, Calls(closing), Ct);
+        Assert.True(alone.IsSuccess);
+        Assert.Equal(("answer", "You sold 1250."), (alone.Value.Answer!.Kind, alone.Value.Answer.Text));
+
+        var result = await host.Service.AdvanceAsync(read, Calls(closing, Call(Query, "again")), Ct);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(AiAssistantErrors.ToolRejected, result.Error);
+        Assert.Equal((0, 1), (host.Client.Calls, host.Source.BusinessReads));
+    }
+
+    [Theory]
+    [InlineData("""{"text":" "}""")]
+    [InlineData("""{"text":"You sold""")]
+    public async Task An_empty_or_malformed_business_answer_is_rejected(string arguments)
+    {
+        var host = new Host();
+        var read = await host.ReadAsync();
+
+        var result = await host.Service.AdvanceAsync(read, Calls(Call(Answer, "closing", arguments)), Ct);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(AiAssistantErrors.InvalidOutput, result.Error);
+        Assert.Equal((0, 1), (host.Client.Calls, host.Source.BusinessReads));
+    }
+
+    // Neither in the same batch nor in a step after the other one ran.
+    [Theory]
+    [InlineData(OtherRead)]
+    [InlineData(ExternalTool)]
+    public async Task A_business_read_never_mixes_with_an_action_or_an_external_tool(string other)
+    {
+        var host = new Host();
+
+        var together = await host.Service.AdvanceAsync(host.Context(), Calls(Call(Query, "query"), Call(other, "other")), Ct);
+
+        Assert.True(together.IsFailure);
+        Assert.Equal(AiAssistantErrors.ToolRejected, together.Error);
+        Assert.Equal((0, 0), (host.Source.BusinessReads, host.Source.OtherReads));
+
+        var first = await host.Service.AdvanceAsync(host.Context(), Calls(Call(other, "other")), Ct);
+        Assert.True(first.IsSuccess);
+        var after = await host.Service.AdvanceAsync(first.Value.Context, Calls(Call(Query, "query")), Ct);
+
+        Assert.True(after.IsFailure);
+        Assert.Equal(AiAssistantErrors.ToolRejected, after.Error);
+        Assert.Equal((0, 0, 1), (host.Client.Calls, host.Source.BusinessReads, host.Source.OtherReads));
+    }
+
+    // What counts is what the model would receive, the rows, and not the small receipt: by itself and with what the turn already used.
+    [Fact]
+    public async Task A_business_result_too_large_ends_the_turn()
+    {
+        var host = new Host();
+        host.Source.Value = "";
+        var empty = Assert.Single((await host.ReadAsync()).ProviderRequest.ToolResults).ResultJson;
+        var largest = new string('a', Limits.ToolResultBytes - Encoding.UTF8.GetByteCount(empty));
+        var used = Limits.ToolAggregateBytes - Limits.ToolResultBytes;
+        host.Source.Value = largest;
+        Assert.True((await host.AdvanceReadAsync(used)).IsSuccess);
+
+        var overTheTurn = await host.AdvanceReadAsync(used + 1);
+        host.Source.Value = largest + "a";
+        var overTheResult = await host.AdvanceReadAsync(0);
+
+        Assert.True(overTheTurn.IsFailure);
+        Assert.Equal(AiAssistantErrors.LimitExceeded, overTheTurn.Error);
+        Assert.True(overTheResult.IsFailure);
+        Assert.Equal(AiAssistantErrors.LimitExceeded, overTheResult.Error);
+        Assert.Equal((0, 4), (host.Client.Calls, host.Source.BusinessReads));
+    }
+
+    private sealed class Host
+    {
+        private readonly FakeTimeProvider clock = new(new DateTimeOffset(2026, 10, 4, 0, 0, 0, TimeSpan.Zero));
+        private readonly Guid userId;
+        public BusinessSource Source { get; } = new();
+        public CountingClient Client { get; } = new();
+        public AiAssistantExecutionService Service { get; }
+
+        public Host()
+        {
+            var users = new InMemoryUserAccounts();
+            userId = users.AddUser("fiction@example.test").Id;
+            var permissions = new FakePermissionService();
+            permissions.Permissions[userId] = [ArtificialIntelligencePermissions.AssistantUse, "users.read", "catalog.read", "reports.read"];
+            var catalog = new AiAssistantCapabilityCatalogPolicy([Source], permissions);
+            var profiles = new AiAssistantTextProfilePolicy([new(AiProvider.OpenAI, "model", Limits.ContextBytes, true, true) { Id = "home" }],
+                Limits, NoConnectionChecks.Instance);
+            var guard = new AiAssistantAccessGuard(users, permissions, profiles, new FakeCurrentUser { UserId = userId }, catalog,
+                new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
+            Service = new AiAssistantExecutionService(null!, guard, catalog, Source, Client, Limits, clock,
+                NullLogger<AiAssistantExecutionService>.Instance);
+        }
+
+        public Task<Result<AiAssistantAdvanceResponse>> AdvanceReadAsync(int usedBytes) =>
+            Service.AdvanceAsync(Context() with { ToolBytes = usedBytes }, Calls(Call(Query, "query")), Ct);
+
+        /// <summary>The turn after its first read of the business database, when the model can already answer.</summary>
+        public async Task<AiAssistantExecutionContextResponse> ReadAsync()
+        {
+            var read = await AdvanceReadAsync(0);
+            Assert.True(read.IsSuccess);
+            Assert.Contains(read.Value.Context.ProviderRequest.Tools, tool => tool.Name == Answer);
+            return read.Value.Context;
+        }
+
+        /// <summary>A Home turn that offers the business read, another read and an external tool.</summary>
+        public AiAssistantExecutionContextResponse Context()
+        {
+            var now = clock.GetUtcNow().UtcDateTime;
+            var conversation = AiConversation.Create(userId, now);
+            var turn = AiAssistantTurn.Create(userId, conversation.Id, Guid.NewGuid(), 1, "cipher", "en", "UTC", AiProvider.OpenAI,
+                "model", 1, now, now.AddDays(30));
+            var offer = new AssistantExternalToolOffer(new("external.family", 1), ExternalTool, "Read a public catalog",
+                BusinessSource.EmptySchema, "catalog.read", "approved-snapshot");
+            var profile = new AiAssistantExecutionProfileSnapshot("home", 1, "home-system", 1,
+                new("home", userId, null, "en", "UTC", new([ArtificialIntelligencePermissions.AssistantUse, offer.RequiredPermission], []),
+                    [new(OtherRead, 1), offer.Capability, AssistantReadProposal.Reference], [new("assistant_answer", 1)]))
+            { ExternalTools = [AiAssistantCapabilityCatalogPolicy.Reserve(offer)] };
+            turn.SealExecutionProfile(JsonSerializer.Serialize(profile, AiAssistantResponsePolicy.JsonOptions));
+            turn.Claim(Guid.NewGuid(), now.AddSeconds(Limits.RunningSeconds));
+            var claim = new AiAssistantClaimResponse(turn.Id, userId, conversation.Id, turn.RequestId, turn.Fence,
+                turn.AttemptId!.Value, turn.DeadlineAtUtc!.Value, "en");
+            var row = new AiAssistantTurnRow(turn.Id, userId, conversation.Id, turn.RequestId, 1, turn.State, turn.Stage,
+                turn.Revision, 1, [], "cipher", null, null, 1, "en", "UTC", turn.Provider, turn.Model, 1, turn.AttemptId,
+                turn.Fence, turn.SubmittedAtUtc, turn.ContentExpiresAtUtc, turn.DeadlineAtUtc, null, 0, 0, 0, null, null, false, null)
+            { ExecutionProfileJson = turn.ExecutionProfileJson };
+            var provider = new LlmConversationRequest(AiProvider.OpenAI, "model", "fictional-key", "policy", [],
+                [.. new[] { OtherRead, ExternalTool, Query, "assistant_answer" }.Select(name => new LlmToolDefinition(name, name, BusinessSource.EmptySchema))],
+                [], null, 1500, 262144, 131072);
+            return new(claim, row, provider, [], [], 0, 0) { ExecutionProfile = profile, ExternalTools = [offer] };
+        }
+    }
+
+    private sealed class BusinessSource : IAssistantCapabilitySource, IAssistantCapabilityExecutor
+    {
+        public const string EmptySchema = """{"type":"object","properties":{},"required":[],"additionalProperties":false}""";
+        /// <summary>Several sources and none chosen: the receipt only offers their codes.</summary>
+        public bool AsksForTheSource { get; set; }
+        public string Value { get; set; } = "1250";
+        public int BusinessReads { get; private set; }
+        public int OtherReads { get; private set; }
+
+        public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } =
+        [
+            PreparedAssistantCapabilitySource.Definition(Query, 1, AssistantCapabilityKind.Proposal, "reports.read"),
+            PreparedAssistantCapabilitySource.Definition(OtherRead, 1, AssistantCapabilityKind.Read, "users.read")
+                with { OutputSchemaJson = SystemQueryCapabilityCodec.OutputSchemaJson },
+            PreparedAssistantCapabilitySource.Definition("external.family") with { ExternalToolFamily = true, OfferedInHome = true }
+        ];
+
+        public Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken cancellationToken)
+        {
+            if (request.Capability != AssistantReadProposal.Reference)
+            {
+                OtherReads++;
+                return Respond(request.ExternalTool is null ? SystemQueryCapabilityCodec.Response("notConnected", null)
+                    : new AssistantCapabilityResponse("complete", new FictionalAssistantProposalPayload(Guid.NewGuid(), "Public catalog"), [], 1));
+            }
+            BusinessReads++;
+            var evidence = new SystemQueryEvidence(Guid.NewGuid(), Query, 1, new DateTime(2026, 10, 4, 0, 0, 0, DateTimeKind.Utc), null, null,
+                ["reports.read"], [new(null, [new("Total", Value)])]);
+            return Respond(AsksForTheSource
+                ? new AssistantCapabilityResponse("clarification", new AssistantReadProposal(null, null, ["north", "south"]), [evidence], 1)
+                : new AssistantCapabilityResponse("complete", new AssistantReadProposal(Guid.NewGuid(), 1, []), [evidence], 1));
+        }
+
+        public Result<AssistantCapabilityPayload> ParseOutput(AssistantCapabilityReference capability, string outputJson) => capability.Id switch
+        {
+            Query => JsonSerializer.Deserialize<AssistantReadProposal>(outputJson, AiAssistantResponsePolicy.JsonOptions)!,
+            OtherRead => SystemQueryCapabilityCodec.ParseOutput(capability, outputJson, Definitions, "complete", "notConnected"),
+            _ => JsonSerializer.Deserialize<FictionalAssistantProposalPayload>(outputJson, AiAssistantResponsePolicy.JsonOptions)!
+        };
+
+        private static Task<Result<AssistantCapabilityResponse>> Respond(AssistantCapabilityResponse response) =>
+            Task.FromResult<Result<AssistantCapabilityResponse>>(response);
+    }
+
+    private sealed class CountingClient : ILlmConversationClient
+    {
+        public int Calls { get; private set; }
+        public Task<Result<LlmConversationResponse>> SendAsync(LlmConversationRequest request, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return Task.FromResult<Result<LlmConversationResponse>>(AiAssistantErrors.ProviderUncertain);
+        }
+    }
+}
