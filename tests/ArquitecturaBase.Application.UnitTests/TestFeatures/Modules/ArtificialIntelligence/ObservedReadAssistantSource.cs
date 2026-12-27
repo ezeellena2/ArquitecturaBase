@@ -2,6 +2,7 @@ using System.Text.Json;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Assistant;
 using ArquitecturaBase.Application.Models.Assistant;
+using ArquitecturaBase.Application.Models.SystemQueries;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Domain.Results;
 
@@ -20,6 +21,7 @@ internal sealed class ObservedReadAssistantSource : IAssistantCapabilitySource, 
     public int ReadFailuresRemaining { get; set; }
     public Error ReadError { get; set; } = AiAssistantErrors.ContentUnavailable;
     public Action? OnRead { get; set; }
+    public IReadOnlyList<SystemQueryEvidence> ReadEvidences { get; set; } = [];
     public int ProposalParseCalls { get; private set; }
     public AssistantCapabilityRequest? LastProposalRequest { get; private set; }
     public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } =
@@ -47,7 +49,7 @@ internal sealed class ObservedReadAssistantSource : IAssistantCapabilitySource, 
                 return Task.FromResult<Result<AssistantCapabilityResponse>>(ReadError);
             }
             return Task.FromResult<Result<AssistantCapabilityResponse>>(new AssistantCapabilityResponse("complete",
-                new ObservedResourceReadPayload(ResourceId, CurrentRevision, CurrentName), [], 1));
+                new ObservedResourceReadPayload(ResourceId, CurrentRevision, CurrentName), ReadEvidences, 1));
         }
         ProposalExecutions++;
         LastProposalRequest = request;
