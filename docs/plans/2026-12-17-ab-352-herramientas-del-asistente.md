@@ -712,7 +712,8 @@ anota acá. Lo que ya se sabe:
 - [x] **B8. Hacer lo que pide la IA.** **Terminada** en `4ddf8a394`, `b140b3fcc` y `b59b8a9f9`. Para T4 (E113): si el permiso de la
   herramienta externa se pierde antes del paso, hoy se corta el turno entero (`ContentBlocked`), y «acción rechazada» sale sólo si se pierde
   mientras corre otra de la misma tanda. Están fijados los dos. Cuando se corta un turno, entonces no se leyó nada ni se llamó de más a la IA.
-- [ ] **B9. La consulta de la base, sin base.** Adelantada, con partida `b59b8a9f9`. Cuando la IA contesta con datos sin leer, mal armados o mezclados, entonces da el error de hoy.
+- [x] **B9. La consulta de la base, sin base.** **Terminada el 2026-12-27** en `cbab6bc9e` y `5ed568f59`. El corte por una herramienta
+  externa previa (E97) repite lo que otras condiciones ya rechazan: sacar sólo esa línea no pone nada en rojo. Cuando la IA contesta con datos sin leer, mal armados o mezclados, entonces da el error de hoy.
 - [ ] **T4. Acciones y precargas del motor** (**riesgo**: permisos y datos). Cuando la persona perdió el permiso, entonces no se lee nada. Cuando
   se mezclan datos propios con una herramienta externa, entonces la segunda vuelve «no disponible». Cuando una acción falla, entonces la
   cultura del proceso queda como estaba.
