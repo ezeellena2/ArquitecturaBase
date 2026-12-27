@@ -623,6 +623,8 @@ elegido y puede empezar aunque el back siga con otra.
 
     El examen controla las tres, también en los casos de precio y estacionamiento, y suma «Quiero cargar un formulario» sin saludo, en los dos
     idiomas.
+    **Hecho el 2026-12-27** en `698792e4c` (instrucciones) y `210df2be7` (examen, 74 casos). Se suma un saludo sin caso en los dos idiomas, que
+    faltaba para controlar la lista: quedan 76. Va la corrida 2 con OpenRouter.
   - **Lo que sigue, aprobado el mismo día.** Vale sobre lo de arriba:
     - Se repite el examen con OpenRouter (quedan 2 corridas). Si falla por estos mismos textos, se corrigen y se usa la que queda, sin
       preguntarle.
