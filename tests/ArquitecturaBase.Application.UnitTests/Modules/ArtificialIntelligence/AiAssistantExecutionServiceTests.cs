@@ -21,7 +21,7 @@ using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.ArtificialInte
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.ArtificialIntelligence;
 
-public sealed class AiAssistantExecutionServiceTests
+public sealed partial class AiAssistantExecutionServiceTests
 {
     private const string EmptySchema = """{"type":"object","properties":{},"required":[],"additionalProperties":false}""";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -339,6 +339,7 @@ public sealed class AiAssistantExecutionServiceTests
             {
                 ExternalCalls++;
                 ExternalNames.Add(request.ExternalTool.Name);
+                OnExecute?.Invoke();
                 Assert.NotNull(request.ExecutionState);
                 Assert.Empty(request.ObservedReads);
                 var evidence = new SystemQueryEvidence(Guid.NewGuid(), request.Capability.Id, request.Capability.Version,
