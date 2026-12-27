@@ -100,3 +100,67 @@ dotnet_diagnostic.CA5351.severity = none
 [tests/ArquitecturaBase.Api.IntegrationTests/TestFeatures/Modules/BusinessForms/FormHostilePdfFixture.cs]
 # CA5351: el fixture cifra con MD5 y RC4 porque así lo define el manejador estándar de seguridad de PDF; es un archivo de prueba.
 dotnet_diagnostic.CA5351.severity = none
+
+[src/**.cs]
+# CA1502: una función con más de 25 caminos no compila (25 es el límite de la regla si no se configura). Se parte la función;
+# no se agregan archivos a las excepciones de abajo. Las pruebas quedan afuera.
+dotnet_diagnostic.CA1502.severity = error
+
+# Excepciones de CA1502, por módulo: cada archivo ya tenía alguna función que pasaba el límite cuando se puso la regla
+# (2026-12-26). La función se parte al ordenar ese archivo y, cuando ya ninguna lo pasa, el archivo sale de la lista.
+
+[src/ArquitecturaBase.Api/Controllers/ConnectController.cs]
+# CA1502: núcleo (Api), ya pasaba el límite; se parte al ordenar cada archivo.
+dotnet_diagnostic.CA1502.severity = none
+
+[src/ArquitecturaBase.Application/{Services/Auth/ExternalLoginService,Services/Auth/LoginCodeVerifier}.cs]
+# CA1502: núcleo (Application), ya pasaba el límite; se parte al ordenar cada archivo.
+dotnet_diagnostic.CA1502.severity = none
+
+[src/ArquitecturaBase.Application/Modules/ArtificialIntelligence/{Services/AiAssistantChannelPolicy,Services/AiAssistantContextPolicy,Services/AiAssistantDispatchService,Services/AiAssistantExecutionService,Services/AiAssistantResponsePolicy,Services/AiAssistantSubmissionPolicy}.cs]
+# CA1502: ArtificialIntelligence (Application), ya pasaba el límite; se parte al ordenar cada archivo.
+dotnet_diagnostic.CA1502.severity = none
+
+[src/ArquitecturaBase.Infrastructure/Modules/ArtificialIntelligence/{AiAssistantOptions,Places/GooglePlacesClient,Providers/ChatCompletions/ChatCompletionsConversationClient,Providers/Gemini/GeminiConversationClient,Providers/LlmHttpTransport,Providers/OpenAI/OpenAiAudioTranscriptionClient,Providers/OpenAI/OpenAiDocumentReadingClient,Providers/PublicDestinationHandler,Workers/AiAssistantCoordinator}.cs]
+# CA1502: ArtificialIntelligence (Infrastructure), ya pasaba el límite; se parte al ordenar cada archivo.
+dotnet_diagnostic.CA1502.severity = none
+
+[src/ArquitecturaBase.Application/Modules/BusinessForms/{Services/BusinessFormFileRecorder,Services/BusinessFormPublicationService,Services/BusinessFormRecordRecorder,Services/FormActionDispatchService,Services/FormActionEffectService,Services/FormActionRunRecorder,Services/FormAssistantClarificationPolicy,Services/FormAssistantPrefillPolicy,Services/FormAuthoringSpreadsheetPolicy,Services/FormCatalogCreationReplayPolicy,Services/FormCatalogFieldPolicy.Items,Services/FormCatalogFieldRecorder,Services/FormCatalogImportPolicy.Fields,Services/FormCatalogImportPolicy,Services/FormCatalogItemRecorder,Services/FormCatalogOptionsPolicy,Services/FormConversationProposalPolicy,Services/FormDocumentCapabilityCodec,Services/FormDocumentProposalPolicy,Services/FormDocumentRowCodec,Services/FormDraftPolicy,Services/FormDraftService,Services/FormEntryRecorder,Services/FormIssueDecisionRecorder,Services/FormLibraryService,Services/FormMissingRequestService,Services/FormPublicationAcceptanceService,Services/FormPublicationDispatchService,Services/FormPublicationGuard,Services/FormReceivedDocumentExtractionService,Services/FormReceivedDocumentSendPolicy,Services/FormRecordCaptureOriginPolicy,Services/FormRecordFilterPolicy,Services/FormRulePolicy,Services/FormSuggestionAssistantCapabilityCodec,Services/FormSuggestionPolicy,Services/FormSuggestionRuntimePolicy,Services/FormWorkflowService,Validation/FormCatalogRequestValidators,Validation/SaveFormDraftRequestValidator}.cs]
+# CA1502: BusinessForms (Application), ya pasaba el límite; se parte al ordenar cada archivo.
+dotnet_diagnostic.CA1502.severity = none
+
+[src/ArquitecturaBase.Domain/Modules/BusinessForms/BusinessFormCatalog.Fields.cs]
+# CA1502: BusinessForms (Domain), ya pasaba el límite; se parte al ordenar cada archivo.
+dotnet_diagnostic.CA1502.severity = none
+
+[src/ArquitecturaBase.Infrastructure/Modules/BusinessForms/{Documents/FormPdfSecurity,Documents/FormPdfStreams,Import/ClosedXmlFormSpreadsheetReader.Archive,Import/FormCsvReader,Pdf/SkiaFormPdfRenderer,Persistence/Readers/FormActionRunReader,Persistence/Readers/FormResponseQuery,Workers/FormDocumentRereadProcessor}.cs]
+# CA1502: BusinessForms (Infrastructure), ya pasaba el límite; se parte al ordenar cada archivo.
+dotnet_diagnostic.CA1502.severity = none
+
+[src/ArquitecturaBase.Application/Modules/ExternalDatabases/Channels/ExternalQueryCapabilitySource.cs]
+# CA1502: ExternalDatabases (Application), ya pasaba el límite; se parte al ordenar cada archivo.
+dotnet_diagnostic.CA1502.severity = none
+
+[src/ArquitecturaBase.Api/Modules/Mcp/Controllers/McpServerController.cs]
+# CA1502: Mcp (Api), ya pasaba el límite; se parte al ordenar cada archivo.
+dotnet_diagnostic.CA1502.severity = none
+
+[src/ArquitecturaBase.Application/Modules/Mcp/Channels/McpAssistantCapabilitySource.cs]
+# CA1502: Mcp (Application), ya pasaba el límite; se parte al ordenar cada archivo.
+dotnet_diagnostic.CA1502.severity = none
+
+[src/ArquitecturaBase.Infrastructure/Modules/Mcp/Transport/McpAddressPolicy.cs]
+# CA1502: Mcp (Infrastructure), ya pasaba el límite; se parte al ordenar cada archivo.
+dotnet_diagnostic.CA1502.severity = none
+
+[src/ArquitecturaBase.Application/Modules/WhatsApp/{Channels/WhatsAppAssistantCapabilitySource,Services/WhatsAppAssistantAcceptancePolicy,Services/WhatsAppAssistantDispatchService,Services/WhatsAppAssistantLoadAcceptancePolicy,Services/WhatsAppAssistantReplyPolicy,Services/WhatsAppAssistantService,Services/WhatsAppAssistantSuggestionPolicy,Services/WhatsAppAssistantTerminalPolicy,Services/WhatsAppAudioDispatchService,Services/WhatsAppChatDispatchService,Services/WhatsAppChatQueryService,Services/WhatsAppConversationalLoadTurnPolicy,Services/WhatsAppFlowCompiler,Services/WhatsAppFlowMarks,Services/WhatsAppFlowPrefillPolicy,Services/WhatsAppFlowReplyService,Services/WhatsAppFlowScreenBuilder,Services/WhatsAppFlowSessionVerifier,Services/WhatsAppOutgoingSendGuard,Services/WhatsAppReceivedDocumentPreparationPolicy,Services/WhatsAppWebhookPersistence}.cs]
+# CA1502: WhatsApp (Application), ya pasaba el límite; se parte al ordenar cada archivo.
+dotnet_diagnostic.CA1502.severity = none
+
+[src/ArquitecturaBase.Domain/Modules/WhatsApp/WhatsAppAssistantAgent.Rules.cs]
+# CA1502: WhatsApp (Domain), ya pasaba el límite; se parte al ordenar cada archivo.
+dotnet_diagnostic.CA1502.severity = none
+
+[src/ArquitecturaBase.Infrastructure/Modules/WhatsApp/{Persistence/Readers/WhatsAppAssistantReader,Persistence/Readers/WhatsAppChatReader,Persistence/Readers/WhatsAppReceivedDocumentReader,Persistence/Repositories/WhatsAppMessageRetentionRepository,WhatsAppConnectionClient,WhatsAppMediaClient,WhatsAppOutgoingProcessor}.cs]
+# CA1502: WhatsApp (Infrastructure), ya pasaba el límite; se parte al ordenar cada archivo.
+dotnet_diagnostic.CA1502.severity = none
