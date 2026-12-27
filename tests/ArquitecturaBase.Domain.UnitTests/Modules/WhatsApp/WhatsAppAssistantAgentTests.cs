@@ -264,6 +264,13 @@ public sealed class WhatsAppAssistantAgentTests
         Assert.Equal(nowUtc.AddDays(-7), (WhatsAppAssistantAgentLimits.DefaultLimits with { DeclinedReofferDays = 7 }).DeclinedSinceUtc(nowUtc));
     }
 
+    // Both are stored as numbers in the saved cases: a value that moves changes what a saved case does.
+    [Theory]
+    [InlineData(typeof(WhatsAppAssistantActionKind), "SendForm=0, ExactText=1, DraftedReply=2, AskButtons=3, Handoff=4, NoReply=5, SupportRequest=6")]
+    [InlineData(typeof(WhatsAppAssistantButtonDestination), "SendForm=0, ExactText=1, Handoff=2")]
+    public void The_number_saved_for_each_action_and_button_destination_does_not_change(Type type, string saved) =>
+        Assert.Equal(saved, string.Join(", ", Enum.GetNames(type).Select(name => $"{name}={(int)Enum.Parse(type, name)}")));
+
     private static bool Saves(WhatsAppAssistantCase @case) => WhatsAppAssistantAgent.Create("es").Update(Profile(), [@case], Limits()).IsSuccess;
 
     private static WhatsAppAssistantProfile Profile() => new("Asistente", "Soy el asistente.", "Cercano y breve.", "Responde consultas.",
