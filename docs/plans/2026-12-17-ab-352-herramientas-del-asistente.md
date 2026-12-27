@@ -701,9 +701,11 @@ anota acá. Lo que ya se sabe:
   comprueba sin esa excepción las que movió.
 - Sin T0 ni B3 no hay medición de antes ni de ramas. Las fotos que piden T4 a T16 son las de B12 y las de cada tabla.
 
-- [ ] **B1. Límite en la compilación.** Cuando se agrega una función de más de 25 caminos en un archivo sin excepción, entonces no compila.
-  Cuando se compila lo de hoy, entonces no hay advertencias. Adelantada mientras se espera al titular; partida `6d61f5dc3`.
-- [ ] **B12. Fotos que usan varios cortes** (**riesgo**). Cuando cambia el orden de dos funciones, la firma, un propósito de cifrado o el número
+- [x] **B1. Límite en la compilación.** Cuando se agrega una función de más de 25 caminos en un archivo sin excepción, entonces no compila.
+  Cuando se compila lo de hoy, entonces no hay advertencias. **Terminada el 2026-12-26** en `1e227bebc`:
+  100 archivos exceptuados, con 114 funciones. El límite no frena una función nueva dentro de un archivo exceptuado (era B2). **Para el cierre:** las
+  guías para quitar formularios, IA, WhatsApp, Mcp y bases externas tienen que nombrar las secciones nuevas de `.editorconfig`.
+- [ ] **B12. Fotos que usan varios cortes** (**riesgo**). Adelantada, con partida `1e227bebc`. Cuando cambia el orden de dos funciones, la firma, un propósito de cifrado o el número
   de una acción, entonces falla.
 - [ ] **B7. Aceptar y armar el pedido.** Cuando se rechaza un pedido, entonces no queda nada guardado y no se descifró nada.
 - [ ] **B8. Hacer lo que pide la IA.** Cuando se corta un turno, entonces no se leyó nada ni se llamó de más a la IA.
