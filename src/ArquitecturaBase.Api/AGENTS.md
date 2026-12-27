@@ -16,6 +16,6 @@
 - [Inventario y contratos HTTP](../../tests/ArquitecturaBase.Api.IntegrationTests/Contracts).
 - [Pruebas OpenAPI](../../tests/ArquitecturaBase.Api.IntegrationTests/OpenApiTests.cs).
 
-El rechazo común del rate limiter siempre devuelve Retry-After y retryAfter de al menos un segundo, incluso si el límite de concurrencia no aporta metadata de espera. Mantener el mismo cuerpo ProblemDetails para todas las políticas.
+El rechazo común del rate limiter siempre devuelve Retry-After y retryAfter de al menos un segundo, incluso si el límite de concurrencia no aporta metadata de espera. Mantener el mismo cuerpo ProblemDetails para todas las políticas. Un límite nuevo se suma como política: cada `PartitionedRateLimiter` propio trae un reloj que no para sin gente ([reposo](../../docs/architecture/backend.md#trabajo-en-reposo)).
 
 Los límites de todos los pedidos (`RateLimiting/GlobalRequestLimits.cs`, N6 y EC-1: la ventana por IP de lo anónimo sin política propia, los pedidos a la vez y el tope del cuerpo en Kestrel) van después de `UseStatusCodePages` y **antes** de `UseRequestLocalization` y `UseAuthentication`, así una ráfaga sin `Accept-Language` no toca Redis ni PostgreSQL; sus valores y el porqué están en la [guía de despliegue](../../docs/guides/despliegue.md#límites-de-pedidos). Una ruta que sube archivos declara su tope con `[RequestSizeLimit]` y `[RequestFormLimits]`.

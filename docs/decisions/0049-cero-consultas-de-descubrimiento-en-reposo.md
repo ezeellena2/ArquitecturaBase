@@ -2,7 +2,7 @@
 
 ## Estado
 
-**Aceptada**, 2026-12-15. Reemplaza el criterio de sondeo en reposo de los puntos 6 y 8 del [ADR 0039](0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md).
+**Reemplazada por el [ADR 0058](0058-nada-se-despierta-solo-sin-gente.md) el 2026-12-27**, que la extiende de las consultas a todo lo que se despierta solo. Había sido aceptada el 2026-12-15 y reemplaza el criterio de sondeo en reposo de los puntos 6 y 8 del [ADR 0039](0039-mensajeria-con-wolverine-y-jobs-con-hangfire.md).
 
 ## Contexto
 

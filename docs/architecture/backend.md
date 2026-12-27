@@ -173,11 +173,21 @@ Redis directo es el único caché de datos ([ADR 0009](../decisions/0009-redis-c
 
 ## Trabajo en reposo
 
-**En ausencia de trabajo, deben existir cero consultas periódicas destinadas a descubrir trabajo pendiente, incluidas las realizadas internamente por dependencias de terceros.** [ADR 0049](../decisions/0049-cero-consultas-de-descubrimiento-en-reposo.md).
+**Sin gente usando la app, nada se despierta solo: ni una consulta, ni una evaluación, ni un reloj, tampoco el que trae adentro una dependencia.** Lo que haya que reponer, vencer o limpiar se hace al entrar un pedido o al llegar un evento, y ninguna protección se saca para cumplirlo. [ADR 0058](../decisions/0058-nada-se-despierta-solo-sin-gente.md).
 
-La regla alcanza a la base de datos, la caché, las colas y las API externas. Una consulta periódica que sólo pregunta si hay pendientes también cuenta, aunque devuelva cero filas. Se distinguen las limpiezas justificadas, los latidos, la recuperación al arrancar o reconectar y los reintentos acotados de una operación identificada.
+La regla alcanza al código propio y a las bibliotecas, a la base de datos, la caché, las colas y las API externas. Una consulta periódica que sólo pregunta si hay pendientes cuenta aunque devuelva cero filas, y un reloj cuenta aunque no consulte nada. Se distinguen:
 
-El [ADR 0050](../decisions/0050-rabbitmq-y-calendario-por-eventos.md) define RabbitMQ y la agenda pasiva de Hangfire. Cada registro declara la ruta con `AddDispatch` o `AddNotification` aun cuando el consumidor quede apagado. No hay transporte alternativo en la API. `BackgroundPollingTests` controla el código propio. La [medición estricta](../guides/mensajeria-rabbitmq.md) incluye las consultas de las dependencias.
+- lo que mantiene la app lista para el próximo pedido: la pregunta de salud de la plataforma, el pulso del servidor web y el de las conexiones abiertas con PostgreSQL, Redis y RabbitMQ;
+- la recuperación al arrancar o reconectar y los reintentos acotados de una operación identificada;
+- un trabajo con horario que un administrador dejó en Automático.
+
+Desvíos vigentes, que corrige [AB-373](https://ezequielellena0003.atlassian.net/browse/AB-373):
+
+- **Los límites de pedidos.** Cada `PartitionedRateLimiter` de .NET trae un reloj de 100 ms que no se puede apagar. Hay seis desde que arranca la app (los dos generales, el de las políticas por ruta, el de las exportaciones de formularios y los dos de archivos de reportes) y otros desde el primer uso de las subidas y de los códigos de WhatsApp. Los reemplaza un limitador que repone al entrar el pedido, con los mismos números y el mismo 429. Hasta entonces, un límite nuevo se suma como política y no con otro `PartitionedRateLimiter`.
+- **El servidor básico de Hangfire**, que cada cinco minutos avisa a la base que sigue vivo y busca servidores caídos.
+- **Los trabajos con horario** de una instalación nueva, que nacen en Automático.
+
+El [ADR 0050](../decisions/0050-rabbitmq-y-calendario-por-eventos.md) define RabbitMQ y la agenda pasiva de Hangfire. Cada registro declara la ruta con `AddDispatch` o `AddNotification` aun cuando el consumidor quede apagado. No hay transporte alternativo en la API. `BackgroundPollingTests` controla el código propio y la [medición estricta](../guides/mensajeria-rabbitmq.md), las consultas de las dependencias. Falta la prueba que cuente los despertares sin gente, incluidos los que no consultan nada.
 
 ## Colas transaccionales
 

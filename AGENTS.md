@@ -50,7 +50,7 @@ Las verifica `tests/ArquitecturaBase.ArchitectureTests` ([detalle](docs/architec
 
 ## Otras reglas fijas
 
-- [Reposo](docs/architecture/backend.md#trabajo-en-reposo). Cero consultas periódicas para descubrir pendientes, incluso en dependencias.
+- [Reposo](docs/architecture/backend.md#trabajo-en-reposo). Sin gente usando la app, nada se despierta solo, ni dentro de una dependencia.
 - **Caché:** Redis directo es el único caché compartido ([ADR 0009](docs/decisions/0009-redis-como-unico-cache-de-datos.md)); solo `RedisCache` usa el cliente. Agregar caché sigue [agregar-cache.md](docs/guides/agregar-cache.md).
 - **Fechas y números:** UTC desde `TimeProvider` inyectado (`DateTime.Now`/`UtcNow` rompen el build), propiedades `…Utc`, `DateOnly` sin hora y `FakeTimeProvider` en tests. Al usuario, fechas sólo con números (`dd/MM/yyyy`, `MM/dd/yyyy`) y números con la región de su idioma (es-AR `1.234,5`, en-US `1,234.5`) desde `DisplayNumbers`; un identificador va como texto ([detalle](docs/architecture/backend.md#presentación-general-y-precedencia-2026-09-30)).
 - **Idioma:** identificadores, excepciones y logs en inglés. Textos del usuario en `.resx` con su `.en.resx` (`ResourceParityTests`), en español rioplatense con voseo.

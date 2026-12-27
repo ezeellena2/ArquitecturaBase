@@ -121,7 +121,8 @@ Azure, falta:
    ([AB-271](https://ezequielellena0003.atlassian.net/browse/AB-271)). Con
    [RabbitMQ y Hangfire](#mensajería-con-wolverine-y-jobs-con-hangfire-mw-2026-12-07) nadie pregunta si hay trabajo: de unas 1.800
    líneas por hora de cada texto se pasó a 4 en todo un día, y lo cuida `RabbitHealthTests`. El gasto de CPU en reposo sigue en
-   [AB-373](https://ezequielellena0003.atlassian.net/browse/AB-373).
+   [AB-373](https://ezequielellena0003.atlassian.net/browse/AB-373): falta sacar los relojes que
+   [se despiertan sin gente](../architecture/backend.md#trabajo-en-reposo).
 
 ## Fuera de este plan
 

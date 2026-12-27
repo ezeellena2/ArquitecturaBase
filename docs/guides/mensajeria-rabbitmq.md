@@ -58,7 +58,7 @@ $env:IDLE_MESSAGING_OUTPUT = Join-Path $env:TEMP 'mensajeria-reposo.json'
 pwsh -NoProfile -File harnesses/carril/carril.ps1 -- dotnet test --project tests/ArquitecturaBase.Api.IntegrationTests/ArquitecturaBase.Api.IntegrationTests.csproj -- --filter-class "ArquitecturaBase.Api.IntegrationTests.Messaging.IdleMessagingTests"
 ```
 
-La medición de 65 a 125 segundos controla SQL del servidor, incluso consultas sin resultados. No certifica un día completo, otras bases, tráfico de Redis, el costo del clúster ni protocolos externos.
+La medición de 65 a 125 segundos controla SQL del servidor, incluso consultas sin resultados. No certifica un día completo, otras bases, tráfico de Redis, el costo del clúster ni protocolos externos. Tampoco ve un reloj que se despierta sin consultar nada, como el de los límites de pedidos ([desvíos](../architecture/backend.md#trabajo-en-reposo)).
 
 ## Medir durante entregas
 

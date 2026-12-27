@@ -2,7 +2,7 @@
 
 ## Estado
 
-Vigente. El 16/12/2026 se retiró el modo de transición del código. El [ADR 0049](0049-cero-consultas-de-descubrimiento-en-reposo.md) fija la premisa.
+Vigente. El 16/12/2026 se retiró el modo de transición del código. El [ADR 0058](0058-nada-se-despierta-solo-sin-gente.md) fija la premisa desde el 2026-12-27 y deja sin efecto los latidos de Hangfire en reposo.
 
 ## Decisión
 
