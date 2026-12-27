@@ -547,6 +547,51 @@ public sealed class AiAssistantHomeAttachmentTests
         Assert.DoesNotContain("clientes", own.Attachment!.ToString(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("missing", "Ai.Assistant.NotFound")]
+    [InlineData("another channel", "Ai.Assistant.NotFound")]
+    [InlineData("changed", "Ai.Assistant.RevisionConflict")]
+    [InlineData("blocked", "Ai.Assistant.ContentBlocked")]
+    public async Task Home_cannot_continue_a_conversation_that_is_missing_changed_or_blocked(string state, string code)
+    {
+        var host = new Host();
+        var store = host.Fixture.Store;
+        var conversation = AiConversation.Create(host.ActorId, host.Now, state == "another channel" ? "fixture-operations" : "home");
+        if (state == "blocked") conversation.RequirePermissions(["fictional.secret.read"]);
+        if (state != "missing") store.Conversations.Add(conversation);
+        var (revision, conversations) = (conversation.Revision, store.Conversations.Count);
+
+        var result = await host.AcceptAsync(new SubmitAiAssistantTurnRequest(Guid.NewGuid(), conversation.Id,
+            state == "changed" ? revision + 1 : revision, store.Connection.Revision, "Seguimos con esto", "es"));
+
+        Assert.Equal(code, result.Error.Code);
+        Assert.Equal((0, 0, conversations, revision), (store.Turns.Count, store.Receipts.Count, store.Conversations.Count, conversation.Revision));
+        Assert.Equal((0, 0), (host.Fixture.Work.Commits, host.Fixture.Protector.Reads));
+    }
+
+    // One that cannot be decrypted is left out and the conversation goes on (I8); one that decrypts into something else fails the turn.
+    [Fact]
+    public async Task An_attachment_that_opens_but_cannot_be_understood_is_unavailable()
+    {
+        var host = new Host();
+        var store = host.Fixture.Store;
+        host.SeedTurnWith(AiAssistantHomeAttachmentPolicy.Key(Guid.NewGuid(), StructuredSpreadsheetKind.Xlsx));
+        var previous = Assert.Single(store.Turns);
+        previous.Attach(previous.AttachmentKey!, previous.AttachmentSha256!, previous.AttachmentSize!.Value, host.Fixture.Protector.Protect(host.ActorId,
+            previous.ConversationId, previous.Id, "attachment", previous.PayloadRevision, "not a prepared file"));
+        host.Complete(previous);
+        var conversation = Assert.Single(store.Conversations);
+        var revision = conversation.Revision;
+
+        var result = await host.AcceptAsync(new SubmitAiAssistantTurnRequest(Guid.NewGuid(), conversation.Id, revision,
+            store.Connection.Revision, "Usá la columna B como nombre", "es"));
+
+        Assert.Equal(AiAssistantErrors.ContentUnavailable, result.Error);
+        Assert.Equal((1, 0, 1, revision), (store.Turns.Count, store.Receipts.Count, store.Conversations.Count, conversation.Revision));
+        // Only the file was opened, which is how it is known not to be one.
+        Assert.Equal((0, 1), (host.Fixture.Work.Commits, host.Fixture.Protector.Reads));
+    }
+
     private static string Sha(byte[] content) => Convert.ToHexStringLower(SHA256.HashData(content));
 
     // Home on the real acceptance, with the five core queries as metadata only, a fictional owner and private storage in memory.

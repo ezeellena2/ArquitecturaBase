@@ -174,6 +174,41 @@ public sealed class AiAssistantAudioOperationsTests
     }
 
     [Fact]
+    public async Task An_audio_that_already_expired_is_rejected()
+    {
+        var fixture = new AssistantOperationsFixture(audioQualified: true);
+        var request = AudioRequest(fixture);
+        request = request with { Audio = request.Audio! with { ExpiresAtUtc = request.OccurredAtUtc } };
+
+        var result = await fixture.Service.SubmitAsync(request, Ct);
+
+        Assert.Equal(AiAssistantErrors.Invalid, result.Error);
+        AssertNothingSaved(fixture);
+        Assert.Equal(0, fixture.Work.Transactions);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_turn_without_an_audio_profile_or_with_an_unregistered_function_is_rejected(bool audio)
+    {
+        var fixture = new AssistantOperationsFixture(audioQualified: false);
+        var request = audio ? AudioRequest(fixture)
+            : fixture.Request() with { Context = fixture.Context with { AllowedCapabilities = [new("fixture.unregistered", 1)] } };
+
+        var result = await fixture.Service.SubmitAsync(request, Ct);
+
+        Assert.Equal(audio ? AiAssistantErrors.Unavailable : AiAssistantErrors.ToolRejected, result.Error);
+        AssertNothingSaved(fixture);
+    }
+
+    private static void AssertNothingSaved(AssistantOperationsFixture fixture)
+    {
+        Assert.Equal((0, 0, 0), (fixture.Store.Turns.Count, fixture.Store.Receipts.Count, fixture.Store.Conversations.Count));
+        Assert.Equal((0, 0), (fixture.Work.Commits, fixture.Protector.Reads));
+    }
+
+    [Fact]
     public async Task Reusing_an_audio_identifier_with_a_different_private_object_conflicts()
     {
         var fixture = new AssistantOperationsFixture(audioQualified: true);

@@ -429,4 +429,116 @@ public sealed class AiAssistantOperationsTests
         Assert.Equal(0, fixture.Protector.Reads);
         Assert.True(Assert.Single(fixture.Store.Receipts).ExpiresAtUtc > fixture.Clock.GetUtcNow().UtcDateTime);
     }
+
+    [Theory]
+    [InlineData("no request id")]
+    [InlineData("Home")]
+    [InlineData("occurred at without UTC")]
+    [InlineData("expiry without UTC")]
+    [InlineData("expired before it occurred")]
+    public async Task A_malformed_operation_is_rejected_without_saving(string malformed)
+    {
+        var fixture = new AssistantOperationsFixture();
+        var request = fixture.Request();
+        request = malformed switch
+        {
+            "no request id" => request with { RequestId = Guid.Empty },
+            "Home" => request with { Context = request.Context with { ChannelId = "home" } },
+            "occurred at without UTC" => request with { OccurredAtUtc = DateTime.SpecifyKind(request.OccurredAtUtc, DateTimeKind.Unspecified) },
+            "expiry without UTC" => request with { ContentExpiresAtUtc = DateTime.SpecifyKind(request.ContentExpiresAtUtc, DateTimeKind.Unspecified) },
+            _ => request with { ContentExpiresAtUtc = request.OccurredAtUtc },
+        };
+
+        var result = await fixture.Service.SubmitAsync(request, Ct);
+
+        Assert.Equal(AiAssistantErrors.Invalid, result.Error);
+        AssertNothingSaved(fixture);
+        Assert.Equal(0, fixture.Work.Transactions);
+    }
+
+    [Fact]
+    public async Task A_continuation_with_a_document_is_rejected()
+    {
+        var fixture = new AssistantOperationsFixture(documentQualified: true);
+        var previous = fixture.SeedCompleted().Turn;
+        var request = AiAssistantDocumentOperationsTests.DocumentRequest(fixture) with { PreviousRequestId = previous.RequestId };
+
+        var result = await fixture.Service.SubmitAsync(request, Ct);
+
+        Assert.Equal(AiAssistantErrors.Invalid, result.Error);
+        AssertNothingSaved(fixture, earlier: 1);
+        Assert.Equal(0, fixture.Work.Transactions);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_text_too_long_or_closed_by_another_channel_is_rejected(bool tooLong)
+    {
+        var fixture = new AssistantOperationsFixture();
+        var request = fixture.Request();
+        request = tooLong ? request with { Text = new string('a', fixture.Limits.QuestionCharacters + 1) }
+            : request with { Context = request.Context with { AllowedTerminals = [new("assistant_answer", 2)] } };
+
+        var result = await fixture.Service.SubmitAsync(request, Ct);
+
+        Assert.Equal(AiAssistantErrors.Invalid, result.Error);
+        AssertNothingSaved(fixture);
+        Assert.Equal(0, fixture.Work.Transactions);
+    }
+
+    [Fact]
+    public async Task A_repeated_operation_whose_conversation_is_gone_is_not_found()
+    {
+        var fixture = new AssistantOperationsFixture();
+        var request = fixture.Request();
+        Assert.True((await fixture.Service.SubmitAsync(request, Ct)).IsSuccess);
+        fixture.Store.Conversations.Clear();
+
+        var result = await fixture.Service.SubmitAsync(request, Ct);
+
+        Assert.Equal(AiAssistantErrors.NotFound, result.Error);
+        // Only the first acceptance was saved.
+        Assert.Equal((1, 1, 0, 1), (fixture.Store.Turns.Count, fixture.Store.Receipts.Count, fixture.Store.Conversations.Count, fixture.Work.Commits));
+        Assert.Equal(0, fixture.Protector.Reads);
+    }
+
+    [Fact]
+    public async Task A_source_that_already_expired_is_rejected()
+    {
+        var fixture = new AssistantOperationsFixture();
+        var request = fixture.Request();
+        fixture.Clock.SetUtcNow(new DateTimeOffset(request.ContentExpiresAtUtc));
+
+        var result = await fixture.Service.SubmitAsync(request, Ct);
+
+        Assert.Equal(AiAssistantErrors.Expired, result.Error);
+        AssertNothingSaved(fixture);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Canceling_an_unknown_operation_changes_nothing(bool withoutId)
+    {
+        var fixture = new AssistantOperationsFixture();
+        Assert.True((await fixture.Service.SubmitAsync(fixture.Request(), Ct)).IsSuccess);
+        var turn = Assert.Single(fixture.Store.Turns);
+        var revision = turn.Revision;
+
+        var result = await fixture.Service.CancelAsync(fixture.Context, withoutId ? Guid.Empty : Guid.NewGuid(), Ct);
+
+        // An operation that never arrived is as good as canceled; one without an id was never one.
+        Assert.Equal(withoutId ? AiAssistantErrors.NotFound : null, result.IsFailure ? result.Error : null);
+        Assert.Equal((AiAssistantTurnState.Pending, (DateTime?)null, revision), (turn.State, turn.CancelRequestedAtUtc, turn.Revision));
+        Assert.Equal((1, 1, 1), (fixture.Store.Turns.Count, fixture.Store.Receipts.Count, fixture.Store.Conversations.Count));
+        Assert.Equal(0, fixture.Protector.Reads);
+    }
+
+    // Whatever was there before stays alone: no turn, receipt or conversation of the rejected request, no commit and nothing decrypted.
+    private static void AssertNothingSaved(AssistantOperationsFixture fixture, int earlier = 0)
+    {
+        Assert.Equal((earlier, earlier, earlier), (fixture.Store.Turns.Count, fixture.Store.Receipts.Count, fixture.Store.Conversations.Count));
+        Assert.Equal((0, 0), (fixture.Work.Commits, fixture.Protector.Reads));
+    }
 }
