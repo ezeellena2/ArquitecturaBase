@@ -19,6 +19,53 @@ public sealed class AssistantOperationFingerprintTests
         new(["fixture.send", "fixture.read"], []), [new("fixture.read", 1), new("fixture.propose", 1)], [new("assistant_proposal", 1)]),
         "  Fictitious request\r\nnext  ", new DateTime(2026, 10, 17, 0, 0, 0, DateTimeKind.Utc), new DateTime(2026, 10, 18, 0, 0, 0, DateTimeKind.Utc));
 
+    // AB-352: what was accepted before an update is retried after it, so the fingerprint of the same request is a fixed text. The functions
+    // of each variant are written here, not taken from who offers them.
+    [Theory]
+    [InlineData("chat", "+s2cKkjwB065+tDFx4ck9tiDl2y43NXRYsp4luu1Px8=")]
+    [InlineData("document", "ZTi2dqRKe6VEKZ3cGt5WZ5jYJ3IiqsVXxJ8KHFoCKrA=")]
+    [InlineData("spreadsheet", "wsfcAvQXzTzDd7+Hu6pQtfucay8G5kA2yuCHoVeAVyE=")]
+    [InlineData("load", "48malGDhagMjOZ9+tD/wzUM5iK6upGUDNtAHnElmFqc=")]
+    [InlineData("audio", "lPS5k2d6fBvopESbmzLzABv+XRRAm9NTVPMOd8M0VRA=")]
+    [InlineData("document-reading", "Mqpb97DUQBXZvLNOU7n63WbC/uduPajUCxzXBV55ZIs=")]
+    public void A_fixed_operation_keeps_its_fingerprint(string kind, string expected)
+    {
+        var occurredAtUtc = new DateTime(2026, 11, 14, 13, 5, 0, DateTimeKind.Utc);
+        var expiresAtUtc = new DateTime(2026, 12, 14, 13, 5, 0, DateTimeKind.Utc);
+        var person = Guid.Parse("10000000-0000-0000-0000-000000000001");
+        AssistantCapabilityReference[] functions = kind switch
+        {
+            "chat" => [new("whatsapp.offered-forms", 1), new("whatsapp.no-reply", 1), new("forms.assistant-candidates", 1), new("forms.propose-registration", 1)],
+            "document" => [new("forms.documents.candidates", 1), new("forms.documents.propose-entry", 1)],
+            "spreadsheet" => [new("forms.documents.candidates", 1), new("forms.documents.propose-rows", 1)],
+            "load" => [new("whatsapp.form-load.propose", 1)],
+            _ => [],
+        };
+        var context = new AssistantChannelContext("whatsapp-assistant", person, person, "es", "America/Argentina/Buenos_Aires",
+            new(["whatsapp.read", "whatsapp.send"], ["formrecords.create"]), functions, functions.Length == 0 ? [] : [new("assistant_proposal", 1)])
+        {
+            InteractionMode = AssistantInteractionMode.Assistant, ChannelConversationId = Guid.Parse("20000000-0000-0000-0000-000000000002"),
+            FocusDefinitionId = kind == "document" ? Guid.Parse("30000000-0000-0000-0000-000000000003") : null,
+            PreloadedCapabilities = kind == "load" ? [new("whatsapp.form-load", 1)] : null,
+        };
+        var request = new AssistantOperationRequest(Guid.Parse("40000000-0000-0000-0000-000000000004"), context,
+            functions.Length == 0 ? "" : "  Pedido ficticio con acentos: ñandú\r\nsegunda línea ", occurredAtUtc, expiresAtUtc)
+        {
+            PreviousRequestId = kind == "load" ? Guid.Parse("50000000-0000-0000-0000-000000000005") : null,
+            Attachment = kind switch
+            {
+                "document" => AssistantAttachmentInput.ForDocument("private/documents/comprobante.pdf", "Comprobante.pdf", expiresAtUtc, Read('d'), [Read('a'), Read('b')]),
+                "spreadsheet" => Attachment(),
+                _ => null,
+            },
+            Audio = kind == "audio" ? new("private/audio/nota.ogg", "nota.ogg", "audio/ogg; codecs=opus", 42, new string('a', 64), expiresAtUtc) : null,
+            Document = kind == "document-reading" ? new("private/documents/foto.pdf", "Foto.pdf", "application/pdf", 2048, new string('a', 64), 2, expiresAtUtc) : null,
+        };
+
+        Assert.Equal(expected, Fingerprint().Create(request, "one"));
+        Assert.True(Fingerprint("two").Matches(request, "one", expected));
+    }
+
     [Fact]
     public void A_neutral_receipt_replays_normalized_content_and_ordered_permissions_using_its_original_key()
     {
