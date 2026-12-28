@@ -29,12 +29,90 @@ public sealed class WhatsAppAssistantClarificationTests
     {
         var message=WhatsAppMessage.Inbound(host.Context.Contact.Id,"wamid.fictitious-choice-"+Guid.NewGuid().ToString("N"),WhatsAppMessageKind.ButtonReply,
             choice.Label,replyId ?? WhatsAppAssistantReplyCodec.Encode(requestId,choice.DefinitionId,choice.VersionId),host.Context.Clock.GetUtcNow().UtcDateTime);
-        message.Classify(WhatsAppMessagePurpose.Business);message.MarkProcessed(host.Context.Clock.GetUtcNow().UtcDateTime);message.SetInboundSequence(2);
+        message.Classify(WhatsAppMessagePurpose.Business);
+        message.MarkProcessed(host.Context.Clock.GetUtcNow().UtcDateTime);
+        message.SetInboundSequence(2 + host.Messages.Messages.Count);
         host.Messages.Messages.Add(message);
         host.Reader.Choice=new(message.Id,message.WaMessageId,message.ReplyId!,message.OccurredAtUtc);
-        host.Reader.PinnedSource=host.Reader.Source;host.Reader.Source=null;
+        host.Reader.PinnedSource ??= host.Reader.Source;
+        host.Reader.Source = null;
         host.Forms.Clarification=host.Forms.Clarification.Value with {SelectedForm=host.Forms.Prefill.Value with {Fields=[],Reason="Eligió este formulario entre las opciones ofrecidas."}};
     }
+
+    [Fact]
+    public async Task A_choice_replaced_by_a_newer_one_changes_nothing()
+    {
+        var (host, id) = await HostAsync();
+        var service = Service(host);
+        var contactId = host.Context.Contact.Id;
+        Assert.True((await service.CompleteAsync(contactId, id, host.Assistant.Outcome, Ct)).IsSuccess);
+        var choices = host.Forms.Clarification.Value.Choices;
+        Choose(host, id, choices[0]);
+        host.Reader.AfterNextChoiceRead = () => Choose(host, id, choices[1]);
+        host.Assistant.ResetCalls();
+        var commits = host.UnitOfWork.Commits;
+
+        var result = await service.CompleteAsync(contactId, id, host.Assistant.Outcome, Ct);
+
+        Assert.True(result.IsSuccess);
+        AssertQuestionStillOpen(host, id);
+        Assert.Equal(commits + 1, host.UnitOfWork.Commits);
+        Assert.Equal(["Visita", "Compra"], host.Messages.Messages.Select(message => message.Body));
+        Assert.Equal(host.Messages.Messages[1].Id, host.Reader.Choice!.Id);
+    }
+
+    [Fact]
+    public async Task A_choice_followed_by_another_message_changes_nothing()
+    {
+        var (host, id) = await HostAsync();
+        var service = Service(host);
+        var contactId = host.Context.Contact.Id;
+        Assert.True((await service.CompleteAsync(contactId, id, host.Assistant.Outcome, Ct)).IsSuccess);
+        Choose(host, id, host.Forms.Clarification.Value.Choices[0]);
+        host.Assistant.ResetCalls();
+        var recovery = (await service.PrepareAsync(contactId, Ct)).Value!;
+        Assert.Equal(id, recovery.RequestId);
+        Assert.False(recovery.ShouldSubmit);
+
+        var now = host.Context.Clock.GetUtcNow().UtcDateTime;
+        var text = WhatsAppMessage.Inbound(contactId, "wamid.fictitious-followup", WhatsAppMessageKind.Text, "Otra consulta", null, now);
+        text.Classify(WhatsAppMessagePurpose.Business);
+        text.MarkProcessed(now);
+        text.SetInboundSequence(3);
+        host.Messages.Messages.Add(text);
+        host.Reader.Source = new(text.Id, contactId, text.Body!, now, now.AddDays(90)) { WaMessageId = text.WaMessageId };
+        // Only the latest business message can be a choice. The earlier tap is still unmarked.
+        host.Reader.Choice = null;
+        var transactions = host.UnitOfWork.Transactions;
+
+        var result = await service.CompleteAsync(contactId, recovery.RequestId, host.Assistant.Outcome, Ct);
+
+        Assert.True(result.IsSuccess);
+        AssertQuestionStillOpen(host, id);
+        Assert.Equal(["Visita", "Otra consulta"], host.Messages.Messages.Select(message => message.Body));
+        Assert.Equal(transactions, host.UnitOfWork.Transactions);
+    }
+
+    private static void AssertQuestionStillOpen(WhatsAppAssistantSuggestionFixture host, Guid id)
+    {
+        var row = Assert.Single(host.Requests.Rows);
+        Assert.Equal((id, WhatsAppAssistantRequestState.Ready), (row.RequestId, row.State));
+        Assert.Null(row.DefinitionId);
+        Assert.Null(row.OutgoingId);
+        var question = Assert.Single(host.Conversation.Outgoing);
+        Assert.Equal(question.Id, row.QuestionOutgoingId);
+        Assert.Equal(WhatsAppOutgoingMessageKind.QuickReplies, question.Kind);
+        Assert.Equal("¿Qué formulario querés completar?", question.Body);
+        Assert.Equal(["Visita", "Compra"], question.QuickReplies.Select(button => button.Title));
+        Assert.Equal(host.Forms.Clarification.Value.Choices.Select(choice => $"FORM_ASSISTANT:{id:N}:{choice.DefinitionId:N}:{choice.VersionId:N}"),
+            question.QuickReplies.Select(button => button.Id));
+        Assert.All(host.Messages.Messages, message => Assert.Null(message.AssistantProcessedAtUtc));
+        Assert.Empty(host.Sessions.Rows);
+        Assert.Null(host.Conversation.Load);
+        Assert.Equal((0, 0), (host.Assistant.Gets, host.Assistant.Submits));
+        Assert.Empty(host.Assistant.Canceled);
+    }
+
     [Theory]
     [InlineData("closed")]
     [InlineData("malformed")]

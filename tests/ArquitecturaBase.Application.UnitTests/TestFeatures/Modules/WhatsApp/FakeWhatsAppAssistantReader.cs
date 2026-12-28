@@ -21,7 +21,15 @@ internal sealed class FakeWhatsAppAssistantReader : IWhatsAppAssistantReader
     public bool CurrentIsVisible { get; set; } = true;
     public WhatsAppAssistantReferenceRow? Reference { get; set; }
     public WhatsAppAssistantChoiceRow? Choice {get;set;}
-    public Task<WhatsAppAssistantChoiceRow?> FindLatestChoiceAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(Choice);
+    public Action? AfterNextChoiceRead { get; set; }
+    public Task<WhatsAppAssistantChoiceRow?> FindLatestChoiceAsync(Guid contactId, CancellationToken ct)
+    {
+        var choice = Choice;
+        var afterRead = AfterNextChoiceRead;
+        AfterNextChoiceRead = null;
+        afterRead?.Invoke();
+        return Task.FromResult(choice);
+    }
     // IA3-A: the tap on an authoring summary, the latest summary's operation and the change that the next message brings.
     public WhatsAppAssistantChoiceRow? AuthoringTap {get;set;}
     public Task<WhatsAppAssistantChoiceRow?> FindPendingAuthoringTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(AuthoringTap);
