@@ -780,7 +780,9 @@ anota acá. Lo que ya se sabe:
 - **Revisión de la parte 1, sin errores, el 2026-12-28.** Una diferencia interna se deja: un turno de Inicio que nombra un documento lee
   el vencimiento de la conexión antes de buscarlo, con el mismo resultado. Van tres pruebas que faltaban, con el código bien (una función
   registrada que dejó de ofrecerse, los propósitos al cifrar y dos cuentas de la consulta de la base), y dos frases del `AGENTS.md` de IA.
-  **Hechas** en `565537f1b`, `7c0312f21`, `b6c1db353` y `4e0bfc2e8`. La documentación del paso 1, también: `ab09ed89a` a `7ed20db8d`, y `22450151` en el front. Espera el «sí» del titular para publicar. Para después: `AiAssistantChannelPolicy.Read` pasa el límite por un camino.
+  **Hechas** en `565537f1b`, `7c0312f21`, `b6c1db353` y `4e0bfc2e8`. La documentación del paso 1, también: `ab09ed89a` a `7ed20db8d`, y `22450151` en el front. **Parte 1 publicada el 2026-12-28 en todas
+  las instalaciones de clientes,** con el «sí» del titular: back `1262a175a`, front `22450151`, paquete `52330217905`, corridas `52335050171` y
+  `52335056918`; revisiones sanas, `/health`, la web y el discovery en 200. Sigue la parte 2. Para después: `AiAssistantChannelPolicy.Read` pasa el límite por un camino.
 - [ ] **B4, B5 y B6. Lo que llega, lo que vuelve de la IA y la carga conversando.** Cuando pasa cada situación de su tabla, entonces contesta,
   guarda y manda lo de hoy.
 - [ ] **T8 a T13. El turno de WhatsApp** (**riesgo**: manda mensajes). Cuando llega cada mensaje o vuelve cada resultado, entonces salen los mismos
