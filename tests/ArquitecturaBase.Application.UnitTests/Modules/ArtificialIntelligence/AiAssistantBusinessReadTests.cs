@@ -166,6 +166,38 @@ public sealed class AiAssistantBusinessReadTests
         Assert.Equal((0, 4), (host.Client.Calls, host.Source.BusinessReads));
     }
 
+    // The receipt is smaller than the rows: the turn pays for what the model receives.
+    [Fact]
+    public async Task The_bytes_of_the_rows_read_add_to_the_total_of_the_turn()
+    {
+        var host = new Host();
+        host.Source.Value = new string('a', 5_000);
+        const int used = 100;
+
+        var read = await host.AdvanceReadAsync(used);
+
+        Assert.True(read.IsSuccess);
+        var rows = Assert.Single(read.Value.Context.ProviderRequest.ToolResults).ResultJson;
+        Assert.Equal(used + Encoding.UTF8.GetByteCount(rows), read.Value.Context.ToolBytes);
+    }
+
+    // The dispatch reserves the next steps without the limit of steps only while the claim carries this mark.
+    [Fact]
+    public async Task A_turn_that_reads_the_business_database_keeps_the_mark_to_go_on_without_a_limit_of_steps()
+    {
+        var host = new Host();
+        var other = await host.Service.AdvanceAsync(host.Context(), Calls(Call(OtherRead, "other")), Ct);
+        Assert.True(other.IsSuccess);
+        Assert.False(other.Value.Context.Claim.ContinuingPersonalRead);
+
+        var read = await host.ReadAsync();
+        Assert.True(read.Claim.ContinuingPersonalRead);
+        var refined = await host.Service.AdvanceAsync(read, Calls(Call(Query, "refined")), Ct);
+
+        Assert.True(refined.IsSuccess);
+        Assert.True(refined.Value.Context.Claim.ContinuingPersonalRead);
+    }
+
     private sealed class Host
     {
         private readonly FakeTimeProvider clock = new(new DateTimeOffset(2026, 10, 4, 0, 0, 0, TimeSpan.Zero));
