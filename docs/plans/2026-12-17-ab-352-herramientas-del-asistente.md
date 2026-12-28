@@ -812,10 +812,11 @@ anota acá. Lo que ya se sabe:
   `78242ed84` y `0efe6b199`. Se verificaron los botones y su prioridad (W02 a W07 y O01). En M1 ninguna función supera 25 caminos
   ni una pieza ocho dependencias. La prueba de arquitectura detecta otra propiedad que exponga una dependencia incluso en la misma clase.
   En T15 se retiran `WhatsAppAssistantCapabilityPolicy.PersonalReads` y su excepción en la prueba.
-- [ ] **Crear borrador (antes AB-402)** (**riesgo**). Partida `0efe6b199`. Si llega una pregunta con botones de otra carga, «Crear borrador»
-  sigue reconociendo el resumen vigente. Si hay un resumen más nuevo, el anterior sigue sin valer. Probar primero el fallo y buscar sólo
-  pedidos con prefijo `FORM_AUTHORING:` en `FindLatestAuthoringRequestAsync`.
+- [x] **Crear borrador (antes AB-402)** (**riesgo**). Partida `0efe6b199`. **Terminado el 2026-12-28** en `03ea6d8c1`.
+  La prueba en PostgreSQL reprodujo el falso reemplazo al llegar una pregunta de otra carga. El lector reconoce `FORM_AUTHORING:`
+  con el identificador de la operación. El resumen vigente permite crear y un resumen reemplazado sigue sin valer.
 - [ ] **W91. Avisar si no se puede enviar el formulario de un documento** (pedido del titular el 2026-12-28, después de «Crear borrador» y antes de la revisión de la parte 2).
+  **Riesgo de envío.** Partida `03ea6d8c1`.
   Con Derivar desactivado, registrar el motivo y, si se puede responder, avisar una sola vez en el idioma de la persona que no se pudo
   cargar el documento por WhatsApp. Mantener la atención automática y no prometer una derivación. Con Derivar habilitado, conservar el comportamiento actual.
   En este commit, cambiar primero la prueba de B5 y verla fallar. Cubrir la elección directa y por botón, el reintento y el envío no permitido.
