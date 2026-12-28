@@ -3,6 +3,7 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
+using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 public sealed class WhatsAppAssistantClarificationTests
@@ -35,6 +36,36 @@ public sealed class WhatsAppAssistantClarificationTests
         host.Reader.PinnedSource ??= host.Reader.Source;
         host.Reader.Source = null;
         host.Forms.Clarification=host.Forms.Clarification.Value with {SelectedForm=host.Forms.Prefill.Value with {Fields=[],Reason="Eligió este formulario entre las opciones ofrecidas."}};
+    }
+
+    [Fact]
+    public async Task A_choice_is_consumed_without_an_engine_failure_reply_when_the_operation_can_no_longer_be_read()
+    {
+        var (host, id) = await HostAsync();
+        var service = Service(host);
+        var contact = host.Context.Contact;
+        Assert.True((await service.CompleteAsync(contact.Id, id, host.Assistant.Outcome, Ct)).IsSuccess);
+        var question = Assert.Single(host.Conversation.Outgoing);
+        Choose(host, id, host.Forms.Clarification.Value.Choices[0]);
+        var recovery = (await service.PrepareAsync(contact.Id, Ct)).Value!;
+        Assert.Equal(id, recovery.RequestId);
+        Assert.False(recovery.ShouldSubmit);
+        // The question already went out. Recovering its operation can still fail the engine's permission check.
+        host.Assistant.Outcome = Error.Forbidden("Ai.Assistant.ContentBlocked", "Fictitious loss of read access.");
+        var failed = await host.Assistant.GetAsync(recovery.Operation!.Context, id, Ct);
+
+        var result = await service.CompleteAsync(contact.Id, id, failed, Ct);
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(Assert.Single(host.Messages.Messages).AssistantProcessedAtUtc);
+        var row = Assert.Single(host.Requests.Rows);
+        Assert.Equal(WhatsAppAssistantRequestState.Blocked, row.State);
+        Assert.Null(row.OutgoingId);
+        Assert.Equal(question.Id, Assert.Single(host.Conversation.Outgoing).Id);
+        Assert.Empty(host.Sessions.Rows);
+        Assert.Equal((WhatsAppConversationMode.Assistant, false), (contact.Mode, contact.NeedsPerson));
+        Assert.Equal(id, Assert.Single(host.Assistant.Canceled).RequestId);
+        Assert.Equal(0, host.Assistant.Submits);
     }
 
     [Fact]
