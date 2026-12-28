@@ -63,6 +63,17 @@ public sealed partial class AiAssistantContextPolicyTests
     }
 
     [Fact]
+    public async Task A_sealed_function_the_catalog_no_longer_offers_blocks_the_preparation_before_decrypting()
+    {
+        var host = ChannelHost();
+        // It is still registered, so the seal reads; the seal kept no requirement for it, and the actor cannot read it any more.
+        Seal(host, context => context with { AllowedCapabilities = [new("fictional.preload", 1)] });
+        var result = await host.Policy.PrepareAsync(host.Claim, TestContext.Current.CancellationToken);
+        Assert.Equal(AiAssistantErrors.ContentBlocked, result.Error);
+        Assert.Equal(0, host.Protector.Decryptions);
+    }
+
+    [Fact]
     public async Task The_second_proposal_terminal_is_offered_with_a_closed_list_of_one_to_three_ids()
     {
         var host = ChannelHost();
