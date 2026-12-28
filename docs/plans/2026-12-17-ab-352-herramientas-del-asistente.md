@@ -794,10 +794,13 @@ anota acá. Lo que ya se sabe:
   Si falta, vuelve `NotFound` sin guardar. En W108, al alcanzar el tope diario se pausa la carga previa.
 - [x] **T8. Separar los dos momentos del turno** (**riesgo**). Partida `f14a9306a`. **Terminada el 2026-12-28** en `1dcbf2530` y `ef7b1f7a1`.
   Se compartió el armado de las pruebas y se separaron cinco bloques sin cambiar las respuestas esperadas. El despacho quedó con seis dependencias
-  y un guardado por método que escribe. Queda retirar las excepciones de complejidad de la apertura en T9 y de la preparación y el cierre en T11.
-- [ ] **T9. Separar la apertura** (**riesgo**). Partida `ef7b1f7a1`. Ante cada mensaje se conserva el pedido, el contexto sellado y el trabajo
-  que sale. Comprobar la prioridad de botones, opciones, capturas y mensajes cuando coinciden, incluidos los pedidos pendientes.
-- [ ] **T10 a T13. El turno de WhatsApp** (**riesgo**: manda mensajes). Cuando llega cada mensaje o vuelve cada resultado, entonces salen los mismos
+  y un guardado por método que escribe.
+- [x] **T9. Separar la apertura** (**riesgo**). Partida `ef7b1f7a1`. **Terminada el 2026-12-28** en `f946d5ce6`, `3ca600a65`, `adce6c68a`,
+  `b676ebc5f`, `129852e2e` y `b8f6441ad`. Se comprobó la prioridad de botones, opciones, capturas y mensajes. La apertura ya cumple el límite
+  de complejidad. Para T11 quedan el cierre de la opción y las excepciones de preparación y cierre.
+- [ ] **T10. La carga en curso y las respuestas del servidor** (**riesgo**). Partida `b8f6441ad`. Conservar las respuestas a opciones, archivos
+  y cambios de permiso. Al cancelar una carga y pedir otra cosa, el mismo pedido vuelve al turno común si sigue autorizado.
+- [ ] **T11 a T13. El turno de WhatsApp** (**riesgo**: manda mensajes). Cuando llega cada mensaje o vuelve cada resultado, entonces salen los mismos
   mensajes, en el mismo orden, con un solo guardado. Cuando coinciden dos situaciones, entonces gana la que gana hoy. Ninguna pieza pasa de
   ocho dependencias.
 - [ ] **Arreglo aparte al final de la parte 2, antes de la revisión (antes AB-402).** Si llega una pregunta con botones de otra carga, «Crear borrador» sigue reconociendo el resumen vigente. Probar primero el fallo y buscar sólo pedidos con prefijo `FORM_AUTHORING:` en `FindLatestAuthoringRequestAsync`.
