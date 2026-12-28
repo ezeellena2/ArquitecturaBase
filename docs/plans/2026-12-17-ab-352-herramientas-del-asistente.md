@@ -815,12 +815,13 @@ anota acá. Lo que ya se sabe:
 - [x] **Crear borrador (antes AB-402)** (**riesgo**). Partida `0efe6b199`. **Terminado el 2026-12-28** en `03ea6d8c1`.
   La prueba en PostgreSQL reprodujo el falso reemplazo al llegar una pregunta de otra carga. El lector reconoce `FORM_AUTHORING:`
   con el identificador de la operación. El resumen vigente permite crear y un resumen reemplazado sigue sin valer.
-- [ ] **W91. Avisar si no se puede enviar el formulario de un documento** (pedido del titular el 2026-12-28, después de «Crear borrador» y antes de la revisión de la parte 2).
-  **Riesgo de envío.** Partida `03ea6d8c1`.
-  Con Derivar desactivado, registrar el motivo y, si se puede responder, avisar una sola vez en el idioma de la persona que no se pudo
-  cargar el documento por WhatsApp. Mantener la atención automática y no prometer una derivación. Con Derivar habilitado, conservar el comportamiento actual.
-  En este commit, cambiar primero la prueba de B5 y verla fallar. Cubrir la elección directa y por botón, el reintento y el envío no permitido.
-  Que no haya mensaje de derivación también puede significar que el contacto ya se derivó pero no se le puede escribir.
+- [x] **W91. Avisar si no se puede enviar el formulario de un documento** (**riesgo de envío**). Partida `03ea6d8c1`.
+  **Terminado el 2026-12-28** en `23d796103`, a pedido del titular. La prueba de B5 falló primero por falta del aviso y del motivo.
+  Con Derivar desactivado se conserva la atención automática, se registra el motivo y, si se puede responder, se avisa una sola vez
+  en el idioma de la persona. Se probaron la elección directa y por botón, el envío no permitido y los reintentos en PostgreSQL.
+  Con Derivar activado se conserva la derivación aunque no se pueda avisar.
+- [ ] **Revisión independiente de la parte 2** (**riesgo**). Desde `c108a6544` hasta `23d796103`. Contrastar el turno completo y sus pruebas
+  con la versión anterior, incluidos permisos, cifrado, bloqueos, mensajes y reintentos. Sólo deben cambiar «Crear borrador» y W91.
 - [ ] **B10 y T14. Las listas, fijas.** Cuando cambia una función, su versión o su lugar en cualquier variante, entonces falla.
 - [ ] **T15 y T16. Declarar una vez, y que WhatsApp no nombre a Formularios** (**riesgo**: qué puede hacer cada persona). Cuando se arma cualquier
   variante, entonces es igual a la de T14. Cuando vuelve algo sellado antes, entonces se reconoce igual.
