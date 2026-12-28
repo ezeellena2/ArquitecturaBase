@@ -444,6 +444,9 @@ WhatsApp e IA tienen unas 3.450 pruebas.
   2026-12-26). Si el mapa no mejora las respuestas, UA se revisa, y con ella M3.
 - **«Cargar datos» es la primera función después del paso 3.** Tiene que entrar como una pieza más y una línea en el orden, sin otra rama
   en el despacho. Si no se puede, el orden no quedó bien.
+  **Cómo lo quiere el titular (2026-12-28):** debajo de la respuesta del asistente, un botón «Ver menú» que abre el menú armado por la empresa,
+  con sus formularios. Mientras no haya nada armado, el botón sale igual y el menú se ve vacío. La referencia es el menú de FieldData: una pantalla
+  dentro de WhatsApp, con un ícono y un renglón por opción. Lleva tablero antes de programarse, y va después de los pasos 1, 2 y 3.
 - **Cada tipo de pregunta se define una vez** (el titular, 2026-12-24). La app, el formulario de WhatsApp y la carga conversando parten de
   esa definición; cada uno agrega sólo cómo la muestra o la pide. Hoy cada canal decide aparte qué tipos admite
   (`FormConversationPolicy.Exclusion` y `WhatsAppFlowCompiler`), y por eso una lista que depende de otra anda en el formulario y no
@@ -635,7 +638,9 @@ elegido y puede empezar aunque el back siga con otra.
     las rutas de formularios, por las que retiró AB-414, y se corrigió en `c3ca5d66c`. **El paquete de la segunda es el de la corrida
     `52285885063`, en verde** (back `c3ca5d66c`, front `afc439c5`). **Publicada el 2026-12-28 en todas las instalaciones de
     clientes**, con las corridas `52289548388` y `52289553755`: revisiones sanas, `/health` y la web en 200. Desde acá no se vuelve más atrás que la
-    primera (`0043cf484`). Faltan la prueba a mano del titular y el cierre del paso 1. Para después, sin frenar:
+    primera (`0043cf484`). Falta el cierre del paso 1.
+    **Prueba a mano, en curso:** el 2026-12-28, al «¡Hola!» el asistente saludó y dijo en qué puede ayudar, un renglón por cosa, con la
+    información del negocio. Para después, sin frenar:
     - la descripción de un pedido a Soporte dice «La persona indica que…» a la misma persona que lo confirma (`HelpdeskAssistantCapabilitySource`);
     - una respuesta de datos nombra «la base» y «la consulta», que la persona no sabe qué son;
     - a «¿A qué hora abren?» a veces contesta sólo el horario de hoy;
