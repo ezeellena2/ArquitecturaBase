@@ -16,7 +16,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 // what to tell the person.
 internal sealed class WhatsAppAssistantTerminalPolicy(IStructuredAuthoringProposalChannel authoring,
     IStructuredMissingFormRequestSink missing, IPublicOrigin origin, IWhatsAppAssistantReader reader, WhatsAppAssistantDocumentPolicy documents,
-    WhatsAppAssistantSpreadsheetPolicy spreadsheets, WhatsAppAssistantSupportPolicy? support = null)
+    WhatsAppAssistantSpreadsheetPolicy spreadsheets, WhatsAppAssistantSupportPolicy support)
 {
     private static readonly string[] Ids = ["forms.missing-request.propose", "forms.catalog-filters.propose", "forms.authoring.propose-form",
         "forms.authoring.propose-catalog", "forms.authoring.propose-import", "forms.authoring.decline"];
@@ -46,22 +46,16 @@ internal sealed class WhatsAppAssistantTerminalPolicy(IStructuredAuthoringPropos
     {
         var documentOnly = HandlesDocumentWithoutProposal(reference, operation);
         var supportProposal = WhatsAppAssistantSupportPolicy.Handles(operation.Proposal);
-        if (!documentOnly && !supportProposal
-            && (operation.State != "completed" || operation.Proposal is not {} handled || operation.Provenance is null || !Handles(handled.Capability)))
-            return Result.Success<WhatsAppAssistantTerminalResponse?>(null);
-        if (operation.State != "completed" || (!documentOnly && operation.Provenance is null))
+        if (!CanApply(operation, documentOnly, supportProposal))
             return Result.Success<WhatsAppAssistantTerminalResponse?>(null);
         if (operation.RequestId != reference.RequestId || source.Id != reference.SourceMessageId || source.ContactId != reference.ContactId)
             return WhatsAppAssistantErrors.InvalidProposal;
         var context = WhatsAppAssistantSuggestionPolicy.Context(reference);
-        if (context.ActorUserId != reference.ActorUserId || context.SubjectUserId != reference.SubjectUserId
-            || context.ChannelId != (reference.Kind == WhatsAppAssistantRequestKind.Automatic ? "whatsapp-assistant" : "whatsapp-manual")
-            || context.InteractionMode != (reference.Kind == WhatsAppAssistantRequestKind.Automatic ? AssistantInteractionMode.Assistant : AssistantInteractionMode.Manual)
-            || reference.Kind == WhatsAppAssistantRequestKind.Automatic && reference.ActorUserId != reference.SubjectUserId)
-            return WhatsAppAssistantErrors.InvalidProposal;
+        if (!MatchesContext(reference, context)) return WhatsAppAssistantErrors.InvalidProposal;
+
         var automatic = reference.Kind == WhatsAppAssistantRequestKind.Automatic;
         if (supportProposal)
-            return support is null ? WhatsAppAssistantErrors.Unavailable : await support.PrepareProposalAsync(reference, operation, context, ct);
+            return await support.PrepareProposalAsync(reference, operation, context, ct);
         // VC1-A (task 29): the rows of a spreadsheet go to the inbox in the person's own conversation, which says what became of each; a
         // spreadsheet alone that closed without a proposal too, which the inbox leaves unclassified with the forms to choose.
         if (RegistersRows(reference, operation))
@@ -71,17 +65,42 @@ internal sealed class WhatsAppAssistantTerminalPolicy(IStructuredAuthoringPropos
         if (documentOnly || WhatsAppAssistantDocumentPolicy.Handles(operation.Proposal!.Capability))
             return automatic ? await documents.RegisterAsync(reference, operation, context, ct) : new WhatsAppAssistantTerminalResponse(operation.Proposal?.Id ?? reference.RequestId, null, context.Culture);
         var proposal = operation.Proposal!;
-        var provenance = operation.Provenance!;
-        if (proposal.Capability.Id != "forms.missing-request.propose")
-        {
-            if (!automatic) return new WhatsAppAssistantTerminalResponse(proposal.Id, null, context.Culture);
-            var summary = authoring.Summarize(reference.RequestId, proposal, context.Culture);
-            // Asking what to build with a spreadsheet in the conversation asks what to do with it.
-            var spreadsheet = summary is { Kind: StructuredAuthoringKind.Declined, Reason: "unclear" } && await HasSpreadsheetAsync(reference, ct);
-            var reply = summary is null ? null
-                : WhatsAppAssistantAuthoringText.Summary(reference.RequestId, proposal.Id, summary, context.Culture, origin.Value, spreadsheet);
-            return reply is null ? WhatsAppAssistantErrors.Unavailable : reply;
-        }
+        return proposal.Capability.Id == "forms.missing-request.propose"
+            ? await CaptureMissingAsync(source, context, proposal, operation.Provenance!, automatic, ct)
+            : await SummarizeAsync(reference, proposal, context, automatic, ct);
+    }
+
+    private static bool CanApply(AssistantOperationResponse operation, bool documentOnly, bool supportProposal)
+    {
+        if (operation.State != "completed") return false;
+        if (documentOnly) return true;
+        return operation.Provenance is not null && (supportProposal || operation.Proposal is { } proposal && Handles(proposal.Capability));
+    }
+
+    private static bool MatchesContext(WhatsAppAssistantReferenceRow reference, AssistantChannelContext context)
+    {
+        var automatic = reference.Kind == WhatsAppAssistantRequestKind.Automatic;
+        return context.ActorUserId == reference.ActorUserId && context.SubjectUserId == reference.SubjectUserId
+            && context.ChannelId == (automatic ? "whatsapp-assistant" : "whatsapp-manual")
+            && context.InteractionMode == (automatic ? AssistantInteractionMode.Assistant : AssistantInteractionMode.Manual)
+            && (!automatic || reference.ActorUserId == reference.SubjectUserId);
+    }
+
+    private async Task<Result<WhatsAppAssistantTerminalResponse?>> SummarizeAsync(WhatsAppAssistantReferenceRow reference,
+        AssistantObservedProposal proposal, AssistantChannelContext context, bool automatic, CancellationToken ct)
+    {
+        if (!automatic) return new WhatsAppAssistantTerminalResponse(proposal.Id, null, context.Culture);
+        var summary = authoring.Summarize(reference.RequestId, proposal, context.Culture);
+        // Asking what to build with a spreadsheet in the conversation asks what to do with it.
+        var spreadsheet = summary is { Kind: StructuredAuthoringKind.Declined, Reason: "unclear" } && await HasSpreadsheetAsync(reference, ct);
+        var reply = summary is null ? null
+            : WhatsAppAssistantAuthoringText.Summary(reference.RequestId, proposal.Id, summary, context.Culture, origin.Value, spreadsheet);
+        return reply is null ? WhatsAppAssistantErrors.Unavailable : reply;
+    }
+
+    private async Task<Result<WhatsAppAssistantTerminalResponse?>> CaptureMissingAsync(WhatsAppAssistantSourceRow source,
+        AssistantChannelContext context, AssistantObservedProposal proposal, AssistantOperationProvenance provenance, bool automatic, CancellationToken ct)
+    {
         var captured = await missing.CaptureAsync(new StructuredMissingFormRequestCaptureRequest(source.Id, source.OccurredAtUtc, context, proposal, provenance), ct);
         if (captured.IsFailure) return captured.Error;
         // O55: the form exists and is completed only in the app: nothing was recorded, and the reply says where to load it.

@@ -35,7 +35,7 @@ public sealed class WhatsAppAssistantDocumentTests
         var sending = WhatsAppAssistantAcceptanceFixture.CreateSending(host);
         var policy = WhatsAppAssistantAcceptanceFixture.CreateDocuments(host, documents, sending);
         var spreadsheets = WhatsAppAssistantAcceptanceFixture.CreateSpreadsheets(host, documents, sending);
-        var turn = new WhatsAppAssistantTurnFixture(host, new(owner, owner, owner, host.Reader, policy, spreadsheets), policy,
+        var turn = new WhatsAppAssistantTurnFixture(host, WhatsAppAssistantTurnFixture.CreateTerminal(host, owner, policy, spreadsheets), policy,
             spreadsheets, WhatsAppAssistantAcceptanceFixture.CreateLoads(host, sending), acceptance: WhatsAppAssistantAcceptanceFixture.Create(host, sending));
         var dispatch = turn.Dispatch;
         var automatic = turn.Automatic;

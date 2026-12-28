@@ -48,7 +48,7 @@ internal sealed class WhatsAppAssistantSuggestionFixture
         }};
         Assistant=new(UnitOfWork); Outbox=new(UnitOfWork);
         Presentation=new(Protector,Reader,Records,Context.Permissions,Context.Clock,Forms,Context.Capabilities);
-        Service=new(Context.Policy,new(Reader,Assistant,Forms,Context.Clock,Presentation),Requests,Conversation,UnitOfWork,Outbox,WhatsAppAssistantAcceptanceFixture.Create(this),NullLogger<WhatsAppAssistantService>.Instance);
+        Service=new(Context.Policy,WhatsAppAssistantTurnFixture.CreateSuggestions(this, Forms),Requests,Conversation,UnitOfWork,Outbox,WhatsAppAssistantAcceptanceFixture.Create(this),NullLogger<WhatsAppAssistantService>.Instance);
         Request=new(Context.Contact.Id,Guid.NewGuid(),SourceId,Context.Contact.ModeRevision);
     }
     public static async Task<WhatsAppAssistantSuggestionFixture> ReadyAsync(string recipientCulture = "es")

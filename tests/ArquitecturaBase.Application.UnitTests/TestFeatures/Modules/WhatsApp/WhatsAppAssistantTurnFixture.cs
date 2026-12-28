@@ -1,7 +1,10 @@
 using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Modules.WhatsApp.Channels;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
+using ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.TestDoubles;
+using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
@@ -16,6 +19,17 @@ internal sealed class WhatsAppAssistantTurnFixture
     public static WhatsAppAssistantDispatchService Create(WhatsAppAssistantSuggestionFixture host) =>
         new WhatsAppAssistantTurnFixture(host).Dispatch;
 
+    public static WhatsAppAssistantSuggestionPolicy CreateSuggestions(WhatsAppAssistantSuggestionFixture host, IStructuredFormSource forms,
+        params IStructuredConversationChannel[] channels) =>
+        new(host.Reader, host.Assistant, forms, host.Context.Clock, host.Presentation, channels, host.Context.CannotHelp(forms));
+
+    public static WhatsAppAssistantTerminalPolicy CreateTerminal<T>(WhatsAppAssistantSuggestionFixture host, T owner,
+        WhatsAppAssistantDocumentPolicy documents, WhatsAppAssistantSpreadsheetPolicy spreadsheets)
+        where T : IStructuredAuthoringProposalChannel, IStructuredMissingFormRequestSink, IPublicOrigin =>
+        new(owner, owner, owner, host.Reader, documents, spreadsheets,
+            new(host.Reader, host.Agents, host.Context.Support, host.Assistant, owner, host.Context.Clock,
+                new FakePhoneNumberParser(), new FakeWhatsAppSendQueue()));
+
     public WhatsAppAssistantTurnFixture(WhatsAppAssistantSuggestionFixture host,
         WhatsAppAssistantTerminalPolicy? terminals = null, WhatsAppAssistantDocumentPolicy? documents = null,
         WhatsAppAssistantSpreadsheetPolicy? spreadsheets = null, WhatsAppAssistantLoadAcceptancePolicy? loadAcceptance = null,
@@ -27,7 +41,7 @@ internal sealed class WhatsAppAssistantTurnFixture
     {
         var access = host.Context.Policy;
         IStructuredConversationChannel[] channels = turns is null ? [] : [new WhatsAppConversationChannel()];
-        var proposals = new WhatsAppAssistantSuggestionPolicy(host.Reader, host.Assistant, host.Forms, host.Context.Clock, host.Presentation, channels);
+        var proposals = CreateSuggestions(host, host.Forms, channels);
         terminals ??= new WhatsAppAssistantTerminalFixture { Support = support }.CreatePolicy(out spreadsheets);
         capacity ??= new(host.Reader, host.Agents, host.Context.Clock);
         var replies = WhatsAppAssistantAcceptanceFixture.CreateReply(host, agents, history);

@@ -1,10 +1,13 @@
 using System.Text.Json;
+using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
+using ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.TestDoubles;
+using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
 
@@ -38,11 +41,14 @@ internal sealed class WhatsAppAssistantTerminalFixture : IStructuredAuthoringPro
 
     public WhatsAppAssistantTerminalPolicy CreatePolicy(out WhatsAppAssistantSpreadsheetPolicy spreadsheets)
     {
-        spreadsheets = new WhatsAppAssistantSpreadsheetPolicy(new ArquitecturaBase.Application.Channels.UnavailableStructuredDocumentRowsChannel(),
-            new ArquitecturaBase.Application.Channels.UnavailableStructuredDocumentChannel(), null!, null!, null!, Reader, TimeProvider.System,
-            new FakeWhatsAppAssistantAgentReader());
-        return new(this, this, this, Reader, new WhatsAppAssistantDocumentPolicy(new ArquitecturaBase.Application.Channels.UnavailableStructuredDocumentChannel(),
-            null!, null!, null!, Reader, TimeProvider.System, spreadsheets), spreadsheets, Support);
+        var agents = new FakeWhatsAppAssistantAgentReader();
+        var support = Support ?? new WhatsAppAssistantSupportPolicy(Reader, agents, new FakeSupportRequestChannel(), new DisabledAssistantOperations(),
+            this, TimeProvider.System, new FakePhoneNumberParser(), new FakeWhatsAppSendQueue());
+        spreadsheets = new WhatsAppAssistantSpreadsheetPolicy(new UnavailableStructuredDocumentRowsChannel(),
+            new UnavailableStructuredDocumentChannel(), null!, null!, null!, Reader, TimeProvider.System,
+            agents);
+        return new(this, this, this, Reader, new WhatsAppAssistantDocumentPolicy(new UnavailableStructuredDocumentChannel(),
+            null!, null!, null!, Reader, TimeProvider.System, spreadsheets), spreadsheets, support);
     }
     public AssistantChannelContext Context => new(Kind == WhatsAppAssistantRequestKind.Manual ? "whatsapp-manual" : "whatsapp-assistant",
         Kind == WhatsAppAssistantRequestKind.Manual ? OperatorId : SubjectId, SubjectId, Culture, "America/Argentina/Buenos_Aires", new([], []), [new(CapabilityId, CapabilityVersion)], [new("assistant_proposal", 1)]) { InteractionMode = Kind == WhatsAppAssistantRequestKind.Manual ? AssistantInteractionMode.Manual : AssistantInteractionMode.Assistant };

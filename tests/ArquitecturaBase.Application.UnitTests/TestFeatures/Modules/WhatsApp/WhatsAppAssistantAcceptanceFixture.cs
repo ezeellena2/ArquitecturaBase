@@ -27,7 +27,7 @@ internal static class WhatsAppAssistantAcceptanceFixture
         var sending = CreateSending(host);
         var policy = CreateDocuments(host, documents, sending);
         var spreadsheets = CreateSpreadsheets(host, documents, sending, rows);
-        return new WhatsAppAssistantTurnFixture(host, new(owner, owner, owner, host.Reader, policy, spreadsheets), policy,
+        return new WhatsAppAssistantTurnFixture(host, WhatsAppAssistantTurnFixture.CreateTerminal(host, owner, policy, spreadsheets), policy,
             spreadsheets, CreateLoads(host, sending), acceptance: Create(host, sending), logger: logger).Dispatch;
     }
 
