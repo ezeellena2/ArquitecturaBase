@@ -80,6 +80,85 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         Assert.NotNull((await MessageByIdAsync(host, tap)).AssistantProcessedAtUtc);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task An_unsendable_document_without_handoff_keeps_its_reason_and_retries_do_not_repeat_the_notice(bool tap, bool windowCloses)
+    {
+        var probe = new WhatsAppDocumentProbe { Bytes = Pdf() };
+        var form = new StructuredDocumentFormChoice(Guid.NewGuid(), Guid.NewGuid(), "Pagos");
+        var inbox = new CapturingStructuredDocumentChannel
+        {
+            ReadReply = tap
+                ? new(null, StructuredDocumentReplyKind.Doubt) { Forms = [form, new(Guid.NewGuid(), Guid.NewGuid(), "Gastos")] }
+                : new(null, StructuredDocumentReplyKind.NotSendable) { Forms = [form] },
+            Preparation = new(StructuredDocumentSendState.NotSendable),
+        };
+        await using var host = await CreateAsync(probe, inbox);
+        await host.InTransactionAsync(services =>
+        {
+            var agent = WhatsAppAssistantAgent.Create("es");
+            Assert.True(agent.Update(new("Asistente", "", "", "", "", new("Te paso con una persona.", null)), [],
+                WhatsAppAssistantAgentLimits.DefaultLimits with { AllowedActions = [WhatsAppAssistantActionKind.DraftedReply] }).IsSuccess);
+            services.GetRequiredService<ApplicationDbContext>().Add(agent);
+            return Task.FromResult(true);
+        }, Ct);
+        var person = await host.ContactAsync(Ct, automatic: true);
+        var waMessageId = await ReceiveAsync(host, person, probe, "Cargalo");
+        host.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstLimit);
+        var operation = await ReadAndInterpretAsync(host, waMessageId);
+        var proposal = await CompleteAsync(host, person, operation);
+        var outcome = await host.Operations.GetAsync(operation.Context, operation.RequestId, Ct);
+        await host.CompleteOutcomeAsync(person.ContactId, outcome.Value, Ct);
+        var answer = await ReferenceAsync(host, operation.RequestId);
+        var worker = new WhatsAppOutgoingDriver(host.Host.Services);
+        if (tap)
+        {
+            var question = await OutgoingAsync(host, answer.OutgoingId!.Value);
+            await worker.ProcessContactAsync(person.ContactId, Ct);
+            var tapId = await TapAsync(host, person.ContactId, question.QuickReplies[0].Id, form.Name);
+            if (windowCloses) inbox.Prepare = _ =>
+            {
+                host.Clock.Advance(TimeSpan.FromHours(24));
+                return inbox.Preparation;
+            };
+            for (var attempt = 0; attempt < 2; attempt++)
+                Assert.True((await host.ScopeAsync(services =>
+                    services.GetRequiredService<IWhatsAppAssistantDocumentService>().ProcessTapAsync(person.ContactId, Ct))).IsSuccess);
+            Assert.NotNull((await MessageByIdAsync(host, tapId)).AssistantProcessedAtUtc);
+            answer = await host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppAssistantRequest>().AsNoTracking()
+                .SingleAsync(row => row.ContactId == person.ContactId && row.SourceMessageId == tapId, Ct));
+        }
+
+        Assert.Single(inbox.Registrations);
+        Assert.Equal(tap ? 2 : 1, inbox.Asked.Count);
+        Assert.Equal(tap ? 1 : 0, inbox.Sends.Count);
+        var contact = await host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppContact>().AsNoTracking()
+            .SingleAsync(row => row.Id == person.ContactId, Ct));
+        Assert.Equal((WhatsAppConversationMode.Assistant, false), (contact.Mode, contact.NeedsPerson));
+        var texts = await host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppOutgoingMessage>().AsNoTracking()
+            .Where(row => row.ContactId == person.ContactId && row.Kind == WhatsAppOutgoingMessageKind.Text).ToListAsync(Ct));
+        const string reason = "No se puede enviar el formulario de este documento por WhatsApp.";
+        if (windowCloses)
+        {
+            Assert.Empty(texts);
+            Assert.Null(answer.OutgoingId);
+            Assert.Equal(reason, WhatsAppAssistantReplyRecordCodec.Parse(answer.OutcomeJson)?.Reason);
+            return;
+        }
+
+        var notice = Assert.Single(texts);
+        Assert.Equal((proposal.Id, notice.Id), (answer.ProposalId!.Value, answer.OutgoingId!.Value));
+        Assert.Equal(reason, WhatsAppAssistantReplyRecordCodec.Parse(notice.AssistantReplyJson)?.Reason);
+        host.Clock.Advance(WhatsAppDispatchPacing.RecipientWait);
+        await worker.ProcessContactAsync(person.ContactId, Ct);
+        await worker.ProcessContactAsync(person.ContactId, Ct);
+        Assert.Equal("No pude cargar tu documento por WhatsApp.", Assert.Single(host.Cloud.Messages.OfType<WhatsAppTextMessage>()).Body);
+        var sent = await OutgoingAsync(host, notice.Id);
+        Assert.Equal(notice.AssistantReplyJson, (await MessageAsync(host, sent.WaMessageId!)).AssistantReplyJson);
+    }
+
     [Fact]
     public async Task A_document_not_recognized_offers_the_list_kept_with_its_button()
     {

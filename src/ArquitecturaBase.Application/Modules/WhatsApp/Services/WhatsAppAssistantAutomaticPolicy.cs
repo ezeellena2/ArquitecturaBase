@@ -10,7 +10,8 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptancePolicy acceptance,
     IWhatsAppAssistantReader reader, TimeProvider clock, IWhatsAppConversationRepository conversations,
-    IWhatsAppMessageRepository messages, WhatsAppAssistantLoadAcceptancePolicy loads, WhatsAppAssistantOfferCapacityPolicy capacity)
+    IWhatsAppMessageRepository messages, WhatsAppAssistantLoadAcceptancePolicy loads, WhatsAppAssistantOfferCapacityPolicy capacity,
+    WhatsAppAssistantAccessPolicy access)
 {
     public bool AcceptTerminal(WhatsAppContact contact,WhatsAppAssistantRequest row,WhatsAppAssistantTerminalResponse terminal)
     {
@@ -38,8 +39,7 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
 
     /// <summary>
     /// Task 9 of the documents: the reply to a read document, in the caller's transaction. The prefilled form goes out with its text, a
-    /// form that cannot be sent hands off with its text, and the rest goes as <see cref="AcceptTerminal"/> queues it. False when nothing
-    /// could be queued.
+    /// form that cannot be sent hands off if allowed, and the rest goes as <see cref="AcceptTerminal"/> queues it.
     /// </summary>
     public async Task<bool> AcceptTerminalAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,WhatsAppAssistantTerminalResponse terminal,CancellationToken ct)
     {
@@ -53,6 +53,9 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
             var outgoing=await acceptance.HandOffAsync(contact,row,handoff,message,ct);
             if(outgoing is null)
             {
+                // An allowed handoff always switches to Manual, even if its message could not go out.
+                if (handoff.ReasonCode == WhatsAppAssistantDocumentPolicy.NotSendableCode && contact.Mode == WhatsAppConversationMode.Assistant)
+                    return await NotifyNotLoadedAsync(contact, row, terminal, ct);
                 if(terminal.AssistantReplyJson is {} why && !row.RecordOutcome(why)) return false;
                 return row.FinishWithoutReply(false,nowUtc);
             }
@@ -61,6 +64,16 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
             return row.Ready(terminal.ProposalId,null,nowUtc) && row.Accept(outgoing.Id,fingerprint,null,nowUtc);
         }
         return AcceptTerminal(contact,row,terminal);
+    }
+
+    private async Task<bool> NotifyNotLoadedAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, WhatsAppAssistantTerminalResponse terminal,
+        CancellationToken ct)
+    {
+        var notify = await access.RevalidateAsync(contact, WhatsAppAssistantSuggestionPolicy.Reference(row), ct) is null;
+        var record = WhatsAppAssistantDocumentPolicy.NotLoadedRecord(terminal.Culture, notify);
+        if (!notify) return row.RecordOutcome(record) && row.FinishWithoutReply(false, clock.GetUtcNow().UtcDateTime);
+        var body = WhatsAppAssistantDocumentPolicy.Text("DocumentNotLoaded", terminal.Culture);
+        return AcceptTerminal(contact, row, new(terminal.ProposalId, body, terminal.Culture) { AssistantReplyJson = record });
     }
 
     public async Task<Result<WhatsAppFormSendContext?>> ResolveAsync(Guid contactId,WhatsAppAssistantSuggestionView view,CancellationToken ct)

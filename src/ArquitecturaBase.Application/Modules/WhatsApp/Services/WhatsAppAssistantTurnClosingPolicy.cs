@@ -31,6 +31,7 @@ internal sealed class WhatsAppAssistantTurnClosingPolicy(
         else if (await guard.RevokedAsync(contact, row, token,
             outcome.Reply is { IsSuccess: true, Value.Steps: [var step] } ? step.Record.PersonalRead : null))
         {
+            if (!await terminals.RecordBlockedAsync(row, outcome, token)) return WhatsAppAssistantErrors.StateConflict;
             row.FinishWithoutReply(true, clock.GetUtcNow().UtcDateTime);
             return Result.Success();
         }

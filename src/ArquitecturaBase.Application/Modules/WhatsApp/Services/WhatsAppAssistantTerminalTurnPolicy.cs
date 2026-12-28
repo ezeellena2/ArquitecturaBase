@@ -10,7 +10,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed partial class WhatsAppAssistantTerminalTurnPolicy(WhatsAppAssistantTerminalPolicy terminals,
     WhatsAppAssistantSpreadsheetPolicy spreadsheets, WhatsAppAssistantAutomaticPolicy automatic,
-    IWhatsAppAssistantReader reader, TimeProvider clock, ILogger<WhatsAppAssistantTerminalTurnPolicy> logger)
+    IWhatsAppAssistantReader reader, TimeProvider clock, ILogger<WhatsAppAssistantTerminalTurnPolicy> logger, IWhatsAppAssistantAgentReader agents)
 {
     // AB-352: a reply that hands the conversation to a person leaves its file in the inbox for the team, whatever the model proposed with it.
     // Before the unit of work, like any registration of the inbox: an attempt that does not commit registers it again, which adds nothing.
@@ -68,6 +68,14 @@ internal sealed partial class WhatsAppAssistantTerminalTurnPolicy(WhatsAppAssist
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         return reference.State == WhatsAppAssistantRequestState.Pending && reference.ContentExpiresAtUtc > nowUtc
             && source.ContentExpiresAtUtc > nowUtc && await reader.ExistsCurrentContextAsync(reference, nowUtc, ct);
+    }
+
+    // The reply window may have closed while the inbox registered the document, before automatic acceptance.
+    public async Task<bool> RecordBlockedAsync(WhatsAppAssistantRequest row, WhatsAppAssistantPreparedOutcome outcome, CancellationToken ct)
+    {
+        if (outcome.Terminal is not { IsSuccess: true, Value: { HandOff.ReasonCode: WhatsAppAssistantDocumentPolicy.NotSendableCode } document }
+            || WhatsAppAssistantHandoffPolicy.Allowed(await agents.FindMainAsync(ct))) return true;
+        return row.RecordOutcome(WhatsAppAssistantDocumentPolicy.NotLoadedRecord(document.Culture, notify: false));
     }
 
     public async Task<bool> TryCloseAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, WhatsAppAssistantPreparedOutcome outcome,

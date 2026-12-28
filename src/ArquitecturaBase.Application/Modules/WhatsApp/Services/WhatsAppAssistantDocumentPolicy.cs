@@ -18,7 +18,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// the inbox and decides what to answer; this turns that into fixed texts in the person's language: sure, the prefilled form with the
 /// document attached by the server; doubt, «¿Qué es este documento?» with its candidates (buttons, or a list when a name does not fit a
 /// button); not recognized, the list of what the person can complete and «Otro»; not legible, which datum to send again; repeated, when
-/// and where it was loaded; not sendable, its text and a handoff; the day's quota, its text. A choice sends the chosen candidate's form
+/// and where it was loaded; not sendable, its text and a handoff if allowed; the day's quota, its text. A choice sends the chosen candidate's form
 /// without another interpretation; «Otro» leaves it unclassified; a form chosen from the list continues the operation with that form fixed.
 /// </summary>
 internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel documents, WhatsAppFormSendPolicy sending,
@@ -129,7 +129,7 @@ internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel
                 || !Handles(proposal.Capability)) return new(reference, NotPrepared(proposalId, culture), null);
             var send = await SendAsync(reference, document, documentId, form, new(proposal.Id, proposal.Capability.Id, proposal.Capability.Version, provenance),
                 proposalId, Text("DocumentChosen", culture), culture, expiresAtUtc, ct);
-            // Applied when its form goes, or when it cannot be sent to the person and goes to the team (a handoff).
+            // Applied when its form goes or the person is told it cannot be sent.
             return new(reference, send, null) { Applies = send.Send is not null || send.HandOff is not null };
         }
         // Not recognized: the next interpretation continues this operation with the chosen form fixed.
@@ -212,6 +212,10 @@ internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel
         {
             HandOff = new(NotSendableCode, Fit(Text("DocumentNotSendableReason", culture, form.Name), 200)),
         };
+
+    internal static string NotLoadedRecord(string culture, bool notify) =>
+        WhatsAppAssistantReplyRecordCodec.Serialize(new(notify ? WhatsAppAssistantActionKind.ExactText : WhatsAppAssistantActionKind.NoReply,
+            WhatsAppAssistantCaseSource.Form, null, null, Text("DocumentNotLoadedReason", culture), [], 1, 1));
 
     // Two or three candidates with short names go as buttons (with two, the third is «Otro»); a longer name, or the forms of a document
     // that was not recognized (up to nine and «Otro»), as a list.

@@ -67,6 +67,8 @@
   <data name="DocumentDuplicateWaiting" xml:space="preserve"><value>You already sent it to me on {0}: fill in the form I sent you.</value></data>
   <data name="DocumentNotSendable" xml:space="preserve"><value>Thanks, I got your document for “{0}”. I can't load it from here: I passed it to someone on the team to review.</value></data>
   <data name="DocumentNotSendableReason" xml:space="preserve"><value>Sent a document of “{0}” and that form can't be sent to them.</value></data>
+  <data name="DocumentNotLoaded" xml:space="preserve"><value>I couldn't load your document via WhatsApp.</value></data>
+  <data name="DocumentNotLoadedReason" xml:space="preserve"><value>The form for this document can't be sent via WhatsApp.</value></data>
   <data name="DocumentQuota" xml:space="preserve"><value>I reached today's limit of documents I can read. I left it for the team to review.</value></data>
   <data name="DocumentReplaced" xml:space="preserve"><value>That question already changed. Use the one of the latest document.</value></data>
   <data name="DocumentNotPrepared" xml:space="preserve"><value>I couldn't prepare the form. I left it for the team to review.</value></data>

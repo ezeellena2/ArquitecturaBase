@@ -67,6 +67,8 @@
   <data name="DocumentDuplicateWaiting" xml:space="preserve"><value>Ya me lo mandaste el {0}: completá el formulario que te mandé.</value></data>
   <data name="DocumentNotSendable" xml:space="preserve"><value>Gracias, recibí tu documento para «{0}». No lo puedo cargar desde acá: se lo pasé a una persona del equipo para que lo revise.</value></data>
   <data name="DocumentNotSendableReason" xml:space="preserve"><value>Mandó un documento de «{0}» y no se le puede mandar ese formulario.</value></data>
+  <data name="DocumentNotLoaded" xml:space="preserve"><value>No pude cargar tu documento por WhatsApp.</value></data>
+  <data name="DocumentNotLoadedReason" xml:space="preserve"><value>No se puede enviar el formulario de este documento por WhatsApp.</value></data>
   <data name="DocumentQuota" xml:space="preserve"><value>Por hoy llegué al tope de documentos que puedo leer. Lo dejé para que lo revise el equipo.</value></data>
   <data name="DocumentReplaced" xml:space="preserve"><value>Esa pregunta ya cambió. Usá la del último documento.</value></data>
   <data name="DocumentNotPrepared" xml:space="preserve"><value>No pude preparar el formulario. Lo dejé para que lo revise el equipo.</value></data>

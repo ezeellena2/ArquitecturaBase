@@ -257,15 +257,27 @@ public sealed class WhatsAppAssistantDocumentTests
             handoff.Body);
     }
 
-    [Fact]
-    public async Task A_document_whose_form_cannot_be_sent_is_only_recorded_when_nobody_can_follow()
+    private const string Notice = "No pude cargar tu documento por WhatsApp.";
+    private const string NoticeReason = "No se puede enviar el formulario de este documento por WhatsApp.";
+
+    private static void ConfigureHandoff(WhatsAppAssistantSuggestionFixture host, bool enabled)
     {
-        var a = await ArrangeAsync();
-        var host = a.Host;
         host.Agents.Agent = host.Context.Agents.Agent = new(1, "es",
             new("Asistente", "", "", "", "", new("Te paso con una persona.", null)), [],
-            WhatsAppAssistantAgentLimits.DefaultLimits with { AllowedActions = [WhatsAppAssistantActionKind.DraftedReply] });
+            enabled ? WhatsAppAssistantAgentLimits.DefaultLimits
+                : WhatsAppAssistantAgentLimits.DefaultLimits with { AllowedActions = [WhatsAppAssistantActionKind.DraftedReply] });
         host.Context.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstQuiet);
+    }
+
+    [Theory]
+    [InlineData("es", Notice, NoticeReason)]
+    [InlineData("en", "I couldn't load your document via WhatsApp.", "The form for this document can't be sent via WhatsApp.")]
+    public async Task An_unsendable_document_gets_one_notice_with_its_reason_and_stays_automatic_when_handoff_is_disabled(
+        string culture, string text, string reason)
+    {
+        var a = await ArrangeAsync(culture: culture);
+        var host = a.Host;
+        ConfigureHandoff(host, enabled: false);
         a.Documents.Registration = new(Guid.NewGuid(), StructuredDocumentReplyKind.NotSendable) { Forms = [Form("Pagos a proveedores")] };
         host.Assistant.ResetCalls();
         var commits = host.UnitOfWork.Commits;
@@ -277,20 +289,90 @@ public sealed class WhatsAppAssistantDocumentTests
         Assert.Equal(proposal.Id, registration.Proposal!.Id);
         Assert.Empty(a.Documents.Sends);
         var row = Assert.Single(host.Requests.Rows);
-        Assert.Equal((requestId, WhatsAppAssistantRequestState.NoReply), (row.RequestId, row.State));
+        var notice = Assert.Single(host.Conversation.Outgoing);
+        Assert.Equal((WhatsAppOutgoingMessageKind.Text, text, false), (notice.Kind, notice.Body, notice.IsAssistantHandoff));
+        var record = WhatsAppAssistantReplyRecordCodec.Parse(notice.AssistantReplyJson);
+        Assert.NotNull(record);
+        Assert.Equal((WhatsAppAssistantActionKind.ExactText, WhatsAppAssistantCaseSource.Form, reason),
+            (record.Kind, record.CaseSource, record.Reason));
+        Assert.Null(record.HandoffReasonCode);
+        Assert.Equal((requestId, WhatsAppAssistantRequestState.Sent), (row.RequestId, row.State));
         Assert.Equal(a.Document.Id, row.AttachmentMessageId);
-        Assert.Null(row.OutgoingId);
-        // NotSendable supplies a handoff reason, but no reply record when handoff is disabled.
+        Assert.Equal(notice.Id, row.OutgoingId);
         Assert.Null(row.OutcomeJson);
         var contact = host.Context.Contact;
         Assert.Equal((WhatsAppConversationMode.Assistant, false), (contact.Mode, contact.NeedsPerson));
         Assert.Null(contact.HandoffReasonCode);
         Assert.Null(contact.HandoffReason);
-        Assert.Empty(host.Conversation.Outgoing);
         Assert.Null(host.Conversation.Load);
         Assert.Empty(host.Sessions.Rows);
         Assert.Equal((0, 0), (host.Assistant.Gets, host.Assistant.Submits));
         Assert.Empty(host.Assistant.Canceled);
+    }
+
+    [Fact]
+    public async Task The_reason_is_kept_without_sending_if_the_window_closes_while_the_document_is_registered()
+    {
+        var a = await ArrangeAsync();
+        ConfigureHandoff(a.Host, enabled: false);
+        a.Documents.Registration = new(Guid.NewGuid(), StructuredDocumentReplyKind.NotSendable) { Forms = [Form("Pagos")] };
+        a.Documents.OnRegister = () => a.Host.Context.Clock.Advance(TimeSpan.FromHours(24));
+
+        await InterpretAsync(a);
+
+        var row = Assert.Single(a.Host.Requests.Rows);
+        Assert.Equal(WhatsAppAssistantRequestState.Blocked, row.State);
+        Assert.Equal(NoticeReason, WhatsAppAssistantReplyRecordCodec.Parse(row.OutcomeJson)?.Reason);
+        Assert.Empty(a.Host.Conversation.Outgoing);
+        Assert.Equal((WhatsAppConversationMode.Assistant, false), (a.Host.Context.Contact.Mode, a.Host.Context.Contact.NeedsPerson));
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task Choosing_an_unsendable_form_keeps_the_reason_and_only_notifies_a_reachable_person(bool handoff, bool reachable)
+    {
+        var a = await ArrangeAsync();
+        var host = a.Host;
+        ConfigureHandoff(host, handoff);
+        var chosen = Form("Pagos");
+        a.Documents.Registration = new(Guid.NewGuid(), StructuredDocumentReplyKind.Doubt) { Forms = [chosen, Form("Gastos")] };
+        a.Documents.Preparation = new(StructuredDocumentSendState.NotSendable);
+        var (requestId, proposal) = await InterpretAsync(a);
+        Sent(a, requestId);
+        var question = Assert.Single(host.Conversation.Outgoing);
+        var tap = Tap(a, question.QuickReplies[0].Id, chosen.Name);
+        host.Reader.DocumentTap = tap;
+        if (!reachable) await host.Context.Users.RemovePhoneAsync(host.Context.Subject.Id, Ct);
+
+        var contact = host.Context.Contact;
+        Assert.True((await a.Taps.ProcessTapAsync(contact.Id, Ct)).IsSuccess);
+
+        Assert.Equal(chosen.DefinitionId, Assert.Single(a.Documents.Sends).DefinitionId);
+        Assert.Empty(host.Sessions.Rows);
+        Assert.NotNull(host.Messages.Messages.Single(item => item.Id == tap.Id).AssistantProcessedAtUtc);
+        var answer = Assert.Single(host.Requests.Rows, row => row.SourceMessageId == tap.Id);
+        Assert.Equal((handoff ? WhatsAppConversationMode.Manual : WhatsAppConversationMode.Assistant, handoff),
+            (contact.Mode, contact.NeedsPerson));
+        Assert.Equal(handoff ? WhatsAppAssistantDocumentPolicy.NotSendableCode : null, contact.HandoffReasonCode);
+        if (!reachable)
+        {
+            Assert.Single(host.Conversation.Outgoing);
+            Assert.Null(answer.OutgoingId);
+            Assert.Equal(WhatsAppAssistantRequestState.NoReply, answer.State);
+            if (handoff) Assert.Null(answer.OutcomeJson);
+            else Assert.Equal(NoticeReason, WhatsAppAssistantReplyRecordCodec.Parse(answer.OutcomeJson)?.Reason);
+            return;
+        }
+
+        var reply = Assert.Single(host.Conversation.Outgoing, message => message.Id != question.Id);
+        Assert.Equal((proposal.Id, reply.Id), (answer.ProposalId!.Value, answer.OutgoingId!.Value));
+        Assert.Equal(handoff, reply.IsAssistantHandoff);
+        Assert.Equal(handoff ? "Gracias, recibí tu documento para «Pagos». No lo puedo cargar desde acá: se lo pasé a una persona del equipo para que lo revise."
+            : Notice, reply.Body);
+        if (!handoff) Assert.Equal(NoticeReason, WhatsAppAssistantReplyRecordCodec.Parse(reply.AssistantReplyJson)?.Reason);
     }
 
     [Theory]

@@ -48,7 +48,7 @@ internal sealed class WhatsAppAssistantTurnFixture
         var taps = new WhatsAppAssistantCaseTapPolicy(agents ?? host.Agents, host.Conversation, host.Requests, host.Messages,
             WhatsAppAssistantAcceptanceFixture.CreateHandoffs(host, agents), replies, host.Context.Clock);
         Automatic = new(acceptance ?? WhatsAppAssistantAcceptanceFixture.Create(host), host.Reader, host.Context.Clock,
-            host.Conversation, host.Messages, loadAcceptance ?? WhatsAppAssistantAcceptanceFixture.CreateLoads(host), capacity);
+            host.Conversation, host.Messages, loadAcceptance ?? WhatsAppAssistantAcceptanceFixture.CreateLoads(host), capacity, access);
 
         ILogger<T> Log<T>() => logger is null ? NullLogger<T>.Instance : new FakeLogger<T>(logger.Collector);
         var guard = new WhatsAppAssistantTurnGuardPolicy(access, host.Reader, host.Conversation, host.Requests);
@@ -58,7 +58,7 @@ internal sealed class WhatsAppAssistantTurnFixture
         var starts = new WhatsAppConversationalLoadStartPolicy(loadOpening, turns!, host.Conversation, Automatic, capacity, replies,
             host.Context.Clock, Log<WhatsAppConversationalLoadStartPolicy>());
         var terminalTurn = new WhatsAppAssistantTerminalTurnPolicy(terminals, spreadsheets!, Automatic, host.Reader,
-            host.Context.Clock, Log<WhatsAppAssistantTerminalTurnPolicy>());
+            host.Context.Clock, Log<WhatsAppAssistantTerminalTurnPolicy>(), agents ?? host.Agents);
         var offers = new WhatsAppAssistantOfferTurnPolicy(Automatic, starts, replies, host.Context.Clock);
         var contexts = new WhatsAppAssistantTurnContextPolicy(access, terminals, documents ?? WhatsAppAssistantAcceptanceFixture.CreateDocuments(host));
         var messages = new WhatsAppAssistantNewMessagePolicy(host.Reader, host.Requests, Automatic, replies, loadOpening, contexts, host.Context.Clock);
