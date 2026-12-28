@@ -47,7 +47,7 @@ internal sealed class WhatsAppAssistantServerAnswerPolicy(
         var (original, loadPermissionRevoked, answer, replacedAnswer, filed, view, prepared) = response;
         if (loadPermissionRevoked) return await loads.CompleteLoadUnavailableAsync(contactId, original, token);
         if(answer is {} planned)return await loads.CompleteLoadAnswerAsync(contactId,original,planned,replacedAnswer,token);
-        if(filed is {} attached)return await loads.ApplyLoadAsync(contactId,original.RequestId,attached,proposals.LoadTurns!,token);
+        if (filed is { } attached) return await loads.ApplyLoadAsync(contactId, original.RequestId, attached, token);
         var configured=view!;
         if (await guard.LockAsync(contactId, requestId, token) is not { } turn) return Result.Success();
         var (contact, row) = turn;

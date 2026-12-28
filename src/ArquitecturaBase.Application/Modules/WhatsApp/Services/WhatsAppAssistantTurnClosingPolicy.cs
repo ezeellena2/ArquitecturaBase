@@ -13,7 +13,7 @@ internal sealed class WhatsAppAssistantTurnClosingPolicy(
     public async Task<Result> CloseAsync(Guid contactId, Guid requestId, WhatsAppAssistantPreparedOutcome outcome, CancellationToken token)
     {
         var observed = outcome.Observed;
-        if (outcome.LoadPlan is { } planned) return await loads.ApplyLoadAsync(contactId, requestId, planned, proposals.LoadTurns!, token);
+        if (outcome.LoadPlan is { } planned) return await loads.ApplyLoadAsync(contactId, requestId, planned, token);
         if (await guard.LockAsync(contactId, requestId, token) is not { } turn) return WhatsAppChatErrors.NotFound;
         var (contact, row) = turn;
         if (row.State != WhatsAppAssistantRequestState.Pending && !(outcome.SelectedDefinition.HasValue && row.State == WhatsAppAssistantRequestState.Ready))

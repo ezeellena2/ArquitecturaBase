@@ -52,7 +52,6 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
     public Task AnswerEngineFailureAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,string? failureCode,CancellationToken ct)=>
         replies.AnswerEngineFailureAsync(contact,row,failureCode,ct);
     public Task HandOffOfferLimitAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,CancellationToken ct)=>replies.HandOffOfferLimitAsync(contact,row,ct);
-    public Task HandOffLoadAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,string code,CancellationToken ct)=>replies.HandOffLoadAsync(contact,row,code,ct);
     public Task<string?> BurstTextAsync(Guid contactId,DateTime latestUtc,CancellationToken ct)=>replies.BurstTextAsync(contactId,latestUtc,ct);
 
     public bool AcceptTerminal(WhatsAppContact contact,WhatsAppAssistantRequest row,WhatsAppAssistantTerminalResponse terminal)
