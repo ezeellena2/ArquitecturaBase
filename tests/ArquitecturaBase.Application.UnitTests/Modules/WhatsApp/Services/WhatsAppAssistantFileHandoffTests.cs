@@ -259,8 +259,7 @@ public sealed class WhatsAppAssistantFileHandoffTests
         var owner = new WhatsAppAssistantTerminalFixture();
         var automatic = WhatsAppAssistantAcceptanceFixture.CreateAutomaticForFiles(host, owner, documents, rows);
         var log = new FakeLogger<WhatsAppAssistantDispatchService>();
-        var dispatch = new WhatsAppAssistantDispatchService(host.Context.Policy, new(host.Reader, host.Assistant, host.Forms, host.Context.Clock, host.Presentation),
-            host.Reader, host.Requests, host.Conversation, host.UnitOfWork, automatic, log);
+        var dispatch = WhatsAppAssistantTurnFixture.Create(host, automatic, logger: log);
         const string caption = "Cargá esto y pasame con una persona";
         var now = host.Context.Clock.GetUtcNow().UtcDateTime;
         var kind = sheet ? WhatsAppMessageKind.Spreadsheet : WhatsAppMessageKind.ReceivedDocument;

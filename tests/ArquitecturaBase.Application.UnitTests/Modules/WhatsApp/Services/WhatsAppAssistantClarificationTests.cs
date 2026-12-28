@@ -3,15 +3,13 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 public sealed class WhatsAppAssistantClarificationTests
 {
     private static CancellationToken Ct=>TestContext.Current.CancellationToken;
-    private static WhatsAppAssistantDispatchService Service(WhatsAppAssistantSuggestionFixture host)=>new(host.Context.Policy,
-        new(host.Reader,host.Assistant,host.Forms,host.Context.Clock,host.Presentation),host.Reader,host.Requests,host.Conversation,host.UnitOfWork,
-        WhatsAppAssistantAcceptanceFixture.CreateAutomatic(host),NullLogger<WhatsAppAssistantDispatchService>.Instance);
+    private static WhatsAppAssistantDispatchService Service(WhatsAppAssistantSuggestionFixture host) =>
+        WhatsAppAssistantTurnFixture.Create(host);
     private static async Task<(WhatsAppAssistantSuggestionFixture Host,Guid RequestId)> HostAsync()
     {
         var host=await WhatsAppAssistantSuggestionFixture.ReadyAsync();host.Requests.Rows.Clear();host.Reader.Reference=null;

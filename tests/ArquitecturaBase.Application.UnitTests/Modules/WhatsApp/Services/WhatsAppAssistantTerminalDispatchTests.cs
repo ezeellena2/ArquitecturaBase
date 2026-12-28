@@ -6,7 +6,6 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
@@ -17,11 +16,10 @@ public sealed class WhatsAppAssistantTerminalDispatchTests
     {
         var host=await WhatsAppAssistantSuggestionFixture.ReadyAsync();
         var sinks=new Sinks(host);
-        var service=new WhatsAppAssistantDispatchService(host.Context.Policy,new(host.Reader,host.Assistant,host.Forms,host.Context.Clock,host.Presentation),
-            host.Reader,host.Requests,host.Conversation,host.UnitOfWork,new(WhatsAppAssistantAcceptanceFixture.Create(host),host.Reader,
+        var service = WhatsAppAssistantTurnFixture.Create(host, new(WhatsAppAssistantAcceptanceFixture.Create(host),host.Reader,
             host.Context.Clock,host.Conversation,host.Messages,new(sinks,sinks,sinks,host.Reader,WhatsAppAssistantAcceptanceFixture.CreateDocuments(host),
                 WhatsAppAssistantAcceptanceFixture.CreateSpreadsheets(host),WhatsAppAssistantAcceptanceFixture.CreateLoads(host)),new(host.Reader,host.Agents,host.Context.Clock),
-            WhatsAppAssistantAcceptanceFixture.CreateReply(host)),NullLogger<WhatsAppAssistantDispatchService>.Instance);
+            WhatsAppAssistantAcceptanceFixture.CreateReply(host)));
         var id=host.Request.RequestId;
         if(automatic)
         {

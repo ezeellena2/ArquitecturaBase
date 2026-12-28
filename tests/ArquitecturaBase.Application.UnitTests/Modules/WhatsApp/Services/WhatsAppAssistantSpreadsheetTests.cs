@@ -5,7 +5,6 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
@@ -16,9 +15,8 @@ public sealed class WhatsAppAssistantSpreadsheetTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static WhatsAppAssistantDispatchService Service(WhatsAppAssistantSuggestionFixture host, WhatsAppAssistantAutomaticPolicy? automatic = null) => new(host.Context.Policy,
-        new(host.Reader, host.Assistant, host.Forms, host.Context.Clock, host.Presentation), host.Reader, host.Requests, host.Conversation, host.UnitOfWork,
-        automatic ?? WhatsAppAssistantAcceptanceFixture.CreateAutomatic(host), NullLogger<WhatsAppAssistantDispatchService>.Instance);
+    private static WhatsAppAssistantDispatchService Service(WhatsAppAssistantSuggestionFixture host, WhatsAppAssistantAutomaticPolicy? automatic = null) =>
+        WhatsAppAssistantTurnFixture.Create(host, automatic);
 
     private static async Task<WhatsAppAssistantSuggestionFixture> HostAsync()
     {

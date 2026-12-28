@@ -7,7 +7,6 @@ using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
@@ -746,8 +745,7 @@ public sealed partial class WhatsAppAssistantReplyTests
         var automatic = new WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptanceFixture.Create(host), host.Reader, host.Context.Clock, host.Conversation,
             host.Messages, new WhatsAppAssistantTerminalFixture { Support = support }.Policy, new(host.Reader, agents, host.Context.Clock),
             WhatsAppAssistantAcceptanceFixture.CreateReply(host, agents, history));
-        var dispatch = new WhatsAppAssistantDispatchService(host.Context.Policy, new(host.Reader, host.Assistant, host.Forms, host.Context.Clock, host.Presentation),
-            host.Reader, host.Requests, host.Conversation, host.UnitOfWork, automatic, NullLogger<WhatsAppAssistantDispatchService>.Instance);
+        var dispatch = WhatsAppAssistantTurnFixture.Create(host, automatic);
         host.Requests.Rows.Clear();
         host.Reader.Reference = null;
         host.Conversation.Outgoing.Clear();

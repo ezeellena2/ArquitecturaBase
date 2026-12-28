@@ -4,7 +4,6 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
@@ -18,8 +17,7 @@ public sealed class WhatsAppAssistantDeclineTests
         host.Reader.Source=host.Reader.Source! with {Body="No, gracias."};
         if(offerCount==2)host.Reader.Offers.Add(new(Guid.NewGuid(),Guid.NewGuid(),Guid.NewGuid(),"Entrega"));
         var offer=new StructuredFormOfferReference(Guid.NewGuid(),Guid.NewGuid(),Guid.NewGuid(),"Visita");host.Reader.Offers.Add(offer);
-        var service=new WhatsAppAssistantDispatchService(host.Context.Policy,new(host.Reader,host.Assistant,host.Forms,host.Context.Clock,host.Presentation),host.Reader,
-            host.Requests,host.Conversation,host.UnitOfWork,WhatsAppAssistantAcceptanceFixture.CreateAutomatic(host),NullLogger<WhatsAppAssistantDispatchService>.Instance);
+        var service = WhatsAppAssistantTurnFixture.Create(host);
         var id=host.Request.RequestId;
         if(automatic)
         {

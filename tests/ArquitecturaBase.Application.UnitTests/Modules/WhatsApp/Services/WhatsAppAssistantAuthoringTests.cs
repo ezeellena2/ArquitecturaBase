@@ -27,8 +27,7 @@ public sealed class WhatsAppAssistantAuthoringTests
             host.Messages, new(owner, owner, owner, host.Reader, WhatsAppAssistantAcceptanceFixture.CreateDocuments(host), WhatsAppAssistantAcceptanceFixture.CreateSpreadsheets(host),
                 WhatsAppAssistantAcceptanceFixture.CreateLoads(host)), new(host.Reader, host.Agents, host.Context.Clock),
             WhatsAppAssistantAcceptanceFixture.CreateReply(host));
-        var dispatch = new WhatsAppAssistantDispatchService(host.Context.Policy, new(host.Reader, host.Assistant, host.Forms, host.Context.Clock, host.Presentation),
-            host.Reader, host.Requests, host.Conversation, host.UnitOfWork, automatic, NullLogger<WhatsAppAssistantDispatchService>.Instance);
+        var dispatch = WhatsAppAssistantTurnFixture.Create(host, automatic);
         var taps = new WhatsAppAssistantAuthoringService(host.Reader, host.Requests, host.Conversation, host.UnitOfWork, automatic,
             new(host.Reader, host.Assistant, owner, owner), host.Context.Clock, NullLogger<WhatsAppAssistantAuthoringService>.Instance);
         host.Requests.Rows.Clear(); host.Reader.Reference = null; host.Context.Contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);

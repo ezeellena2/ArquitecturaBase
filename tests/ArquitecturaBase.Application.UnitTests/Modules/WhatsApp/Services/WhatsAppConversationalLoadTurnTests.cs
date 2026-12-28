@@ -9,7 +9,6 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
@@ -815,8 +814,7 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
         var source = new ConversationSource();
         var turns = new WhatsAppConversationalLoadTurnPolicy(new Loads(host.Conversation), new(proposals, documents),
             new(settings, agents, source), host.Conversation, host.Requests, clock, outbox);
-        var dispatch = new WhatsAppAssistantDispatchService(host.Context.Policy, new(host.Reader, host.Assistant, host.Forms, clock, host.Presentation, turns),
-            host.Reader, host.Requests, host.Conversation, host.UnitOfWork, automatic, NullLogger<WhatsAppAssistantDispatchService>.Instance);
+        var dispatch = WhatsAppAssistantTurnFixture.Create(host, automatic, turns);
         host.Requests.Rows.Clear();
         host.Reader.Reference = null;
         host.Conversation.Outgoing.Clear();

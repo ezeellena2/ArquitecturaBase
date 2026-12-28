@@ -2,7 +2,6 @@ using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 
@@ -24,8 +23,7 @@ internal sealed class WhatsAppConfiguredDispatchFixture
         host.Forms.Suggestion=new StructuredFormSuggestionPreparationResponse(prefill,prefill.Fields,new(record,suggestion,set,[]),false);
         host.Forms.Suggestions=new StructuredFormSuggestionsResponse(record,set,1,"Visita","VIS-000001",[],
             [new(suggestion,"Always",null,prefill.Form,prefill.DefinitionRevision,"es",[],[],prefill.Fields,false)]);
-        var service=new WhatsAppAssistantDispatchService(host.Context.Policy,new(host.Reader,host.Assistant,host.Forms,host.Context.Clock,host.Presentation),
-            host.Reader,host.Requests,host.Conversation,host.UnitOfWork,WhatsAppAssistantAcceptanceFixture.CreateAutomatic(host),NullLogger<WhatsAppAssistantDispatchService>.Instance);
+        var service = WhatsAppAssistantTurnFixture.Create(host);
         return new(){Host=host,RecordId=record,SetId=set,SuggestionId=suggestion,Source=source,Service=service};
     }
     public static WhatsAppMessage Capture(WhatsAppAssistantSuggestionFixture host,Guid recordId,long sequence)
