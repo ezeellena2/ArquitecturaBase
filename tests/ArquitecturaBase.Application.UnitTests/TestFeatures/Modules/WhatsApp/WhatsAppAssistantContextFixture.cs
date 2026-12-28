@@ -15,6 +15,16 @@ namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 internal sealed class WhatsAppAssistantContextFixture
 {
     public static readonly DateTimeOffset Now = new(2026,10,17,15,0,0,TimeSpan.Zero);
+    // General automatic turn with forms installed, without a saved agent or support.
+    public static readonly AssistantCapabilityReference[] GeneralCapabilities =
+    [
+        new("forms.assistant-candidates", 1), new("forms.propose-registration", 1), new("forms.clarify-registration", 1),
+        new("whatsapp.offered-forms", 1), new("whatsapp.no-reply", 1), new("whatsapp.decline-form", 1),
+        new("forms.missing-request.propose", 1), new("forms.catalog-filters.metadata", 1), new("forms.catalog-filters.propose", 1),
+        new("forms.authoring.forms", 1), new("forms.authoring.catalogs", 1), new("forms.authoring.propose-form", 2),
+        new("forms.authoring.propose-catalog", 2), new("forms.authoring.propose-import", 1), new("forms.authoring.decline", 1)
+    ];
+
     public FakeTimeProvider Clock { get; } = new(Now);
     public InMemoryUserAccounts Users { get; } = new();
     public FakePermissionService Permissions { get; } = new();

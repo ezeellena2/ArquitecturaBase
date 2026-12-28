@@ -38,6 +38,46 @@ public sealed partial class WhatsAppAssistantAutomaticTests
     }
 
     [Fact]
+    public async Task A_missing_contact_has_no_work()
+    {
+        var host = await HostAsync(withReference: false);
+        host.Assistant.ResetCalls();
+
+        var result = await Service(host).PrepareAsync(Guid.NewGuid(), Ct);
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Value);
+        Assert.Empty(host.Requests.Rows);
+        Assert.Empty(host.Conversation.Outgoing);
+        Assert.Empty(host.Sessions.Rows);
+        Assert.Empty(host.Assistant.Canceled);
+        Assert.Equal((0, 0), (host.Assistant.Submits, host.Assistant.Gets));
+    }
+
+    [Fact]
+    public async Task A_message_in_manual_attention_with_nothing_waiting_prepares_nothing()
+    {
+        var host = new WhatsAppAssistantSuggestionFixture();
+        var contact = host.Context.Contact;
+        Assert.Equal(WhatsAppConversationMode.Manual, contact.Mode);
+        var source = host.Reader.Source!;
+        var message = WhatsAppMessage.Inbound(contact.Id, "wamid.fictitious-manual", WhatsAppMessageKind.Text, source.Body, null, source.OccurredAtUtc);
+        host.Messages.Messages.Add(message);
+        host.Reader.Source = source with { Id = message.Id, WaMessageId = message.WaMessageId };
+
+        var result = await Service(host).PrepareAsync(contact.Id, Ct);
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Value);
+        Assert.Null(message.AssistantProcessedAtUtc);
+        Assert.Empty(host.Requests.Rows);
+        Assert.Empty(host.Conversation.Outgoing);
+        Assert.Empty(host.Sessions.Rows);
+        Assert.Empty(host.Assistant.Canceled);
+        Assert.Equal((0, 0), (host.Assistant.Submits, host.Assistant.Gets));
+    }
+
+    [Fact]
     public async Task Automatic_preparation_captures_the_linked_subject_without_an_operator_or_home_permission()
     {
         var host = await HostAsync(false);

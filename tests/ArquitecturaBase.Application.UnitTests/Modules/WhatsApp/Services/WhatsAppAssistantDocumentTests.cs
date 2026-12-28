@@ -85,6 +85,35 @@ public sealed class WhatsAppAssistantDocumentTests
     }
 
     [Fact]
+    public async Task A_document_alone_that_answers_a_question_goes_to_the_model_with_everything_else()
+    {
+        var a = await ArrangeAsync(caption: "");
+        var previous = Guid.NewGuid();
+        a.Host.Reader.ChangeRequest = previous;
+
+        var result = await a.Dispatch.PrepareAsync(a.Host.Context.Contact.Id, Ct);
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(result.Value);
+        Assert.True(result.Value.ShouldSubmit);
+        var operation = result.Value.Operation;
+        Assert.NotNull(operation);
+        Assert.Equal(previous, operation.PreviousRequestId);
+        Assert.Equal("", operation.Text);
+        Assert.NotNull(operation.Attachment);
+        Assert.NotNull(operation.Attachment.Document);
+        Assert.Equal((a.Row.StorageKey, Reading), (operation.Attachment.StorageKey, operation.Attachment.Document.Reading));
+        Assert.Equal([.. WhatsAppAssistantContextFixture.GeneralCapabilities, new AssistantCapabilityReference("forms.documents.candidates", 1),
+            new AssistantCapabilityReference("forms.documents.propose-entry", 1)], operation.Context.AllowedCapabilities);
+        Assert.Null(operation.Context.PreloadedCapabilities);
+        var row = Assert.Single(a.Host.Requests.Rows);
+        Assert.Equal((result.Value.RequestId, WhatsAppAssistantRequestState.Pending, (Guid?)previous), (row.RequestId, row.State, row.PreviousRequestId));
+        Assert.Equal((a.Document.Id, (Guid?)a.Document.Id), (row.SourceMessageId, row.AttachmentMessageId));
+        Assert.Empty(a.Host.Conversation.Outgoing);
+        Assert.Empty(a.Documents.Registrations);
+    }
+
+    [Fact]
     public async Task A_document_alone_goes_to_an_interpretation_that_only_loads_it_named_by_the_server()
     {
         var a = await ArrangeAsync(caption: "");

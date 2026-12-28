@@ -23,6 +23,44 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
     private static readonly Guid CostField = Guid.Parse("0193b000-0000-7000-8000-000000000014");
 
     [Fact]
+    public async Task A_spreadsheet_during_a_load_goes_to_the_general_turn_and_leaves_the_load_as_it_was()
+    {
+        var arranged = await BuildAsync("Armame un catálogo con esta planilla", ("motivo", "Se rompió la persiana"));
+        var host = arranged.Host;
+        Assert.True(arranged.Load.Pause());
+        var revision = arranged.Load.Revision;
+        var source = host.Reader.Source!;
+        var sheet = new StructuredSpreadsheet("datos.csv", StructuredSpreadsheetKind.Csv, "text/csv", 27, new string('c', 64), "", 3, 2,
+            [new(1, new Dictionary<string, string> { ["A"] = "Código", ["B"] = "Texto" })]);
+        host.Reader.Source = source with
+        {
+            Kind = WhatsAppMessageKind.Spreadsheet,
+            Spreadsheet = new(source.Id, $"whatsapp/documents/{source.Id:N}.csv", sheet.FileName, sheet.Size, sheet.Sha256,
+                source.ContentExpiresAtUtc, JsonSerializer.Serialize(sheet, JsonSerializerOptions.Web))
+        };
+
+        var result = await arranged.Dispatch.PrepareAsync(arranged.ContactId, Ct);
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(result.Value);
+        Assert.True(result.Value.ShouldSubmit);
+        var operation = result.Value.Operation;
+        Assert.NotNull(operation);
+        Assert.Equal(source.Body, operation.Text);
+        Assert.Equal(WhatsAppAssistantContextFixture.GeneralCapabilities, operation.Context.AllowedCapabilities);
+        Assert.Null(operation.Context.PreloadedCapabilities);
+        Assert.NotNull(operation.Attachment);
+        Assert.NotNull(operation.Attachment.Spreadsheet);
+        Assert.Equal(("datos.csv", "Código"), (operation.Attachment.Name, operation.Attachment.Spreadsheet.Rows[0].Cells["A"]));
+        var row = Assert.Single(host.Requests.Rows);
+        Assert.Equal((result.Value.RequestId, WhatsAppAssistantRequestState.Pending, (Guid?)source.Id), (row.RequestId, row.State, row.AttachmentMessageId));
+        Assert.Same(arranged.Load, host.Conversation.Load);
+        Assert.Equal((WhatsAppConversationalLoadState.Paused, revision, 0), (arranged.Load.State, arranged.Load.Revision, arranged.Load.InterpretedCount));
+        Assert.Equal("Se rompió la persiana", arranged.Load.Values["motivo"]);
+        Assert.Empty(host.Conversation.Outgoing);
+    }
+
+    [Fact]
     public async Task A_photo_alone_is_attached_by_the_server_without_the_model_and_the_summary_counts_it()
     {
         var arranged = await BuildAsync(values: [("motivo", "Se rompió la persiana"), ("prioridad", "Alta"), ("cuando", "13/12/2026")]);
