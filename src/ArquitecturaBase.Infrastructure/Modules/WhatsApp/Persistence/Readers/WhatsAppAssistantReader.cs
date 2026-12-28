@@ -402,10 +402,7 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
                 && message.ReplyId!=null && EF.Functions.Like(message.ReplyId,WhatsAppAssistantCaseButtonCodec.Prefix+"%"))
             .Select(message=>new WhatsAppAssistantChoiceRow(message.Id,message.WaMessageId,message.ReplyId!,message.OccurredAtUtc)).SingleOrDefaultAsync(ct);
     }
-    // A summary is the automatic reply whose own outgoing has buttons and no why of the agent: a clarification keeps them in its
-    // question, and a case's question («Preguntar con botones») carries the why of its reply. A document question (task 9 of the
-    // documents) is no summary either: it carries its document and its buttons are a document's, read here (the options are JSON) among
-    // the latest twenty.
+    // Only authoring buttons name a summary. Include the operation in the prefix so an option title cannot match it.
     public async Task<Guid?> FindLatestAuthoringRequestAsync(Guid contactId,CancellationToken ct)
     {
         var latest=await (from reference in References()
@@ -414,12 +411,9 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
                 && outgoing.Kind==WhatsAppOutgoingMessageKind.QuickReplies && outgoing.Origin==WhatsAppMessageOrigin.Assistant
                 && outgoing.AssistantReplyJson==null
              orderby reference.CreatedAtUtc descending,reference.Id descending
-             select new {reference.RequestId,reference.AttachmentMessageId,outgoing.QuickRepliesJson}).Take(20).ToListAsync(ct);
-        return latest.FirstOrDefault(row=>
-            row.QuickRepliesJson?.Contains(WhatsAppAssistantSupportReplyCodec.Prefix,StringComparison.Ordinal)!=true
-            && row.QuickRepliesJson?.Contains(WhatsAppAssistantSupportReplyCodec.KindPrefix,StringComparison.Ordinal)!=true
-            && (row.AttachmentMessageId is null
-                || row.QuickRepliesJson?.Contains(WhatsAppAssistantDocumentReplyCodec.Prefix,StringComparison.Ordinal)!=true))?.RequestId;
+             select new {reference.RequestId,outgoing.QuickRepliesJson}).Take(20).ToListAsync(ct);
+        return latest.FirstOrDefault(row=>row.QuickRepliesJson?.Contains(
+            WhatsAppAssistantAuthoringReplyCodec.Prefix+row.RequestId.ToString("N")+":",StringComparison.Ordinal)==true)?.RequestId;
     }
     public async Task<Guid?> FindLatestSupportRequestAsync(Guid contactId,CancellationToken ct)
     {
