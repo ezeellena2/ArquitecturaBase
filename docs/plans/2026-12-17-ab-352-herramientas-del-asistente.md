@@ -789,8 +789,13 @@ anota acá. Lo que ya se sabe:
   Ocho pruebas comprueban qué contesta, guarda y manda, incluida la prioridad cuando coinciden dos situaciones de cierre.
   En W91, con Derivar desactivado, el pedido se cierra sin respuesta (`NoReply`) y el motivo no queda en el pedido ni en el contacto.
   La prueba conserva ese comportamiento durante el reordenamiento. El arreglo va al final de esta parte.
-- [ ] **B6. La carga conversando.** Partida `b2fbb963e`. Se comprueba lo mismo para la carga y, cuando no se la toca, conserva su revisión.
-- [ ] **T8 a T13. El turno de WhatsApp** (**riesgo**: manda mensajes). Cuando llega cada mensaje o vuelve cada resultado, entonces salen los mismos
+- [x] **B6. La carga conversando.** Partida `b2fbb963e`. **Terminada el 2026-12-28** en `72cabdb78` y `f14a9306a`.
+  Las 11 pruebas cubren 16 variantes. Una carga sin cambios conserva su revisión. En W59, si el pedido ya cerró, se confirma sin cambios.
+  Si falta, vuelve `NotFound` sin guardar. En W108, al alcanzar el tope diario se pausa la carga previa.
+- [ ] **T8. Separar los dos momentos del turno** (**riesgo**). Partida `f14a9306a`. Primero se comparte el armado de las pruebas.
+  Después se mueven enteros la apertura, la respuesta del servidor, la preparación del resultado, el cierre y la aplicación de la carga.
+  El despacho conserva seis dependencias y un guardado por método. Las pruebas siguen esperando lo mismo.
+- [ ] **T9 a T13. El turno de WhatsApp** (**riesgo**: manda mensajes). Cuando llega cada mensaje o vuelve cada resultado, entonces salen los mismos
   mensajes, en el mismo orden, con un solo guardado. Cuando coinciden dos situaciones, entonces gana la que gana hoy. Ninguna pieza pasa de
   ocho dependencias.
 - [ ] **Arreglo aparte al final de la parte 2, antes de la revisión (antes AB-402).** Si llega una pregunta con botones de otra carga, «Crear borrador» sigue reconociendo el resumen vigente. Probar primero el fallo y buscar sólo pedidos con prefijo `FORM_AUTHORING:` en `FindLatestAuthoringRequestAsync`.
