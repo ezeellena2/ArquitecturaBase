@@ -37,6 +37,22 @@ internal sealed class WhatsAppAssistantLoadAcceptancePolicy(WhatsAppFormSendPoli
         var destination = sending.ValidateContact(contact);
         if (destination.IsFailure) return destination.Error;
         var nowUtc = clock.GetUtcNow().UtcDateTime;
+        var validation = await ValidateLoadsAsync(loads, row.ContentExpiresAtUtc, nowUtc, ct);
+        if (validation.IsFailure) return validation;
+
+        var notice = WhatsAppOutgoingMessage.CreateAssistantText(row.SubjectUserId, contact.Id, row.RequestId, body, nowUtc, contact.LinkRevision, waId, row.ModeRevision);
+        if (terminal.SpreadsheetRowsJson is { } rowsJson && !notice.ExplainSpreadsheetRows(rowsJson)) return WhatsAppAssistantErrors.StateConflict;
+        if (!row.Ready(terminal.ProposalId, null, nowUtc) || !row.Accept(notice.Id, Fingerprint(row.RequestId, terminal.ProposalId, null), null, nowUtc))
+            return WhatsAppAssistantErrors.StateConflict;
+        conversations.Add(notice);
+        for (var index = 0; index < loads.Count; index++)
+            QueueLoad(contact, row, terminal.ProposalId, loads[index], index + 1, waId, nowUtc);
+        return Result.Success();
+    }
+
+    private async Task<Result> ValidateLoadsAsync(IReadOnlyList<WhatsAppAssistantSpreadsheetLoad> loads, DateTime contentExpiresAtUtc,
+        DateTime nowUtc, CancellationToken ct)
+    {
         await sending.LockProposedDefinitionsAsync(loads.Select(load => load.Send.Context.Form.DefinitionId), ct);
         foreach (var load in loads)
         {
@@ -45,43 +61,40 @@ internal sealed class WhatsAppAssistantLoadAcceptancePolicy(WhatsAppFormSendPoli
             if (revalidated.IsFailure) return revalidated.Error;
             var prefill = send.Prefill;
             if (prefill.Form.DefinitionId != send.Context.Form.DefinitionId || prefill.Form.VersionId != send.Context.Form.VersionId
-                || prefill.Culture != send.Context.Binding.Culture || send.ExpiresAtUtc <= nowUtc || nowUtc >= row.ContentExpiresAtUtc)
+                || prefill.Culture != send.Context.Binding.Culture || send.ExpiresAtUtc <= nowUtc || nowUtc >= contentExpiresAtUtc)
                 return WhatsAppAssistantErrors.StateConflict;
             var wire = WhatsAppFlowPrefillPolicy.Build(send.Context.Projection, prefill.Fields.ToDictionary(field => field.Key, field => field.Value, StringComparer.Ordinal));
             if (wire.IsFailure) return wire.Error;
         }
-        var notice = WhatsAppOutgoingMessage.CreateAssistantText(row.SubjectUserId, contact.Id, row.RequestId, body, nowUtc, contact.LinkRevision, waId, row.ModeRevision);
-        if (terminal.SpreadsheetRowsJson is { } rowsJson && !notice.ExplainSpreadsheetRows(rowsJson)) return WhatsAppAssistantErrors.StateConflict;
-        if (!row.Ready(terminal.ProposalId, null, nowUtc) || !row.Accept(notice.Id, Fingerprint(row.RequestId, terminal.ProposalId, null), null, nowUtc))
-            return WhatsAppAssistantErrors.StateConflict;
-        conversations.Add(notice);
-        for (var index = 0; index < loads.Count; index++)
-        {
-            var send = loads[index].Send;
-            var prefill = send.Prefill;
-            var reference = WhatsAppAssistantRequest.CreateLoad(row, Guid.CreateVersion7(), index + 1, nowUtc);
-            var origin = new StructuredRecordCaptureOrigin(StructuredRecordSenderKind.Assistant, null, send.Reason, send.Proposal,
-                prefill.Fields.Select(field => new StructuredRecordProposedValue(field.FieldId, field.Type, field.Value)).ToArray(),
-                prefill.Fields.Select(field => field.FieldId).ToArray()) { Document = send.DocumentId };
-            var content = new WhatsAppFlowAssistantContent(1, origin, prefill.Fields.Select(field => new WhatsAppAssistantPrefillResponse(field.FieldId, field.Label, field.DisplayValue)).ToArray())
-            {
-                Server = new(null, send.Marks.Count == 0 ? null : send.Marks) { Spreadsheet = true },
-            };
-            var fingerprint = Fingerprint(reference.RequestId, terminal.ProposalId, send.DocumentId);
-            var issue = issuer.CreateProposed(send.Context, reference.RequestId, row.ModeRevision, null, fingerprint,
-                Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)), content, row.ContentExpiresAtUtc, prefill.Catalogs, send.ExpiresAtUtc);
-            // After the notice and in the order of the spreadsheet: one microsecond apart, the precision of the database.
-            var opened = WhatsAppFlowLocationPolicy.OpenAssistant(send.Context.Projection, issue.Session, reference.RequestId, loads[index].Body,
-                send.Context.Form.Title(prefill.Culture), nowUtc.AddTicks(10 * (index + 1)), contact.LinkRevision, waId, row.ModeRevision);
-            // After the checks above these cannot fail; if one did, it is a bug and the whole unit of work rolls back.
-            if (opened.Where(message => message.Kind == WhatsAppOutgoingMessageKind.Flow).Any(message => !message.AttachFooter(loads[index].Footer))
-                || !reference.Ready(terminal.ProposalId, prefill.Form.DefinitionId, nowUtc) || !reference.Accept(opened[0].Id, fingerprint, null, nowUtc))
-                throw new InvalidOperationException("A checked load could not be queued.");
-            requests.Add(reference);
-            sessions.Add(issue.Session);
-            foreach (var message in opened) conversations.Add(message);
-        }
         return Result.Success();
+    }
+
+    private void QueueLoad(WhatsAppContact contact, WhatsAppAssistantRequest row, Guid proposalId,
+        WhatsAppAssistantSpreadsheetLoad load, int ordinal, string waId, DateTime nowUtc)
+    {
+        var send = load.Send;
+        var prefill = send.Prefill;
+        var reference = WhatsAppAssistantRequest.CreateLoad(row, Guid.CreateVersion7(), ordinal, nowUtc);
+        var origin = new StructuredRecordCaptureOrigin(StructuredRecordSenderKind.Assistant, null, send.Reason, send.Proposal,
+            prefill.Fields.Select(field => new StructuredRecordProposedValue(field.FieldId, field.Type, field.Value)).ToArray(),
+            prefill.Fields.Select(field => field.FieldId).ToArray()) { Document = send.DocumentId };
+        var content = new WhatsAppFlowAssistantContent(1, origin, prefill.Fields.Select(field => new WhatsAppAssistantPrefillResponse(field.FieldId, field.Label, field.DisplayValue)).ToArray())
+        {
+            Server = new(null, send.Marks.Count == 0 ? null : send.Marks) { Spreadsheet = true },
+        };
+        var fingerprint = Fingerprint(reference.RequestId, proposalId, send.DocumentId);
+        var issue = issuer.CreateProposed(send.Context, reference.RequestId, row.ModeRevision, null, fingerprint,
+            Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)), content, row.ContentExpiresAtUtc, prefill.Catalogs, send.ExpiresAtUtc);
+        // After the notice and in the order of the spreadsheet: one microsecond apart, the precision of the database.
+        var opened = WhatsAppFlowLocationPolicy.OpenAssistant(send.Context.Projection, issue.Session, reference.RequestId, load.Body,
+            send.Context.Form.Title(prefill.Culture), nowUtc.AddTicks(10 * ordinal), contact.LinkRevision, waId, row.ModeRevision);
+        // After the checks above these cannot fail; if one did, it is a bug and the whole unit of work rolls back.
+        if (opened.Where(message => message.Kind == WhatsAppOutgoingMessageKind.Flow).Any(message => !message.AttachFooter(load.Footer))
+            || !reference.Ready(proposalId, prefill.Form.DefinitionId, nowUtc) || !reference.Accept(opened[0].Id, fingerprint, null, nowUtc))
+            throw new InvalidOperationException("A checked load could not be queued.");
+        requests.Add(reference);
+        sessions.Add(issue.Session);
+        foreach (var message in opened) conversations.Add(message);
     }
 
     private static string Fingerprint(Guid requestId, Guid proposalId, Guid? documentId)

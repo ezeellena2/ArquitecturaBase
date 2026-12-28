@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using ArquitecturaBase.ArchitectureTests.Support;
 
 namespace ArquitecturaBase.ArchitectureTests;
 
@@ -48,6 +49,56 @@ public sealed class ServiceDependencyLimitTests
         // Una excepción que ya no se pasa del tope (o que ya no existe) se borra.
         string[] stale = [.. Exceptions.Keys.Where(name => !overLimit.ContainsKey(name))];
         Assert.Empty(stale);
+    }
+
+    [Fact]
+    public void Services_do_not_expose_their_dependencies_through_properties()
+    {
+        Assert.NotEmpty(Classes);
+        var actual = Classes.SelectMany(ExposedDependencies)
+            .Select(property => (Owner: property.DeclaringType!.FullName!, Property: property.Name, Dependency: property.PropertyType))
+            .ToHashSet();
+        var pending = ModuleTestContributions.All.SelectMany(module => module.ExposedDependencies).ToHashSet();
+
+        // Una propiedad que ya no expone la dependencia también tiene que salir del inventario.
+        var violations = actual.Except(pending).Select(item => $"{item.Owner}.{item.Property}: {item.Dependency.FullName}").ToArray();
+        Assert.True(violations.Length == 0, string.Join(Environment.NewLine, violations));
+        Assert.Empty(pending.Except(actual));
+    }
+
+    [Fact]
+    public void Detector_distinguishes_a_dependency_from_the_value_it_returns()
+    {
+        var control = new BorrowedClock(TimeProvider.System);
+        var property = Assert.Single(ExposedDependencies(control.GetType()));
+        Assert.Equal(nameof(BorrowedClock.Clock), property.Name);
+        Assert.Empty(ExposedDependencies(typeof(NoDependencies)));
+    }
+
+    private static IEnumerable<PropertyInfo> ExposedDependencies(Type type)
+    {
+        const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        // Los records de datos de un turno exponen sus valores por definición.
+        if (type.GetMethod("<Clone>$", Members) is not null) yield break;
+        var inputs = type.GetConstructors(Members).SelectMany(constructor => constructor.GetParameters())
+            .Select(parameter => parameter.ParameterType)
+            .Where(input => !input.IsValueType && input != typeof(string) && !input.ResidesIn("ArquitecturaBase.Domain"))
+            .ToArray();
+        foreach (var property in type.GetProperties(Members | BindingFlags.DeclaredOnly))
+        {
+            if (property.GetMethod is not { IsPrivate: false }) continue;
+            if (inputs.Any(input => Exposes(input, property.PropertyType))) yield return property;
+        }
+    }
+
+    private static bool Exposes(Type input, Type output) =>
+        input == output || input.IsGenericType && input.GetGenericTypeDefinition() == typeof(IEnumerable<>)
+            && input.GenericTypeArguments[0].IsAssignableFrom(output);
+
+    private sealed class BorrowedClock(TimeProvider time)
+    {
+        internal TimeProvider Clock => time;
+        public DateTimeOffset Now => Clock.GetUtcNow();
     }
 
     [Fact]

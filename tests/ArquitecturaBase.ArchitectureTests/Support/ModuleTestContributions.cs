@@ -14,6 +14,9 @@ internal interface IModuleArchitectureContribution
     IReadOnlyCollection<string> StepCoordinators => [];
     IReadOnlyCollection<Type> CapabilityReadPorts => [];
 
+    /// <summary>Dependencias prestadas por una propiedad, con su motivo y fecha de retiro en el aporte del módulo.</summary>
+    IReadOnlyCollection<(string Owner, string Property, Type Dependency)> ExposedDependencies => [];
+
     /// <summary>Puertos excepcionales ligados a una fuente externa concreta y a su caso de revisión (ADR 0042).</summary>
     IReadOnlyCollection<ExternalCapabilityBoundary> ExternalCapabilityBoundaries => [];
 

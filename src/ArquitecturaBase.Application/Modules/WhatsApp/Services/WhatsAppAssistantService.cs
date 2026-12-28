@@ -18,76 +18,95 @@ internal sealed class WhatsAppAssistantService(WhatsAppAssistantAccessPolicy acc
     public Task<Result<WhatsAppAssistantSuggestionResponse>> RequestAsync(RequestWhatsAppAssistantSuggestionRequest request,CancellationToken ct)=>
         OperationLog.RunAsync<Result<WhatsAppAssistantSuggestionResponse>>(logger,"RequestWhatsAppAssistantSuggestion",()=>RequestCoreAsync(request,ct));
 
-    private async Task<Result<WhatsAppAssistantSuggestionResponse>> RequestCoreAsync(RequestWhatsAppAssistantSuggestionRequest request,CancellationToken ct)
+    private async Task<Result<WhatsAppAssistantSuggestionResponse>> RequestCoreAsync(RequestWhatsAppAssistantSuggestionRequest request, CancellationToken ct)
     {
-        var actor=await access.RequireOperatorAsync(ct);if(actor.IsFailure)return actor.Error;
-        if(request.ContactId==Guid.Empty || request.RequestId==Guid.Empty || request.SourceMessageId==Guid.Empty || request.ExpectedModeRevision<0) return WhatsAppAssistantErrors.InvalidRequest;
+        var actor = await access.RequireOperatorAsync(ct);
+        if (actor.IsFailure) return actor.Error;
+        if (request.ContactId == Guid.Empty || request.RequestId == Guid.Empty || request.SourceMessageId == Guid.Empty || request.ExpectedModeRevision < 0)
+            return WhatsAppAssistantErrors.InvalidRequest;
+
         WhatsAppAssistantReferenceRow? superseded = null;
-        var accepted=await unitOfWork.ExecuteInTransactionAsync(async token=>
+        var accepted = await unitOfWork.ExecuteInTransactionAsync(async token =>
         {
-            var contact=await conversations.GetForUpdateAsync(request.ContactId,token);
-            if(contact is null)return Result.Failure<WhatsAppAssistantReferenceRow>(WhatsAppChatErrors.NotFound);
-            if(contact.Mode!=WhatsAppConversationMode.Manual || contact.ModeRevision!=request.ExpectedModeRevision) return Result.Failure<WhatsAppAssistantReferenceRow>(WhatsAppAssistantErrors.StateConflict);
-            // ADR 0039: the inbound round of this chat runs the accepted reference; its notice is saved with it, and a failure discards it.
-            outbox.Publish(new WhatsAppInboundPending(contact.Id));
-            var source=await policy.FindLatestSourceAsync(contact.Id,token);
-            // A spreadsheet without a request, or a text waiting for or answered by its spreadsheet, is no source for a suggestion.
-            if(source is null || source.ContentExpiresAtUtc<=policy.NowUtc || source.State!=WhatsAppAssistantSourceState.Ready)
+            var contact = await conversations.GetForUpdateAsync(request.ContactId, token);
+            if (contact is null) return Result.Failure<WhatsAppAssistantReferenceRow>(WhatsAppChatErrors.NotFound);
+            if (contact.Mode != WhatsAppConversationMode.Manual || contact.ModeRevision != request.ExpectedModeRevision)
                 return Result.Failure<WhatsAppAssistantReferenceRow>(WhatsAppAssistantErrors.StateConflict);
-            if(source.Id!=request.SourceMessageId)
-            {
-                var requested=await policy.FindSourceAsync(contact.Id,request.SourceMessageId,token);
-                if(source.CapturedRecordId is null || requested?.CapturedRecordId!=source.CapturedRecordId)
-                    return Result.Failure<WhatsAppAssistantReferenceRow>(WhatsAppAssistantErrors.StateConflict);
-            }
-            var existing=source.CapturedRecordId is {} recordId
-                ? await requests.GetByCapturedRecordAsync(contact.Id,recordId,token)
-                : await requests.GetBySourceAsync(contact.Id,source.Id,WhatsAppAssistantRequestKind.Manual,token);
-            if(existing is not null)
-            {
-                if(existing.Kind!=WhatsAppAssistantRequestKind.Manual)return Result.Failure<WhatsAppAssistantReferenceRow>(WhatsAppAssistantErrors.StateConflict);
-                var reference=WhatsAppAssistantSuggestionPolicy.Reference(existing);
-                return await access.RevalidateAsync(contact,reference,token) is {} replayError?Result.Failure<WhatsAppAssistantReferenceRow>(replayError):Result.Success(reference);
-            }
-            if(await requests.GetByRequestAsync(request.RequestId,token) is not null)return Result.Failure<WhatsAppAssistantReferenceRow>(WhatsAppAssistantErrors.StateConflict);
+            // ADR 0039: the notice is saved with the reference, and a failure discards it.
+            outbox.Publish(new WhatsAppInboundPending(contact.Id));
+            var source = await CurrentSourceAsync(contact.Id, request.SourceMessageId, token);
+            if (source is null) return Result.Failure<WhatsAppAssistantReferenceRow>(WhatsAppAssistantErrors.StateConflict);
+
+            var existing = source.CapturedRecordId is { } recordId
+                ? await requests.GetByCapturedRecordAsync(contact.Id, recordId, token)
+                : await requests.GetBySourceAsync(contact.Id, source.Id, WhatsAppAssistantRequestKind.Manual, token);
+            if (existing is not null) return await ReplayAsync(contact, existing, token);
+            if (await requests.GetByRequestAsync(request.RequestId, token) is not null)
+                return Result.Failure<WhatsAppAssistantReferenceRow>(WhatsAppAssistantErrors.StateConflict);
             if (await requests.GetPendingAsync(contact.Id, token) is { } previous && previous.SourceMessageId != source.Id)
             {
                 superseded = WhatsAppAssistantSuggestionPolicy.Reference(previous);
                 previous.FinishWithoutReply(true, policy.NowUtc);
             }
-            var captured=await access.CaptureAsync(contact,actor.Value.Id,token);
-            if(captured.IsFailure)return Result.Failure<WhatsAppAssistantReferenceRow>(captured.Error);
-            var context=captured.Value.Context;
-            var hasConfiguredAssistant=true;
-            if(source.CapturedRecordId is {} capturedRecord)
-            {
-                var configured=await policy.ListConfiguredAsync(context.SubjectUserId!.Value,context.Culture,capturedRecord,token);
-                if(configured.IsFailure)return Result.Failure<WhatsAppAssistantReferenceRow>(configured.Error);
-                var always=configured.Value.Candidates.FirstOrDefault(candidate=>candidate.Mode=="Always");
-                if(always is not null && configured.Value.SuggestionSetId is {} setId)
-                {
-                    var configuredRow=WhatsAppAssistantRequest.CreateConfiguredManual(request.RequestId,contact.Id,source.Id,context.SubjectUserId.Value,
-                        capturedRecord,setId,always.SuggestionId,context.Culture,contact.ModeRevision,contact.LinkRevision,policy.NowUtc,source.ContentExpiresAtUtc);
-                    requests.Add(configuredRow);return Result.Success(WhatsAppAssistantSuggestionPolicy.Reference(configuredRow));
-                }
-                hasConfiguredAssistant=configured.Value.Candidates.Any(candidate=>candidate.Mode=="Assistant");
-                context=WhatsAppAssistantAccessPolicy.ForCapturedRecord(context, capturedRecord);
-            }
-            if(hasConfiguredAssistant && (await policy.GetAvailabilityAsync(token)).State!="available")
-                return Result.Failure<WhatsAppAssistantReferenceRow>(WhatsAppAssistantErrors.Unavailable);
-            var row=WhatsAppAssistantRequest.Create(request.RequestId,contact.Id,source.Id,context.ActorUserId,context.SubjectUserId!.Value,
-                WhatsAppAssistantRequestKind.Manual,contact.ModeRevision,contact.LinkRevision,JsonSerializer.Serialize(context,JsonSerializerOptions.Web),policy.NowUtc,source.ContentExpiresAtUtc);
-            if(source.CapturedRecordId is {} originRecord && !row.SetCapturedSuggestion(originRecord,null,null,context.Culture,false,policy.NowUtc))
-                return Result.Failure<WhatsAppAssistantReferenceRow>(WhatsAppAssistantErrors.StateConflict);
-            // The same request the latest source makes, with its spreadsheet when it carries one (IA, Stage 2).
-            if(source.Spreadsheet is {} spreadsheet) row.CarryAttachment(spreadsheet.MessageId);
-            if(!hasConfiguredAssistant)row.FinishWithoutReply(false,policy.NowUtc);
-            requests.Add(row);return Result.Success(WhatsAppAssistantSuggestionPolicy.Reference(row));
-        },CommitPolicy.OnSuccess,ct);
-        if(accepted.IsFailure)return accepted.Error;
+            return await CreateRequestAsync(contact, source, request.RequestId, actor.Value.Id, token);
+        }, CommitPolicy.OnSuccess, ct);
+        if (accepted.IsFailure) return accepted.Error;
         if (superseded is not null) await policy.CancelAsync(superseded, ct);
-        var view=await policy.ReadAsync(accepted.Value,ct,actor.Value.Id);
-        return view.IsFailure?view.Error:view.Value.Response;
+        var view = await policy.ReadAsync(accepted.Value, ct, actor.Value.Id);
+        return view.IsFailure ? view.Error : view.Value.Response;
+    }
+
+    private async Task<WhatsAppAssistantSourceRow?> CurrentSourceAsync(Guid contactId, Guid sourceMessageId, CancellationToken ct)
+    {
+        var source = await policy.FindLatestSourceAsync(contactId, ct);
+        // A spreadsheet without a request, or a text waiting for or answered by its spreadsheet, is no source for a suggestion.
+        if (source is null || source.ContentExpiresAtUtc <= policy.NowUtc || source.State != WhatsAppAssistantSourceState.Ready) return null;
+        if (source.Id == sourceMessageId) return source;
+        var requested = await policy.FindSourceAsync(contactId, sourceMessageId, ct);
+        return source.CapturedRecordId is not null && requested?.CapturedRecordId == source.CapturedRecordId ? source : null;
+    }
+
+    private async Task<Result<WhatsAppAssistantReferenceRow>> ReplayAsync(WhatsAppContact contact, WhatsAppAssistantRequest existing, CancellationToken ct)
+    {
+        if (existing.Kind != WhatsAppAssistantRequestKind.Manual) return WhatsAppAssistantErrors.StateConflict;
+        var reference = WhatsAppAssistantSuggestionPolicy.Reference(existing);
+        return await access.RevalidateAsync(contact, reference, ct) is { } error ? Result.Failure<WhatsAppAssistantReferenceRow>(error) : Result.Success(reference);
+    }
+
+    private async Task<Result<WhatsAppAssistantReferenceRow>> CreateRequestAsync(WhatsAppContact contact, WhatsAppAssistantSourceRow source,
+        Guid requestId, Guid actor, CancellationToken ct)
+    {
+        var captured = await access.CaptureAsync(contact, actor, ct);
+        if (captured.IsFailure) return captured.Error;
+        var context = captured.Value.Context;
+        var hasConfiguredAssistant = true;
+        if (source.CapturedRecordId is { } capturedRecord)
+        {
+            var configured = await policy.ListConfiguredAsync(context.SubjectUserId!.Value, context.Culture, capturedRecord, ct);
+            if (configured.IsFailure) return configured.Error;
+            var always = configured.Value.Candidates.FirstOrDefault(candidate => candidate.Mode == "Always");
+            if (always is not null && configured.Value.SuggestionSetId is { } setId)
+            {
+                var configuredRow = WhatsAppAssistantRequest.CreateConfiguredManual(requestId, contact.Id, source.Id, context.SubjectUserId.Value,
+                    capturedRecord, setId, always.SuggestionId, context.Culture, contact.ModeRevision, contact.LinkRevision, policy.NowUtc, source.ContentExpiresAtUtc);
+                requests.Add(configuredRow);
+                return WhatsAppAssistantSuggestionPolicy.Reference(configuredRow);
+            }
+            hasConfiguredAssistant = configured.Value.Candidates.Any(candidate => candidate.Mode == "Assistant");
+            context = WhatsAppAssistantAccessPolicy.ForCapturedRecord(context, capturedRecord);
+        }
+        if (hasConfiguredAssistant && (await policy.GetAvailabilityAsync(ct)).State != "available")
+            return WhatsAppAssistantErrors.Unavailable;
+        var row = WhatsAppAssistantRequest.Create(requestId, contact.Id, source.Id, context.ActorUserId, context.SubjectUserId!.Value,
+            WhatsAppAssistantRequestKind.Manual, contact.ModeRevision, contact.LinkRevision, JsonSerializer.Serialize(context, JsonSerializerOptions.Web),
+            policy.NowUtc, source.ContentExpiresAtUtc);
+        if (source.CapturedRecordId is { } originRecord && !row.SetCapturedSuggestion(originRecord, null, null, context.Culture, false, policy.NowUtc))
+            return WhatsAppAssistantErrors.StateConflict;
+        // The same request the latest source makes, with its spreadsheet when it carries one (IA, Stage 2).
+        if (source.Spreadsheet is { } spreadsheet) row.CarryAttachment(spreadsheet.MessageId);
+        if (!hasConfiguredAssistant) row.FinishWithoutReply(false, policy.NowUtc);
+        requests.Add(row);
+        return WhatsAppAssistantSuggestionPolicy.Reference(row);
     }
 
     public Task<Result<WhatsAppAssistantSuggestionResponse>> GetAsync(Guid contactId,Guid requestId,CancellationToken ct)=>
