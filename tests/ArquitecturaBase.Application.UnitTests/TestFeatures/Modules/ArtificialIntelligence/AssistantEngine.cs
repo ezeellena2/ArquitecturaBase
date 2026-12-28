@@ -41,5 +41,5 @@ internal sealed class AssistantEngine
     public static AiAssistantSubmissionPolicy Submissions(IAiAssistantRepository repository, AiAssistantAdmissionPolicy admission,
         IAiConnectionReader connections, AiAssistantAccessGuard guard, IAiConversationProtector protector,
         IAiAssistantRequestFingerprint fingerprint, AiAssistantLimits limits, AiAssistantResponsePolicy responses) =>
-        new(repository, admission, connections, guard, protector, fingerprint, limits, responses);
+        new(repository, admission, connections, guard, protector, limits, responses, new(repository, fingerprint, guard, protector));
 }

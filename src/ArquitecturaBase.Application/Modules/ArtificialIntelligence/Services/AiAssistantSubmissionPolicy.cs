@@ -1,4 +1,3 @@
-using System.Text.Json;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
@@ -11,7 +10,7 @@ namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 
 internal sealed class AiAssistantSubmissionPolicy(IAiAssistantRepository repository, AiAssistantAdmissionPolicy admission,
     IAiConnectionReader connectionReader, AiAssistantAccessGuard guard, IAiConversationProtector protector,
-    IAiAssistantRequestFingerprint fingerprint, AiAssistantLimits limits, AiAssistantResponsePolicy responsePolicy)
+    AiAssistantLimits limits, AiAssistantResponsePolicy responsePolicy, AiAssistantTurnSealPolicy seals)
 {
     internal int TurnTimeoutSeconds => limits.TurnTimeoutSeconds;
 
@@ -59,12 +58,6 @@ internal sealed class AiAssistantSubmissionPolicy(IAiAssistantRepository reposit
 
     public Error? ValidateOperation(AssistantOperationRequest request) => AiAssistantOperationRulesPolicy.Validate(request, limits);
 
-    // I4: a channel that rebuilds the request after a deployment that raised a version replays it with the sealed one, and with the
-    // registered ones of what the seal left out (I4, review).
-    private bool MatchesSealed(AssistantOperationRequest operation, AiAssistantTurn? existing, AiAssistantRequestReceipt receipt) =>
-        guard.ReadSeal(existing?.ExecutionProfileJson) is { IsSuccess: true } captured && guard.Replays(operation.Context, captured.Value.ChannelContext)
-            .Any(context => fingerprint.Matches(operation with { Context = context }, receipt.KeyId, receipt.Fingerprint));
-
     // I14: before a Home file is read or kept, the acceptance's refusals that need neither the file nor a lock (the person's and the
     // installation's quotas and the capacity), with the same error and retryAfter. It only saves work: the acceptance still decides.
     public async Task<Error?> PrecheckAsync(Guid userId, string channelId, AiAssistantPurpose purpose, CancellationToken ct) =>
@@ -98,13 +91,8 @@ internal sealed class AiAssistantSubmissionPolicy(IAiAssistantRepository reposit
         var now = responsePolicy.ServerNowUtc;
         if (receipt is not null)
         {
-            var existing = await repository.GetTurnAsync(receipt.TurnId, ct);
-            var matches = home is not null ? fingerprint.Matches(userId, home, receipt.KeyId, receipt.Fingerprint)
-                : fingerprint.Matches(operation!, receipt.KeyId, receipt.Fingerprint) || MatchesSealed(operation!, existing, receipt);
-            if (!matches) return AiAssistantErrors.RequestReused;
-            var previousConversation = await repository.GetConversationAsync(userId, receipt.ConversationId, ct);
-            if (existing is null || previousConversation is null || previousConversation.ChannelId != channelId) return AiAssistantErrors.NotFound;
-            return Accepted(existing, previousConversation.Revision, now);
+            var replayed = await seals.ReplayAsync(userId, home, operation, channelId, receipt, ct);
+            return replayed.IsFailure ? replayed.Error : Accepted(replayed.Value.Turn, replayed.Value.ConversationRevision, now);
         }
         AiConversation? conversation = null;
         if (home?.ConversationId is { } conversationId)
@@ -173,34 +161,9 @@ internal sealed class AiAssistantSubmissionPolicy(IAiAssistantRepository reposit
             : operation.Document is { } documentInput ? guard.CaptureDocumentProfile(connection, operation.Context, documentInput, operation.OccurredAtUtc)
             : await guard.CaptureOperationProfileAsync(connection, operation.Context, operation.OccurredAtUtc, file, ct);
         if (profile.IsFailure) return profile.Error;
-        // A Home turn that named a reading seals which one, so its copy is shown on this turn and not on those that inherit it.
-        var snapshot = homeDocument is not null ? profile.Value with { DocumentRequestId = home!.DocumentRequestId } : profile.Value;
-        if (conversation is null)
-        {
-            conversation = AiConversation.Create(userId, now, channelId);
-            repository.AddConversation(conversation);
-        }
-        var ordinal = await repository.CountTurnsAsync(conversation.Id, ct) + 1;
-        var turn = AiAssistantTurn.Create(userId, conversation.Id, requestId, ordinal, "", culture,
-            timeZoneId, connection.Provider, guard.Model(snapshot, connection)!, connection.TurnRevision, now, expiresAtUtc, channelId, operation?.Context.ChannelConversationId);
-        var sealedProfile = turn.SealExecutionProfile(JsonSerializer.Serialize(snapshot, AiAssistantResponsePolicy.JsonOptions),
-            AiAssistantChannelPolicy.IsTechnical(snapshot.Purpose));
-        if (sealedProfile.IsFailure) return sealedProfile.Error;
-        var question = operation?.Audio is { } audio ? JsonSerializer.Serialize(audio, AiAssistantResponsePolicy.JsonOptions)
-            : operation?.Document is { } document ? AiAssistantDocumentPolicy.Serialize(document)
-            : home?.NormalizedQuestion ?? operation!.Text.Trim().Replace("\r\n", "\n", StringComparison.Ordinal);
-        turn.ProtectQuestion(protector.Protect(userId, conversation.Id, turn.Id, "question", turn.PayloadRevision, question));
-        if (transcript is not null)
-            turn.AttachAudio(home!.AudioRequestId!.Value, protector.Protect(userId, conversation.Id, turn.Id, "transcript", turn.PayloadRevision, transcript));
-        if (attachment is not null)
-            turn.Attach(attachment.StorageKey, attachment.Sha256, attachment.Size, protector.Protect(userId, conversation.Id, turn.Id,
-                AiAssistantAttachmentPolicy.Purpose, turn.PayloadRevision, AiAssistantAttachmentPolicy.Serialize(attachment)));
-        conversation.Touch(now);
-        repository.AddTurn(turn);
-        var hash = home is not null ? fingerprint.Create(userId, home, fingerprint.ActiveKeyId) : fingerprint.Create(operation!, fingerprint.ActiveKeyId);
-        repository.AddReceipt(AiAssistantRequestReceipt.Create(userId, requestId, hash, fingerprint.ActiveKeyId, conversation.Id, turn.Id, now,
-            now.AddDays(retentionDays), channelId, snapshot.Purpose == AiAssistantPurpose.NormalizeAudio, snapshot.Purpose == AiAssistantPurpose.ReadDocument));
-        return Accepted(turn, conversation.Revision, now);
+        var kept = await seals.KeepAsync(userId, home, operation, conversation, connection, profile.Value, culture, timeZoneId, transcript, attachment,
+            now, expiresAtUtc, retentionDays, ct);
+        return kept.IsFailure ? kept.Error : Accepted(kept.Value.Turn, kept.Value.ConversationRevision, now);
     }
 
     // A channel message that continues its previous operation joins that engine conversation, like Home: a completed interpretation of
