@@ -10,6 +10,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed partial class WhatsAppAssistantOutcomePreparationPolicy(
     IWhatsAppAssistantReader reader, WhatsAppAssistantSuggestionPolicy proposals, WhatsAppAssistantAutomaticPolicy automatic,
+    WhatsAppConversationalLoadOpeningPolicy loads, WhatsAppConversationalLoadStartPolicy starts,
     ILogger<WhatsAppAssistantOutcomePreparationPolicy> logger)
 {
     public async Task<Result<WhatsAppAssistantPreparedOutcome?>> PrepareAsync(Guid contactId, Guid requestId,
@@ -27,11 +28,7 @@ internal sealed partial class WhatsAppAssistantOutcomePreparationPolicy(
         if (original.State != WhatsAppAssistantRequestState.Pending && selectedDefinition is null) return Result.Success<WhatsAppAssistantPreparedOutcome?>(null);
         if (outcome.IsSuccess && outcome.Value.RequestId != requestId) return WhatsAppAssistantErrors.InvalidProposal;
         // AB-338, E4: a load's proposal is made of the load outside; it is applied in the one unit of work below.
-        var loadPlan = proposals.LoadTurns is { } loadTurns && original.State == WhatsAppAssistantRequestState.Pending && selectedDefinition is null
-            && outcome.IsSuccess && WhatsAppConversationalLoadTurnPolicy.Handles(outcome.Value)
-            ? await loadTurns.PrepareAsync(original, outcome.Value, await SaidAsync(contactId, original.SourceMessageId, ct), ct,
-                (await reader.FindSourceAsync(contactId, original.SourceMessageId, ct))?.Document)
-            : null;
+        var loadPlan = await loads.PreparePlanAsync(contactId, original, outcome, selectedDefinition, ct);
         // Casos del asistente: the agent's actions are checked against what is saved now, outside the contact/request transaction.
         Result<WhatsAppAssistantReplyPlan>? reply = null;
         if (outcome.IsSuccess && original.Kind == WhatsAppAssistantRequestKind.Automatic && selectedDefinition is null
@@ -66,32 +63,7 @@ internal sealed partial class WhatsAppAssistantOutcomePreparationPolicy(
             : await proposals.ObserveAsync(original, outcome, ct, selectedDefinition);
         if (selectedDefinition.HasValue && (observed.IsSuccess && observed.Value.Prefill?.Form.VersionId != selectedVersion
             || outcome.IsSuccess && outcome.Value.Proposal?.Id != original.ProposalId)) observed = WhatsAppAssistantErrors.InvalidProposal;
-        // B1 (AB-338, E4): a form conversed starts a load with what Formularios makes of the proposal's values instead of sending its form,
-        // also with both modes; the form of WhatsApp stays for when the load cannot be read. Suggestions after a capture keep sending the Flow.
-        WhatsAppConversationalLoadStart? start = null;
-        var failedConversationOnlyStart = false;
-        if (original.Kind == WhatsAppAssistantRequestKind.Automatic && original.SourceRecordId is null && proposals.CanStartConversationalLoad
-            && observed.IsSuccess && observed.Value.Response.State == WhatsAppAssistantRequestState.Ready
-            && proposals.LoadTurns is { } starter && observed.Value.Prefill is { Form.Converses: true } prefill && observed.Value.Operation?.Proposal is { } offered)
-        {
-            var culture = WhatsAppAssistantSuggestionPolicy.Context(original).Culture;
-            var made = await starter.ReadAsync(new(Guid.Empty, contactId, prefill.Form.DefinitionId, prefill.Form.VersionId, original.SubjectUserId,
-                    original.LinkRevision, culture, WhatsAppConversationalLoadState.InProgress, 1, false, false, new Dictionary<string, string>(), []),
-                [.. prefill.Fields.Select(field => new StructuredConversationChange(field.FieldId, field.Value))], ct);
-            if (made is not null)
-            {
-                var existingActive = await starter.PrepareExistingActiveAsync(contactId, original, offered.Id, ct);
-                start = new(prefill.Form.DefinitionId, prefill.Form.VersionId, culture, offered.Id, made,
-                    await SaidAsync(contactId, original.SourceMessageId, ct))
-                {
-                    ExistingActive = existingActive,
-                };
-            }
-            else if (!prefill.Form.SendsChannelForm)
-            {
-                failedConversationOnlyStart = true;
-            }
-        }
+        var (start, failedConversationOnlyStart) = await starts.PrepareAsync(contactId, original, observed, ct);
         Result<WhatsAppFormSendContext?>? prepared = null;
         if ((start is null || observed is { IsSuccess: true, Value.Prefill.Form.SendsChannelForm: true })
             && original.Kind == WhatsAppAssistantRequestKind.Automatic && observed.IsSuccess
@@ -124,11 +96,6 @@ internal sealed partial class WhatsAppAssistantOutcomePreparationPolicy(
         if (await reader.FindAsync(contactId, requestId, ct) is { State: WhatsAppAssistantRequestState.Blocked } blocked)
             await proposals.CancelAsync(blocked, ct);
     }
-
-    // What the person wrote for a load's turn: the burst it read, or the message alone.
-    private async Task<string?> SaidAsync(Guid contactId, Guid sourceMessageId, CancellationToken ct) =>
-        await reader.FindSourceAsync(contactId, sourceMessageId, ct) is { } source
-            ? await automatic.BurstTextAsync(contactId, source.OccurredAtUtc, ct) ?? source.Body : null;
 
     // AB-352: a reply that hands the conversation to a person leaves its file in the inbox for the team, whatever the model proposed with it.
     // Before the unit of work, like any registration of the inbox: an attempt that does not commit registers it again, which adds nothing.

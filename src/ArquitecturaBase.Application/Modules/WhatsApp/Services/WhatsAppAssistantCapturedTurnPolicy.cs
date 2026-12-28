@@ -87,7 +87,7 @@ internal sealed class WhatsAppAssistantCapturedTurnPolicy(IWhatsAppAssistantRepo
     private async Task<bool> AllowNewAutomaticAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, CancellationToken ct)
     {
         var context = WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(row));
-        if (await capacity.HasCapacityAsync(contact.Id, context, ct)) return true;
+        if (await capacity.HasOfferCapacityAsync(contact.Id, context, ct)) return true;
         row.FinishWithoutReply(true, clock.GetUtcNow().UtcDateTime);
         return false;
     }

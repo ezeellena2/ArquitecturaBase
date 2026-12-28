@@ -32,7 +32,7 @@ internal sealed class WhatsAppAssistantWaitingTurnPolicy(WhatsAppAssistantTurnGu
             && work.Operation is { } operation && await replies.BurstTextAsync(contact.Id, latest!.OccurredAtUtc, ct) is { } burst)
             work = work with { Operation = operation with { Text = burst } };
         if (recovering && row.Kind == WhatsAppAssistantRequestKind.Automatic && row.SourceRecordId.HasValue && !row.IsAlways
-            && !await capacity.HasCapacityAsync(contact.Id, WhatsAppAssistantSuggestionPolicy.Context(reference), ct))
+            && !await capacity.HasOfferCapacityAsync(contact.Id, WhatsAppAssistantSuggestionPolicy.Context(reference), ct))
             work = work with { RecoverOnly = true };
         if (typing is not null && work.ShouldSubmit && work.Operation is not null) work = work with { TypingMessageId = typing };
         return Result.Success<WhatsAppAssistantWorkResponse?>(work);

@@ -268,7 +268,7 @@ public sealed partial class WhatsAppAssistantAutomaticTests
         var host=await HostAsync();host.Context.Clock.SetUtcNow(new DateTimeOffset(2027,9,day,12,0,0,TimeSpan.Zero));
         var context=WhatsAppAssistantSuggestionPolicy.Context(host.Reader.Reference!) with {TimeZoneId="America/Santiago"};
         Assert.True(TimeZoneInfo.FindSystemTimeZoneById(context.TimeZoneId).IsInvalidTime(new DateTime(2027,9,5)));
-        Assert.True(await WhatsAppAssistantAcceptanceFixture.CreateAutomatic(host).HasOfferCapacityAsync(host.Context.Contact.Id,context,Ct));
+        Assert.True(await WhatsAppAssistantAcceptanceFixture.CreateCapacity(host).HasOfferCapacityAsync(host.Context.Contact.Id,context,Ct));
         var count=Assert.IsType<(DateTime FromUtc,DateTime ToUtc,Guid? ExcludingRequestId)>(host.Reader.LastCount);
         Assert.Equal(new DateTime(2027,9,day,4,0,0,DateTimeKind.Utc),count.FromUtc);
         Assert.Equal(new DateTime(2027,9,nextDay,endHourUtc,0,0,DateTimeKind.Utc),count.ToUtc);

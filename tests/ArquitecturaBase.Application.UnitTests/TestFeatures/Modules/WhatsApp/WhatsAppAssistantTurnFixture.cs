@@ -1,3 +1,5 @@
+using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Modules.WhatsApp.Channels;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -20,7 +22,8 @@ internal sealed class WhatsAppAssistantTurnFixture
         FakeLogger<WhatsAppAssistantDispatchService>? logger = null)
     {
         var access = host.Context.Policy;
-        var proposals = new WhatsAppAssistantSuggestionPolicy(host.Reader, host.Assistant, host.Forms, host.Context.Clock, host.Presentation, turns);
+        IStructuredConversationChannel[] channels = turns is null ? [] : [new WhatsAppConversationChannel()];
+        var proposals = new WhatsAppAssistantSuggestionPolicy(host.Reader, host.Assistant, host.Forms, host.Context.Clock, host.Presentation, channels);
         terminals ??= new WhatsAppAssistantTerminalFixture().Policy;
         capacity ??= new(host.Reader, host.Agents, host.Context.Clock);
         replies ??= WhatsAppAssistantAcceptanceFixture.CreateReply(host);
@@ -31,7 +34,9 @@ internal sealed class WhatsAppAssistantTurnFixture
         var guard = new WhatsAppAssistantTurnGuardPolicy(access, host.Reader, host.Conversation, host.Requests);
         var loads = new WhatsAppConversationalLoadApplyPolicy(guard, turns!, replies, host.Reader, host.Requests, access,
             host.Context.Clock, Log<WhatsAppConversationalLoadApplyPolicy>());
-        var loadOpening = new WhatsAppConversationalLoadOpeningPolicy(host.Conversation, turns!, replies, host.Reader, host.Context.Clock);
+        var loadOpening = new WhatsAppConversationalLoadOpeningPolicy(host.Conversation, turns!, replies, host.Reader, channels, host.Context.Clock);
+        var starts = new WhatsAppConversationalLoadStartPolicy(loadOpening, turns!, host.Conversation, Automatic, capacity, replies,
+            host.Context.Clock, Log<WhatsAppConversationalLoadStartPolicy>());
         var contexts = new WhatsAppAssistantTurnContextPolicy(access, terminals, documents ?? WhatsAppAssistantAcceptanceFixture.CreateDocuments(host));
         var messages = new WhatsAppAssistantNewMessagePolicy(host.Reader, host.Requests, Automatic, replies, loadOpening, contexts, host.Context.Clock);
         var captures = new WhatsAppAssistantCapturedTurnPolicy(host.Requests, access, proposals, Automatic, host.Reader, capacity, host.Context.Clock);
@@ -40,8 +45,8 @@ internal sealed class WhatsAppAssistantTurnFixture
         Dispatch = new(guard, proposals,
             new(host.Reader, host.Requests, replies, choices, captures, messages, waiting),
             new(host.Reader, proposals, Automatic, guard, loadOpening, loads, host.Context.Clock),
-            new(host.Reader, proposals, Automatic, Log<WhatsAppAssistantOutcomePreparationPolicy>()),
-            new(access, proposals, host.Reader, guard, host.Conversation, Automatic, loads),
+            new(host.Reader, proposals, Automatic, loadOpening, starts, Log<WhatsAppAssistantOutcomePreparationPolicy>()),
+            new(access, proposals, host.Reader, guard, host.Conversation, Automatic, loads, starts),
             host.UnitOfWork, logger is null ? NullLogger<WhatsAppAssistantDispatchService>.Instance : logger);
     }
 }

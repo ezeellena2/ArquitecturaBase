@@ -58,7 +58,7 @@ public sealed partial class WhatsAppAssistantAutomaticTests
     {
         var host = await HostAsync();
         var context = WhatsAppAssistantSuggestionPolicy.Context(host.Reader.Reference!);
-        var automatic = WhatsAppAssistantAcceptanceFixture.CreateAutomatic(host);
+        var automatic = WhatsAppAssistantAcceptanceFixture.CreateCapacity(host);
         host.Reader.OfferCount = 2;
         Assert.False(await automatic.HasOfferCapacityAsync(host.Context.Contact.Id, context, Ct));
         host.Agents.Agent = Agent(dailyOffers: 3);

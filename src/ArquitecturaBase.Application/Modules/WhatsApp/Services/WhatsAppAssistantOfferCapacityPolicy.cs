@@ -11,7 +11,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// </summary>
 internal sealed class WhatsAppAssistantOfferCapacityPolicy(IWhatsAppAssistantReader reader, IWhatsAppAssistantAgentReader agents, TimeProvider clock)
 {
-    public async Task<bool> HasCapacityAsync(Guid contactId, AssistantChannelContext channel, CancellationToken ct, Guid? excludingRequestId = null)
+    public async Task<bool> HasOfferCapacityAsync(Guid contactId, AssistantChannelContext channel, CancellationToken ct, Guid? excludingRequestId = null)
     {
         var limit = (await agents.FindMainAsync(ct))?.Limits.DailyOfferLimit ?? WhatsAppAssistantAgentLimits.DefaultDailyOffers;
         var zone = TimeZoneInfo.FindSystemTimeZoneById(channel.TimeZoneId);

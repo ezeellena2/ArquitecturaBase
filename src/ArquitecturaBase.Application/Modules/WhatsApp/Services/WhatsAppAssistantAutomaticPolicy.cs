@@ -52,7 +52,6 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
     public Task AnswerEngineFailureAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,string? failureCode,CancellationToken ct)=>
         replies.AnswerEngineFailureAsync(contact,row,failureCode,ct);
     public Task HandOffOfferLimitAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,CancellationToken ct)=>replies.HandOffOfferLimitAsync(contact,row,ct);
-    public Task<string?> BurstTextAsync(Guid contactId,DateTime latestUtc,CancellationToken ct)=>replies.BurstTextAsync(contactId,latestUtc,ct);
 
     public bool AcceptTerminal(WhatsAppContact contact,WhatsAppAssistantRequest row,WhatsAppAssistantTerminalResponse terminal)
     {
@@ -126,7 +125,7 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
         // O36: the caller hands the person's message off with the reason; a suggestion after a capture just stops. An option of a
         // question already offered consumes no other offer (the question and the chosen form are one), so the limit does not stop it,
         // also after the limit went down or the day changed.
-        if (row.QuestionOutgoingId is null && !await HasOfferCapacityAsync(contact.Id, channel, ct, row.RequestId))
+        if (row.QuestionOutgoingId is null && !await capacity.HasOfferCapacityAsync(contact.Id, channel, ct, row.RequestId))
             return WhatsAppAssistantErrors.OfferLimitReached;
         if(view.Prefill is null && view.Clarification is {} question)
         {
@@ -158,9 +157,6 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
         !await reader.ExistsUnresolvedOfferAsync(contactId, requestId, ct)
         && !createsAutomaticLoop
         && !await reader.ExistsDeclinedAsync(contactId, definitionId, ct);
-
-    public Task<bool> HasOfferCapacityAsync(Guid contactId, AssistantChannelContext channel, CancellationToken ct, Guid? excludingRequestId = null) =>
-        capacity.HasCapacityAsync(contactId, channel, ct, excludingRequestId);
 
     private static string ShortTitle(string title,int maximumLength)
     {

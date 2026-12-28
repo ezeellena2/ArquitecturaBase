@@ -99,6 +99,7 @@ public static class WhatsAppApplicationRegistration
         services.AddScoped<WhatsAppAssistantOutcomePreparationPolicy>();
         services.AddScoped<WhatsAppAssistantTurnClosingPolicy>();
         services.AddScoped<WhatsAppConversationalLoadApplyPolicy>();
+        services.AddScoped<WhatsAppConversationalLoadStartPolicy>();
         services.AddScoped<IWhatsAppAssistantDispatchService, WhatsAppAssistantDispatchService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantCapabilitySource, WhatsAppAssistantCapabilitySource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantCapabilitySource, WhatsAppAssistantAgentCapabilitySource>());

@@ -44,7 +44,7 @@ internal sealed partial class WhatsAppConversationalLoadApplyPolicy(
                 break;
             case WhatsAppConversationalLoadTurnResult.TooLong:
                 // Nothing of the answer goes: a person answers it, with the load paused as it was (H5).
-                LogAnswerTooLong();
+                LogLoadAnswerTooLong(logger, WhatsAppAssistantRequest.MaxLoadMessages);
                 await replies.HandOffFailureAsync(contact, row, ct);
                 break;
             case WhatsAppConversationalLoadTurnResult.Reinterpret:
@@ -105,9 +105,7 @@ internal sealed partial class WhatsAppConversationalLoadApplyPolicy(
             turns.Wake(row.ContactId);
     }
 
-    public void LogAnswerTooLong() => LogLoadAnswerTooLong(logger, WhatsAppAssistantRequest.MaxLoadMessages);
-
     // Neither values nor numbers: only that it happened.
     [LoggerMessage(Level = LogLevel.Warning, Message = "The answer of a WhatsApp conversational load took more than {MaxMessages} messages; a person follows")]
-    private static partial void LogLoadAnswerTooLong(ILogger logger, int maxMessages);
+    internal static partial void LogLoadAnswerTooLong(ILogger logger, int maxMessages);
 }

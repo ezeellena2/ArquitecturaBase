@@ -1,5 +1,4 @@
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
-using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
 
@@ -8,7 +7,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 internal sealed class WhatsAppAssistantTurnClosingPolicy(
     WhatsAppAssistantAccessPolicy access, WhatsAppAssistantSuggestionPolicy proposals, IWhatsAppAssistantReader reader,
     WhatsAppAssistantTurnGuardPolicy guard, IWhatsAppConversationRepository conversations, WhatsAppAssistantAutomaticPolicy automatic,
-    WhatsAppConversationalLoadApplyPolicy loads)
+    WhatsAppConversationalLoadApplyPolicy loads, WhatsAppConversationalLoadStartPolicy starts)
 {
     public async Task<Result> CloseAsync(Guid contactId, Guid requestId, WhatsAppAssistantPreparedOutcome outcome, CancellationToken token)
     {
@@ -97,7 +96,7 @@ internal sealed class WhatsAppAssistantTurnClosingPolicy(
                     return Result.Success();
                 }
                 if (row.SourceRecordId is null && outcome.Start is { } starting && view.Prefill?.Form.VersionId == starting.VersionId)
-                    return await StartLoadAsync(contact, row, view, starting, outcome.Prepared, token);
+                    return await starts.StartAsync(contact, row, view, starting, outcome.Prepared, token);
                 var accepted = outcome.Prepared is { IsSuccess: true } context ? await automatic.AcceptAsync(contact, row, view, context.Value, token) : null;
                 // O36: over the day's offers a person answers the person's message, with the reason; a suggestion after a capture,
                 // which nobody asked for, just stops.
@@ -115,60 +114,6 @@ internal sealed class WhatsAppAssistantTurnClosingPolicy(
         }
         if (view.Response.State is WhatsAppAssistantRequestState.NoReply or WhatsAppAssistantRequestState.Blocked)
             row.FinishWithoutReply(view.Response.State == WhatsAppAssistantRequestState.Blocked, proposals.NowUtc);
-        return Result.Success();
-    }
-
-    // B1 and CC-D7: a load spends an offer of the day when it starts, unless the question that chose its form already spent it; over the
-    // day's offers a person answers the message (O36), and so does an answer longer than its six messages (H5).
-    private async Task<Result> StartLoadAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, WhatsAppAssistantSuggestionView view,
-        WhatsAppConversationalLoadStart start, Result<WhatsAppFormSendContext?>? prepared, CancellationToken ct)
-    {
-        var active = await conversations.GetActiveLoadAsync(contact.Id, ct);
-        var hasActiveForPerson = active is not null && active.ActorUserId == contact.UserId && active.LinkRevision == contact.LinkRevision
-            && (active.ReceiptUncertain || proposals.NowUtc < active.ExpiresAtUtc);
-        if (!hasActiveForPerson)
-        {
-            if (!await automatic.CanOfferAutomaticFormAsync(contact.Id, row.RequestId, start.DefinitionId,
-                    view.Suggestion?.CreatesAutomaticLoop == true, ct))
-            {
-                row.FinishWithoutReply(true, proposals.NowUtc);
-                return Result.Success();
-            }
-            if (row.QuestionOutgoingId is null && !await automatic.HasOfferCapacityAsync(contact.Id,
-                    WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(row)), ct, row.RequestId))
-            {
-                if (row.SourceRecordId is null) await automatic.HandOffOfferLimitAsync(contact, row, ct);
-                else row.FinishWithoutReply(true, proposals.NowUtc);
-                return Result.Success();
-            }
-            if (row.QuestionOutgoingId.HasValue && row.DefinitionId is null && !row.SelectDefinition(start.DefinitionId, proposals.NowUtc))
-            {
-                row.FinishWithoutReply(true, proposals.NowUtc);
-                return Result.Success();
-            }
-        }
-        switch (await proposals.LoadTurns!.StartAsync(contact, row, start, ct))
-        {
-            case WhatsAppConversationalLoadTurnResult.Answered:
-                break;
-            case WhatsAppConversationalLoadTurnResult.TooLong:
-                if (prepared is { IsSuccess: true, Value: not null })
-                {
-                    var fallback = await automatic.AcceptAsync(contact, row, view, prepared.Value, ct);
-                    if (fallback.IsSuccess) break;
-                    if (fallback.Error == WhatsAppAssistantErrors.OfferLimitReached && row.SourceRecordId is null)
-                    {
-                        await automatic.HandOffOfferLimitAsync(contact, row, ct);
-                        break;
-                    }
-                }
-                loads.LogAnswerTooLong();
-                await automatic.HandOffFailureAsync(contact, row, ct);
-                break;
-            default:
-                row.FinishWithoutReply(true, proposals.NowUtc);
-                break;
-        }
         return Result.Success();
     }
 }

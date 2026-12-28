@@ -1,12 +1,18 @@
+using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
+using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppConversationalLoadOpeningPolicy(IWhatsAppConversationRepository conversations,
-    WhatsAppConversationalLoadTurnPolicy turns, WhatsAppAssistantReplyPolicy replies, IWhatsAppAssistantReader reader, TimeProvider clock)
+    WhatsAppConversationalLoadTurnPolicy turns, WhatsAppAssistantReplyPolicy replies, IWhatsAppAssistantReader reader,
+    IEnumerable<IStructuredConversationChannel> channels, TimeProvider clock)
 {
+    public bool CanStart => channels.Any();
+
     public async Task<WhatsAppConversationalLoad?> OpenAsync(WhatsAppContact contact, WhatsAppAssistantSourceRow source, CancellationToken ct)
     {
         var load = await conversations.GetActiveLoadAsync(contact.Id, ct);
@@ -53,6 +59,19 @@ internal sealed class WhatsAppConversationalLoadOpeningPolicy(IWhatsAppConversat
             return new(original, Filed: await turns.PrepareFileAsync(original, source.Document!, ct));
         return null;
     }
+
+    public async Task<Result<WhatsAppConversationalLoadTurnPlan>?> PreparePlanAsync(Guid contactId, WhatsAppAssistantReferenceRow original,
+        Result<AssistantOperationResponse> outcome, Guid? selectedDefinition, CancellationToken ct) =>
+        original.State == WhatsAppAssistantRequestState.Pending && selectedDefinition is null
+            && outcome.IsSuccess && WhatsAppConversationalLoadTurnPolicy.Handles(outcome.Value)
+            ? await turns.PrepareAsync(original, outcome.Value, await SaidAsync(contactId, original.SourceMessageId, ct), ct,
+                (await reader.FindSourceAsync(contactId, original.SourceMessageId, ct))?.Document)
+            : null;
+
+    // What the person wrote for a load's turn: the burst it read, or the message alone.
+    public async Task<string?> SaidAsync(Guid contactId, Guid sourceMessageId, CancellationToken ct) =>
+        await reader.FindSourceAsync(contactId, sourceMessageId, ct) is { } source
+            ? await replies.BurstTextAsync(contactId, source.OccurredAtUtc, ct) ?? source.Body : null;
 
     internal static bool LoadsConversation(WhatsAppAssistantReferenceRow reference) =>
         reference.ContextJson is not null && WhatsAppAssistantAccessPolicy.LoadsConversation(WhatsAppAssistantSuggestionPolicy.Context(reference));

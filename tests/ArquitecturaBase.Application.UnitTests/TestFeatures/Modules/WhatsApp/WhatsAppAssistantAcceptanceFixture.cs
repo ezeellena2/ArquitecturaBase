@@ -13,9 +13,12 @@ namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 
 internal static class WhatsAppAssistantAcceptanceFixture
 {
+    public static WhatsAppAssistantOfferCapacityPolicy CreateCapacity(WhatsAppAssistantSuggestionFixture host) =>
+        new(host.Reader, host.Agents, host.Context.Clock);
+
     public static WhatsAppAssistantAutomaticPolicy CreateAutomatic(WhatsAppAssistantSuggestionFixture host)=>
         new(Create(host),host.Reader,host.Context.Clock,host.Conversation,host.Messages,new WhatsAppAssistantTerminalFixture().Policy,
-            new(host.Reader,host.Agents,host.Context.Clock),CreateReply(host));
+            CreateCapacity(host),CreateReply(host));
 
     public static WhatsAppAssistantDispatchService CreateDispatchForFiles(WhatsAppAssistantSuggestionFixture host, WhatsAppAssistantTerminalFixture owner,
         IStructuredDocumentChannel documents, IStructuredDocumentRowsChannel rows,
