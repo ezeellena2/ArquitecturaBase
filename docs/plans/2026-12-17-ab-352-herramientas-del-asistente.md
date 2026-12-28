@@ -792,10 +792,12 @@ anota acá. Lo que ya se sabe:
 - [x] **B6. La carga conversando.** Partida `b2fbb963e`. **Terminada el 2026-12-28** en `72cabdb78` y `f14a9306a`.
   Las 11 pruebas cubren 16 variantes. Una carga sin cambios conserva su revisión. En W59, si el pedido ya cerró, se confirma sin cambios.
   Si falta, vuelve `NotFound` sin guardar. En W108, al alcanzar el tope diario se pausa la carga previa.
-- [ ] **T8. Separar los dos momentos del turno** (**riesgo**). Partida `f14a9306a`. Primero se comparte el armado de las pruebas.
-  Después se mueven enteros la apertura, la respuesta del servidor, la preparación del resultado, el cierre y la aplicación de la carga.
-  El despacho conserva seis dependencias y un guardado por método. Las pruebas siguen esperando lo mismo.
-- [ ] **T9 a T13. El turno de WhatsApp** (**riesgo**: manda mensajes). Cuando llega cada mensaje o vuelve cada resultado, entonces salen los mismos
+- [x] **T8. Separar los dos momentos del turno** (**riesgo**). Partida `f14a9306a`. **Terminada el 2026-12-28** en `1dcbf2530` y `ef7b1f7a1`.
+  Se compartió el armado de las pruebas y se separaron cinco bloques sin cambiar las respuestas esperadas. El despacho quedó con seis dependencias
+  y un guardado por método que escribe. Queda retirar las excepciones de complejidad de la apertura en T9 y de la preparación y el cierre en T11.
+- [ ] **T9. Separar la apertura** (**riesgo**). Partida `ef7b1f7a1`. Ante cada mensaje se conserva el pedido, el contexto sellado y el trabajo
+  que sale. Comprobar la prioridad de botones, opciones, capturas y mensajes cuando coinciden, incluidos los pedidos pendientes.
+- [ ] **T10 a T13. El turno de WhatsApp** (**riesgo**: manda mensajes). Cuando llega cada mensaje o vuelve cada resultado, entonces salen los mismos
   mensajes, en el mismo orden, con un solo guardado. Cuando coinciden dos situaciones, entonces gana la que gana hoy. Ninguna pieza pasa de
   ocho dependencias.
 - [ ] **Arreglo aparte al final de la parte 2, antes de la revisión (antes AB-402).** Si llega una pregunta con botones de otra carga, «Crear borrador» sigue reconociendo el resumen vigente. Probar primero el fallo y buscar sólo pedidos con prefijo `FORM_AUTHORING:` en `FindLatestAuthoringRequestAsync`.
