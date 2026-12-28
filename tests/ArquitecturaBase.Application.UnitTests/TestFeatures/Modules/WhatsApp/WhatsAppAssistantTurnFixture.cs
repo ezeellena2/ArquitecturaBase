@@ -36,8 +36,9 @@ internal sealed class WhatsAppAssistantTurnFixture
         var messages = new WhatsAppAssistantNewMessagePolicy(host.Reader, host.Requests, Automatic, replies, loadOpening, contexts, host.Context.Clock);
         var captures = new WhatsAppAssistantCapturedTurnPolicy(host.Requests, access, proposals, Automatic, host.Reader, capacity, host.Context.Clock);
         var waiting = new WhatsAppAssistantWaitingTurnPolicy(guard, replies, loadOpening, capacity, host.Context.Clock);
+        var choices = new WhatsAppAssistantChoicePolicy(host.Reader, host.Requests, access, Automatic);
         Dispatch = new(guard, proposals,
-            new(access, host.Reader, host.Requests, Automatic, captures, messages, waiting),
+            new(host.Reader, host.Requests, replies, choices, captures, messages, waiting),
             new(proposals, host.Reader, guard, Automatic, loads),
             new(host.Reader, proposals, Automatic, Log<WhatsAppAssistantOutcomePreparationPolicy>()),
             new(access, proposals, host.Reader, guard, host.Conversation, Automatic, loads),
