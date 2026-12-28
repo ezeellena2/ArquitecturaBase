@@ -15,7 +15,6 @@ using ArquitecturaBase.Application.UnitTests.TestFeatures.Files;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Domain.Results;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.ArtificialIntelligence;
@@ -153,8 +152,7 @@ public sealed class AiAssistantBusinessReadTests
                 Limits, NoConnectionChecks.Instance);
             var guard = new AiAssistantAccessGuard(users, permissions, profiles, new FakeCurrentUser { UserId = userId }, catalog,
                 new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
-            Service = new AiAssistantExecutionService(null!, guard, catalog, Source, Client, Limits, clock,
-                NullLogger<AiAssistantExecutionService>.Instance);
+            Service = new AssistantEngine(null, guard, catalog, Source, Client, Limits, clock).Execution;
         }
 
         public Task<Result<AiAssistantAdvanceResponse>> AdvanceReadAsync(int usedBytes) =>

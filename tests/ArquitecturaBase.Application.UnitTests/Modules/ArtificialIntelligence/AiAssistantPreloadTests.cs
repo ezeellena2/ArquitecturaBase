@@ -135,7 +135,7 @@ public sealed class AiAssistantPreloadTests
     public async Task The_engine_runs_each_preload_once_before_the_first_step_and_sends_it_first_as_data_with_its_description()
     {
         var scenario = Scenario();
-        var prepared = await scenario.Execution.PreloadAsync(Asked(scenario), Ct);
+        var prepared = await scenario.Engine.PreloadAsync(Asked(scenario), Ct);
         Assert.True(prepared.IsSuccess);
         var context = prepared.Value;
         Assert.Equal(1, scenario.Source.ReadExecutions);
@@ -161,7 +161,7 @@ public sealed class AiAssistantPreloadTests
     public async Task A_preloaded_read_authorizes_a_proposal_in_the_first_step_and_is_recorded_with_it()
     {
         var scenario = Scenario();
-        var context = (await scenario.Execution.PreloadAsync(Asked(scenario), Ct)).Value;
+        var context = (await scenario.Engine.PreloadAsync(Asked(scenario), Ct)).Value;
         Assert.True((await scenario.Dispatch.BeginProviderStepAsync(scenario.Claim, Ct)).Value);
         var proposed = await scenario.Execution.AdvanceAsync(context, ProposalCall(scenario), Ct);
         Assert.True(proposed.IsSuccess);
@@ -190,7 +190,7 @@ public sealed class AiAssistantPreloadTests
     public async Task A_terminal_in_the_first_step_still_records_the_preloads()
     {
         var scenario = Scenario(home: true);
-        var context = (await scenario.Execution.PreloadAsync(Asked(scenario), Ct)).Value;
+        var context = (await scenario.Engine.PreloadAsync(Asked(scenario), Ct)).Value;
         Assert.True((await scenario.Dispatch.BeginProviderStepAsync(scenario.Claim, Ct)).Value);
         var answered = await scenario.Execution.AdvanceAsync(context, new("tools", [new("answer-call", "assistant_answer",
             """{"kind":"clarification","text":"¿Qué recurso querés revisar?","evidenceIds":[],"proposalId":null}""")], null, null), Ct);
@@ -206,7 +206,7 @@ public sealed class AiAssistantPreloadTests
     {
         var scenario = Scenario();
         scenario.Source.ReadFailuresRemaining = 1;
-        var prepared = await scenario.Execution.PreloadAsync(Asked(scenario), Ct);
+        var prepared = await scenario.Engine.PreloadAsync(Asked(scenario), Ct);
         Assert.True(prepared.IsSuccess);
         Assert.Empty(prepared.Value.ObservedReads);
         Assert.Equal("unavailable", Assert.Single(prepared.Value.PreloadedTools).State);
@@ -221,7 +221,7 @@ public sealed class AiAssistantPreloadTests
         var scenario = Scenario();
         scenario.Source.ReadFailuresRemaining = 1;
         scenario.Source.ReadError = AiAssistantErrors.Forbidden;
-        Assert.Equal(AiAssistantErrors.Forbidden, (await scenario.Execution.PreloadAsync(Asked(scenario), Ct)).Error);
+        Assert.Equal(AiAssistantErrors.Forbidden, (await scenario.Engine.PreloadAsync(Asked(scenario), Ct)).Error);
     }
 
     [Fact]
@@ -229,7 +229,7 @@ public sealed class AiAssistantPreloadTests
     {
         var scenario = Scenario();
         scenario.Source.CurrentName = new string('x', 20_000);
-        Assert.Equal(AiAssistantErrors.LimitExceeded, (await scenario.Execution.PreloadAsync(Asked(scenario), Ct)).Error);
+        Assert.Equal(AiAssistantErrors.LimitExceeded, (await scenario.Engine.PreloadAsync(Asked(scenario), Ct)).Error);
     }
 
     // The question alone fits to the last byte; the read made before it is what passes the limit, before the provider.
@@ -243,7 +243,7 @@ public sealed class AiAssistantPreloadTests
         var context = Asking(limit - RequestBytes(Asking(0).ProviderRequest));
         Assert.Equal(limit, RequestBytes(context.ProviderRequest));
 
-        var prepared = await scenario.Execution.PreloadAsync(context, Ct);
+        var prepared = await scenario.Engine.PreloadAsync(context, Ct);
 
         Assert.True(prepared.IsFailure);
         Assert.Equal(AiAssistantErrors.LimitExceeded, prepared.Error);
@@ -260,7 +260,7 @@ public sealed class AiAssistantPreloadTests
     {
         var scenario = new ObservedReadAssistantScenario(AiAssistantDispatchServiceTests.CreateObservedReadStore);
         var context = Asked(scenario);
-        var prepared = await scenario.Execution.PreloadAsync(context, Ct);
+        var prepared = await scenario.Engine.PreloadAsync(context, Ct);
         Assert.True(prepared.IsSuccess);
         Assert.Same(context, prepared.Value);
         Assert.Equal(0, scenario.Source.ReadExecutions);

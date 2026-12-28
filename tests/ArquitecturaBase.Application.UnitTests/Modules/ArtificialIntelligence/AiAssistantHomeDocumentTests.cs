@@ -759,7 +759,7 @@ public sealed class AiAssistantHomeDocumentTests
             var guard = new AiAssistantAccessGuard(Fixture.Users, Fixture.Permissions, new AiAssistantTextProfilePolicy(Fixture.Profiles, limits, NoConnectionChecks.Instance), Current, catalog,
                 new(Fixture.AudioProfiles, Fixture.DocumentProfiles, Files), FictionalCredentials.Policy);
             Responses = new(Fixture.Protector, Fixture.Clock, catalog, NullLogger<AiAssistantResponsePolicy>.Instance);
-            submissions = new(Fixture.Store, new AiAssistantAdmissionPolicy(Fixture.Store, Fixture.Store, limits, Fixture.Settings), Fixture.Store, guard,
+            submissions = AssistantEngine.Submissions(Fixture.Store, new AiAssistantAdmissionPolicy(Fixture.Store, Fixture.Store, limits, Fixture.Settings), Fixture.Store, guard,
                 Fixture.Protector, new OperationsFingerprint(), limits, Responses);
             var operations = new AiAssistantOperations(Fixture.Store, guard, submissions, Fixture.Work, Fixture.Store, Responses,
                 NullLogger<AiAssistantOperations>.Instance);

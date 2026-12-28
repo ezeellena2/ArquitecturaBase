@@ -1,3 +1,4 @@
+using System.Globalization;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
@@ -166,5 +167,38 @@ public sealed partial class AiAssistantExecutionServiceTests
         Assert.True(result.IsFailure);
         Assert.Equal(AiAssistantErrors.InvalidOutput, result.Error);
         Assert.Equal((0, 1), (host.Client.Calls, host.Queries.Calls));
+    }
+
+    // The action runs in the turn's culture; the process keeps its own, whether the read throws or the next action is rejected.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task A_failed_action_leaves_the_culture_of_the_process_as_it_was(bool preloaded, bool throws)
+    {
+        var process = CultureInfo.GetCultureInfo("fr-FR");
+        CultureInfo.CurrentCulture = process;
+        CultureInfo.CurrentUICulture = process;
+        var host = new Host();
+        var context = host.Context();
+        var profile = context.ExecutionProfile!;
+        if (preloaded)
+            context = context with { ExecutionProfile = profile with { ChannelContext = profile.ChannelContext with
+                { AllowedCapabilities = [], PreloadedCapabilities = [new("users.summary", 1), new("invented_tool", 1)] } } };
+        (string, string)? during = null;
+        host.Queries.OnExecute = () =>
+        {
+            during = (CultureInfo.CurrentCulture.Name, CultureInfo.CurrentUICulture.Name);
+            if (throws) throw new InvalidOperationException("A fictional failure of the source.");
+        };
+        async Task<Error> RunAsync() => preloaded ? (await host.Engine.PreloadAsync(context, Ct)).Error
+            : (await host.Service.AdvanceAsync(context, new("tools", [Read(), new("invented", "invented_tool", "{}")], null, null), Ct)).Error;
+
+        if (throws) await Assert.ThrowsAsync<InvalidOperationException>(RunAsync);
+        else Assert.Equal(AiAssistantErrors.ToolRejected, await RunAsync());
+
+        Assert.Equal(("en", "en"), during);
+        Assert.Equal((process, process), (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture));
     }
 }

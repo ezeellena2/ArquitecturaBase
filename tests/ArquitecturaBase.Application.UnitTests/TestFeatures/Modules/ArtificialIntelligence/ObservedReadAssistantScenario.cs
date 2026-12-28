@@ -29,7 +29,8 @@ internal sealed class ObservedReadAssistantScenario
     public ObservedReadAssistantStorePorts Store { get; }
     public AiAssistantExecutionProfileSnapshot Profile { get; }
     public AiAssistantClaimResponse Claim { get; }
-    public AiAssistantExecutionService Execution { get; }
+    public AssistantEngine Engine { get; }
+    public AiAssistantExecutionService Execution => Engine.Execution;
     public AiAssistantDispatchService Dispatch { get; }
 
     public bool Home { get; }
@@ -73,8 +74,7 @@ internal sealed class ObservedReadAssistantScenario
             throw new InvalidOperationException("The observed-read fixture must be claimable.");
         Claim = new(Store.Turn.Id, actor.Id, Store.Conversation.Id, Store.Turn.RequestId, Store.Turn.Fence,
             Store.Turn.AttemptId!.Value, Store.Turn.DeadlineAtUtc!.Value, Store.Turn.Culture);
-        Execution = new(null!, guard, catalog, Source, new ForbiddenProvider(), limits, Clock,
-            NullLogger<AiAssistantExecutionService>.Instance);
+        Engine = new(null, guard, catalog, Source, new ForbiddenProvider(), limits, Clock);
         Dispatch = new(Store.Repository, Work,
             new AiAssistantDispatchGuard(Store.Repository, Store.ConnectionRepository, Store.ConnectionReader, guard, catalog),
             Protector, limits, Clock, NullLogger<AiAssistantDispatchService>.Instance, []);

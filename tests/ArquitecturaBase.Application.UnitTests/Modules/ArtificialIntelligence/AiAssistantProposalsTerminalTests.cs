@@ -89,7 +89,7 @@ public sealed class AiAssistantProposalsTerminalTests
     {
         var scenario = new ObservedReadAssistantScenario(AiAssistantDispatchServiceTests.CreateObservedReadStore, preloadRead: true, proposalTerminal: 2);
         var context = scenario.Context();
-        context = (await scenario.Execution.PreloadAsync(context with { ProviderRequest = context.ProviderRequest with { Messages = [new("user", "Fictional request")] } }, Ct)).Value;
+        context = (await scenario.Engine.PreloadAsync(context with { ProviderRequest = context.ProviderRequest with { Messages = [new("user", "Fictional request")] } }, Ct)).Value;
         Assert.True((await scenario.Dispatch.BeginProviderStepAsync(scenario.Claim, Ct)).Value);
         var first = await scenario.Execution.AdvanceAsync(context, ProposalCall(scenario, "first-proposal"), Ct);
         Assert.True((await scenario.Dispatch.RecordProgressAsync(scenario.Claim, first.Value, Ct)).IsSuccess);
@@ -124,7 +124,7 @@ public sealed class AiAssistantProposalsTerminalTests
     {
         var scenario = new ObservedReadAssistantScenario(AiAssistantDispatchServiceTests.CreateObservedReadStore, preloadRead: true, proposalTerminal: 2);
         var context = scenario.Context();
-        context = (await scenario.Execution.PreloadAsync(context with { ProviderRequest = context.ProviderRequest with { Messages = [new("user", "Fictional request")] } }, Ct)).Value;
+        context = (await scenario.Engine.PreloadAsync(context with { ProviderRequest = context.ProviderRequest with { Messages = [new("user", "Fictional request")] } }, Ct)).Value;
         Assert.True((await scenario.Dispatch.BeginProviderStepAsync(scenario.Claim, Ct)).Value);
         var proposed = await scenario.Execution.AdvanceAsync(context, ProposalCall(scenario, "only-proposal"), Ct);
         Assert.True((await scenario.Dispatch.RecordProgressAsync(scenario.Claim, proposed.Value, Ct)).IsSuccess);

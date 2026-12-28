@@ -219,7 +219,7 @@ public sealed partial class AiAssistantContextPolicyTests
             SealSnapshot(host, new("fixture-document", 1, "document-read-v1", 1, AiAssistantChannelPolicy.HomeDocument(host.UserId, "es", SnapshotZone))
                 { Purpose = AiAssistantPurpose.ReadDocument, OccurredAtUtc = SnapshotTimeUtc });
         }
-        return (host, new AiAssistantContextPolicy(host.Reader, new ConnectionReader(), guard, new AiAssistantResponsePolicy(host.Protector, clock, catalog, host.Log),
+        return (host, AssistantEngine.Contexts(host.Reader, new ConnectionReader(), guard, new AiAssistantResponsePolicy(host.Protector, clock, catalog, host.Log),
             new AiConnectionCandidatePolicy(host.Secrets, new FictionalCredentials.KeyRing()), catalog, limits, clock));
     }
 

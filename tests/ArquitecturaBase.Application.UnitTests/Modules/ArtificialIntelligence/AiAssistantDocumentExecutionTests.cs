@@ -98,8 +98,7 @@ public sealed class AiAssistantDocumentExecutionTests
     {
         var f = new AssistantDocumentExecutionFixture();
         var client = new WaitingConversationClient();
-        var execution = new AiAssistantExecutionService(f.ContextPolicy, f.Guard, f.Catalog, null!, client, f.Limits, f.Inner.Clock,
-            NullLogger<AiAssistantExecutionService>.Instance);
+        var execution = new AssistantEngine(f.ContextPolicy, f.Guard, f.Catalog, null!, client, f.Limits, f.Inner.Clock).Execution;
 
         var pending = execution.CallProviderAsync(await f.ContextAsync(Ct), Ct);
         await client.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);

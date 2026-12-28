@@ -6,7 +6,6 @@ using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.ArtificialIntelligence;
 
@@ -56,8 +55,7 @@ public sealed partial class AiAssistantObservedReadTests
         var definition = PreparedAssistantCapabilitySource.Definition("fictional.proposal", kind: AssistantCapabilityKind.Proposal);
         var rejection = new FictionalAssistantProposalPayload(Guid.NewGuid(), "The name is missing");
         var source = new PreparedAssistantCapabilitySource([definition]) { Rejection = rejection };
-        var execution = new AiAssistantExecutionService(null!, scenario.Guard, new([source], scenario.Permissions), source, null!, new(), scenario.Clock,
-            NullLogger<AiAssistantExecutionService>.Instance);
+        var execution = new AssistantEngine(null, scenario.Guard, new([source], scenario.Permissions), source, null!, new(), scenario.Clock).Execution;
         var context = scenario.Context();
         context = context with
         {

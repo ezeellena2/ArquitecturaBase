@@ -271,7 +271,7 @@ public sealed partial class AiAssistantDispatchServiceTests
                 Store.Turn.AttemptId!.Value, Store.Turn.DeadlineAtUtc!.Value, "en");
             Service = new(Store, Work, new AiAssistantDispatchGuard(Store, Store, Store, guard, catalog),
                 Protector, limits, Clock, NullLogger<AiAssistantDispatchService>.Instance, CompletionSignal);
-            Execution = new(null!, guard, catalog, Source, new ForbiddenClient(), limits, Clock, NullLogger<AiAssistantExecutionService>.Instance);
+            Execution = new AssistantEngine(null, guard, catalog, Source, new ForbiddenClient(), limits, Clock).Execution;
         }
         public AssistantObservedProposal Proposal() => new(Claim.TurnId, Guid.NewGuid(), new("fixture.proposal", 1), new RoundtripAssistantPayload(Source.ResourceId, Source.PrivateText));
         public AiAssistantTurnRow Row()

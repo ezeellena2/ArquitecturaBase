@@ -71,7 +71,7 @@ internal sealed class AssistantOperationsFixture
         var guard = Guard = new AiAssistantAccessGuard(Users, Permissions, new AiAssistantTextProfilePolicy(Profiles, limits, NoConnectionChecks.Instance), new FakeCurrentUser { UserId = Guid.NewGuid() }, catalog,
             new(AudioProfiles, DocumentProfiles, new MemoryPrivateFileStore()), new AiConnectionCandidatePolicy(Secrets, KeyRing));
         var responses = Responses = new AiAssistantResponsePolicy(Protector, Clock, catalog, ResponseLog);
-        var submissions = new AiAssistantSubmissionPolicy(Store, new AiAssistantAdmissionPolicy(Store, Store, limits, Settings), Store, guard, Protector,
+        var submissions = AssistantEngine.Submissions(Store, new AiAssistantAdmissionPolicy(Store, Store, limits, Settings), Store, guard, Protector,
             new OperationsFingerprint(), limits, responses);
         Service = new(Store, guard, submissions, Work, Store, responses, NullLogger<AiAssistantOperations>.Instance);
     }

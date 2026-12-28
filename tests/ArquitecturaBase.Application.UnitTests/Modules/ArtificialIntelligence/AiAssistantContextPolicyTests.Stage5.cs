@@ -19,14 +19,14 @@ public sealed partial class AiAssistantContextPolicyTests
         var catalog=new AiAssistantCapabilityCatalogPolicy([source],fixture.Permissions);
         var guard=new AiAssistantAccessGuard(fixture.Users,fixture.Permissions,new AiAssistantTextProfilePolicy(fixture.Profiles, limits, NoConnectionChecks.Instance),new FakeCurrentUser{UserId=fixture.ActorId},catalog,new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
         var responses=new AiAssistantResponsePolicy(fixture.Protector,fixture.Clock,catalog, NullLogger<AiAssistantResponsePolicy>.Instance);
-        var submissions=new AiAssistantSubmissionPolicy(fixture.Store,new AiAssistantAdmissionPolicy(fixture.Store,fixture.Store,limits,fixture.Settings),fixture.Store,guard,fixture.Protector,new OperationsFingerprint(),limits,responses);
+        var submissions=AssistantEngine.Submissions(fixture.Store,new AiAssistantAdmissionPolicy(fixture.Store,fixture.Store,limits,fixture.Settings),fixture.Store,guard,fixture.Protector,new OperationsFingerprint(),limits,responses);
         var service=new AiAssistantOperations(fixture.Store,guard,submissions,fixture.Work,fixture.Store,responses,NullLogger<AiAssistantOperations>.Instance);
         var context=fixture.Context with{ChannelId="whatsapp-manual",RequiredPermissions=new(["whatsapp.read","whatsapp.send"],["formrecords.create"]),
             AllowedCapabilities=Stage5Capabilities.Select(id=>new AssistantCapabilityReference(id,1)).ToArray()};
         var accepted=await service.SubmitAsync(fixture.Request() with{Context=context},ct);Assert.True(accepted.IsSuccess);
         var dispatch=new AiAssistantDispatchService(fixture.Store,fixture.Work,new(fixture.Store,fixture.Store,fixture.Store,guard,catalog),fixture.Protector,limits,fixture.Clock,NullLogger<AiAssistantDispatchService>.Instance, []);
         var claimed=await dispatch.ClaimAsync(ct);Assert.True(claimed.IsSuccess);Assert.NotNull(claimed.Value);
-        var prepared=await new AiAssistantContextPolicy(fixture.Store,fixture.Store,guard,responses,new AiConnectionCandidatePolicy(new SecretProtector(), new FictionalCredentials.KeyRing()),catalog,limits,fixture.Clock).PrepareAsync(claimed.Value,ct);
+        var prepared=await AssistantEngine.Contexts(fixture.Store,fixture.Store,guard,responses,new AiConnectionCandidatePolicy(new SecretProtector(), new FictionalCredentials.KeyRing()),catalog,limits,fixture.Clock).PrepareAsync(claimed.Value,ct);
         Assert.True(prepared.IsSuccess);Assert.Equal(12,prepared.Value.ProviderRequest.Tools.Count);
         Assert.Equal(Stage5Capabilities.Append("assistant_proposal"),prepared.Value.ProviderRequest.Tools.Select(tool=>tool.Name));
         Assert.DoesNotContain("users.summary",prepared.Value.ProviderRequest.Tools.Select(tool=>tool.Name));

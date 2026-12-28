@@ -401,7 +401,7 @@ public sealed class AiAssistantHomeAudioTests
             AiAssistantAudioModelProfile[] hears = transcribes ? [new(AiProvider.OpenAI, "audio-model", "fixture-audio", 1, ["audio/webm", "audio/mp4"], 25000000)] : [];
             var guard = new AiAssistantAccessGuard(Users, Permissions, new AiAssistantTextProfilePolicy([], limits, NoConnectionChecks.Instance), current, catalog, new(hears, [], Files), FictionalCredentials.Policy);
             var responses = new AiAssistantResponsePolicy(Fixture.Protector, clock, catalog, NullLogger<AiAssistantResponsePolicy>.Instance);
-            var submissions = new AiAssistantSubmissionPolicy(Fixture.Store, new AiAssistantAdmissionPolicy(Fixture.Store, Fixture.Store, limits, Fixture.Settings),
+            var submissions = AssistantEngine.Submissions(Fixture.Store, new AiAssistantAdmissionPolicy(Fixture.Store, Fixture.Store, limits, Fixture.Settings),
                 Fixture.Store, guard, Fixture.Protector, new OperationsFingerprint(), limits, responses);
             Service = new(Operations, new AiAssistantHomeAudioPolicy(Files, null!, null!, clock), guard, submissions, current, limits, clock,
                 NullLogger<AiAssistantAudioService>.Instance);
@@ -430,7 +430,7 @@ public sealed class AiAssistantHomeAudioTests
             var guard = new AiAssistantAccessGuard(Fixture.Users, Fixture.Permissions, new AiAssistantTextProfilePolicy(Fixture.Profiles, limits, NoConnectionChecks.Instance), Current, catalog,
                 new(hears, [], Files), FictionalCredentials.Policy);
             var responses = new AiAssistantResponsePolicy(Fixture.Protector, Fixture.Clock, catalog, NullLogger<AiAssistantResponsePolicy>.Instance);
-            var submissions = new AiAssistantSubmissionPolicy(Fixture.Store, new AiAssistantAdmissionPolicy(Fixture.Store, Fixture.Store, limits, Fixture.Settings),
+            var submissions = AssistantEngine.Submissions(Fixture.Store, new AiAssistantAdmissionPolicy(Fixture.Store, Fixture.Store, limits, Fixture.Settings),
                 Fixture.Store, guard, Fixture.Protector, new OperationsFingerprint(), limits, responses);
             var operations = new AiAssistantOperations(Fixture.Store, guard, submissions, Fixture.Work, Fixture.Store, responses,
                 NullLogger<AiAssistantOperations>.Instance);

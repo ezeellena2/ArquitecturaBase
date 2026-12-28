@@ -453,7 +453,7 @@ public sealed partial class AiAssistantAttachmentTests
             guard = new AiAssistantAccessGuard(Fixture.Users, Fixture.Permissions, new AiAssistantTextProfilePolicy(Fixture.Profiles, this.limits, NoConnectionChecks.Instance),
                 new FakeCurrentUser { UserId = ActorId }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
             Responses = new(Fixture.Protector, Fixture.Clock, catalog, NullLogger<AiAssistantResponsePolicy>.Instance);
-            submissions = new(Fixture.Store, new AiAssistantAdmissionPolicy(Fixture.Store, Fixture.Store, this.limits, Fixture.Settings), Fixture.Store, guard,
+            submissions = AssistantEngine.Submissions(Fixture.Store, new AiAssistantAdmissionPolicy(Fixture.Store, Fixture.Store, this.limits, Fixture.Settings), Fixture.Store, guard,
                 Fixture.Protector, new OperationsFingerprint(), this.limits, Responses);
         }
 
@@ -482,7 +482,7 @@ public sealed partial class AiAssistantAttachmentTests
                 Fixture.Protector, limits, Fixture.Clock, NullLogger<AiAssistantDispatchService>.Instance, []);
             var claimed = await dispatch.ClaimAsync(Ct);
             Assert.True(claimed.IsSuccess);
-            return await new AiAssistantContextPolicy(Fixture.Store, Fixture.Store, guard, Responses,
+            return await AssistantEngine.Contexts(Fixture.Store, Fixture.Store, guard, Responses,
                 new AiConnectionCandidatePolicy(new PlainSecretProtector(), new FictionalCredentials.KeyRing()), catalog, limits, Fixture.Clock).PrepareAsync(claimed.Value!, Ct);
         }
 

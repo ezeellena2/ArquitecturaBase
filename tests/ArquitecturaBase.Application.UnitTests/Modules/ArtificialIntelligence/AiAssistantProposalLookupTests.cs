@@ -46,7 +46,7 @@ public sealed class AiAssistantProposalLookupTests
         var scenario = new ObservedReadAssistantScenario(AiAssistantDispatchServiceTests.CreateObservedReadStore, home: false, ownConversation: true,
             preloadRead: true, proposalTerminal: 2);
         var context = scenario.Context();
-        context = (await scenario.Execution.PreloadAsync(context with { ProviderRequest = context.ProviderRequest with { Messages = [new("user", "Fictional request")] } }, Ct)).Value;
+        context = (await scenario.Engine.PreloadAsync(context with { ProviderRequest = context.ProviderRequest with { Messages = [new("user", "Fictional request")] } }, Ct)).Value;
         foreach (var call in new[] { "first-proposal", "second-proposal" })
         {
             Assert.True((await scenario.Dispatch.BeginProviderStepAsync(scenario.Claim, Ct)).Value);

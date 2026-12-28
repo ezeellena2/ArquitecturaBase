@@ -14,7 +14,6 @@ using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Users;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Domain.Results;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Files;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.ArtificialIntelligence;
@@ -221,7 +220,7 @@ public sealed partial class AiAssistantExecutionServiceTests
             ProviderRequest = context.ProviderRequest with { Tools = context.ProviderRequest.Tools.Where(tool => tool.Name != summary.Id).ToArray() }
         };
 
-        var prepared = await host.Service.PreloadAsync(context, Ct);
+        var prepared = await host.Engine.PreloadAsync(context, Ct);
         Assert.True(prepared.IsSuccess);
         Assert.DoesNotContain(prepared.Value.ProviderRequest.Tools, tool => tool.Name == "external_123");
         Assert.Single(prepared.Value.ObservedReads);
@@ -258,7 +257,8 @@ public sealed partial class AiAssistantExecutionServiceTests
         public Queries Queries { get; } = new();
         public Client Client { get; } = new();
         public Guid UserId { get; }
-        public AiAssistantExecutionService Service { get; }
+        public AssistantEngine Engine { get; }
+        public AiAssistantExecutionService Service => Engine.Execution;
         public Host()
         {
             var users = new InMemoryUserAccounts();
@@ -267,8 +267,7 @@ public sealed partial class AiAssistantExecutionServiceTests
             var limits = new AiAssistantLimits();
             var catalog = new AiAssistantCapabilityCatalogPolicy([Queries], Permissions);
             var guard = new AiAssistantAccessGuard(users, Permissions, new AiAssistantTextProfilePolicy([new(AiProvider.OpenAI, "model", limits.ContextBytes, true, true) {Id="home"}], limits, NoConnectionChecks.Instance), new FakeCurrentUser { UserId = UserId }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
-            Service = new AiAssistantExecutionService(null!, guard, catalog, Queries, Client, limits, Clock,
-                NullLogger<AiAssistantExecutionService>.Instance);
+            Engine = new(null, guard, catalog, Queries, Client, limits, Clock);
         }
         public AiAssistantExecutionContextResponse Context()
         {
