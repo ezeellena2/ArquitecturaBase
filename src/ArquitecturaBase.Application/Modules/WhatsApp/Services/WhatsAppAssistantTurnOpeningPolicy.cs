@@ -1,6 +1,3 @@
-using System.Text.Json;
-using ArquitecturaBase.Application.Models.Assistant;
-using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
@@ -11,7 +8,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 internal sealed class WhatsAppAssistantTurnOpeningPolicy(
     WhatsAppAssistantAccessPolicy access, WhatsAppAssistantSuggestionPolicy proposals, IWhatsAppAssistantReader reader,
     IWhatsAppAssistantRepository requests, IWhatsAppConversationRepository conversations, WhatsAppAssistantAutomaticPolicy automatic,
-    WhatsAppAssistantNewMessagePolicy messages)
+    WhatsAppAssistantCapturedTurnPolicy captures, WhatsAppAssistantNewMessagePolicy messages)
 {
     public Task<Result> CancelSupersededAsync(WhatsAppAssistantReferenceRow reference, CancellationToken ct) =>
         proposals.CancelAsync(reference, ct);
@@ -42,7 +39,7 @@ internal sealed class WhatsAppAssistantTurnOpeningPolicy(
         string? typing = null;
         var latest=await reader.FindLatestSourceAsync(contactId,ct);
         if(row is null && latest?.CapturedRecordId is {} recordId)
-            return await PrepareCapturedAsync(contact,latest,recordId,ct);
+            return await captures.PrepareAsync(contact, latest, recordId, ct);
         if (row is null && contact.Mode == WhatsAppConversationMode.Assistant)
             (row, typing) = await messages.PrepareAsync(contact, latest, ct);
         if(row is null)return Result.Success<WhatsAppAssistantWorkResponse?>(null);
@@ -75,73 +72,6 @@ internal sealed class WhatsAppAssistantTurnOpeningPolicy(
         return Result.Success<WhatsAppAssistantWorkResponse?>(work);
     }
 
-    private async Task<Result<WhatsAppAssistantWorkResponse?>> PrepareCapturedAsync(WhatsAppContact contact,WhatsAppAssistantSourceRow source,Guid recordId,CancellationToken ct)
-    {
-        if(source.AssistantProcessedAtUtc is not null || await requests.GetByCapturedRecordAsync(contact.Id,recordId,ct) is not null)return Result.Success<WhatsAppAssistantWorkResponse?>(null);
-        var culture=await access.CaptureConfiguredCultureAsync(contact,ct);
-        if(culture.IsFailure || source.ContentExpiresAtUtc<=proposals.NowUtc)
-        {
-            await automatic.MarkSourceAsync(source,ct);
-            return Result.Success<WhatsAppAssistantWorkResponse?>(null);
-        }
-        var configured=await proposals.ListConfiguredAsync(contact.UserId!.Value,culture.Value,recordId,ct);
-        if(configured.IsFailure)
-        {
-            if(configured.Error.Type is ErrorType.Validation or ErrorType.Unauthorized or ErrorType.Forbidden or ErrorType.NotFound or ErrorType.Gone)
-                await automatic.MarkSourceAsync(source,ct);
-            return Result.Success<WhatsAppAssistantWorkResponse?>(null);
-        }
-        await automatic.MarkSourceAsync(source,ct);
-        StructuredFormSuggestionCandidate? always=null;
-        foreach(var candidate in configured.Value.Candidates.Where(candidate=>candidate.Mode=="Always"))
-        {
-            if(contact.Mode!=WhatsAppConversationMode.Manual && (candidate.CreatesAutomaticLoop
-                || await reader.ExistsDeclinedAsync(contact.Id,candidate.Form.DefinitionId,ct)))continue;
-            always=candidate;
-            break;
-        }
-        if(always is not null && configured.Value.SuggestionSetId is {} setId)
-        {
-            WhatsAppAssistantRequest row;
-            if(contact.Mode==WhatsAppConversationMode.Manual)
-                row=WhatsAppAssistantRequest.CreateConfiguredManual(Guid.CreateVersion7(),contact.Id,source.Id,contact.UserId.Value,
-                    recordId,setId,always.SuggestionId,culture.Value,contact.ModeRevision,contact.LinkRevision,proposals.NowUtc,source.ContentExpiresAtUtc);
-            else
-            {
-                var captured=await access.CaptureAsync(contact,null,ct);if(captured.IsFailure)return Result.Success<WhatsAppAssistantWorkResponse?>(null);
-                row=CreateAutomatic(contact,source,WhatsAppAssistantAccessPolicy.ForCapturedRecord(captured.Value.Context, recordId));
-                if(!row.SetCapturedSuggestion(recordId,setId,always.SuggestionId,culture.Value,true,proposals.NowUtc))return WhatsAppAssistantErrors.StateConflict;
-            }
-            requests.Add(row);
-            if (row.Kind == WhatsAppAssistantRequestKind.Automatic && !await AllowNewAutomaticAsync(contact, row, ct))
-                return Result.Success<WhatsAppAssistantWorkResponse?>(null);
-            return Result.Success<WhatsAppAssistantWorkResponse?>(Work(row,source,false));
-        }
-        if(contact.Mode==WhatsAppConversationMode.Manual)return Result.Success<WhatsAppAssistantWorkResponse?>(null);
-        var context=await access.CaptureAsync(contact,null,ct);if(context.IsFailure)return Result.Success<WhatsAppAssistantWorkResponse?>(null);
-        var interpreted=CreateAutomatic(contact,source,WhatsAppAssistantAccessPolicy.ForCapturedRecord(context.Value.Context, recordId));
-        if(!interpreted.SetCapturedSuggestion(recordId,null,null,culture.Value,false,proposals.NowUtc))return WhatsAppAssistantErrors.StateConflict;
-        requests.Add(interpreted);
-        if (!await AllowNewAutomaticAsync(contact, interpreted, ct)) return Result.Success<WhatsAppAssistantWorkResponse?>(null);
-        if(!configured.Value.Candidates.Any(candidate=>candidate.Mode=="Assistant"))
-        {
-            interpreted.FinishWithoutReply(false,proposals.NowUtc);return Result.Success<WhatsAppAssistantWorkResponse?>(null);
-        }
-        return Result.Success<WhatsAppAssistantWorkResponse?>(Work(interpreted,source,true));
-    }
-
-    private async Task<bool> AllowNewAutomaticAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, CancellationToken ct)
-    {
-        if (await automatic.HasOfferCapacityAsync(contact.Id, WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(row)), ct)) return true;
-        row.FinishWithoutReply(true, proposals.NowUtc);
-        return false;
-    }
-
-    private WhatsAppAssistantRequest CreateAutomatic(WhatsAppContact contact,WhatsAppAssistantSourceRow source,AssistantChannelContext context)=>
-        WhatsAppAssistantRequest.Create(Guid.CreateVersion7(),contact.Id,source.Id,context.ActorUserId,context.SubjectUserId!.Value,
-            WhatsAppAssistantRequestKind.Automatic,contact.ModeRevision,contact.LinkRevision,JsonSerializer.Serialize(context,JsonSerializerOptions.Web),
-            proposals.NowUtc,source.ContentExpiresAtUtc);
-
     internal static bool MatchesSource(WhatsAppAssistantRequest row,WhatsAppAssistantSourceRow? source)=>source is not null
         && (MakesRequest(row,source) || row.SourceRecordId.HasValue && source.CapturedRecordId==row.SourceRecordId);
 
@@ -159,7 +89,7 @@ internal sealed class WhatsAppAssistantTurnOpeningPolicy(
     internal static bool LoadsConversation(WhatsAppAssistantReferenceRow reference)=>
         reference.ContextJson is not null && WhatsAppAssistantAccessPolicy.LoadsConversation(WhatsAppAssistantSuggestionPolicy.Context(reference));
 
-    private static WhatsAppAssistantWorkResponse Work(WhatsAppAssistantRequest row,WhatsAppAssistantSourceRow source,bool submit)
+    internal static WhatsAppAssistantWorkResponse Work(WhatsAppAssistantRequest row,WhatsAppAssistantSourceRow source,bool submit)
     {
         if(row.IsAlways) return new(row.RequestId,null){ShouldSubmit=false};
         var context=WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(row));
