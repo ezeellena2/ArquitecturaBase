@@ -725,13 +725,13 @@ no se propuso en este plan.
 
 **El titular los achicó y aprobó este reparto el 2026-12-26.** Vale sobre el resto del plan si algo no coincide. El detalle está en esta PC,
 en `.artifacts/ua6/` (`paso-2-fotografiar.md`, `paso-3-ordenar.md`, `situaciones.md` y `adr-ua-borrador.md`), que git no guarda. Cada agente
-recibe su tarea y las situaciones que nombra, no los planes enteros. Se crean 0 tablas, 0 tareas de fondo, 0 variables de entorno y 0 textos,
-y ninguna tarea cambia lo que hace la app.
+recibe su tarea y las situaciones que nombra, no los planes enteros. Las pruebas y el reordenamiento no cambian lo que hace la app
+ni crean tablas, tareas de fondo, variables de entorno o textos. Los arreglos al final de cada parte van en commits separados.
 
 | Parte | Tareas, en orden | Termina |
 |---|---|---|
 | 1. El motor que usan Inicio y WhatsApp | B1, B12, B7, B8, B9, T4, T5, T6, T7 | Publicada con el «sí» del titular, antes del lunes 2026-12-28 a la mañana |
-| 2. WhatsApp por dentro | B4, B5, B6, T8 a T13 | Publicada con su «sí» |
+| 2. WhatsApp por dentro | B4, B5, B6, T8 a T13, «Crear borrador» y aviso de documento (W91) | Publicada con su «sí» |
 | 3. La lista única de funciones | B10, T14, T15, T16 y un cierre corto | Publicada con su «sí». UA-E0 va antes de esta parte |
 
 **Reglas:**
@@ -787,13 +787,18 @@ anota acá. Lo que ya se sabe:
   Las 12 pruebas cubren 18 variantes de lo que contesta, guarda y manda. Con un pedido pendiente, se comprobó la prioridad de los botones, las opciones y las capturas en dos vueltas explícitas.
 - [x] **B5. Lo que vuelve de la IA.** Partida `0c5a6d19f`. **Terminada el 2026-12-28** en `0643d848e`, `bbdc40e86` y `b2fbb963e`.
   Ocho pruebas comprueban qué contesta, guarda y manda, incluida la prioridad cuando coinciden dos situaciones de cierre.
-  **Para revisar después del paso 3 (W91).** Si no se puede enviar el formulario de un documento y Derivar está desactivado, el pedido
-  se cierra sin respuesta (`NoReply`). La tabla suponía que se guardaba el motivo, pero no queda en el pedido ni en el contacto.
+  En W91, con Derivar desactivado, el pedido se cierra sin respuesta (`NoReply`) y el motivo no queda en el pedido ni en el contacto.
+  La prueba conserva ese comportamiento durante el reordenamiento. El arreglo va al final de esta parte.
 - [ ] **B6. La carga conversando.** Partida `b2fbb963e`. Se comprueba lo mismo para la carga y, cuando no se la toca, conserva su revisión.
 - [ ] **T8 a T13. El turno de WhatsApp** (**riesgo**: manda mensajes). Cuando llega cada mensaje o vuelve cada resultado, entonces salen los mismos
   mensajes, en el mismo orden, con un solo guardado. Cuando coinciden dos situaciones, entonces gana la que gana hoy. Ninguna pieza pasa de
   ocho dependencias.
 - [ ] **Arreglo aparte al final de la parte 2, antes de la revisión (antes AB-402).** Si llega una pregunta con botones de otra carga, «Crear borrador» sigue reconociendo el resumen vigente. Probar primero el fallo y buscar sólo pedidos con prefijo `FORM_AUTHORING:` en `FindLatestAuthoringRequestAsync`.
+- [ ] **W91. Avisar si no se puede enviar el formulario de un documento** (pedido del titular el 2026-12-28, después de «Crear borrador» y antes de la revisión de la parte 2).
+  Con Derivar desactivado, registrar el motivo y, si se puede responder, avisar una sola vez en el idioma de la persona que no se pudo
+  cargar el documento por WhatsApp. Mantener la atención automática y no prometer una derivación. Con Derivar habilitado, conservar el comportamiento actual.
+  En este commit, cambiar primero la prueba de B5 y verla fallar. Cubrir la elección directa y por botón, el reintento y el envío no permitido.
+  Que no haya mensaje de derivación también puede significar que el contacto ya se derivó pero no se le puede escribir.
 - [ ] **B10 y T14. Las listas, fijas.** Cuando cambia una función, su versión o su lugar en cualquier variante, entonces falla.
 - [ ] **T15 y T16. Declarar una vez, y que WhatsApp no nombre a Formularios** (**riesgo**: qué puede hacer cada persona). Cuando se arma cualquier
   variante, entonces es igual a la de T14. Cuando vuelve algo sellado antes, entonces se reconoce igual.
