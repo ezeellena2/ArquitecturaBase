@@ -11,7 +11,7 @@ using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Domain.Results;
 namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 
-internal sealed class AiAssistantContextPolicy(AiAssistantTurnCheckPolicy checks, IAiAssistantReader reader, AiAssistantAccessGuard guard, AiAssistantResponsePolicy responsePolicy, AiAssistantCapabilityCatalogPolicy capabilities, AiAssistantLimits limits, TimeProvider timeProvider)
+internal sealed class AiAssistantContextPolicy(AiAssistantTurnCheckPolicy checks, AiAssistantTechnicalRequestPolicy technical, IAiAssistantReader reader, AiAssistantAccessGuard guard, AiAssistantResponsePolicy responsePolicy, AiAssistantCapabilityCatalogPolicy capabilities, AiAssistantLimits limits, TimeProvider timeProvider)
 {
     private const string AnswerSchema = "{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"answer\",\"clarification\",\"unsupported\"]},\"text\":{\"type\":\"string\"},\"evidenceIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"kind\",\"text\",\"evidenceIds\"],\"additionalProperties\":false}";
     private const string AnswerSchemaV2 = "{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"answer\",\"clarification\",\"unsupported\",\"proposal\"]},\"text\":{\"type\":\"string\"},\"evidenceIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"proposalId\":{\"type\":[\"string\",\"null\"]}},\"required\":[\"kind\",\"text\",\"evidenceIds\",\"proposalId\"],\"additionalProperties\":false}";
@@ -23,35 +23,8 @@ internal sealed class AiAssistantContextPolicy(AiAssistantTurnCheckPolicy checks
     {
         var verified = await checks.CheckAsync(claim, cancellationToken);
         if (verified.IsFailure) return verified.Error;
-        var (turn, profile, connection, file, offered, apiKey, question) = verified.Value;
-        if (profile.Purpose == AiAssistantPurpose.NormalizeAudio)
-        {
-            try
-            {
-                var audio = JsonSerializer.Deserialize<ArquitecturaBase.Application.Models.Assistant.AssistantAudioInput>(question, AiAssistantResponsePolicy.JsonOptions);
-                var qualified = guard.AudioProfile(profile, connection);
-                if (audio is null || AiAssistantAudioPolicy.Validate(audio) is not null || qualified is null || audio.Size > qualified.MaximumAudioBytes ||
-                    !qualified.ContentTypes.Contains(AiAssistantAudioPolicy.MediaType(audio), StringComparer.Ordinal)) return AiAssistantErrors.ContentUnavailable;
-                if (audio.ExpiresAtUtc <= timeProvider.GetUtcNow().UtcDateTime || turn.ContentExpiresAtUtc > audio.ExpiresAtUtc) return AiAssistantErrors.Expired;
-                var normalized = new LlmConversationRequest(turn.Provider, turn.Model, apiKey, "", [], [], [], null,
-                    0, limits.ProviderResponseBytes, limits.ContinuationBytes) { Audio = audio, AudioMaximumBytes = qualified.MaximumAudioBytes };
-                return new AiAssistantExecutionContextResponse(claim, turn, normalized, [], [], 0, 0) { ExecutionProfile = profile };
-            }
-            catch (JsonException) { return AiAssistantErrors.ContentUnavailable; }
-        }
-        // ReadDocument: only the sealed instructions in the turn's culture and the private document, without history, capabilities or
-        // terminals; the profile sealed at acceptance still has to read this document.
-        if (profile.Purpose == AiAssistantPurpose.ReadDocument)
-        {
-            var document = AiAssistantDocumentPolicy.ReadDescriptor(question);
-            var qualified = guard.DocumentProfile(profile, connection);
-            if (document is null || qualified is null || !AiAssistantDocumentPolicy.Fits(document, qualified)) return AiAssistantErrors.ContentUnavailable;
-            if (document.ExpiresAtUtc <= timeProvider.GetUtcNow().UtcDateTime || turn.ContentExpiresAtUtc > document.ExpiresAtUtc) return AiAssistantErrors.Expired;
-            var reading = new LlmConversationRequest(turn.Provider, turn.Model, apiKey, AssistantTexts.Prompt("Prompt.DocumentReadV1", turn.Culture),
-                [], [], [], null, limits.DocumentOutputTokens, limits.ProviderResponseBytes, limits.ContinuationBytes)
-                { Document = document, DocumentMaximumBytes = qualified.MaximumDocumentBytes, LowReasoningEffort = qualified.SupportsReasoningEffort };
-            return new AiAssistantExecutionContextResponse(claim, turn, reading, [], [], 0, 0) { ExecutionProfile = profile };
-        }
+        var (turn, profile, _, file, offered, apiKey, question) = verified.Value;
+        if (AiAssistantChannelPolicy.IsTechnical(profile.Purpose)) return technical.Prepare(claim, verified.Value);
         // The conversation's file, a spreadsheet or a document, goes as data at the end of the current message: outside the history's
         // characters, inside the context budget. It has to be the kind its catalog was decided for.
         StructuredSpreadsheet? spreadsheet = null;
