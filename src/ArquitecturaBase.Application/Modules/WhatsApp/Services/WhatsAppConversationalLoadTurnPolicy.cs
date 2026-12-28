@@ -6,7 +6,6 @@ using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
-using ArquitecturaBase.Application.Resources;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
 
@@ -29,9 +28,6 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
 
     /// <summary>The code of a handoff because the person asked for a person while loading a form.</summary>
     public const string PersonCode = "loadAskedPerson";
-
-    // The questions of files of a form (FormPhotoAnswerType and FormDocumentFileAnswerType).
-    private static readonly HashSet<string> FileTypes = new(["photo", "document"], StringComparer.Ordinal);
 
     public static bool Handles(AssistantOperationResponse operation) => operation.State == "completed"
         && operation.Proposal?.Capability == WhatsAppAssistantAccessPolicy.LoadProposal;
@@ -262,9 +258,9 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             if (fieldHash != WhatsAppConversationalLoadReplyCodec.FieldHash(Guid.Empty)) return WhatsAppAssistantErrors.StateConflict;
             return await AnswerFileAsync(reference, load, asked, pending, place, title, zone, described, retained, keptFiles, gone, ct);
         }
-        if (Missing(asked, keptFiles) is not [var line, ..]
+        if (WhatsAppConversationalLoadSummaryPolicy.Missing(asked, keptFiles) is not [var line, ..]
             || fieldHash != WhatsAppConversationalLoadReplyCodec.FieldHash(line.FieldId)
-            || Ask(line, asked) is not { Kind: WhatsAppConversationalLoadAskKind.YesNo or WhatsAppConversationalLoadAskKind.Options } ask)
+            || WhatsAppConversationalLoadSummaryPolicy.Ask(line, asked) is not { Kind: WhatsAppConversationalLoadAskKind.YesNo or WhatsAppConversationalLoadAskKind.Options } ask)
             return WhatsAppAssistantErrors.StateConflict;
         IReadOnlyList<string> titles = ask.Kind == WhatsAppConversationalLoadAskKind.YesNo
             ? [Text("LoadYes", load.Culture), Text("LoadNo", load.Culture)] : ask.Options ?? [];
@@ -304,7 +300,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         {
             var (described, _, keptFiles, gone) = await InspectFilesAsync(active, null, ct);
             var made = await readings.ProposeAsync(active with { Files = keptFiles }, [], ct);
-            if (made is not null && Missing(made, keptFiles) is [var currentLine, ..]
+            if (made is not null && WhatsAppConversationalLoadSummaryPolicy.Missing(made, keptFiles) is [var currentLine, ..]
                 && WhatsAppConversationalLoadReplyCodec.FieldHash(currentLine.FieldId) == fieldHash)
             {
                 var visibleFiles = NormalizeFiles(keptFiles, WhatsAppConversationalLoadFileStepPolicy.Questions(made));
@@ -408,21 +404,22 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             }
             active = null;
         }
-        if (active is not null)
+        if (active is not null && replaced?.Plan is { } plan && CanResume(active, plan))
         {
-            if (active.ReceiptUncertain && replaced?.Plan is { } uncertainPlan && active.Id == uncertainPlan.Payload.LoadId)
-            {
-                active.Resume();
-                return await ProposeAsync(contact, row, active, uncertainPlan, null, null, ct);
-            }
-            if (!active.ReceiptUncertain && replaced?.Plan is { } currentPlan && active.Id == currentPlan.Payload.LoadId
-                && active.Revision == currentPlan.Payload.Revision)
-            {
-                active.Resume();
-                return await ProposeAsync(contact, row, active, currentPlan, null, null, ct);
-            }
+            active.Resume();
+            return await ProposeAsync(contact, row, active, plan, null, null, ct);
         }
-        if (replaced?.TappedLoadId is { } endedId && endedId != active?.Id
+        return await AnswerEndedOrReplacedAsync(contact, row, actor, active, replaced?.TappedLoadId, culture, ct);
+    }
+
+    // An uncertain receipt repeats the sealed summary. Otherwise only the current revision can ask the question again.
+    private static bool CanResume(WhatsAppConversationalLoad active, WhatsAppConversationalLoadTurnPlan plan) =>
+        active.Id == plan.Payload.LoadId && (active.ReceiptUncertain || active.Revision == plan.Payload.Revision);
+
+    private async Task<WhatsAppConversationalLoadTurnResult> AnswerEndedOrReplacedAsync(WhatsAppContact contact, WhatsAppAssistantRequest row,
+        Guid actor, WhatsAppConversationalLoad? active, Guid? tappedLoadId, string culture, CancellationToken ct)
+    {
+        if (tappedLoadId is { } endedId && endedId != active?.Id
             && await conversations.GetLoadAsync(contact.Id, endedId, ct) is { IsFinished: true } ended
             && ended.ActorUserId == actor && ended.LinkRevision == contact.LinkRevision)
         {
@@ -550,9 +547,29 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         WhatsAppConversationalLoad load, WhatsAppConversationalLoadTurnPlan plan, string? opening, Guid? offer, CancellationToken ct)
     {
         var nowUtc = clock.GetUtcNow().UtcDateTime;
-        var culture = load.Culture;
         var made = plan.Proposal ?? throw new InvalidOperationException("A load's proposal that reads the form came without what the owner made of it.");
         var before = load.Values;
+        var (step, files, gone) = await RetainedFilesAsync(contact.Id, load, plan, made, nowUtc, ct);
+        // What the owner made of it: the values proposed or, for any intent, what the server completes (the option it starts with, what a
+        // condition hides) or clearing a pending question about a file. Never over a receipt the owner may have saved.
+        var changed = !load.ReceiptUncertain
+            && (!Same(before, made.Answers) || !files.SequenceEqual(load.Files) || load.Pending is not null || step?.Pending is not null);
+        var answer = WhatsAppConversationalLoadSummaryPolicy.Build(load, plan, made, before, changed, step, files, gone, opening);
+        // Checked before the load changes: an answer that does not fit its six messages leaves the load as it was, for a person.
+        if (answer.Messages.Count > WhatsAppAssistantRequest.MaxLoadMessages) return WhatsAppConversationalLoadTurnResult.TooLong;
+        if (changed)
+            Expect(load.Propose(made.Answers, files, nowUtc, (await outcomes.FindSettingsAsync(ct)).FlowSessionLifetimeHours, step?.Pending));
+        // «sí, guardalo»: the summary again; a refused receipt is shown again as another revision (rule 6), any other keeps its own.
+        else if (load.ReceiptSpent) Expect(load.Reissue(nowUtc, (await outcomes.FindSettingsAsync(ct)).FlowSessionLifetimeHours));
+        if (!load.ReceiptUncertain) load.MarkToReview(answer.ReviewFieldIds, answer.DefaultFieldIds);
+        return await AnswerAsync(contact, row, plan.ProposalId, answer.Messages, answer.SummaryButtons, ct, load,
+            answer.CarriesValues, offer, answer.AnswerFieldId);
+    }
+
+    private async Task<(WhatsAppConversationalLoadFileStep? Step, IReadOnlyList<WhatsAppConversationalLoadFile> Files,
+        IReadOnlyList<WhatsAppConversationalLoadGoneFile> Gone)> RetainedFilesAsync(Guid contactId, WhatsAppConversationalLoad load,
+        WhatsAppConversationalLoadTurnPlan plan, StructuredConversationProposal made, DateTime nowUtc, CancellationToken ct)
+    {
         // E5: the files after what a file of the chat or a tap did, trimmed to the visible questions and their caps, and still retained.
         var questions = WhatsAppConversationalLoadFileStepPolicy.Questions(made);
         var step = load.ReceiptUncertain ? null : plan.FileStep;
@@ -561,7 +578,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         if (!load.ReceiptUncertain && files.Count > 0)
         {
             var cutoffUtc = nowUtc.AddDays(-(await outcomes.FindSettingsAsync(ct)).MessageRetentionDays);
-            var keptIds = await readings.ListRetainedAsync(contact.Id, [.. files.Select(file => file.MessageId)], cutoffUtc, ct);
+            var keptIds = await readings.ListRetainedAsync(contactId, [.. files.Select(file => file.MessageId)], cutoffUtc, ct);
             if (keptIds.Count < files.Count)
             {
                 foreach (var expired in files.Where(file => !keptIds.Contains(file.MessageId)))
@@ -572,46 +589,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
                 files = Reindex(files.Where(file => keptIds.Contains(file.MessageId)));
             }
         }
-        // What the owner made of it: the values proposed or, for any intent, what the server completes (the option it starts with, what a
-        // condition hides) or clearing a pending question about a file. Never over a receipt the owner may have saved.
-        var changed = !load.ReceiptUncertain
-            && (!Same(before, made.Answers) || !files.SequenceEqual(load.Files) || load.Pending is not null || step?.Pending is not null);
-        var missing = Missing(made, files);
-        // «Confirmar» only when nothing required is missing, files included: what is missing is asked first.
-        var summary = step?.Question is null && (missing.Count == 0 || load.ReceiptUncertain);
-        var form = made.FormTitle;
-        var lead = plan.Payload.Intent switch
-        {
-            WhatsAppConversationalLoadIntents.Unsure => Text(summary ? "LoadAskCancel" : "LoadAskCancelMissing", culture, form),
-            WhatsAppConversationalLoadIntents.OtherForm => Text(summary ? "LoadOtherForm" : "LoadOtherFormMissing", culture, form),
-            // The summary as it was sealed: «Confirmar» repeats that receipt and the owner answers what it saved.
-            _ when load.ReceiptUncertain => Text("LoadReceiptUncertain", culture),
-            _ => NotTaken(made, culture),
-        };
-        if (step?.Lead is { } filed) lead = lead is null ? filed : filed + "\n\n" + lead;
-        if (!load.ReceiptUncertain && gone.Count > 0)
-        {
-            var goneLead = WhatsAppConversationalLoadReplyPolicy.FilesGone(gone, culture, plan.TimeZoneId);
-            lead = lead is null ? goneLead : goneLead + "\n\n" + lead;
-        }
-        if (opening is not null) lead = lead is null ? opening : opening + "\n\n" + lead;
-        var reviewIds = load.ReceiptUncertain ? load.ReviewFieldIds : NextReviewFieldIds(load, made, before, plan, changed);
-        var defaultIds = NextDefaultFieldIds(made);
-        var answerFieldId = step?.Question is not null ? Guid.Empty : !summary && missing.Count > 0 ? missing[0].FieldId : (Guid?)null;
-        var messages = step?.Question is { } question
-            ? lead is null ? question : [new(lead), .. question]
-            : summary
-            ? WhatsAppConversationalLoadTextPolicy.Summary(form, lead, Lines(made, before, plan, changed, load.Files, files, reviewIds, culture), culture)
-            : WhatsAppConversationalLoadTextPolicy.Missing(lead, [.. missing.Select(line => line.Label)], Ask(missing[0], made), culture);
-        // Checked before the load changes: an answer that does not fit its six messages leaves the load as it was, for a person.
-        if (messages.Count > WhatsAppAssistantRequest.MaxLoadMessages) return WhatsAppConversationalLoadTurnResult.TooLong;
-        if (changed)
-            Expect(load.Propose(made.Answers, files, nowUtc, (await outcomes.FindSettingsAsync(ct)).FlowSessionLifetimeHours, step?.Pending));
-        // «sí, guardalo»: the summary again; a refused receipt is shown again as another revision (rule 6), any other keeps its own.
-        else if (load.ReceiptSpent) Expect(load.Reissue(nowUtc, (await outcomes.FindSettingsAsync(ct)).FlowSessionLifetimeHours));
-        if (!load.ReceiptUncertain) load.MarkToReview(reviewIds, defaultIds);
-        return await AnswerAsync(contact, row, plan.ProposalId, messages, summary ? messages.Count - 1 : -1, ct, load,
-            carriesValues: summary || lead is not null || step?.Pending?.Kind == WhatsAppConversationalLoadPendingKind.Use, offer, answerFieldId);
+        return (step, files, gone);
     }
 
     private async Task<WhatsAppConversationalLoadTurnResult> AnswerAsync(WhatsAppContact contact, WhatsAppAssistantRequest first, Guid proposalId,
@@ -622,76 +600,6 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         var taken = messages.Count > 1 ? await requests.CountActionsAsync(contact.Id, first.SourceMessageId, ct) : 0;
         return Queue(contact, first, proposalId, messages, summaryButtons, taken, load, carriesValues, offer, answerFieldId)
             ? WhatsAppConversationalLoadTurnResult.Answered : WhatsAppConversationalLoadTurnResult.Stale;
-    }
-
-    // What the person still has to answer: the visible required questions without a value, not computed, and a question of files without
-    // one of the load's.
-    // E5: a question of files with fewer than its minimum is missing too, whether required or not, once it has any.
-    private static List<StructuredConversationLine> Missing(StructuredConversationProposal made, IReadOnlyList<WhatsAppConversationalLoadFile> files)
-    {
-        var minimum = WhatsAppConversationalLoadFileStepPolicy.Questions(made).ToDictionary(question => question.FieldId, question => question.MinFiles);
-        return [.. made.Lines.Where(line => FileTypes.Contains(line.Type)
-            ? files.Count(file => file.FieldId == line.FieldId) < Math.Max(line.Required ? 1 : 0, minimum.GetValueOrDefault(line.FieldId, 0))
-            : line.Required && !line.IsComputed && line.Display is null)];
-    }
-
-    private static WhatsAppConversationalLoadAsk Ask(StructuredConversationLine line, StructuredConversationProposal? made = null) => line.Type switch
-    {
-        _ when FileTypes.Contains(line.Type) => new(line.Label, WhatsAppConversationalLoadAskKind.File, MinFiles: made is null ? 0
-            : WhatsAppConversationalLoadFileStepPolicy.Questions(made).FirstOrDefault(question => question.FieldId == line.FieldId)?.MinFiles ?? 0),
-        "boolean" => new(line.Label, WhatsAppConversationalLoadAskKind.YesNo),
-        "choice" => new(line.Label, WhatsAppConversationalLoadAskKind.Options, line.Options?.Select(option => option.Title).ToArray()),
-        _ => new(line.Label, WhatsAppConversationalLoadAskKind.Text),
-    };
-
-    private static List<WhatsAppConversationalLoadLine> Lines(StructuredConversationProposal made, IReadOnlyDictionary<string, string> before,
-        WhatsAppConversationalLoadTurnPlan plan, bool changed, IReadOnlyList<WhatsAppConversationalLoadFile> filesBefore,
-        IReadOnlyList<WhatsAppConversationalLoadFile> files, IReadOnlyCollection<Guid> reviewFieldIds, string culture)
-    {
-        var reviewSet = reviewFieldIds.ToHashSet();
-        return [.. made.Lines.Select(line =>
-        {
-            if (FileTypes.Contains(line.Type))
-            {
-                var (display, count, moved) = WhatsAppConversationalLoadFileStepPolicy.Line(line.FieldId, filesBefore, files, plan.Described, culture, plan.TimeZoneId);
-                return new WhatsAppConversationalLoadLine(line.Label, display, line.Section,
-                    Changed: moved && filesBefore.Any(file => file.FieldId == line.FieldId), Files: count);
-            }
-            var taken = Taken(line, made, before, changed);
-            var review = reviewSet.Contains(line.FieldId);
-            // The words go only as the person wrote them in the turn that took the value.
-            return new WhatsAppConversationalLoadLine(line.Label, line.Display, line.Section, line.IsDefault,
-                taken && before.ContainsKey(line.Key), review,
-                review && taken && plan.Said.Contains(line.FieldId) ? plan.Heard[line.FieldId] : null);
-        })];
-    }
-
-    private static bool Taken(StructuredConversationLine line, StructuredConversationProposal made, IReadOnlyDictionary<string, string> before,
-        bool changed) => changed && made.Answers.GetValueOrDefault(line.Key) != before.GetValueOrDefault(line.Key);
-
-    private static Guid[] NextDefaultFieldIds(StructuredConversationProposal made) =>
-        [.. made.Lines.Where(line => line.IsDefault).Select(line => line.FieldId)];
-
-    // Deduced (CC-D4): a value taken that is not an untouched initial default and is not, by whole words or numbers, in what the person
-    // wrote; persists across revisions until the person writes it literally or changes it.
-    private static Guid[] NextReviewFieldIds(WhatsAppConversationalLoad load, StructuredConversationProposal made,
-        IReadOnlyDictionary<string, string> before, WhatsAppConversationalLoadTurnPlan plan, bool changed)
-    {
-        var previous = load.ReviewFieldIds.ToHashSet();
-        var result = new List<Guid>();
-        foreach (var line in made.Lines)
-        {
-            if (line.Display is null || line.IsDefault || line.IsComputed || FileTypes.Contains(line.Type)) continue;
-            if (Taken(line, made, before, changed))
-            {
-                if (!WhatsAppConversationalLoadMentionPolicy.ContainsValue(plan.Written, line.Display)) result.Add(line.FieldId);
-            }
-            else if (previous.Contains(line.FieldId) && !WhatsAppConversationalLoadMentionPolicy.ContainsValue(plan.Written, line.Display))
-            {
-                result.Add(line.FieldId);
-            }
-        }
-        return [.. result];
     }
 
     private static IReadOnlyList<WhatsAppConversationalLoadFile> Reindex(IEnumerable<WhatsAppConversationalLoadFile> files)
@@ -720,15 +628,6 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             .ToDictionary(file => file.MessageId);
         var kept = files.Where(file => allowed.ContainsKey(file.MessageId)).Select(file => allowed[file.MessageId]).ToArray();
         return kept.SequenceEqual(files) ? files : kept;
-    }
-
-    // What was not taken, one line per question, with the owner's reason in the person's language.
-    private static string? NotTaken(StructuredConversationProposal made, string culture)
-    {
-        var lines = made.Problems.Select(problem => made.Lines.FirstOrDefault(line => line.FieldId == problem.FieldId) is { } line
-                && ErrorMessages.ResourceManager.GetString(problem.Code, CultureInfo.GetCultureInfo(culture)) is { Length: > 0 } reason
-            ? Text("LoadNotTaken", culture, line.Label, reason) : null).OfType<string>().Distinct().ToArray();
-        return lines.Length == 0 ? null : string.Join('\n', lines);
     }
 
     // Each message is a reference of its own after the first, as the actions of a reply, in order by milliseconds (H6). The summary's
