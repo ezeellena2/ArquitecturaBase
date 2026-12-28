@@ -785,8 +785,11 @@ anota acá. Lo que ya se sabe:
   `52335056918`; revisiones sanas, `/health`, la web y el discovery en 200. Sigue la parte 2. Para después: `AiAssistantChannelPolicy.Read` pasa el límite por un camino.
 - [x] **B4. Lo que llega a WhatsApp.** Partida `c108a6544`. **Terminada el 2026-12-28** en `0886e152b`, `21e3bda36` y `0c5a6d19f`.
   Las 12 pruebas cubren 18 variantes de lo que contesta, guarda y manda. Con un pedido pendiente, se comprobó la prioridad de los botones, las opciones y las capturas en dos vueltas explícitas.
-- [ ] **B5. Lo que vuelve de la IA.** Partida `0c5a6d19f`. Cuando coinciden dos situaciones de cierre, gana la de hoy. Se comprueba qué contesta, guarda y manda en cada caso.
-- [ ] **B6. La carga conversando.** Se comprueba lo mismo para la carga y, cuando no se la toca, conserva su revisión.
+- [x] **B5. Lo que vuelve de la IA.** Partida `0c5a6d19f`. **Terminada el 2026-12-28** en `0643d848e`, `bbdc40e86` y `b2fbb963e`.
+  Ocho pruebas comprueban qué contesta, guarda y manda, incluida la prioridad cuando coinciden dos situaciones de cierre.
+  **Para revisar después del paso 3 (W91).** Si no se puede enviar el formulario de un documento y Derivar está desactivado, el pedido
+  se cierra sin respuesta (`NoReply`). La tabla suponía que se guardaba el motivo, pero no queda en el pedido ni en el contacto.
+- [ ] **B6. La carga conversando.** Partida `b2fbb963e`. Se comprueba lo mismo para la carga y, cuando no se la toca, conserva su revisión.
 - [ ] **T8 a T13. El turno de WhatsApp** (**riesgo**: manda mensajes). Cuando llega cada mensaje o vuelve cada resultado, entonces salen los mismos
   mensajes, en el mismo orden, con un solo guardado. Cuando coinciden dos situaciones, entonces gana la que gana hoy. Ninguna pieza pasa de
   ocho dependencias.
