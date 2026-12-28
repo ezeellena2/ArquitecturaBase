@@ -147,6 +147,19 @@ public sealed partial class AiAssistantDispatchServiceTests
     }
 
     [Fact]
+    public async Task A_completed_turn_encrypts_its_answer_and_its_evidences_each_with_its_own_purpose()
+    {
+        var host = new NeutralHost(false, answerTerminal: true);
+        Assert.True((await host.Service.BeginProviderStepAsync(host.Claim, Ct)).Value);
+        var completion = new AiAssistantAdvanceResponse(host.Context(), new("clarification", "Please clarify your request.", []), [], new(4, 2));
+        Assert.True((await host.Service.CompleteAsync(host.Claim, completion, Ct)).IsSuccess);
+        var turn = host.Store.Turn;
+        Assert.Equal(AiAssistantTurnState.Completed, turn.State);
+        Assert.Equal((turn.OwnerUserId, turn.ConversationId, turn.Id, "answer", turn.PayloadRevision), host.Protector.ContextOf(turn.ProtectedAnswer!));
+        Assert.Equal((turn.OwnerUserId, turn.ConversationId, turn.Id, "evidences", turn.PayloadRevision), host.Protector.ContextOf(turn.ProtectedEvidences!));
+    }
+
+    [Fact]
     public async Task A_known_result_after_owner_expiration_keeps_usage_without_persisting_new_protected_tools()
     {
         var host = new NeutralHost(false, ownerExpirySeconds: 5);

@@ -151,6 +151,7 @@ internal sealed class OperationsProtector : IAiConversationProtector
     public int Reads { get; private set; }
     public string Protect(Guid owner, Guid conversation, Guid turn, string purpose, long revision, string plaintext) =>
         inner.Protect(owner, conversation, turn, purpose, revision, plaintext);
+    public (Guid Owner, Guid Conversation, Guid Turn, string Purpose, long Revision) ContextOf(string ciphertext) => inner.ContextOf(ciphertext);
     public string? Unprotect(Guid owner, Guid conversation, Guid turn, string purpose, long revision, string ciphertext)
     {
         Reads++;

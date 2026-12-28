@@ -37,6 +37,17 @@ public sealed class AiAssistantHomeAudioSubmissionTests
     }
 
     [Fact]
+    public async Task A_dictated_turn_encrypts_its_text_and_its_transcript_each_with_its_own_purpose()
+    {
+        var host = new Host();
+        var result = await host.SubmitAsync(host.SeedNormalization(host.ActorId, "de visitas a clientes"), "Armame un formulario");
+        Assert.True(result.IsSuccess);
+        var turn = host.Fixture.Store.Turns.Single(item => item.RequestId == result.Value.RequestId);
+        Assert.Equal((turn.OwnerUserId, turn.ConversationId, turn.Id, "question", turn.PayloadRevision), host.Fixture.Protector.ContextOf(turn.ProtectedQuestion!));
+        Assert.Equal((turn.OwnerUserId, turn.ConversationId, turn.Id, "transcript", turn.PayloadRevision), host.Fixture.Protector.ContextOf(turn.ProtectedTranscript!));
+    }
+
+    [Fact]
     public async Task A_dictated_turn_needs_a_completed_Home_normalization_of_the_same_person_with_its_content()
     {
         var host = new Host();

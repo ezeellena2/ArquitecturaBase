@@ -59,12 +59,16 @@ internal sealed record RoundtripAssistantPayload(Guid ResourceId, string Private
 internal sealed class RoundtripAssistantProtector : IAiConversationProtector
 {
     private readonly Dictionary<string, string> contents = [];
+    private readonly Dictionary<string, (Guid Owner, Guid Conversation, Guid Turn, string Purpose, long Revision)> contexts = [];
     public int Writes => contents.Count;
     public string Protect(Guid ownerUserId, Guid conversationId, Guid turnId, string purpose, long payloadRevision, string plaintext)
     {
         var key = "protected-" + (contents.Count + 1);
         contents.Add(key, plaintext);
+        contexts.Add(key, (ownerUserId, conversationId, turnId, purpose, payloadRevision));
         return key;
     }
+    /// <summary>What a content was encrypted with: the real cipher only opens it with the same purpose and associated data.</summary>
+    public (Guid Owner, Guid Conversation, Guid Turn, string Purpose, long Revision) ContextOf(string ciphertext) => contexts[ciphertext];
     public string? Unprotect(Guid ownerUserId, Guid conversationId, Guid turnId, string purpose, long payloadRevision, string ciphertext) => contents.GetValueOrDefault(ciphertext);
 }

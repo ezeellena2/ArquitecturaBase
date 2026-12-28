@@ -65,6 +65,17 @@ public sealed partial class AiAssistantAttachmentTests
         Assert.Equal(1, fixture.Work.Commits);
     }
 
+    [Fact]
+    public async Task An_interpretation_encrypts_its_text_and_its_spreadsheet_each_with_its_own_purpose()
+    {
+        var fixture = new AssistantOperationsFixture();
+        var request = WithSpreadsheet(fixture);
+        Assert.True((await fixture.Service.SubmitAsync(request, Ct)).IsSuccess);
+        var turn = fixture.Store.Turns.Single(row => row.RequestId == request.RequestId);
+        Assert.Equal((turn.OwnerUserId, turn.ConversationId, turn.Id, "question", turn.PayloadRevision), fixture.Protector.ContextOf(turn.ProtectedQuestion!));
+        Assert.Equal((turn.OwnerUserId, turn.ConversationId, turn.Id, "attachment", turn.PayloadRevision), fixture.Protector.ContextOf(turn.ProtectedAttachment!));
+    }
+
     [Theory]
     [InlineData("audio")]
     [InlineData("noText")]
