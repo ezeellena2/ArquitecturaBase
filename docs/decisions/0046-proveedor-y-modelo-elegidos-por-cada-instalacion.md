@@ -2,7 +2,7 @@
 
 ## Estado
 
-**Aceptada**, 2026-12-12, por pedido del titular («Cada cliente debe poder elegir desde Configuración → IA el proveedor y el modelo que quiera usar»). Rige desde el corte P4 de [Proveedores y modelos elegidos por cada instalación](../plans/2026-10-04-panel-conversaciones-inicio.md#proveedores-y-modelos-elegidos-por-cada-instalación--2026-12-12). **Enmienda el [ADR 0021](0021-respuestas-redactadas-por-el-asistente.md)**: reemplaza su punto 8 (calificación del redactado por perfil). Lo demás del 0021 y del [0020](0020-motor-unico-de-ia-con-capacidades.md) sigue vigente.
+**Aceptada**, 2026-12-12, por pedido del titular («Cada cliente debe poder elegir desde Configuración → IA el proveedor y el modelo que quiera usar»). Rige desde el corte P4 de [Proveedores y modelos elegidos por cada instalación](../plans/2026-10-04-panel-conversaciones-inicio.md#proveedores-y-modelos-elegidos-por-cada-instalación--2026-12-12). **Enmienda el [ADR 0021](0021-respuestas-redactadas-por-el-asistente.md)**: reemplaza su punto 8 (calificación del redactado por perfil). Lo demás del 0021 y del [0020](0020-motor-unico-de-ia-con-capacidades.md) sigue vigente. **Enmendada el 2026-12-28 (AB-352)** en su punto 6 ([enmienda](#enmiendas)).
 
 ## Contexto
 
@@ -32,3 +32,7 @@ El titular quiere que cada empresa elija el proveedor, use su propia clave, lea 
 - **Perfiles habilitados por nosotros en cada instalación** (propuesta del 11/12): mantiene la intervención técnica por modelo que el titular no quiere.
 - **Exigir la prueba antes de usar un modelo:** es un permiso manual disfrazado y cobra al cliente por habilitar; la prueba informa, no habilita.
 - **Un único adaptador Chat Completions para todos:** Anthropic y Gemini tienen protocolos propios (bloques de herramientas, firmas de pensamiento) y OpenAI ofrece Responses; forzar un solo formato pierde capacidades o falla en silencio.
+
+## Enmiendas
+
+**Enmienda (2026-12-28, decisión del titular en AB-352):** en el punto 6, la capacidad que se ofrece con cualquier modelo es `whatsapp.draft-reply@2`, que también redacta sin un caso, y entre lo que protege ya no está la derivación ante la duda: si no sabe, el asistente lo dice y cuenta en qué puede ayudar ([ADR 0021](0021-respuestas-redactadas-por-el-asistente.md#enmiendas)). Las demás protecciones del servidor siguen igual.
