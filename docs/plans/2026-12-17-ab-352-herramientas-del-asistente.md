@@ -640,7 +640,8 @@ elegido y puede empezar aunque el back siga con otra.
     clientes**, con las corridas `52289548388` y `52289553755`: revisiones sanas, `/health` y la web en 200. Desde acá no se vuelve más atrás que la
     primera (`0043cf484`). Falta el cierre del paso 1.
     **Prueba a mano, en curso:** el 2026-12-28, al «¡Hola!» el asistente saludó y dijo en qué puede ayudar, un renglón por cosa, con la
-    información del negocio. Para después, sin frenar:
+    información del negocio; a una pregunta que no sabe, lo dijo y mostró la lista; y a quien pidió una persona, con Derivar apagado, le
+    dijo que no puede pasarlo. Para después, sin frenar:
     - la descripción de un pedido a Soporte dice «La persona indica que…» a la misma persona que lo confirma (`HelpdeskAssistantCapabilitySource`);
     - una respuesta de datos nombra «la base» y «la consulta», que la persona no sabe qué son;
     - a «¿A qué hora abren?» a veces contesta sólo el horario de hoy;
@@ -758,9 +759,10 @@ anota acá. Lo que ya se sabe:
   `a15f63527`, `0c3be037f` y `4e98bd905`; la revisión va al final de la parte. Cuando la persona perdió el permiso, entonces no se lee nada. Cuando
   se mezclan datos propios con una herramienta externa, entonces la segunda vuelve «no disponible». Cuando una acción falla, entonces la
   cultura del proceso queda como estaba.
-- [ ] **T5. Resultados y cierres del motor** (**riesgo**). Partida `4e98bd905`. Cuando la IA contesta cada variante, entonces vuelve el mismo resultado o el mismo
+- [x] **T5. Resultados y cierres del motor** (**riesgo**). **Terminada el 2026-12-28** en
+  `28f373a51`, `98411fcc6`, `485fe733b` y `c7dc254c6`. Cuando la IA contesta cada variante, entonces vuelve el mismo resultado o el mismo
   error. Cuando da números sin haber leído, entonces pide corregir con el mismo texto.
-- [ ] **T6. El armado del pedido** (**riesgo**: contenido cifrado). Cuando se arma un turno, entonces el pedido a la IA es el de la foto, byte por
+- [ ] **T6. El armado del pedido** (**riesgo**: contenido cifrado). Partida `5cfa8699c`. Cuando se arma un turno, entonces el pedido a la IA es el de la foto, byte por
   byte. Cuando el sello es de otra persona o la función ya no se ofrece, entonces se corta sin descifrar.
 - [ ] **T7. La aceptación y el cierre guardado** (**riesgo**: bloqueos y cifrado). Cuando se repite un pedido, entonces vuelve el mismo turno sin
   contar cupo, y con otra cosa se rechaza. Cuando se rechaza, entonces no queda nada guardado. Cuando se cierra, entonces lo guardado es igual.
