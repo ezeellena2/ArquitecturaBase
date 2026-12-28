@@ -78,7 +78,7 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
                 try
                 {
                     using var json = JsonDocument.Parse(closing.ArgumentsJson);
-                    if (!StrictObject(json.RootElement, ["text"], 1) || json.RootElement.GetProperty("text") is not { ValueKind: JsonValueKind.String } field ||
+                    if (!AiAssistantClosingPolicy.StrictObject(json.RootElement, ["text"], 1) || json.RootElement.GetProperty("text") is not { ValueKind: JsonValueKind.String } field ||
                         string.IsNullOrWhiteSpace(field.GetString())) return AiAssistantErrors.InvalidOutput;
                     if (sourceReceipt.ConnectionId is null &&
                         !AiAssistantEvidenceVerifier.HasOnlySourceNumbers(field.GetString()!, sourceReceipt.Metadata))
@@ -109,48 +109,8 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             if (querying && !query || query && (response.ToolCalls.Count != 1 || context.ToolCalls != 0 && !querying ||
                 context.Attachment is not null || context.Document is not null || scope == ToolScope.External))
                 return AiAssistantErrors.ToolRejected;
-            var terminals = response.ToolCalls.Where(t => t.Name is "assistant_answer" or "assistant_proposal").ToArray();
-            if (terminals.Length != 0)
-            {
-                if (terminals.Length != 1 || response.ToolCalls.Count != 1 ||
-                    !context.ProviderRequest.Tools.Any(t => t.Name == terminals[0].Name)) return AiAssistantErrors.InvalidOutput;
-                // A terminal can close the first step: the preloads are recorded with it.
-                if (terminals[0].Name == "assistant_proposal")
-                {
-                    if (scope == ToolScope.External) return AiAssistantErrors.ToolRejected;
-                    if (profile.ChannelContext.AllowedTerminals.Contains(new AssistantTerminalReference("assistant_proposal", 2)))
-                    {
-                        var selection = AiAssistantTerminalPolicy.ValidateProposals(profile.ChannelContext, context.Claim.TurnId,
-                            terminals[0].Name, terminals[0].ArgumentsJson, context.Proposals);
-                        return selection.IsFailure ? selection.Error : new AiAssistantAdvanceResponse(context, null, context.PreloadedTools, response.Usage)
-                            { Proposal = selection.Value[0], Proposals = selection.Value };
-                    }
-                    var proposal = AiAssistantTerminalPolicy.ValidateProposal(profile.ChannelContext, context.Claim.TurnId,
-                        terminals[0].Name, terminals[0].ArgumentsJson, context.Proposals);
-                    return proposal.IsFailure ? proposal.Error : new AiAssistantAdvanceResponse(context, null, context.PreloadedTools, response.Usage) { Proposal = proposal.Value };
-                }
-                if (profile.ChannelContext.AllowedTerminals.Contains(new AssistantTerminalReference("assistant_answer", 2)))
-                {
-                    var closing = ParseAnswerWithProposal(terminals[0].ArgumentsJson);
-                    if (closing.IsFailure) return closing.Error;
-                    AssistantObservedProposal? selected = null;
-                    if (closing.Value.ProposalId is { } proposalId)
-                    {
-                        if (scope == ToolScope.External) return AiAssistantErrors.ToolRejected;
-                        var proposal = AiAssistantTerminalPolicy.SelectObserved(profile.ChannelContext, context.Claim.TurnId, proposalId, context.Proposals);
-                        if (proposal.IsFailure) return proposal.Error;
-                        selected = proposal.Value;
-                    }
-                    var checkedAnswer = AiAssistantEvidenceVerifier.Verify(closing.Value.Answer, context.Evidences, selected is not null);
-                    return checkedAnswer.IsFailure ? checkedAnswer.Error
-                        : new AiAssistantAdvanceResponse(context, closing.Value.Answer, context.PreloadedTools, response.Usage) { Proposal = selected };
-                }
-                if (!profile.ChannelContext.AllowedTerminals.Contains(new AssistantTerminalReference("assistant_answer", 1))) return AiAssistantErrors.InvalidOutput;
-                var answer = ParseAnswer(terminals[0].ArgumentsJson);
-                if (answer.IsFailure) return answer.Error;
-                var verified = AiAssistantEvidenceVerifier.Verify(answer.Value, context.Evidences);
-                return verified.IsFailure ? verified.Error : new AiAssistantAdvanceResponse(context, answer.Value, context.PreloadedTools, response.Usage);
-            }
+            if (AiAssistantClosingPolicy.Terminals(response) is { Length: > 0 } terminals)
+                return AiAssistantClosingPolicy.Close(context, response, terminals, scope);
             var actions = await steps.RunAsync(context, response, query, scope, cancellationToken);
             if (actions.IsFailure) return actions.Error;
             var step = actions.Value;
@@ -180,51 +140,4 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
             }
             return new AiAssistantAdvanceResponse(steps.Next(context, response, step, nextRequest, query), null, step.Fresh, response.Usage);
         });
-
-    private static Result<AiAssistantAnswer> ParseAnswer(string arguments)
-    {
-        try
-        {
-            using var json = JsonDocument.Parse(arguments);
-            if (!StrictObject(json.RootElement, ["kind", "text", "evidenceIds"], 3)) return AiAssistantErrors.InvalidOutput;
-            var root = json.RootElement;
-            if (root.GetProperty("kind").ValueKind != JsonValueKind.String || root.GetProperty("text").ValueKind != JsonValueKind.String ||
-                root.GetProperty("evidenceIds").ValueKind != JsonValueKind.Array) return AiAssistantErrors.InvalidOutput;
-            var ids = new List<Guid>();
-            foreach (var id in root.GetProperty("evidenceIds").EnumerateArray())
-                if (id.ValueKind != JsonValueKind.String || !Guid.TryParse(id.GetString(), out var value)) return AiAssistantErrors.InvalidOutput;
-                else ids.Add(value);
-            return new AiAssistantAnswer(root.GetProperty("kind").GetString()!, root.GetProperty("text").GetString()!, ids);
-        }
-        catch (JsonException) { return AiAssistantErrors.InvalidOutput; }
-    }
-
-
-    // assistant_answer@2: proposalId names the proposal of this turn when kind is proposal, and is null otherwise.
-    private static Result<(AiAssistantAnswer Answer, Guid? ProposalId)> ParseAnswerWithProposal(string arguments)
-    {
-        try
-        {
-            using var json = JsonDocument.Parse(arguments);
-            var root = json.RootElement;
-            if (!StrictObject(root, ["kind", "text", "evidenceIds", "proposalId"], 4)) return AiAssistantErrors.InvalidOutput;
-            var proposal = root.GetProperty("proposalId");
-            Guid? proposalId = proposal.ValueKind == JsonValueKind.Null ? null
-                : proposal.ValueKind == JsonValueKind.String && Guid.TryParse(proposal.GetString(), out var id) ? id : Guid.Empty;
-            if (proposalId == Guid.Empty) return AiAssistantErrors.InvalidOutput;
-            var answer = ParseAnswer(JsonSerializer.Serialize(new { kind = root.GetProperty("kind"), text = root.GetProperty("text"),
-                evidenceIds = root.GetProperty("evidenceIds") }, AiAssistantResponsePolicy.JsonOptions));
-            if (answer.IsFailure) return answer.Error;
-            return answer.Value.Kind == "proposal" == proposalId.HasValue ? (answer.Value, proposalId) : AiAssistantErrors.InvalidOutput;
-        }
-        catch (JsonException) { return AiAssistantErrors.InvalidOutput; }
-    }
-
-    private static bool StrictObject(JsonElement element, string[] allowed, int? expectedCount)
-    {
-        if (element.ValueKind != JsonValueKind.Object) return false;
-        var properties = element.EnumerateObject().Select(p => p.Name).ToArray();
-        return properties.Distinct(StringComparer.Ordinal).Count() == properties.Length &&
-            (expectedCount is null || properties.Length == expectedCount) && properties.All(p => allowed.Contains(p, StringComparer.Ordinal));
-    }
 }
