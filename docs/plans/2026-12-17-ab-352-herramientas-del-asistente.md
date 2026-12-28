@@ -628,6 +628,7 @@ elegido y puede empezar aunque el back siga con otra.
     **Corrida 2 con OpenRouter, en verde el 2026-12-27:** 76 de 76 casos y 1214 de 1214 controles, sin cortes. Queda una corrida sin usar. Para
     después: la lista repite «Formulario para completar:» en cada renglón (alcanza un título y debajo los nombres), y con un largo máximo de 400
     caracteres entran unos cinco formularios.
+    **El titular cargó OpenAI con `gpt-6.1-sol`.** Van `channel-support` (14) y `channel-agent` (76), desde el 2026-12-28 a la mañana.
   - **Lo que sigue, aprobado el mismo día.** Vale sobre lo de arriba:
     - Se repite el examen con OpenRouter (quedan 2 corridas). Si falla por estos mismos textos, se corrigen y se usa la que queda, sin
       preguntarle.
