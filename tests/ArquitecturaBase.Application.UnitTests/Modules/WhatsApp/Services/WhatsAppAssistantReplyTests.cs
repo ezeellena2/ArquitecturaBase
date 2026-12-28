@@ -174,6 +174,22 @@ public sealed partial class WhatsAppAssistantReplyTests
         Assert.Equal(outgoing.Select(message => message.Id), outgoing.OrderBy(message => message.RequestedAtUtc).ThenBy(message => message.Id).Select(message => message.Id));
     }
 
+    [Fact]
+    public async Task An_answer_with_more_than_three_actions_sends_nothing()
+    {
+        var arranged = await PendingAsync();
+
+        var result = await CompleteManyAsync(arranged, (ReplyV2, ExactHours), (ReplyV2, ExactHours), (ReplyV2, ExactHours), (ReplyV2, ExactHours));
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(arranged.Host.Conversation.Outgoing);
+        var row = Assert.Single(arranged.Host.Requests.Rows);
+        Assert.Equal(WhatsAppAssistantRequestState.Blocked, row.State);
+        Assert.Null(row.OutgoingId);
+        Assert.Equal(row.RequestId, Assert.Single(arranged.Host.Assistant.Canceled).RequestId);
+        Assert.Equal(WhatsAppConversationMode.Assistant, arranged.Host.Context.Contact.Mode);
+    }
+
     // A form or a question about which form goes alone: mixed with the agent's actions, nothing of the reply goes out and the person is asked for more.
     [Fact]
     public async Task A_form_mixed_with_other_actions_does_not_go_out_and_asks_for_more_detail()
@@ -747,14 +763,14 @@ public sealed partial class WhatsAppAssistantReplyTests
         return arranged;
     }
 
-    private static WhatsAppMessage Tap(Arranged arranged, int index)
+    private static WhatsAppMessage Tap(Arranged arranged, int index, string? replyId = null)
     {
         var host = arranged.Host;
         var question = Assert.Single(host.Conversation.Outgoing, outgoing => outgoing.Kind == WhatsAppOutgoingMessageKind.QuickReplies);
         var button = question.QuickReplies[index];
         var nowUtc = host.Context.Clock.GetUtcNow().UtcDateTime;
         var message = WhatsAppMessage.Inbound(host.Context.Contact.Id, "wamid.fictitious-case-tap-" + Guid.NewGuid().ToString("N"), WhatsAppMessageKind.ButtonReply,
-            button.Title, button.Id, nowUtc);
+            button.Title, replyId ?? button.Id, nowUtc);
         message.Classify(WhatsAppMessagePurpose.Business);
         message.MarkProcessed(nowUtc);
         message.SetInboundSequence(3);
