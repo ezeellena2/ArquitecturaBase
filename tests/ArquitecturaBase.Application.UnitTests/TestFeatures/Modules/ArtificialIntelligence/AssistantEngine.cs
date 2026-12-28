@@ -11,17 +11,26 @@ namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.Artificial
 
 /// <summary>
 /// The only place where the tests build the real engine and its two entrances. When a piece moves, its construction changes here and
-/// the tests stay as they are. <paramref name="contexts"/> is null when the test starts from a prepared context.
+/// the tests stay as they are. <c>contexts</c> is null when the test starts from a prepared context.
 /// </summary>
-internal sealed class AssistantEngine(AiAssistantContextPolicy? contexts, AiAssistantAccessGuard guard, AiAssistantCapabilityCatalogPolicy catalog,
-    IAssistantCapabilityExecutor capabilities, ILlmConversationClient client, AiAssistantLimits limits, TimeProvider clock)
+internal sealed class AssistantEngine
 {
-    public AiAssistantExecutionService Execution { get; } = new(contexts!, new(guard, catalog), catalog,
-        new(guard, catalog, capabilities, limits, clock), client, limits, clock,
-        NullLogger<AiAssistantExecutionService>.Instance);
+    private readonly AiAssistantPreloadPolicy preloads;
+
+    public AssistantEngine(AiAssistantContextPolicy? contexts, AiAssistantAccessGuard guard, AiAssistantCapabilityCatalogPolicy catalog,
+        IAssistantCapabilityExecutor capabilities, ILlmConversationClient client, AiAssistantLimits limits, TimeProvider clock)
+    {
+        var scopes = new AiAssistantStepScopePolicy(guard, catalog);
+        var observations = new AiAssistantObservationPolicy(guard, catalog, capabilities, limits, clock);
+        preloads = new(catalog, scopes, observations, limits);
+        Execution = new(contexts!, preloads, client, new(catalog, scopes, observations, limits), scopes, limits, clock,
+            NullLogger<AiAssistantExecutionService>.Instance);
+    }
+
+    public AiAssistantExecutionService Execution { get; }
 
     public Task<Result<AiAssistantExecutionContextResponse>> PreloadAsync(AiAssistantExecutionContextResponse context, CancellationToken ct) =>
-        Execution.PreloadAsync(context, ct);
+        preloads.PreloadAsync(context, ct);
 
     public static AiAssistantContextPolicy Contexts(IAiAssistantReader reader, IAiConnectionReader connections, AiAssistantAccessGuard guard,
         AiAssistantResponsePolicy responses, AiConnectionCandidatePolicy credentials, AiAssistantCapabilityCatalogPolicy catalog,

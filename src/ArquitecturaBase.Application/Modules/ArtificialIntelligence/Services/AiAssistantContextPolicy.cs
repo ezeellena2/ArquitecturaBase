@@ -204,6 +204,6 @@ internal sealed class AiAssistantContextPolicy(IAiAssistantReader reader, IAiCon
             sealedTurn.Value.ExternalTools?.Any(item => unknown.Contains(item.Capability)) == true;
     }
 
-    private static int RequestBytes(LlmConversationRequest request) => Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(
+    internal static int RequestBytes(LlmConversationRequest request) => Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(
         new { request.Model, request.SystemPrompt, request.Messages, request.Tools, request.ToolResults, request.Continuation }, AiAssistantResponsePolicy.JsonOptions));
 }

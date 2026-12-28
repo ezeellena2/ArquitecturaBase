@@ -34,9 +34,12 @@ public sealed class AiAssistantBoundaryTests
     [Fact]
     public void Execution_does_not_save_or_call_another_service_writer()
     {
-        var calls = CallSites.Calls(typeof(IAiAssistantExecutionService).Assembly)
-            .Where(call => call.Owner == "ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services.AiAssistantExecutionService").ToArray();
-        Assert.NotEmpty(calls);
+        const string services = "ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services.";
+        // The service that orders the turn and its pieces.
+        string[] engine = [services + "AiAssistantExecutionService", services + "AiAssistantObservationPolicy", services + "AiAssistantStepScopePolicy",
+            services + "AiAssistantPreloadPolicy", services + "AiAssistantToolStepPolicy"];
+        var calls = CallSites.Calls(typeof(IAiAssistantExecutionService).Assembly).Where(call => engine.Contains(call.Owner)).ToArray();
+        Assert.All(engine, owner => Assert.Contains(calls, call => call.Owner == owner));
         Assert.DoesNotContain(calls, call => call.Method == "ExecuteInTransactionAsync"
             || call.DeclaringType == typeof(IAiAssistantDispatchService).FullName
             || call.DeclaringType == typeof(IAiAssistantService).FullName);
