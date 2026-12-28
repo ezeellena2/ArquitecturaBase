@@ -126,8 +126,8 @@ internal static class QualificationChannelDocuments
 
     // What the engine seals of a context in a turn with this file, from the registered definitions: each capability and each preload whose
     // definition the file admits (OfferedWith, the one rule) and whose permissions the Actor and the Subject hold, in the context's order
-    // (AiAssistantCapabilityCatalogPolicy.BuildAsync). The set's candidate is not qualified to draft, so no capability that drafts text is offered
-    // (AiAssistantAccessGuard.CaptureProfileAsync, before the catalog; a preload is not filtered that way). A reference the catalog does not
+    // (AiAssistantCapabilityCatalogPolicy.BuildAsync). The app offers a capability that drafts text with any model (ADR 0046); this copy leaves
+    // it out, which changes nothing here: the contexts of these sets have no agent and ask for none. A reference the catalog does not
     // register, by Id and version, stops the run.
     public static (AssistantCapabilityReference[] Offered, AssistantCapabilityReference[] Preloaded) Sealed(AssistantChannelContext context,
         IReadOnlyCollection<AssistantCapabilityDefinition> registered, AssistantAttachmentKind attachment, IReadOnlyCollection<string> actor,

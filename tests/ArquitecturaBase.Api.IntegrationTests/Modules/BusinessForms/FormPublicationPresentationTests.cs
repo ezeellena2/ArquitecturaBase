@@ -58,7 +58,7 @@ public sealed partial class FormPublicationEndpointsTests
     }
 
     [Fact]
-    public async Task A_new_pending_or_failed_publication_preserves_the_previous_active_version_and_published_facets()
+    public async Task A_new_pending_or_failed_publication_preserves_the_previous_active_version_and_the_published_filter()
     {
         using var actor = await OperatorAsync([BusinessFormsPermissions.Read, BusinessFormsPermissions.Manage, BusinessFormsPermissions.Publish]);
         var saved = await CreateAsync(actor, Payload("Publication history"));

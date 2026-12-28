@@ -48,8 +48,8 @@ public sealed class WhatsAppAssistantFileCatalogTests(ApiFactory factory)
     }
 
     // Task 9: a document with its request adds the two capabilities of documents to the conversation, and a document alone, of a person
-    // who can load it, offers only them with the terminal. The worst case is the agent's context, whose draft is counted as if the profile
-    // were qualified to draft: none passes the engine's sixteen definitions with the terminal. A spreadsheet to load (VC1-A) is 15, 16 with
+    // who can load it, offers only them with the terminal. The worst case is the agent's context, whose draft is offered with any model
+    // (ADR 0046): none passes the engine's sixteen definitions with the terminal. A spreadsheet to load (VC1-A) is 15, 16 with
     // the agent, and 3 alone.
     [Fact]
     public async Task A_document_adds_the_two_capabilities_of_documents_and_no_automatic_context_passes_sixteen_definitions()

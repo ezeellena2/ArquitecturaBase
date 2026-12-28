@@ -5,7 +5,7 @@ using P = ArquitecturaBase.Domain.Modules.BusinessForms.BusinessFormsPermissions
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.BusinessForms;
 
 // CP1-A with PostgreSQL: the folder filter of «Diseñar formularios» and «Catálogos» takes the subfolders before counting and paging,
-// an item in two subfolders comes once, «Sin carpeta» takes what is in none, and the facets stay inside the folder. «Formularios» no
+// an item in two subfolders comes once, and «Sin carpeta» takes what is in none. «Formularios» no
 // longer filters by folder (CM3): its folders are the menu.
 public sealed partial class FormFolderHttpTests
 {
