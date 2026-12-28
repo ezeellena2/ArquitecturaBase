@@ -66,7 +66,8 @@ internal sealed class AiAssistantToolStepPolicy(AiAssistantCapabilityCatalogPoli
             }
         }
         finally { CultureInfo.CurrentCulture = previousCulture; CultureInfo.CurrentUICulture = previousUiCulture; }
-        return new ToolStep(scope, evidences, observed, proposals, reads, fresh, results, skipped, bytes);
+        return new ToolStep(scope, results, skipped, bytes)
+            { Evidences = evidences, Observed = observed, Proposals = proposals, Reads = reads, Fresh = fresh };
     }
 
     public AiAssistantExecutionContextResponse Next(AiAssistantExecutionContextResponse context, LlmConversationResponse response, ToolStep step,
@@ -78,7 +79,12 @@ internal sealed class AiAssistantToolStepPolicy(AiAssistantCapabilityCatalogPoli
             ToolCalls = context.ToolCalls + response.ToolCalls.Count, ToolBytes = step.Bytes, PreloadedTools = [], SkippedCallIds = step.Skipped };
     }
 
-    internal sealed record ToolStep(ToolScope Scope, IReadOnlyList<SystemQueryEvidence> Evidences, IReadOnlyList<AiAssistantObservedTool> Observed,
-        IReadOnlyList<AssistantObservedProposal> Proposals, IReadOnlyList<AssistantObservedRead> Reads, IReadOnlyList<AiAssistantObservedTool> Fresh,
-        IReadOnlyList<LlmToolResult> Results, IReadOnlyList<string> Skipped, int Bytes);
+    internal sealed record ToolStep(ToolScope Scope, IReadOnlyList<LlmToolResult> Results, IReadOnlyList<string> Skipped, int Bytes)
+    {
+        public required IReadOnlyList<SystemQueryEvidence> Evidences { get; init; }
+        public required IReadOnlyList<AiAssistantObservedTool> Observed { get; init; }
+        public required IReadOnlyList<AssistantObservedProposal> Proposals { get; init; }
+        public required IReadOnlyList<AssistantObservedRead> Reads { get; init; }
+        public required IReadOnlyList<AiAssistantObservedTool> Fresh { get; init; }
+    }
 }
