@@ -34,7 +34,8 @@ internal sealed class AssistantEngine
 
     public static AiAssistantContextPolicy Contexts(IAiAssistantReader reader, IAiConnectionReader connections, AiAssistantAccessGuard guard,
         AiAssistantResponsePolicy responses, AiConnectionCandidatePolicy credentials, AiAssistantCapabilityCatalogPolicy catalog,
-        AiAssistantLimits limits, TimeProvider clock) => new(reader, connections, guard, responses, credentials, catalog, limits, clock);
+        AiAssistantLimits limits, TimeProvider clock) =>
+        new(new(reader, connections, guard, responses, credentials, catalog, clock), reader, guard, responses, catalog, limits, clock);
 
     public static AiAssistantSubmissionPolicy Submissions(IAiAssistantRepository repository, AiAssistantAdmissionPolicy admission,
         IAiConnectionReader connections, AiAssistantAccessGuard guard, IAiConversationProtector protector,

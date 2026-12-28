@@ -133,7 +133,7 @@ public sealed partial class AiAssistantContextPolicyTests
             var guard = new AiAssistantAccessGuard(users, permissions, new AiAssistantTextProfilePolicy(profiles, limits, NoConnectionChecks.Instance),
                 new FakeCurrentUser { UserId = actor.Id }, catalog, new([], [], new MemoryPrivateFileStore()), FictionalCredentials.Policy);
             Guard = guard;
-            Policy = new(Reader, new ConnectionReader(), guard, new AiAssistantResponsePolicy(Protector, clock, catalog, Log),
+            Policy = AssistantEngine.Contexts(Reader, new ConnectionReader(), guard, new AiAssistantResponsePolicy(Protector, clock, catalog, Log),
                 new AiConnectionCandidatePolicy(Secrets, new FictionalCredentials.KeyRing()), catalog, limits, clock);
         }
     }
