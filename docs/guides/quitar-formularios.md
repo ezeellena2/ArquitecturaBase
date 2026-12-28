@@ -58,7 +58,7 @@ Las tablas `WhatsAppFlow*` son del otro módulo y se quedan.
 4. Quitá lo que nombra al módulo fuera de sus carpetas. El módulo no tiene configuración en `appsettings`.
    - En `src/ArquitecturaBase.Application/ArquitecturaBase.Application.csproj`, el `ItemGroup` de los estándares de la
      biblioteca (`Modules\BusinessForms\Resources\Standards\*.json`).
-   - En `.editorconfig`, las cuatro secciones que nombran `Modules/BusinessForms`: las dos de Domain, la de `FormPdfSecurity.cs` (Infrastructure) y la de `FormHostilePdfFixture.cs` (TestFeatures de la integración).
+   - En `.editorconfig`, las siete secciones que nombran `Modules/BusinessForms`: las tres de Domain (`BusinessFormCatalogValueType.cs`, `BusinessFormPersonAttribute.cs` y `BusinessFormCatalog.Fields.cs`), la de Application (`CA1502`), las dos de Infrastructure (`FormPdfSecurity.cs` y la lista de `CA1502`) y la de `FormHostilePdfFixture.cs` (TestFeatures de la integración).
    - Todas las claves `Forms.*` de `Errors.resx` y `Errors.en.resx`, también las que están sin sangría
      (`Forms.Record.Export*`). Si queda una,
      `ErrorCodeTests.Every_error_key_belongs_to_a_code_declared_in_domain` falla y la nombra.

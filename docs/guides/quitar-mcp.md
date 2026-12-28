@@ -9,7 +9,7 @@ El retiro deja inactivas las asignaciones de permisos de MCP guardadas en los ro
 ## Backend
 
 1. En el derivado, ubicá con `git ls-files` las carpetas `Modules/Mcp` de `src`, `tests`, `TestFeatures` y `harnesses/assistant-qualification`. Retirá esas carpetas.
-2. En `src/ArquitecturaBase.Api/Program.cs`, retirá los tres `using` del módulo y el bloque `IsModuleEnabled("Mcp")` que lo registra. Retirá la entrada `Modules.Mcp` de `appsettings.json`, el caso del módulo de `DisabledModuleIntegrationTests.cs`, las claves `Mcp.*` de `Errors.resx` y `Errors.en.resx` y el `Compile` enlazado a `McpMockServer.cs` en `ArquitecturaBase.Api.IntegrationTests.csproj`.
+2. En `src/ArquitecturaBase.Api/Program.cs`, retirá los tres `using` del módulo y el bloque `IsModuleEnabled("Mcp")` que lo registra. Retirá la entrada `Modules.Mcp` de `appsettings.json`, el caso del módulo de `DisabledModuleIntegrationTests.cs`, las claves `Mcp.*` de `Errors.resx` y `Errors.en.resx` y el `Compile` enlazado a `McpMockServer.cs` en `ArquitecturaBase.Api.IntegrationTests.csproj`. En `.editorconfig`, retirá las tres secciones de `CA1502` que nombran `Modules/Mcp`: `McpServerController.cs` (Api), `McpAssistantCapabilitySource.cs` (Application) y `McpAddressPolicy.cs` (Infrastructure).
 3. En el arnés de calificación del asistente, retirá `fixtures/mcp-read-cases.json` y la opción `mcp-read` de `run.ps1`, y actualizá su documentación. Conservá los casos de Inicio y las demás herramientas del asistente.
 4. Revisá `docs/deploy/provision-azure.sh` y los overrides del derivado. Retirá el tratamiento de `MODULES_MCP_ENABLED`, las variables `Modules__Mcp__Enabled` y `Mcp__*`, y los secretos `mcp-installation-id` y `mcp-key-*` de esa instalación derivada.
 

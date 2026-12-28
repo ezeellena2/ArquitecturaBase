@@ -53,6 +53,11 @@ El núcleo no nombra el módulo: WhatsApp, formularios, IA y ARCA siguen igual.
      `harnesses/assistant-qualification/README.md`, y en `harnesses/assistant-qualification/AGENTS.md` lo que nombra a
      `Modules/Helpdesk` y a `helpdesk-classification`. Si el set queda en `run.ps1`, el `--self-test` del arnés falla en
      `Channel_dictation_case_set_runs_only_the_dictated_cases`, que compara lo que ofrece con los sets que conoce;
+   - los casos de `harnesses/assistant-qualification/fixtures/agent-cases.json` que piden Soporte, cada uno en `es` y en `en`:
+     `agent-silence-support`, `agent-support-listed` y `agent-no-handoff-support-and-data`. Sin el módulo, `channel-agent`
+     corta antes del primer caso. Ajustá en `AgentOfflineChecks.cs` los controles que los nombran o los cuentan.
+     `agent-support-absent` se queda: comprueba que no se ofrezca. El set `channel-support` necesita el módulo y deja de poder
+     correrse;
    - en el `.editorconfig` de la raíz, la sección
      `[src/ArquitecturaBase.Infrastructure/Modules/Helpdesk/HelpdeskInfrastructureRegistration.cs]`, que suprime `EXTEXP0001`;
    - la sección `Helpdesk` de `src/ArquitecturaBase.Api/appsettings.json` (con `RequestsPerHour` y `VideoUploadsPerHour`) y, si es la última,

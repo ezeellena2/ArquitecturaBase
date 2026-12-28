@@ -64,9 +64,9 @@ Si WhatsApp o Formularios no están instalados, salteá su paso.
 4. Quitá configuración externa `ArtificialIntelligence:*` del host. Guardá una copia segura
    del anillo/ID para backups históricos, sin incluirla en Git. Quitá también lo que nombra al módulo fuera de sus
    carpetas:
-   - en `.editorconfig`, las dos secciones de `src/ArquitecturaBase.Infrastructure/Modules/ArtificialIntelligence/…`
-     (`ArtificialIntelligenceInfrastructureRegistration.cs` y `AiAssistantProvidersRegistration.cs`), que apagan
-     `EXTEXP0001` para archivos que ya no existen;
+   - en `.editorconfig`, las cuatro secciones que nombran `Modules/ArtificialIntelligence`: las dos de Infrastructure que
+     apagan `EXTEXP0001` (`ArtificialIntelligenceInfrastructureRegistration.cs` y `AiAssistantProvidersRegistration.cs`) y
+     las dos de `CA1502`, la de Application (`AiAssistantChannelPolicy.cs`) y la lista de Infrastructure;
    - `harnesses/assistant-qualification`, el arnés manual de calificación: está fuera de la solución y el build no lo
      ve, pero usa el módulo y deja de compilar. Borralo con su mención en el
      [mapa de instrucciones](../architecture/mapa-de-instrucciones.md);
