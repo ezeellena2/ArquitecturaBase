@@ -641,7 +641,10 @@ elegido y puede empezar aunque el back siga con otra.
     primera (`0043cf484`). Falta el cierre del paso 1.
     **Prueba a mano, en curso:** el 2026-12-28, al «¡Hola!» el asistente saludó y dijo en qué puede ayudar, un renglón por cosa, con la
     información del negocio; a una pregunta que no sabe, lo dijo y mostró la lista; y a quien pidió una persona, con Derivar apagado, le
-    dijo que no puede pasarlo. Para después, sin frenar:
+    dijo que no puede pasarlo; y a «¿Abren los sábados?», el horario cargado. Para después, sin frenar:
+    - **sin formularios para ofrecer, a «Quiero cargar un formulario» contesta «¿Qué formulario querés cargar?»** (la prueba a mano). La instrucción
+      (`WhichForm`) cubre uno, dos o tres, y cuatro o más, pero no ninguno. Tiene que decir que no hay formularios para cargar desde ahí, sin dejar
+      de anotar el que falta si la persona lo nombra;
     - la descripción de un pedido a Soporte dice «La persona indica que…» a la misma persona que lo confirma (`HelpdeskAssistantCapabilitySource`);
     - una respuesta de datos nombra «la base» y «la consulta», que la persona no sabe qué son;
     - a «¿A qué hora abren?» a veces contesta sólo el horario de hoy;
