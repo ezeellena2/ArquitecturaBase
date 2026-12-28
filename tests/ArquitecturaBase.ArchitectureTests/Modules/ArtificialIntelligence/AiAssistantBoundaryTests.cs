@@ -38,7 +38,9 @@ public sealed class AiAssistantBoundaryTests
         // The service that orders the turn and its pieces.
         string[] engine = [services + "AiAssistantExecutionService", services + "AiAssistantObservationPolicy", services + "AiAssistantStepScopePolicy",
             services + "AiAssistantPreloadPolicy", services + "AiAssistantToolStepPolicy", services + "AiAssistantTechnicalOutputPolicy",
-            services + "AiAssistantStepShapePolicy", services + "AiAssistantBusinessReadPolicy", services + "AiAssistantClosingPolicy"];
+            services + "AiAssistantStepShapePolicy", services + "AiAssistantBusinessReadPolicy", services + "AiAssistantClosingPolicy",
+            services + "AiAssistantContextPolicy", services + "AiAssistantTurnCheckPolicy", services + "AiAssistantTechnicalRequestPolicy",
+            services + "AiAssistantHistoryReadPolicy", services + "AiAssistantToolListPolicy"];
         var calls = CallSites.Calls(typeof(IAiAssistantExecutionService).Assembly).Where(call => engine.Contains(call.Owner)).ToArray();
         Assert.All(engine, owner => Assert.Contains(calls, call => call.Owner == owner));
         Assert.DoesNotContain(calls, call => call.Method == "ExecuteInTransactionAsync"

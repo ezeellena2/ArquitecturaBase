@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
@@ -11,14 +10,9 @@ using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Domain.Results;
 namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 
-internal sealed class AiAssistantContextPolicy(AiAssistantTurnCheckPolicy checks, AiAssistantTechnicalRequestPolicy technical, AiAssistantHistoryReadPolicy histories, IAiAssistantReader reader, AiAssistantResponsePolicy responsePolicy, AiAssistantCapabilityCatalogPolicy capabilities, AiAssistantLimits limits)
+internal sealed class AiAssistantContextPolicy(AiAssistantTurnCheckPolicy checks, AiAssistantTechnicalRequestPolicy technical, AiAssistantHistoryReadPolicy histories,
+    AiAssistantToolListPolicy toolLists, IAiAssistantReader reader, AiAssistantResponsePolicy responsePolicy, AiAssistantLimits limits)
 {
-    private const string AnswerSchema = "{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"answer\",\"clarification\",\"unsupported\"]},\"text\":{\"type\":\"string\"},\"evidenceIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"kind\",\"text\",\"evidenceIds\"],\"additionalProperties\":false}";
-    private const string AnswerSchemaV2 = "{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"answer\",\"clarification\",\"unsupported\",\"proposal\"]},\"text\":{\"type\":\"string\"},\"evidenceIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"proposalId\":{\"type\":[\"string\",\"null\"]}},\"required\":[\"kind\",\"text\",\"evidenceIds\",\"proposalId\"],\"additionalProperties\":false}";
-    private const string ReadOnlyAnswerSchemaV2 = """{"type":"object","properties":{"kind":{"type":"string","enum":["answer","clarification","unsupported"]},"text":{"type":"string"},"evidenceIds":{"type":"array","items":{"type":"string"}},"proposalId":{"type":"null"}},"required":["kind","text","evidenceIds","proposalId"],"additionalProperties":false}""";
-
-    internal static LlmToolDefinition ReadOnlyAnswer(LlmToolDefinition tool, string culture) =>
-        tool with { Description = AssistantTexts.Prompt("Prompt.TerminalExternalAnswerDescription", culture), ParametersJson = ReadOnlyAnswerSchemaV2 };
     public async Task<Result<AiAssistantExecutionContextResponse>> PrepareAsync(AiAssistantClaimResponse claim, CancellationToken cancellationToken)
     {
         var verified = await checks.CheckAsync(claim, cancellationToken);
@@ -48,36 +42,12 @@ internal sealed class AiAssistantContextPolicy(AiAssistantTurnCheckPolicy checks
             question += "\n\n" + string.Format(CultureInfo.InvariantCulture, AssistantTexts.Prompt("Prompt.SourceTime", turn.Culture),
                 occurredAtUtc.ToString("O", CultureInfo.InvariantCulture), turn.TimeZoneId);
         messages.Add(new("user", question));
-        const string proposalSchema = "{\"type\":\"object\",\"properties\":{\"proposalId\":{\"type\":\"string\"}},\"required\":[\"proposalId\"],\"additionalProperties\":false}";
-        const string proposalsSchema = "{\"type\":\"object\",\"properties\":{\"proposalIds\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"minItems\":1,\"maxItems\":3}},\"required\":[\"proposalIds\"],\"additionalProperties\":false}";
-        var tools = offered.Capabilities.Where(definition => !definition.ExternalToolFamily)
-            .Select(d => new LlmToolDefinition(d.Id, d.Description, d.InputSchemaJson)).ToList();
-        foreach (var terminal in offered.Terminals)
-            tools.Add(terminal switch
-            {
-                { Id: "assistant_answer", Version: 2 } => new("assistant_answer", AssistantTexts.Prompt("Prompt.TerminalAnswerV2Description", turn.Culture), AnswerSchemaV2),
-                { Id: "assistant_answer" } => new("assistant_answer", AssistantTexts.Prompt("Prompt.TerminalAnswerDescription", turn.Culture), AnswerSchema),
-                { Id: "assistant_proposal", Version: 2 } => new("assistant_proposal", AssistantTexts.Prompt("Prompt.TerminalProposalV2Description", turn.Culture), proposalsSchema),
-                _ => new("assistant_proposal", AssistantTexts.Prompt("Prompt.TerminalProposalDescription", turn.Culture), proposalSchema),
-            });
-        var system = AssistantTexts.Prompt(profile.InstructionsId != "home-system" ? "Prompt.CapabilitiesV1"
-            : profile.InstructionsVersion == AiAssistantChannelPolicy.HomeInstructionsVersion ? "Prompt.SystemV2" : "Prompt.SystemV1", turn.Culture);
-        // Internal follow-ups keep their history, but a model that sees private prior data cannot issue an external call.
-        IReadOnlyList<AssistantExternalToolOffer> externalTools = !inheritedPrivateContext && profile.ExternalTools is { Count: > 0 } approved
-            ? await capabilities.ListExternalToolsAsync(profile.ChannelContext, offered, approved, cancellationToken) : [];
-        if (externalTools.Count > 0)
-        {
-            tools.AddRange(externalTools.Select(offer => new LlmToolDefinition(offer.Name, offer.Description, offer.InputSchemaJson)
-                { ValidatedByOwner = true }));
-            system += "\n\n" + AssistantTexts.Prompt("Prompt.ExternalToolResults", turn.Culture);
-        }
-        if (tools.Any(tool => tool.Name == AssistantReadProposal.Reference.Id))
-            system += "\n\n" + AssistantTexts.Prompt("Prompt.BusinessQuery", turn.Culture);
-        var request = new LlmConversationRequest(turn.Provider, turn.Model, apiKey, system, messages, tools, [], null,
+        var list = await toolLists.ListAsync(turn, profile, offered, inheritedPrivateContext, cancellationToken);
+        var request = new LlmConversationRequest(turn.Provider, turn.Model, apiKey, list.SystemPrompt, messages, list.Tools, [], null,
             limits.OutputTokens, limits.ProviderResponseBytes, limits.ContinuationBytes);
         if (RequestBytes(request) > limits.ContextBytes) return AiAssistantErrors.LimitExceeded;
         return new AiAssistantExecutionContextResponse(claim, turn, request, [], [], 0, 0)
-            { ExecutionProfile = profile, Attachment = spreadsheet, Document = attachedDocument, ExternalTools = externalTools,
+            { ExecutionProfile = profile, Attachment = spreadsheet, Document = attachedDocument, ExternalTools = list.ExternalTools,
                 InheritedPrivateContext = inheritedPrivateContext };
     }
 

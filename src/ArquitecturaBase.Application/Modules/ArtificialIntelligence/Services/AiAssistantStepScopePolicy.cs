@@ -53,6 +53,6 @@ internal sealed class AiAssistantStepScopePolicy(AiAssistantAccessGuard guard, A
         }
         var readOnly = scope == ToolScope.External && channel.AllowedTerminals.Contains(new AssistantTerminalReference("assistant_answer", 2));
         return request with { Tools = request.Tools.Where(Allowed).Select(tool => readOnly && tool.Name == "assistant_answer"
-            ? AiAssistantContextPolicy.ReadOnlyAnswer(tool, context.Turn.Culture) : tool).ToArray() };
+            ? AiAssistantToolListPolicy.ReadOnlyAnswer(tool, context.Turn.Culture) : tool).ToArray() };
     }
 }

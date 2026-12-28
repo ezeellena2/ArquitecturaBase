@@ -47,6 +47,7 @@ public static class ArtificialIntelligenceApplicationRegistration
         services.TryAddScoped<AiAssistantTurnCheckPolicy>();
         services.TryAddScoped<AiAssistantTechnicalRequestPolicy>();
         services.TryAddScoped<AiAssistantHistoryReadPolicy>();
+        services.TryAddScoped<AiAssistantToolListPolicy>();
         services.TryAddScoped<AiAssistantObservationPolicy>();
         services.TryAddScoped<AiAssistantStepScopePolicy>();
         services.TryAddScoped<AiAssistantPreloadPolicy>();
