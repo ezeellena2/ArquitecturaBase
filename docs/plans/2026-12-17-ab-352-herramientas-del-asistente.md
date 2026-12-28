@@ -633,8 +633,9 @@ elegido y puede empezar aunque el back siga con otra.
     Quedan dos corridas de cada uno. Con los dos modelos en verde, se subieron los dos
     repos: back `0406e52bb` y front `afc439c5`, corrida de GitHub `52281197973`. Falló una prueba que cuenta
     las rutas de formularios, por las que retiró AB-414, y se corrigió en `c3ca5d66c`. **El paquete de la segunda es el de la corrida
-    `52285885063`, en verde** (back `c3ca5d66c`, front `afc439c5`). La publicación en las instalaciones de clientes quedó lanzada el 2026-12-28
-    a las 8:55, en `52289548388` y `52289553755`, y espera la aprobación del titular. Para después, sin frenar:
+    `52285885063`, en verde** (back `c3ca5d66c`, front `afc439c5`). **Publicada el 2026-12-28 en todas las instalaciones de
+    clientes**, con las corridas `52289548388` y `52289553755`: revisiones sanas, `/health` y la web en 200. Desde acá no se vuelve más atrás que la
+    primera (`0043cf484`). Faltan la prueba a mano del titular y el cierre del paso 1. Para después, sin frenar:
     - la descripción de un pedido a Soporte dice «La persona indica que…» a la misma persona que lo confirma (`HelpdeskAssistantCapabilitySource`);
     - una respuesta de datos nombra «la base» y «la consulta», que la persona no sabe qué son;
     - a «¿A qué hora abren?» a veces contesta sólo el horario de hoy;
