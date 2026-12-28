@@ -749,10 +749,11 @@ anota acá. Lo que ya se sabe:
   mientras corre otra de la misma tanda. Están fijados los dos. Cuando se corta un turno, entonces no se leyó nada ni se llamó de más a la IA.
 - [x] **B9. La consulta de la base, sin base.** **Terminada el 2026-12-27** en `cbab6bc9e` y `5ed568f59`. El corte por una herramienta
   externa previa (E97) repite lo que otras condiciones ya rechazan: sacar sólo esa línea no pone nada en rojo. Cuando la IA contesta con datos sin leer, mal armados o mezclados, entonces da el error de hoy.
-- [ ] **T4. Acciones y precargas del motor** (**riesgo**: permisos y datos). Partida `ce91b18b7`. Cuando la persona perdió el permiso, entonces no se lee nada. Cuando
+- [x] **T4. Acciones y precargas del motor** (**riesgo**: permisos y datos). **Terminada el 2026-12-28** en `08a7f925b`, `94cc48169`,
+  `a15f63527`, `0c3be037f` y `4e98bd905`; la revisión va al final de la parte. Cuando la persona perdió el permiso, entonces no se lee nada. Cuando
   se mezclan datos propios con una herramienta externa, entonces la segunda vuelve «no disponible». Cuando una acción falla, entonces la
   cultura del proceso queda como estaba.
-- [ ] **T5. Resultados y cierres del motor** (**riesgo**). Cuando la IA contesta cada variante, entonces vuelve el mismo resultado o el mismo
+- [ ] **T5. Resultados y cierres del motor** (**riesgo**). Partida `4e98bd905`. Cuando la IA contesta cada variante, entonces vuelve el mismo resultado o el mismo
   error. Cuando da números sin haber leído, entonces pide corregir con el mismo texto.
 - [ ] **T6. El armado del pedido** (**riesgo**: contenido cifrado). Cuando se arma un turno, entonces el pedido a la IA es el de la foto, byte por
   byte. Cuando el sello es de otra persona o la función ya no se ofrece, entonces se corta sin descifrar.
