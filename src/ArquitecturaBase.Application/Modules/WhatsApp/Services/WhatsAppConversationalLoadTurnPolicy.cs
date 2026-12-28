@@ -66,8 +66,8 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             {
                 Form = payload.Intent == WhatsAppConversationalLoadIntents.HandOff ? null : await readings.NameAsync(load, ct),
             };
-        var (described, retained, keptFiles, gone) = await InspectFilesAsync(load, file?.MessageId, ct);
-        var workingLoad = load with { Files = keptFiles };
+        var inspected = await InspectFilesAsync(load, file?.MessageId, ct);
+        var workingLoad = load with { Files = inspected.Kept };
         // Only a change carries values: another intent reads the load as it is, and so does a change over a receipt the owner may have
         // saved, which no other revision replaces.
         IReadOnlyList<StructuredConversationChange> changes = payload.Intent == WhatsAppConversationalLoadIntents.Change && !load.ReceiptUncertain
@@ -76,89 +76,28 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         if (made is null) return WhatsAppAssistantErrors.Unavailable;
         // E5: a file that was read and a value the person did not write: it came from the file, so it is not taken without the yes.
         var zone = WhatsAppAssistantSuggestionPolicy.Context(reference).TimeZoneId;
-        var fileRetained = file is not null && retained.Contains(file.MessageId);
+        var fileRetained = file is not null && inspected.Retained.Contains(file.MessageId);
         var offered = fileRetained && file is { ReadingJson.Length: > 0 } && changes.Count > 0
-            ? made.Lines.Where(line => !line.IsComputed
-                && changes.Any(change => change.FieldId == line.FieldId && change.Value is not null)
-                && !made.Problems.Any(problem => problem.FieldId == line.FieldId)
-                && made.Answers.GetValueOrDefault(line.Key) != load.Values.GetValueOrDefault(line.Key)
-                && line.Display is { } shown
-                && !SaidContainsValue(said, shown)).ToArray()
-            : [];
+            ? ValuesFromFile(made, changes, load, said) : [];
         if (offered.Length > 0)
         {
             made = await readings.ProposeAsync(workingLoad, [.. changes.Where(change => offered.All(line => line.FieldId != change.FieldId))], ct);
             if (made is null) return WhatsAppAssistantErrors.Unavailable;
         }
-        var questions = WhatsAppConversationalLoadFileStepPolicy.Questions(made);
-        var visibleFiles = load.ReceiptUncertain ? load.Files : NormalizeFiles(keptFiles, questions);
-        WhatsAppConversationalLoadFileStep? step = null;
-        if (!load.ReceiptUncertain)
-        {
-            if (payload.Intent == WhatsAppConversationalLoadIntents.RemoveFile)
-            {
-                step = WhatsAppConversationalLoadFileStepPolicy.Remove(payload.File, made.FormTitle, questions, visibleFiles, described,
-                    load.Culture, zone);
-                if (step.Pending is null
-                    && load.Pending is { Kind: WhatsAppConversationalLoadPendingKind.Room or WhatsAppConversationalLoadPendingKind.Replace,
-                        Choices: [var waitingFieldId, ..], MessageId: { } waitingId }
-                    && visibleFiles.Count(kept => kept.FieldId == waitingFieldId) > step.Files.Count(kept => kept.FieldId == waitingFieldId))
-                {
-                    if (!retained.Contains(waitingId))
-                    {
-                        if (gone.All(item => item.MessageId != waitingId) && described.TryGetValue(waitingId, out var goneWaiting))
-                            gone.Add(goneWaiting);
-                    }
-                    else if (questions.FirstOrDefault(candidate => candidate.FieldId == waitingFieldId) is { } targetQuestion
-                        && step.Files.Count(kept => kept.FieldId == waitingFieldId) < targetQuestion.MaxFiles
-                        && step.Files.Count < WhatsAppConversationalLoad.MaxFiles
-                        && described.TryGetValue(waitingId, out var arrivedWaiting))
-                    {
-                        var attached = WhatsAppConversationalLoadFilePolicy.Attach(step.Files, targetQuestion.FieldId, targetQuestion.Type, waitingId);
-                        var attachedLead = WhatsAppConversationalLoadTextPolicy.Attached(targetQuestion, arrivedWaiting.IsPhoto,
-                            attached.Count(kept => kept.FieldId == targetQuestion.FieldId), load.Culture);
-                        step = new(attached, null, string.IsNullOrEmpty(step.Lead) ? attachedLead : step.Lead + " " + attachedLead, null);
-                    }
-                }
-            }
-            else if (file is not null && payload.Intent is WhatsAppConversationalLoadIntents.Change or WhatsAppConversationalLoadIntents.Confirm)
-            {
-                if (!fileRetained)
-                {
-                    if (gone.All(item => item.MessageId != file.MessageId) && described.TryGetValue(file.MessageId, out var goneIncoming))
-                        gone.Add(goneIncoming);
-                    step = new(visibleFiles, null, null, null);
-                }
-                else
-                {
-                    step = WhatsAppConversationalLoadFileStepPolicy.Arrive(described[file.MessageId], made.FormTitle, questions, visibleFiles,
-                        described, load.Culture, zone);
-                }
-            }
-            else if (!visibleFiles.SequenceEqual(load.Files))
-            {
-                step = new(visibleFiles, null, null, null);
-            }
-        }
-        if (!load.ReceiptUncertain && offered.Length > 0 && file is not null && fileRetained)
-        {
-            step ??= new(visibleFiles, null, null, null);
-            if (step is { Pending: null } arrived)
-                step = arrived with
-                {
-                    Lead = null,
-                    Pending = new(WhatsAppConversationalLoadPendingKind.Use, file.MessageId, [],
-                        offered.ToDictionary(line => line.FieldId, line => changes.First(change => change.FieldId == line.FieldId).Value!)),
-                    Question = WhatsAppConversationalLoadTextPolicy.AskUse(arrived.Lead, [.. offered.Select(line => (line.Label, line.Display!))], load.Culture),
-                };
-        }
-        var heard = payload.Changes.Where(change => !string.IsNullOrWhiteSpace(change.Heard))
-            .ToDictionary(change => change.FieldId, change => change.Heard!.Trim());
-        // CC-D4 (decision of 2026-12-14): the words are repeated only when they are, as written, in what the person said.
-        var literal = heard.Where(pair => said is not null && said.Contains(pair.Value, StringComparison.Ordinal)).Select(pair => pair.Key).ToHashSet();
+        var step = PrepareFileStep(load, payload, made, inspected, file, fileRetained, zone, offered, changes);
+        var (heard, literal) = WhatsAppConversationalLoadMentionPolicy.Words(payload, said);
         return new WhatsAppConversationalLoadTurnPlan(proposal.Id, payload, made, heard, literal, said)
-            { Form = made.FormTitle, FileStep = step, Described = described, Gone = gone, TimeZoneId = zone };
+            { Form = made.FormTitle, FileStep = step, Described = inspected.Described, Gone = inspected.Gone, TimeZoneId = zone };
     }
+
+    private static StructuredConversationLine[] ValuesFromFile(StructuredConversationProposal made, IReadOnlyList<StructuredConversationChange> changes,
+        WhatsAppConversationalLoadRow load, string? said) =>
+        made.Lines.Where(line => !line.IsComputed
+            && changes.Any(change => change.FieldId == line.FieldId && change.Value is not null)
+            && !made.Problems.Any(problem => problem.FieldId == line.FieldId)
+            && made.Answers.GetValueOrDefault(line.Key) != load.Values.GetValueOrDefault(line.Key)
+            && line.Display is { } shown
+            && !WhatsAppConversationalLoadMentionPolicy.ContainsValue(said, shown)).ToArray();
 
     /// <summary>
     /// E5: a photo or a document that came alone and was not read, decoded by the server without the model and without counting it among
@@ -170,39 +109,109 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         if (await loads.FindActiveAsync(reference.ContactId, ct) is not { State: WhatsAppConversationalLoadState.InProgress } load
             || load.ActorUserId != reference.SubjectUserId || load.LinkRevision != reference.LinkRevision)
             return WhatsAppAssistantErrors.StateConflict;
-        var (described, retained, keptFiles, gone) = await InspectFilesAsync(load, file.MessageId, ct);
-        var made = await readings.ProposeAsync(load with { Files = keptFiles }, [], ct);
+        var inspected = await InspectFilesAsync(load, file.MessageId, ct);
+        var made = await readings.ProposeAsync(load with { Files = inspected.Kept }, [], ct);
         if (made is null) return WhatsAppAssistantErrors.Unavailable;
         var zone = WhatsAppAssistantSuggestionPolicy.Context(reference).TimeZoneId;
         var questions = WhatsAppConversationalLoadFileStepPolicy.Questions(made);
-        var visibleFiles = load.ReceiptUncertain ? load.Files : NormalizeFiles(keptFiles, questions);
-        WhatsAppConversationalLoadFileStep? step = null;
-        if (!load.ReceiptUncertain)
-        {
-            if (!retained.Contains(file.MessageId))
-            {
-                if (gone.All(item => item.MessageId != file.MessageId) && described.TryGetValue(file.MessageId, out var goneIncoming))
-                    gone.Add(goneIncoming);
-                step = new(visibleFiles, null, null, null);
-            }
-            else
-            {
-                step = WhatsAppConversationalLoadFileStepPolicy.Arrive(described[file.MessageId], made.FormTitle, questions, visibleFiles,
-                    described, load.Culture, zone);
-            }
-        }
+        var visibleFiles = load.ReceiptUncertain ? load.Files : NormalizeFiles(inspected.Kept, questions);
+        var step = load.ReceiptUncertain ? null : Arrive(file.MessageId, inspected.Retained.Contains(file.MessageId), made.FormTitle,
+            questions, visibleFiles, inspected, load.Culture, zone);
         return new WhatsAppConversationalLoadTurnPlan(reference.RequestId, new(load.LoadId, load.Revision, WhatsAppConversationalLoadIntents.Change, []),
             made, new Dictionary<Guid, string>(), new HashSet<Guid>())
-            { Form = made.FormTitle, FileStep = step, Described = described, Gone = gone, TimeZoneId = zone };
+            { Form = made.FormTitle, FileStep = step, Described = inspected.Described, Gone = inspected.Gone, TimeZoneId = zone };
+    }
+
+    private static WhatsAppConversationalLoadFileStep? PrepareFileStep(WhatsAppConversationalLoadRow load, WhatsAppConversationalLoadProposalPayload payload,
+        StructuredConversationProposal made, FileInspection inspected, WhatsAppAssistantDocumentRow? file, bool fileRetained, string zone,
+        StructuredConversationLine[] offered, IReadOnlyList<StructuredConversationChange> changes)
+    {
+        var questions = WhatsAppConversationalLoadFileStepPolicy.Questions(made);
+        if (load.ReceiptUncertain) return null;
+        var visibleFiles = NormalizeFiles(inspected.Kept, questions);
+        WhatsAppConversationalLoadFileStep? step = null;
+        if (payload.Intent == WhatsAppConversationalLoadIntents.RemoveFile)
+        {
+            var removed = WhatsAppConversationalLoadFileStepPolicy.Remove(payload.File, made.FormTitle, questions, visibleFiles, inspected.Described,
+                load.Culture, zone);
+            step = AttachWaitingFile(load, removed, questions, visibleFiles, inspected);
+        }
+        else if (file is not null && payload.Intent is WhatsAppConversationalLoadIntents.Change or WhatsAppConversationalLoadIntents.Confirm)
+        {
+            step = Arrive(file.MessageId, fileRetained, made.FormTitle, questions, visibleFiles, inspected, load.Culture, zone);
+        }
+        else if (!visibleFiles.SequenceEqual(load.Files))
+        {
+            step = new(visibleFiles, null, null, null);
+        }
+        if (offered.Length > 0 && file is not null && fileRetained)
+            return AskToUse(step ?? new(visibleFiles, null, null, null), file.MessageId, offered, changes, load.Culture);
+        return step;
+    }
+
+    private static WhatsAppConversationalLoadFileStep Arrive(Guid messageId, bool retained, string form,
+        IReadOnlyList<WhatsAppConversationalLoadFileQuestion> questions, IReadOnlyList<WhatsAppConversationalLoadFile> visibleFiles,
+        FileInspection inspected, string culture, string zone)
+    {
+        if (retained)
+            return WhatsAppConversationalLoadFileStepPolicy.Arrive(inspected.Described[messageId], form, questions, visibleFiles,
+                inspected.Described, culture, zone);
+        inspected.NoteGone(messageId);
+        return new(visibleFiles, null, null, null);
+    }
+
+    private static WhatsAppConversationalLoadFileStep AttachWaitingFile(WhatsAppConversationalLoadRow load, WhatsAppConversationalLoadFileStep step,
+        IReadOnlyList<WhatsAppConversationalLoadFileQuestion> questions, IReadOnlyList<WhatsAppConversationalLoadFile> visibleFiles, FileInspection inspected)
+    {
+        if (step.Pending is not null
+            || load.Pending is not { Kind: WhatsAppConversationalLoadPendingKind.Room or WhatsAppConversationalLoadPendingKind.Replace,
+                Choices: [var waitingFieldId, ..], MessageId: { } waitingId }
+            || visibleFiles.Count(kept => kept.FieldId == waitingFieldId) <= step.Files.Count(kept => kept.FieldId == waitingFieldId))
+            return step;
+        if (!inspected.Retained.Contains(waitingId))
+        {
+            inspected.NoteGone(waitingId);
+            return step;
+        }
+        if (questions.FirstOrDefault(candidate => candidate.FieldId == waitingFieldId) is not { } targetQuestion
+            || step.Files.Count(kept => kept.FieldId == waitingFieldId) >= targetQuestion.MaxFiles
+            || step.Files.Count >= WhatsAppConversationalLoad.MaxFiles
+            || !inspected.Described.TryGetValue(waitingId, out var arrivedWaiting))
+            return step;
+        var attached = WhatsAppConversationalLoadFilePolicy.Attach(step.Files, targetQuestion.FieldId, targetQuestion.Type, waitingId);
+        var attachedLead = WhatsAppConversationalLoadTextPolicy.Attached(targetQuestion, arrivedWaiting.IsPhoto,
+            attached.Count(kept => kept.FieldId == targetQuestion.FieldId), load.Culture);
+        return new(attached, null, string.IsNullOrEmpty(step.Lead) ? attachedLead : step.Lead + " " + attachedLead, null);
+    }
+
+    private static WhatsAppConversationalLoadFileStep AskToUse(WhatsAppConversationalLoadFileStep arrived, Guid messageId,
+        StructuredConversationLine[] offered, IReadOnlyList<StructuredConversationChange> changes, string culture)
+    {
+        if (arrived.Pending is not null) return arrived;
+        return arrived with
+        {
+            Lead = null,
+            Pending = new(WhatsAppConversationalLoadPendingKind.Use, messageId, [],
+                offered.ToDictionary(line => line.FieldId, line => changes.First(change => change.FieldId == line.FieldId).Value!)),
+            Question = WhatsAppConversationalLoadTextPolicy.AskUse(arrived.Lead, [.. offered.Select(line => (line.Label, line.Display!))], culture),
+        };
     }
 
     // How the load's files, and the one that came, are named: by their messages, outside any unit of work.
     private Task<IReadOnlyDictionary<Guid, WhatsAppConversationalLoadGoneFile>> DescribeAsync(WhatsAppConversationalLoadRow load, Guid? arrived,
         CancellationToken ct) => readings.DescribeAsync(load, arrived, ct);
 
-    private async Task<(IReadOnlyDictionary<Guid, WhatsAppConversationalLoadGoneFile> Described, IReadOnlySet<Guid> Retained,
-        IReadOnlyList<WhatsAppConversationalLoadFile> Kept, List<WhatsAppConversationalLoadGoneFile> Gone)> InspectFilesAsync(
-        WhatsAppConversationalLoadRow load, Guid? extraMessageId, CancellationToken ct)
+    private sealed record FileInspection(IReadOnlyDictionary<Guid, WhatsAppConversationalLoadGoneFile> Described, IReadOnlySet<Guid> Retained,
+        IReadOnlyList<WhatsAppConversationalLoadFile> Kept, List<WhatsAppConversationalLoadGoneFile> Gone)
+    {
+        public void NoteGone(Guid messageId)
+        {
+            if (Gone.All(item => item.MessageId != messageId) && Described.TryGetValue(messageId, out var file))
+                Gone.Add(file);
+        }
+    }
+
+    private async Task<FileInspection> InspectFilesAsync(WhatsAppConversationalLoadRow load, Guid? extraMessageId, CancellationToken ct)
     {
         var checkIds = load.Files.Select(file => file.MessageId)
             .Append(extraMessageId ?? Guid.Empty)
@@ -211,7 +220,7 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             .Distinct()
             .ToArray();
         if (checkIds.Length == 0)
-            return (new Dictionary<Guid, WhatsAppConversationalLoadGoneFile>(), new HashSet<Guid>(), load.Files, []);
+            return new(new Dictionary<Guid, WhatsAppConversationalLoadGoneFile>(), new HashSet<Guid>(), load.Files, []);
         var described = await DescribeAsync(load, extraMessageId ?? load.Pending?.MessageId, ct);
         if (load.Pending?.MessageId is { } pendingId && extraMessageId is not null && pendingId != extraMessageId && !described.ContainsKey(pendingId))
         {
@@ -221,10 +230,10 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
         }
         var cutoffUtc = clock.GetUtcNow().UtcDateTime.AddDays(-(await outcomes.FindSettingsAsync(ct)).MessageRetentionDays);
         var retained = await readings.ListRetainedAsync(load.ContactId, checkIds, cutoffUtc, ct);
-        if (load.ReceiptUncertain) return (described, retained, load.Files, []);
+        if (load.ReceiptUncertain) return new(described, retained, load.Files, []);
         var gone = load.Files.Where(file => !retained.Contains(file.MessageId)).Select(file => described[file.MessageId]).ToList();
         var kept = gone.Count == 0 ? load.Files : Reindex(load.Files.Where(file => retained.Contains(file.MessageId)));
-        return (described, retained, kept, gone);
+        return new(described, retained, kept, gone);
     }
 
     /// <summary>
@@ -675,17 +684,15 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             if (line.Display is null || line.IsDefault || line.IsComputed || FileTypes.Contains(line.Type)) continue;
             if (Taken(line, made, before, changed))
             {
-                if (!SaidContainsValue(plan.Written, line.Display)) result.Add(line.FieldId);
+                if (!WhatsAppConversationalLoadMentionPolicy.ContainsValue(plan.Written, line.Display)) result.Add(line.FieldId);
             }
-            else if (previous.Contains(line.FieldId) && !SaidContainsValue(plan.Written, line.Display))
+            else if (previous.Contains(line.FieldId) && !WhatsAppConversationalLoadMentionPolicy.ContainsValue(plan.Written, line.Display))
             {
                 result.Add(line.FieldId);
             }
         }
         return [.. result];
     }
-
-    private static string Normalize(string text) => text.Trim().TrimEnd('.', '!');
 
     private static IReadOnlyList<WhatsAppConversationalLoadFile> Reindex(IEnumerable<WhatsAppConversationalLoadFile> files)
     {
@@ -713,64 +720,6 @@ internal sealed class WhatsAppConversationalLoadTurnPolicy(IWhatsAppConversation
             .ToDictionary(file => file.MessageId);
         var kept = files.Where(file => allowed.ContainsKey(file.MessageId)).Select(file => allowed[file.MessageId]).ToArray();
         return kept.SequenceEqual(files) ? files : kept;
-    }
-
-    private static bool SaidContainsValue(string? said, string shown)
-    {
-        if (string.IsNullOrWhiteSpace(said)) return false;
-        var foldedSaid = Fold(said);
-        var foldedShown = Fold(Normalize(shown));
-        if (foldedShown.Length == 0) return false;
-        if (ContainsWholePhrase(foldedSaid, foldedShown)) return true;
-        var plainDigits = PlainNumber(foldedShown);
-        return plainDigits is not null && ContainsWholePhrase(foldedSaid, plainDigits);
-    }
-
-    private static bool ContainsWholePhrase(string text, string phrase)
-    {
-        var start = 0;
-        while ((start = text.IndexOf(phrase, start, StringComparison.Ordinal)) >= 0)
-        {
-            var end = start + phrase.Length;
-            var wordBefore = char.IsLetterOrDigit(phrase[0]) && start > 0 && char.IsLetterOrDigit(text[start - 1]);
-            var wordAfter = char.IsLetterOrDigit(phrase[^1]) && end < text.Length && char.IsLetterOrDigit(text[end]);
-            var numBefore = char.IsDigit(phrase[0]) && start > 0
-                && (text[start - 1] == '-' || text[start - 1] is ':' or '/' or '.' or ',' && start >= 2 && char.IsDigit(text[start - 2]));
-            var numAfter = char.IsDigit(phrase[^1]) && end < text.Length
-                && text[end] is ':' or '/' or '.' or ',' or '-' && end + 1 < text.Length && char.IsDigit(text[end + 1]);
-            if (!wordBefore && !wordAfter && !numBefore && !numAfter && !(phrase == "no" && FollowedBySe(text, end))) return true;
-            start++;
-        }
-        return false;
-    }
-
-    // «No sé» in the message is not the person answering «No» to a yes/no question of the file.
-    private static bool FollowedBySe(string text, int index)
-    {
-        var cursor = index;
-        while (cursor < text.Length && text[cursor] is ' ' or '\t') cursor++;
-        return cursor + 2 <= text.Length && text[cursor] == 's' && text[cursor + 1] == 'e'
-            && (cursor + 2 == text.Length || !char.IsLetterOrDigit(text[cursor + 2]));
-    }
-
-    private static string? PlainNumber(string foldedShown)
-    {
-        var trimmed = foldedShown.TrimStart('$', ' ').Trim();
-        if (trimmed.Length == 0 || !trimmed.All(ch => char.IsDigit(ch) || ch is '.' or ',')) return null;
-        if (trimmed.EndsWith(",00", StringComparison.Ordinal) || trimmed.EndsWith(".00", StringComparison.Ordinal))
-            trimmed = trimmed[..^3];
-        var digits = string.Concat(trimmed.Where(char.IsDigit));
-        return digits.Length > 0 && digits != foldedShown ? digits : null;
-    }
-
-    private static string Fold(string text)
-    {
-        var decomposed = text.Normalize(NormalizationForm.FormD);
-        var builder = new StringBuilder(decomposed.Length);
-        foreach (var ch in decomposed)
-            if (CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark)
-                builder.Append(char.ToLowerInvariant(ch));
-        return builder.ToString();
     }
 
     // What was not taken, one line per question, with the owner's reason in the person's language.
