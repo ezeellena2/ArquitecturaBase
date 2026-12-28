@@ -631,7 +631,10 @@ elegido y puede empezar aunque el back siga con otra.
     **El titular cargó OpenAI con `gpt-6.1-sol`.** Van `channel-support` (14) y `channel-agent` (76), desde el 2026-12-28 a la mañana.
     **En verde el 2026-12-28, sin cortes:** `channel-support`, 14 de 14 casos y 218 de 218 controles; `channel-agent`, 76 de 76 y 1214 de 1214.
     Quedan dos corridas de cada uno. Con los dos modelos en verde, se subieron los dos
-    repos: back `0406e52bb` y front `afc439c5`, corrida de GitHub `52281197973`. Para después, sin frenar:
+    repos: back `0406e52bb` y front `afc439c5`, corrida de GitHub `52281197973`. Falló una prueba que cuenta
+    las rutas de formularios, por las que retiró AB-414, y se corrigió en `c3ca5d66c`. **El paquete de la segunda es el de la corrida
+    `52285885063`, en verde** (back `c3ca5d66c`, front `afc439c5`). La publicación en las instalaciones de clientes quedó lanzada el 2026-12-28
+    a las 8:55, en `52289548388` y `52289553755`, y espera la aprobación del titular. Para después, sin frenar:
     - la descripción de un pedido a Soporte dice «La persona indica que…» a la misma persona que lo confirma (`HelpdeskAssistantCapabilitySource`);
     - una respuesta de datos nombra «la base» y «la consulta», que la persona no sabe qué son;
     - a «¿A qué hora abren?» a veces contesta sólo el horario de hoy;
@@ -745,7 +748,7 @@ anota acá. Lo que ya se sabe:
   mientras corre otra de la misma tanda. Están fijados los dos. Cuando se corta un turno, entonces no se leyó nada ni se llamó de más a la IA.
 - [x] **B9. La consulta de la base, sin base.** **Terminada el 2026-12-27** en `cbab6bc9e` y `5ed568f59`. El corte por una herramienta
   externa previa (E97) repite lo que otras condiciones ya rechazan: sacar sólo esa línea no pone nada en rojo. Cuando la IA contesta con datos sin leer, mal armados o mezclados, entonces da el error de hoy.
-- [ ] **T4. Acciones y precargas del motor** (**riesgo**: permisos y datos). Cuando la persona perdió el permiso, entonces no se lee nada. Cuando
+- [ ] **T4. Acciones y precargas del motor** (**riesgo**: permisos y datos). Partida `ce91b18b7`. Cuando la persona perdió el permiso, entonces no se lee nada. Cuando
   se mezclan datos propios con una herramienta externa, entonces la segunda vuelve «no disponible». Cuando una acción falla, entonces la
   cultura del proceso queda como estaba.
 - [ ] **T5. Resultados y cierres del motor** (**riesgo**). Cuando la IA contesta cada variante, entonces vuelve el mismo resultado o el mismo
