@@ -630,7 +630,8 @@ elegido y puede empezar aunque el back siga con otra.
     caracteres entran unos cinco formularios.
     **El titular cargó OpenAI con `gpt-6.1-sol`.** Van `channel-support` (14) y `channel-agent` (76), desde el 2026-12-28 a la mañana.
     **En verde el 2026-12-28, sin cortes:** `channel-support`, 14 de 14 casos y 218 de 218 controles; `channel-agent`, 76 de 76 y 1214 de 1214.
-    Quedan dos corridas de cada uno. Con los dos modelos en verde, se suben los dos repos y sigue la publicación. Para después, sin frenar:
+    Quedan dos corridas de cada uno. Con los dos modelos en verde, se subieron los dos
+    repos: back `0406e52bb` y front `afc439c5`, corrida de GitHub `52281197973`. Para después, sin frenar:
     - la descripción de un pedido a Soporte dice «La persona indica que…» a la misma persona que lo confirma (`HelpdeskAssistantCapabilitySource`);
     - una respuesta de datos nombra «la base» y «la consulta», que la persona no sabe qué son;
     - a «¿A qué hora abren?» a veces contesta sólo el horario de hoy;
@@ -875,8 +876,7 @@ UA1-A lo pide y no se hace en el paso 3, porque antes de UA nadie usaría lo que
 - Corregir una respuesta en el mismo corte que mueve código. Lo raro que aparezca se anota y va aparte.
 - Ordenar Formularios ahora. La guarda le frena el crecimiento, y sus reglas se ordenan cuando CI3-B las dibuje.
 
-El ADR de los límites entre canal, asistente y conocimiento ya lo aprobó el titular (2026-12-26). Pasa a `docs/decisions` antes de T4, con el
-primer número libre en ese momento.
+El ADR de los límites entre canal, asistente y conocimiento es el [0059](../decisions/0059-limites-entre-canal-asistente-y-conocimiento.md).
 
 **Revisada contra el código el 2026-12-22** por un revisor independiente. Corrigió cuándo sale el asistente de WhatsApp, que cada situación
 se reconoce con el contacto bloqueado, qué entra en la firma del pedido y el tope por función.
