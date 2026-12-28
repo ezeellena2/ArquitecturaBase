@@ -741,7 +741,7 @@ y ninguna tarea cambia lo que hace la app.
   publicación y no corren mientras anda el examen. Van a `main` sin subir. La segunda publicación sube hasta el commit anterior a la primera
   de ellas; si después hubo que guardar algo que tiene que salir, van juntas, porque son sólo pruebas y el límite de la compilación.
 - **Apenas GitHub da verde en la segunda subida sigue T4 sin preguntar,** sin esperar que el titular apruebe la publicación (2026-12-27). Si se ve que la parte 1 no llega al lunes, se le avisa al titular apenas se sepa.
-- **Al terminar la parte 1 se frena hasta el 2027-01-01 a las 21:00,** cuando se renueva el cupo semanal.
+- **El 2026-12-28 el titular pidió seguir con Codex sin pausa.** Se mantiene una revisión independiente por parte y su aprobación antes de subir y publicar cada una.
 - **Las pruebas de una situación no se editan** en la tarea que mueve ese código: sólo puede cambiar cómo se construye el objeto.
 
 **No se hacen ahora:** B2, B3, B11, B13, F1 a F4, T0, T1 a T3, T17 entera y T18 a T21. Si una tarea pide algo de ésas, se saltea esa parte y se
@@ -783,15 +783,18 @@ anota acá. Lo que ya se sabe:
   **Hechas** en `565537f1b`, `7c0312f21`, `b6c1db353` y `4e0bfc2e8`. La documentación del paso 1, también: `ab09ed89a` a `7ed20db8d`, y `22450151` en el front. **Parte 1 publicada el 2026-12-28 en todas
   las instalaciones de clientes,** con el «sí» del titular: back `1262a175a`, front `22450151`, paquete `52330217905`, corridas `52335050171` y
   `52335056918`; revisiones sanas, `/health`, la web y el discovery en 200. Sigue la parte 2. Para después: `AiAssistantChannelPolicy.Read` pasa el límite por un camino.
-- [ ] **B4, B5 y B6. Lo que llega, lo que vuelve de la IA y la carga conversando.** Cuando pasa cada situación de su tabla, entonces contesta,
-  guarda y manda lo de hoy.
+- [ ] **B4. Lo que llega a WhatsApp.** Partida `c108a6544`. Cuando llega un toque, una opción o un formulario y hay un pedido pendiente, se conserva la prioridad de hoy, también en la vuelta siguiente. En cada situación de la tabla se comprueba qué contesta, guarda y manda.
+- [ ] **B5. Lo que vuelve de la IA.** Cuando coinciden dos situaciones de cierre, gana la de hoy. Se comprueba qué contesta, guarda y manda en cada caso.
+- [ ] **B6. La carga conversando.** Se comprueba lo mismo para la carga y, cuando no se la toca, conserva su revisión.
 - [ ] **T8 a T13. El turno de WhatsApp** (**riesgo**: manda mensajes). Cuando llega cada mensaje o vuelve cada resultado, entonces salen los mismos
   mensajes, en el mismo orden, con un solo guardado. Cuando coinciden dos situaciones, entonces gana la que gana hoy. Ninguna pieza pasa de
   ocho dependencias.
+- [ ] **Arreglo aparte al final de la parte 2, antes de la revisión (antes AB-402).** Si llega una pregunta con botones de otra carga, «Crear borrador» sigue reconociendo el resumen vigente. Probar primero el fallo y buscar sólo pedidos con prefijo `FORM_AUTHORING:` en `FindLatestAuthoringRequestAsync`.
 - [ ] **B10 y T14. Las listas, fijas.** Cuando cambia una función, su versión o su lugar en cualquier variante, entonces falla.
 - [ ] **T15 y T16. Declarar una vez, y que WhatsApp no nombre a Formularios** (**riesgo**: qué puede hacer cada persona). Cuando se arma cualquier
   variante, entonces es igual a la de T14. Cuando vuelve algo sellado antes, entonces se reconoce igual.
 - [ ] **Cierre corto.** Documentación, mapa de instrucciones y que ninguna función movida pase de 25 caminos.
+- [ ] **Arreglo aparte al final de la parte 3, antes de la revisión (antes AB-421).** Si el servidor cambió el certificado, conservar `ServerCertificateMismatch` al volver a probar la conexión en `ExternalQueryCapabilitySource` y al abrirla en `SqlClientExternalQuerySession.RunAsync` con una prueba vigente. Probar primero el fallo en los dos caminos.
 
 #### Dónde queda cada cosa
 
