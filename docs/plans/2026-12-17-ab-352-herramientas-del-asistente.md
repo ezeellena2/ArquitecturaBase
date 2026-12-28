@@ -742,6 +742,7 @@ ni crean tablas, tareas de fondo, variables de entorno o textos. Los arreglos al
   de ellas; si después hubo que guardar algo que tiene que salir, van juntas, porque son sólo pruebas y el límite de la compilación.
 - **Apenas GitHub da verde en la segunda subida sigue T4 sin preguntar,** sin esperar que el titular apruebe la publicación (2026-12-27). Si se ve que la parte 1 no llega al lunes, se le avisa al titular apenas se sepa.
 - **El 2026-12-28 el titular pidió seguir con Codex sin pausa.** Se mantiene una revisión independiente por parte y su aprobación antes de subir y publicar cada una.
+- **Parte 2 (2026-12-28).** El titular pidió completar las pruebas, los arreglos y la revisión aunque se publique otro día. Avisarle cuando esté lista para publicar.
 - **Las pruebas de una situación no se editan** en la tarea que mueve ese código: sólo puede cambiar cómo se construye el objeto.
 
 **No se hacen ahora:** B2, B3, B11, B13, F1 a F4, T0, T1 a T3, T17 entera y T18 a T21. Si una tarea pide algo de ésas, se saltea esa parte y se
@@ -801,11 +802,14 @@ anota acá. Lo que ya se sabe:
 - [x] **T10. La carga en curso y las respuestas del servidor** (**riesgo**). Partida `b8f6441ad`. **Terminada el 2026-12-28** en
   `18675073d` y `e66e33d22`. Se conservaron las respuestas a opciones, archivos y cambios de permiso. Al cancelar y pedir otra cosa,
   el mismo pedido vuelve al turno común (W67). El segundo control de acceso (W68) se verificó por lectura, como prevé el plan para las ramas defensivas.
-- [ ] **T11. El cierre del turno** (**riesgo**). Partida `e66e33d22`. Mantener el orden de los mensajes y el estado guardado al volver de la IA,
-  también cuando coinciden una opción, una falla o un mensaje posterior. Un reintento no duplica la entrada en la bandeja.
-- [ ] **T12 y T13. El turno de WhatsApp** (**riesgo**: manda mensajes). Cuando llega cada mensaje o vuelve cada resultado, entonces salen los mismos
-  mensajes, en el mismo orden, con un solo guardado. Cuando coinciden dos situaciones, entonces gana la que gana hoy. Ninguna pieza pasa de
-  ocho dependencias.
+- [x] **T11. El cierre del turno** (**riesgo**). Partida `e66e33d22`. **Terminada el 2026-12-28** en `49abc7764`, `ff4dbc986`, `5975c72d7`,
+  `63abefe93` y `eb83936f3`. Si se deniega recuperar la pregunta, la opción elegida queda marcada y el pedido se bloquea sin otro mensaje.
+  Seis variantes de reintento conservaron una sola entrada en la bandeja. Se retiraron las excepciones de complejidad de preparación y cierre.
+- [ ] **T12. La carga conversando por dentro** (**riesgo**). Partida `eb83936f3`. Se conservan los textos y botones de la carga.
+  Si la persona no mencionó un dato, se le vuelve a preguntar como hasta ahora.
+- [ ] **T13. Botones, registros, ofertas y reenvíos** (**riesgo**). Conservar la prioridad, el orden de los mensajes y un solo guardado.
+  Ninguna pieza pasa de ocho dependencias. Una prueba de arquitectura detecta si una pieza expone una dependencia por una propiedad.
+  Queda pendiente `PersonalReads` hasta T15. Ninguna función de las tablas de M1 pasa de 25 caminos.
 - [ ] **Arreglo aparte al final de la parte 2, antes de la revisión (antes AB-402).** Si llega una pregunta con botones de otra carga, «Crear borrador» sigue reconociendo el resumen vigente. Probar primero el fallo y buscar sólo pedidos con prefijo `FORM_AUTHORING:` en `FindLatestAuthoringRequestAsync`.
 - [ ] **W91. Avisar si no se puede enviar el formulario de un documento** (pedido del titular el 2026-12-28, después de «Crear borrador» y antes de la revisión de la parte 2).
   Con Derivar desactivado, registrar el motivo y, si se puede responder, avisar una sola vez en el idioma de la persona que no se pudo
