@@ -345,13 +345,14 @@ después y no cambian.
 Cada una se puede usar sola y se mide antes de seguir. Una pantalla nueva pasa primero por su tablero, y un valor nuevo del
 sello se escribe un despliegue después del que ya lo lee (I4).
 
-- **UA-E0 · Probar sin programar.** Tres casos en WhatsApp con el mapa de la base y veinte preguntas reales con su respuesta
-  correcta. Da la línea de base: cuántas contesta bien, en cuántos pasos y en qué fallan. **Si con el mapa no mejora, se
+- **UA-E0 · Probar sin programar.** Tres casos en WhatsApp con el mapa de la base, sin una lista de preguntas fijas: el asistente tiene que
+  entender la base y contestar cualquier cosa, y el titular no escribe ni aprueba preguntas (2026-12-26). Da la línea de base: cuántas contesta
+  bien, en cuántos pasos y en qué fallan. Cómo se mide se define al empezar la etapa. **Si con el mapa no mejora, se
   revisa esta propuesta antes de programar.**
 - **UA-E1 · Conocimiento.** Diccionario, glosario y valores con nombre, con su pantalla en Bases externas. Lo usan los dos
   canales desde el primer día. Incluye revisar los filtros antes de contestar que no hay.
 - **UA-E2 · Ver y recordar.** El recorrido de la respuesta y UA4.
-- **UA-E3 · Consultas verificadas.** «Guardar como consulta» desde una respuesta buena (CA1-A), la ejecución directa y los
+- **UA-E3 · Consultas verificadas. Se le consulta al titular antes de programarla** (2026-12-25). «Guardar como consulta» desde una respuesta buena (CA1-A), la ejecución directa y los
   topes propios (CA5-A).
 - **UA-E4 · Un solo catálogo.** Mismas instrucciones, perfil y casos en los dos canales. Una prueba de arquitectura exige que
   toda capacidad declare sus canales y que faltar en uno tenga motivo.
@@ -371,10 +372,10 @@ La corrección de la instrucción que culpa a la cuenta no espera a UA-E4: es un
 
 ### Cómo se sabe si anda
 
-- **Las veinte preguntas de UA-E0** se guardan en la instalación, con el SELECT que da la respuesta correcta, y se corren
-  después de cada cambio del conocimiento, del modelo o del motor. En el repositorio van sólo casos ficticios.
+- **Sin preguntas fijas** (el titular, 2026-12-26). La medición de UA-E0 se repite después de cada cambio del conocimiento, del modelo o del
+  motor. En el repositorio van sólo casos ficticios.
 - **Una sola calificación** corre los mismos pedidos en los dos canales y exige la misma acción.
-- **Meta de UA-E1 a UA-E3**, a confirmar con la línea de base: 18 de 20 bien, ninguna cifra inventada y menos de cuatro pasos.
+- **Meta de UA-E1 a UA-E3**, a confirmar con la línea de base: nueve de cada diez bien, ninguna cifra inventada y menos de cuatro pasos.
 
 ### Qué no se hace
 
@@ -662,8 +663,6 @@ elegido y puede empezar aunque el back siga con otra.
     - **Si los dos exámenes dan bien, se suben los dos repos y se lanza la publicación en las dos instalaciones,** sin otro «sí». La aprueba él
       en GitHub.
     - Apenas GitHub da verde sigue T4, sin esperar esa aprobación.
-  - **Al cerrar, corregir este plan** (el titular, 2026-12-26): no hay lista de veinte preguntas ni la escribe él (UA-E0, «Cómo se sabe si
-    anda» y la línea de los pasos 1 y 2); UA-E3 se le consulta antes de programarla. Lo de los formularios y los archivos ya está abajo.
   - **Para el cierre:** las guías para quitar Soporte y las bases externas nombran los casos nuevos y `Modules/ExternalDatabases` del arnés.
 - [x] **4. Textos de la pantalla Asistente** (front). Para el «no sé» en Probar, el titular eligió NS1-A (2026-12-24), en la página
   «Probar» del lienzo [Asistente · ordenar los casos](https://claude.ai/artifact/2fc81XvqQ9sw6eYxhsvyNu).
@@ -781,7 +780,7 @@ anota acá. Lo que ya se sabe:
 - **Revisión de la parte 1, sin errores, el 2026-12-28.** Una diferencia interna se deja: un turno de Inicio que nombra un documento lee
   el vencimiento de la conexión antes de buscarlo, con el mismo resultado. Van tres pruebas que faltaban, con el código bien (una función
   registrada que dejó de ofrecerse, los propósitos al cifrar y dos cuentas de la consulta de la base), y dos frases del `AGENTS.md` de IA.
-  Partida `d11d0fc45`. Para después: `AiAssistantChannelPolicy.Read` pasa el límite por un camino.
+  **Hechas** en `565537f1b`, `7c0312f21`, `b6c1db353` y `4e0bfc2e8`. Sigue la documentación del paso 1. Para después: `AiAssistantChannelPolicy.Read` pasa el límite por un camino.
 - [ ] **B4, B5 y B6. Lo que llega, lo que vuelve de la IA y la carga conversando.** Cuando pasa cada situación de su tabla, entonces contesta,
   guarda y manda lo de hoy.
 - [ ] **T8 a T13. El turno de WhatsApp** (**riesgo**: manda mensajes). Cuando llega cada mensaje o vuelve cada resultado, entonces salen los mismos
