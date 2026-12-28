@@ -7,10 +7,9 @@ using ArquitecturaBase.Domain.Results;
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppAssistantOutcomePreparationPolicy(
-    IWhatsAppAssistantReader reader, WhatsAppAssistantSuggestionPolicy proposals, WhatsAppAssistantAutomaticPolicy automatic,
+    IWhatsAppAssistantReader reader, WhatsAppAssistantSuggestionPolicy proposals,
     WhatsAppAssistantChoicePolicy choices, WhatsAppAssistantReplyPolicy replies,
-    WhatsAppConversationalLoadOpeningPolicy loads, WhatsAppConversationalLoadStartPolicy starts,
-    WhatsAppAssistantTerminalTurnPolicy terminals)
+    WhatsAppConversationalLoadOpeningPolicy loads, WhatsAppAssistantTerminalTurnPolicy terminals, WhatsAppAssistantOfferTurnPolicy offers)
 {
     public async Task<Result<WhatsAppAssistantPreparedOutcome?>> PrepareAsync(Guid contactId, Guid requestId,
         Result<AssistantOperationResponse> response, CancellationToken ct)
@@ -36,11 +35,11 @@ internal sealed class WhatsAppAssistantOutcomePreparationPolicy(
             : await proposals.ObserveAsync(original, outcome, ct, selectedDefinition);
         if (selectedDefinition.HasValue && (observed.IsSuccess && observed.Value.Prefill?.Form.VersionId != selectedVersion
             || outcome.IsSuccess && outcome.Value.Proposal?.Id != original.ProposalId)) observed = WhatsAppAssistantErrors.InvalidProposal;
-        var (start, failedConversationOnlyStart) = await starts.PrepareAsync(contactId, original, observed, ct);
-        var prepared = await PrepareSendAsync(contactId, original, observed, start, ct);
+        // A conversational start is prepared before the send context, including its fallback in dual mode.
+        var (start, failedConversationOnlyStart, prepared) = await offers.PrepareAsync(contactId, original, observed, ct);
         // H5: the engine did not answer the person's message; a spreadsheet over the day's quota was already told so.
         var failed = selectedDefinition is null && WhatsAppAssistantReplyPolicy.EngineFailed(original, outcome)
-            && !(quota && terminal is {IsSuccess:true,Value:not null});
+            && !(quota && terminal is { IsSuccess: true, Value: not null });
         return new WhatsAppAssistantPreparedOutcome
         {
             Choice = choice,
@@ -57,24 +56,6 @@ internal sealed class WhatsAppAssistantOutcomePreparationPolicy(
             Failed = failed,
             FailureCode = outcome.IsFailure ? outcome.Error.Code : outcome.Value.FailureCode,
         };
-    }
-
-    private async Task<Result<WhatsAppFormSendContext?>?> PrepareSendAsync(Guid contactId, WhatsAppAssistantReferenceRow original,
-        Result<WhatsAppAssistantSuggestionView> observed, WhatsAppConversationalLoadStart? start, CancellationToken ct)
-    {
-        Result<WhatsAppFormSendContext?>? prepared = null;
-        if ((start is null || observed is { IsSuccess: true, Value.Prefill.Form.SendsChannelForm: true })
-            && original.Kind == WhatsAppAssistantRequestKind.Automatic && observed.IsSuccess
-            && observed.Value.Response.State == WhatsAppAssistantRequestState.Ready
-            && (observed.Value.Prefill is null || observed.Value.Prefill.Form.SendsChannelForm))
-            prepared = await automatic.ResolveAsync(contactId, observed.Value, ct);
-        return prepared;
-    }
-
-    public async Task CancelBlockedAsync(Guid contactId, Guid requestId, CancellationToken ct)
-    {
-        if (await reader.FindAsync(contactId, requestId, ct) is { State: WhatsAppAssistantRequestState.Blocked } blocked)
-            await proposals.CancelAsync(blocked, ct);
     }
 }
 

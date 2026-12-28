@@ -41,6 +41,7 @@ internal sealed class WhatsAppAssistantTurnFixture
             host.Context.Clock, Log<WhatsAppConversationalLoadStartPolicy>());
         var terminalTurn = new WhatsAppAssistantTerminalTurnPolicy(terminals, spreadsheets!, Automatic, host.Reader,
             host.Context.Clock, Log<WhatsAppAssistantTerminalTurnPolicy>());
+        var offers = new WhatsAppAssistantOfferTurnPolicy(Automatic, starts, replies, host.Context.Clock);
         var contexts = new WhatsAppAssistantTurnContextPolicy(access, terminals, documents ?? WhatsAppAssistantAcceptanceFixture.CreateDocuments(host));
         var messages = new WhatsAppAssistantNewMessagePolicy(host.Reader, host.Requests, Automatic, replies, loadOpening, contexts, host.Context.Clock);
         var captures = new WhatsAppAssistantCapturedTurnPolicy(host.Requests, access, proposals, Automatic, host.Reader, capacity, host.Context.Clock);
@@ -49,8 +50,8 @@ internal sealed class WhatsAppAssistantTurnFixture
         Dispatch = new(guard, proposals,
             new(host.Reader, host.Requests, replies, choices, captures, messages, waiting),
             new(host.Reader, proposals, Automatic, guard, loadOpening, loads, host.Context.Clock),
-            new(host.Reader, proposals, Automatic, choices, replies, loadOpening, starts, terminalTurn),
-            new(guard, choices, replies, Automatic, terminalTurn, host.Context.Clock, loads, starts),
+            new(host.Reader, proposals, choices, replies, loadOpening, terminalTurn, offers),
+            new(guard, choices, replies, terminalTurn, offers, loads, host.Context.Clock),
             host.UnitOfWork, logger is null ? NullLogger<WhatsAppAssistantDispatchService>.Instance : logger);
     }
 }

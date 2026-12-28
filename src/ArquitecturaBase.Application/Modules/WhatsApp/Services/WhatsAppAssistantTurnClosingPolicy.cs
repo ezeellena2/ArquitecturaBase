@@ -5,8 +5,8 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppAssistantTurnClosingPolicy(
     WhatsAppAssistantTurnGuardPolicy guard, WhatsAppAssistantChoicePolicy choices, WhatsAppAssistantReplyPolicy replies,
-    WhatsAppAssistantAutomaticPolicy automatic, WhatsAppAssistantTerminalTurnPolicy terminals, TimeProvider clock,
-    WhatsAppConversationalLoadApplyPolicy loads, WhatsAppConversationalLoadStartPolicy starts)
+    WhatsAppAssistantTerminalTurnPolicy terminals, WhatsAppAssistantOfferTurnPolicy offers,
+    WhatsAppConversationalLoadApplyPolicy loads, TimeProvider clock)
 {
     public async Task<Result> CloseAsync(Guid contactId, Guid requestId, WhatsAppAssistantPreparedOutcome outcome, CancellationToken token)
     {
@@ -40,7 +40,7 @@ internal sealed class WhatsAppAssistantTurnClosingPolicy(
             row.Replace(clock.GetUtcNow().UtcDateTime);
             return Result.Success();
         }
-        else if (observed.IsFailure && !(outcome.Quota && outcome.Terminal is {IsSuccess:true,Value:not null}))
+        else if (observed.IsFailure && !(outcome.Quota && outcome.Terminal is { IsSuccess: true, Value: not null }))
         {
             row.FinishWithoutReply(true, clock.GetUtcNow().UtcDateTime);
             return Result.Success();
@@ -52,40 +52,6 @@ internal sealed class WhatsAppAssistantTurnClosingPolicy(
             return Result.Success();
         }
         if (await terminals.TryCloseAsync(contact, row, outcome, token)) return Result.Success();
-        var view = observed.Value;
-        if(view.Suggestion is {} suggested && row.SourceRecordId is {} capturedRecord
-            && !row.SetCapturedSuggestion(capturedRecord,suggested.OriginSuggestion.SuggestionSetId,suggested.OriginSuggestion.OriginSuggestionId,
-                WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(row)).Culture,false,clock.GetUtcNow().UtcDateTime))
-        {row.FinishWithoutReply(true,clock.GetUtcNow().UtcDateTime);return Result.Success();}
-        if (view.Response.State == WhatsAppAssistantRequestState.Ready && view.Operation?.Proposal is {} proposal
-            && (view.Prefill is not null || view.Clarification is not null || view.Response.TextProposal is not null))
-        {
-            if (row.Kind == WhatsAppAssistantRequestKind.Automatic)
-            {
-                if (row.SourceRecordId is null && outcome.FailedConversationOnlyStart)
-                {
-                    await replies.HandOffFailureAsync(contact, row, token);
-                    return Result.Success();
-                }
-                if (row.SourceRecordId is null && outcome.Start is { } starting && view.Prefill?.Form.VersionId == starting.VersionId)
-                    return await starts.StartAsync(contact, row, view, starting, outcome.Prepared, token);
-                var accepted = outcome.Prepared is { IsSuccess: true } context ? await automatic.AcceptAsync(contact, row, view, context.Value, token) : null;
-                // O36: over the day's offers a person answers the person's message, with the reason; a suggestion after a capture,
-                // which nobody asked for, just stops.
-                if (accepted is { IsFailure: true } && accepted.Error == WhatsAppAssistantErrors.OfferLimitReached && row.SourceRecordId is null)
-                    await replies.HandOffOfferLimitAsync(contact, row, token);
-                else if (accepted is not { IsSuccess: true }) row.FinishWithoutReply(true, clock.GetUtcNow().UtcDateTime);
-                return Result.Success();
-            }
-            return row.Ready(proposal.Id, view.Prefill?.Form.DefinitionId, clock.GetUtcNow().UtcDateTime) ? Result.Success() : WhatsAppAssistantErrors.StateConflict;
-        }
-        if(view.DeclinedDefinitionId.HasValue)
-        {
-            if(!await automatic.RecordDeclineAsync(row,view,token)) row.FinishWithoutReply(true,clock.GetUtcNow().UtcDateTime);
-            return Result.Success();
-        }
-        if (view.Response.State is WhatsAppAssistantRequestState.NoReply or WhatsAppAssistantRequestState.Blocked)
-            row.FinishWithoutReply(view.Response.State == WhatsAppAssistantRequestState.Blocked, clock.GetUtcNow().UtcDateTime);
-        return Result.Success();
+        return await offers.CloseAsync(contact, row, outcome, token);
     }
 }

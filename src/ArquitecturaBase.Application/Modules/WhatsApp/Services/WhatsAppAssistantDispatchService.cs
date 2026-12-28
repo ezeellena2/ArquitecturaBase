@@ -3,6 +3,7 @@ using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
+using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
 using Microsoft.Extensions.Logging;
 
@@ -47,7 +48,8 @@ internal sealed class WhatsAppAssistantDispatchService(
                 ? await unitOfWork.ExecuteInTransactionAsync(
                     token => closing.CloseAsync(contactId, requestId, turn, token), CommitPolicy.OnSuccess, ct)
                 : Result.Success();
-            if (result.IsSuccess) await preparation.CancelBlockedAsync(contactId, requestId, ct);
+            if (result.IsSuccess && await proposals.FindAsync(contactId, requestId, ct) is { State: WhatsAppAssistantRequestState.Blocked } blocked)
+                await proposals.CancelAsync(blocked, ct);
             return result;
         });
 }
