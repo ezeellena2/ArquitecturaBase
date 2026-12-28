@@ -4,6 +4,9 @@
 
 **Aceptada**, 2026-10-16 (propuesta el 2026-10-11). Rige desde la Etapa 5 de formularios.
 
+**Precisada por el [ADR 0059](0059-limites-entre-canal-asistente-y-conocimiento.md) el 2026-12-26**, en el punto 3: cada función declara
+una vez, en su módulo, dónde se ofrece; el punto de entrada define su turno y sus condiciones, y la lista se calcula.
+
 ## Contexto
 
 El asistente de Inicio ([ADR 0017](0017-inicio-asistente-y-operaciones-durables.md)) ya tiene un motor durable en el módulo `ArtificialIntelligence`:
