@@ -12,7 +12,7 @@ cultura de la petición. Sugerencias sólo para selección, sin guardar ni cache
 
 Su fuente funcional es [inteligencia artificial](../../../../docs/features/inteligencia-artificial.md); operación y seguridad, [configurar IA](../../../../docs/guides/configurar-ia.md); independencia, [quitar IA](../../../../docs/guides/quitar-ia.md). No importar otros módulos. Actualizar mapa y fuentes con un cambio de responsabilidad.
 
-El Inicio consume IAiAssistantService. Execution y sus piezas (ToolStep, StepScope, Observation, Preload) no guardan: el coordinador técnico abre scopes nuevos
+El Inicio consume IAiAssistantService. Execution y sus piezas (TechnicalOutput, StepShape, BusinessRead, Closing, ToolStep, StepScope, Observation, Preload) no guardan: el coordinador técnico abre scopes nuevos
 entre unidades; IAssistantCapabilityExecutor también aísla cada fuente. ReadPolicy autoriza antes de
 descifrar, SubmissionPolicy acepta/deduplica bajo locks, ContextPolicy arma historia vigente y
 catálogo autorizado y DispatchGuard revalida cuenta, permisos y conexión antes de HTTP
@@ -24,7 +24,7 @@ registrar su resultado. Nunca publicar texto libre: assistant_answer exige schem
 IDs de evidencia de ese turno. Las filas críticas se proyectan desde evidencia, no del texto LLM.
 Para una familia de herramientas externas, el sello del turno reserva el permiso de cada oferta.
 La conversación incorpora ese permiso al registrar la observación protegida de una llamada efectiva.
-Historia anterior a un hueco vencido no se envía; no resumirla con otra llamada.
+Historia anterior a un hueco vencido no se envía ni se resume.
 El prompt v1 y la descripción terminal viven en Assistant.resx/en, con la cultura
 capturada del turno. Retención cancela y oculta conversaciones de cuentas
 eliminadas aun sin contenido, purga contenido y herramientas, y elimina físicamente toda conversación sin turnos activos, contenido ni recibos vigentes, sin retirada (I3);
