@@ -158,51 +158,15 @@ internal sealed class AiAssistantDispatchService : IAiAssistantDispatchService
                 if (access is not null) return turn.Fail(claim.Fence, access.Code, false, now);
                 var execution = AiAssistantChannelPolicy.Read(turn.ExecutionProfileJson);
                 var purpose = execution.IsSuccess ? execution.Value.Purpose : AiAssistantPurpose.Interpret;
-                // A technical result closes alone: no answer, proposal or tool, and only the one of its own purpose.
-                var technicalOnly = completion.Answer is null && completion.Proposal is null && completion.NewTools.Count == 0 && completion.Context.ToolCalls == 0 &&
-                    completion.Context.ObservedTools.Count == 0 && completion.Context.ToolBytes == 0;
-                var evidence = purpose switch
-                {
-                    AiAssistantPurpose.NormalizeAudio => completion.NormalizedAudio is { } normalized && AiAssistantAudioPolicy.Valid(normalized, limits.QuestionCharacters) &&
-                        completion.DocumentReading is null && technicalOnly ? Result.Success() : Result.Failure(AiAssistantErrors.InvalidOutput),
-                    AiAssistantPurpose.ReadDocument => completion.DocumentReading is { } read && AiAssistantDocumentPolicy.Valid(read, limits.MaximumReadingCharacters) &&
-                        completion.NormalizedAudio is null && technicalOnly ? Result.Success() : Result.Failure(AiAssistantErrors.InvalidOutput),
-                    _ => completion.NormalizedAudio is not null || completion.DocumentReading is not null ? Result.Failure(AiAssistantErrors.InvalidOutput)
-                        : completion.Proposal is not null && completion.Proposal.TurnId != turn.Id ? Result.Failure(AiAssistantErrors.InvalidOutput)
-                        : completion.Answer is not null ? AiAssistantEvidenceVerifier.Verify(completion.Answer, completion.Context.Evidences, completion.Proposal is not null)
-                        : completion.Proposal is not null ? Result.Success() : Result.Failure(AiAssistantErrors.InvalidOutput),
-                };
+                var evidence = VerifySources(completion, turn.Id, purpose, limits);
                 if (evidence.IsFailure) return turn.Fail(claim.Fence, evidence.Error.Code, false, now);
                 await RecordToolsAsync(turn, completion, ct);
                 turn.RecordProgress(claim.Fence, now, "verifying", completion.Context.ToolCalls - turn.ToolCalls,
                     completion.Context.ToolBytes - turn.ToolBytes, null, null);
-                string answerJson;
-                if (completion.NormalizedAudio is { } audio)
-                    answerJson = JsonSerializer.Serialize(new { kind = "normalizedAudio", audio.Text, audio.Languages }, AiAssistantResponsePolicy.JsonOptions);
-                else if (completion.DocumentReading is { } reading)
-                    answerJson = AiAssistantDocumentPolicy.SerializeReading(reading);
-                else if (completion.Proposal is { } proposal)
-                {
-                    // assistant_proposal@2 may select several, kept in their order; a single one is stored as it always was.
-                    IReadOnlyList<AssistantObservedProposal> chosen = completion.Proposals.Count == 0 ? [proposal] : completion.Proposals;
-                    if (chosen[0].Id != proposal.Id) return turn.Fail(claim.Fence, AiAssistantErrors.InvalidOutput.Code, false, now);
-                    var ordinals = new List<int>();
-                    foreach (var item in chosen)
-                    {
-                        var selected = completion.Context.ObservedTools.SingleOrDefault(t => t.ProposalId == item.Id &&
-                            t.ToolId == item.Capability.Id && t.Version == item.Capability.Version && t.Kind == AssistantCapabilityKind.Proposal);
-                        if (selected is null || item.TurnId != turn.Id) return turn.Fail(claim.Fence, AiAssistantErrors.InvalidOutput.Code, false, now);
-                        ordinals.Add(selected.Ordinal);
-                    }
-                    answerJson = ordinals.Count > 1
-                        ? JsonSerializer.Serialize(new { kind = "proposals", ordinals }, AiAssistantResponsePolicy.JsonOptions)
-                        : completion.Answer is { } explanation
-                            ? JsonSerializer.Serialize(new { kind = "proposal", ordinal = ordinals[0], explanation.Text, explanation.EvidenceIds }, AiAssistantResponsePolicy.JsonOptions)
-                            : JsonSerializer.Serialize(new { kind = "proposal", ordinal = ordinals[0] }, AiAssistantResponsePolicy.JsonOptions);
-                }
-                else answerJson = AiAssistantResponsePolicy.EncodeAnswer(completion.Answer!, completion.Context.InheritedPrivateContext);
+                var answerJson = AnswerJson(completion, turn.Id);
+                if (answerJson.IsFailure) return turn.Fail(claim.Fence, answerJson.Error.Code, false, now);
                 var evidenceJson = JsonSerializer.Serialize(completion.Context.Evidences, AiAssistantResponsePolicy.JsonOptions);
-                var answer = protector.Protect(turn.OwnerUserId, turn.ConversationId, turn.Id, "answer", turn.PayloadRevision, answerJson);
+                var answer = protector.Protect(turn.OwnerUserId, turn.ConversationId, turn.Id, "answer", turn.PayloadRevision, answerJson.Value);
                 var evidences = protector.Protect(turn.OwnerUserId, turn.ConversationId, turn.Id, "evidences", turn.PayloadRevision, evidenceJson);
                 var result = turn.Complete(claim.Fence, answer, evidences, now);
                 if (result.IsSuccess)
@@ -214,6 +178,56 @@ internal sealed class AiAssistantDispatchService : IAiAssistantDispatchService
             }, () => terminalTurn, cancellationToken);
             return outcome;
         });
+
+    // Whether what came back is what the purpose of the turn closes with, and the answer names only what was read.
+    private static Result VerifySources(AiAssistantAdvanceResponse completion, Guid turnId, AiAssistantPurpose purpose, AiAssistantLimits limits)
+    {
+        // A technical result closes alone: no answer, proposal or tool, and only the one of its own purpose.
+        var technicalOnly = completion.Answer is null && completion.Proposal is null && completion.NewTools.Count == 0 && completion.Context.ToolCalls == 0 &&
+            completion.Context.ObservedTools.Count == 0 && completion.Context.ToolBytes == 0;
+        return purpose switch
+        {
+            AiAssistantPurpose.NormalizeAudio => completion.NormalizedAudio is { } normalized && AiAssistantAudioPolicy.Valid(normalized, limits.QuestionCharacters) &&
+                completion.DocumentReading is null && technicalOnly ? Result.Success() : Result.Failure(AiAssistantErrors.InvalidOutput),
+            AiAssistantPurpose.ReadDocument => completion.DocumentReading is { } read && AiAssistantDocumentPolicy.Valid(read, limits.MaximumReadingCharacters) &&
+                completion.NormalizedAudio is null && technicalOnly ? Result.Success() : Result.Failure(AiAssistantErrors.InvalidOutput),
+            _ => completion.NormalizedAudio is not null || completion.DocumentReading is not null ? Result.Failure(AiAssistantErrors.InvalidOutput)
+                : completion.Proposal is not null && completion.Proposal.TurnId != turnId ? Result.Failure(AiAssistantErrors.InvalidOutput)
+                : completion.Answer is not null ? AiAssistantEvidenceVerifier.Verify(completion.Answer, completion.Context.Evidences, completion.Proposal is not null)
+                : completion.Proposal is not null ? Result.Success() : Result.Failure(AiAssistantErrors.InvalidOutput),
+        };
+    }
+
+    // The answer as it is stored.
+    private static Result<string> AnswerJson(AiAssistantAdvanceResponse completion, Guid turnId)
+    {
+        string answerJson;
+        if (completion.NormalizedAudio is { } audio)
+            answerJson = JsonSerializer.Serialize(new { kind = "normalizedAudio", audio.Text, audio.Languages }, AiAssistantResponsePolicy.JsonOptions);
+        else if (completion.DocumentReading is { } reading)
+            answerJson = AiAssistantDocumentPolicy.SerializeReading(reading);
+        else if (completion.Proposal is { } proposal)
+        {
+            // assistant_proposal@2 may select several, kept in their order; a single one is stored as it always was.
+            IReadOnlyList<AssistantObservedProposal> chosen = completion.Proposals.Count == 0 ? [proposal] : completion.Proposals;
+            if (chosen[0].Id != proposal.Id) return AiAssistantErrors.InvalidOutput;
+            var ordinals = new List<int>();
+            foreach (var item in chosen)
+            {
+                var selected = completion.Context.ObservedTools.SingleOrDefault(t => t.ProposalId == item.Id &&
+                    t.ToolId == item.Capability.Id && t.Version == item.Capability.Version && t.Kind == AssistantCapabilityKind.Proposal);
+                if (selected is null || item.TurnId != turnId) return AiAssistantErrors.InvalidOutput;
+                ordinals.Add(selected.Ordinal);
+            }
+            answerJson = ordinals.Count > 1
+                ? JsonSerializer.Serialize(new { kind = "proposals", ordinals }, AiAssistantResponsePolicy.JsonOptions)
+                : completion.Answer is { } explanation
+                    ? JsonSerializer.Serialize(new { kind = "proposal", ordinal = ordinals[0], explanation.Text, explanation.EvidenceIds }, AiAssistantResponsePolicy.JsonOptions)
+                    : JsonSerializer.Serialize(new { kind = "proposal", ordinal = ordinals[0] }, AiAssistantResponsePolicy.JsonOptions);
+        }
+        else answerJson = AiAssistantResponsePolicy.EncodeAnswer(completion.Answer!, completion.Context.InheritedPrivateContext);
+        return answerJson;
+    }
 
     public Task<Result> FailAsync(AiAssistantClaimResponse claim, string failureCode, bool uncertain, CancellationToken cancellationToken, LlmConversationUsage? usage = null) =>
         OperationLog.RunAsync<Result>(logger, "FailAsync", async () =>
