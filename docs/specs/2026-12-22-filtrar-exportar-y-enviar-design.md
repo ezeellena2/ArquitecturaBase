@@ -212,7 +212,7 @@ Cada una se puede usar sin esperar a la siguiente. Todas empiezan por su tablero
 | 2 | Excel y PDF en el núcleo, el PDF con totales y gráficos, y la ficha con su pantalla y su diálogo de exportar. Elegida, programada y en `main` el 23/12/2026. Desde el 24/12/2026, con las solapas, los totales y las barras que filtran y el registro abierto que pidió el tablero del primer reporte. En las instalaciones de clientes desde el 25/12/2026; la prueba a mano va con el primer reporte real, [AB-443](https://ezequielellena0003.atlassian.net/browse/AB-443) | [AB-444](https://ezequielellena0003.atlassian.net/browse/AB-444), [AB-445](https://ezequielellena0003.atlassian.net/browse/AB-445), [AB-450](https://ezequielellena0003.atlassian.net/browse/AB-450) y [AB-456](https://ezequielellena0003.atlassian.net/browse/AB-456) |
 | 3 | Configuración › Correo con Google y otro servidor, enviar una vez y abrirlo en el correo propio | [AB-448](https://ezequielellena0003.atlassian.net/browse/AB-448) y [AB-446](https://ezequielellena0003.atlassian.net/browse/AB-446) |
 | 4 | Envíos programados | [AB-446](https://ezequielellena0003.atlassian.net/browse/AB-446) |
-| 5 | Microsoft 365 | [AB-449](https://ezequielellena0003.atlassian.net/browse/AB-449) |
+| 5 | Microsoft 365. Cerrada sin hacer el 28/12/2026: se retoma cuando una empresa lo use | [AB-449](https://ezequielellena0003.atlassian.net/browse/AB-449) |
 | 6 | El asistente y el MCP consultan los reportes | [AB-451](https://ezequielellena0003.atlassian.net/browse/AB-451) |
 
 La 5 se adelanta si la primera empresa que lo pida usa Microsoft 365. La 6 puede ir después de la 2. Antes de la 4 se pasa la

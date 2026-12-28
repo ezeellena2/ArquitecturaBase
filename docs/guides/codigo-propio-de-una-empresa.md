@@ -32,7 +32,8 @@ levanta, en la [herramienta](../../harnesses/private-build/README.md).
 4. **Probalo como instalación**: cada prueba levanta la aplicación con `Installation:Id` y su módulo prendido. Las reglas de arquitectura y el
    aislamiento entre instalaciones ya las comprueba la plantilla sobre todo el paquete.
 
-Todavía no puede tener tablas ([AB-379](https://ezequielellena0003.atlassian.net/browse/AB-379)) ni pantallas propias
+Todavía no puede tener tablas, que se hacen con el primer módulo que guarde datos
+([CE-P3](../plans/2026-11-27-produccion-por-cliente.md#ce-p3--transacción-y-migraciones-por-módulo-privado-ab-379)), ni pantallas propias
 ([AB-380](https://ezequielellena0003.atlassian.net/browse/AB-380)). Los dos módulos inventados de
 [`sample`](../../harnesses/private-build/sample/) son el ejemplo completo y el mínimo.
 

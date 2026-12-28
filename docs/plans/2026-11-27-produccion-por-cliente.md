@@ -267,7 +267,7 @@ piezas propias (AB-118, cerrado). Publicado en producción el mismo día, con pi
 
 ## Extensiones privadas por empresa
 
-**15/12/2026 · AB-283 y AB-291 · Diseño aprobado. Desde el 23/12/2026 están hechas CE-P1 y CE-P2; faltan CE-P3 a CE-P5.** El [ADR 0048](../decisions/0048-codigo-propio-de-cada-empresa.md) resuelve la [comparación de opciones](../reviews/2026-12-07-antigravity-codigo-por-empresa-comparacion.md). El primer ensayo termina cuando una instalación aislada puede usar un módulo vacío y otra no puede verlo. Las reglas de negocio y la migración de datos de cada empresa tienen su propio plan privado.
+**15/12/2026 · AB-283 y AB-291 · Diseño aprobado. Desde el 23/12/2026 están hechas CE-P1 y CE-P2; faltan CE-P4 y CE-P5. CE-P3 se cerró sin hacer el 28/12/2026.** El [ADR 0048](../decisions/0048-codigo-propio-de-cada-empresa.md) resuelve la [comparación de opciones](../reviews/2026-12-07-antigravity-codigo-por-empresa-comparacion.md). El primer ensayo termina cuando una instalación aislada puede usar un módulo vacío y otra no puede verlo. Las reglas de negocio y la migración de datos de cada empresa tienen su propio plan privado.
 
 ### Límites y armado
 
@@ -325,6 +325,8 @@ prender uno ajeno, o que el paquete no trae, corta el arranque.
 
 #### CE-P3 · Transacción y migraciones por módulo privado (AB-379)
 
+- **Cerrada sin hacer el 28/12/2026.** Ningún módulo guarda datos propios: los previstos sólo leen la base de su empresa. Se retoma, con lo que
+  sigue, con el primero que lo necesite.
 - **Épica AB-2.** CE-P2. Requiere una base efímera de integración.
 - **Leer.** Back: AGENTS.md, src/ArquitecturaBase.Application/AGENTS.md, src/ArquitecturaBase.Infrastructure/AGENTS.md, src/ArquitecturaBase.Infrastructure/Persistence/AGENTS.md, src/ArquitecturaBase.Infrastructure/Persistence/Migrations/AGENTS.md, tests/AGENTS.md y tests/ArquitecturaBase.Api.IntegrationTests/AGENTS.md.
 - **Prueba inicial.** Primero forzar un fallo tras una escritura en cada contexto. Probar que no persisten filas ni eventos y que la instalación ajena no recibe esquema.
@@ -345,7 +347,7 @@ prender uno ajeno, o que el paquete no trae, corta el arranque.
 
 #### CE-P5 · Promoción privada por huella y ensayo de recuperación (AB-381)
 
-- **Épica AB-1.** CE-P3 y CE-P4. Antes de modificar producción, demostrar en ensayo la aprobación efectiva y el aislamiento del paquete.
+- **Épica AB-1.** No espera a CE-P3, cerrada sin hacer, y a CE-P4 sólo si el módulo trae pantallas que no sean reportes. Antes de modificar producción, demostrar en ensayo la aprobación efectiva y el aislamiento del paquete.
 - **Leer.** Back: AGENTS.md, .github/workflows/AGENTS.md, docs/AGENTS.md, tests/AGENTS.md y tests/ArquitecturaBase.Api.IntegrationTests/AGENTS.md. Front: AGENTS.md.
 - **Prueba inicial.** Primero rechazar una huella cambiada, una corrida no probada, un destino incorrecto y una promoción sin aprobación. Probar que un reintento no duplica migraciones.
 - **Implementar.** Validar en dev el paquete privado completo y su manifiesto. Promover por digest sin recompilar bajo PR3. Mantener el control de producción existente y comprobar que el flujo público jamás obtiene el paquete privado. Ensayar el primer módulo vacío y su retirada en un entorno aislado.

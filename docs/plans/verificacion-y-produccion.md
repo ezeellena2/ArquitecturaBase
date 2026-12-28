@@ -204,11 +204,12 @@ afuera por decisión del usuario del 2026-11-14 y sigue anotado, con su evidenci
 - [x] **Observaciones menores (AB-48, 2026-12-24).** O1 está hecha: los 429 de negocio mandan `Retry-After`. El titular
   descartó O2, O5, O7, O10 y lo que quedaba de O8: son coincidencias entre versiones o al confirmar, limpieza interna y
   comentarios.
-- [ ] **El segundo despliegue del enlace de ingreso retirado (AB-49).** `DetachLoginLinks` es el primero de dos: el código y la
-  entidad salieron, y la tabla `LoginLinks` queda porque la versión anterior todavía la lee y la vacía. Cuando
-  `DetachLoginLinks` esté desplegada en todos los ambientes, una migración escrita a mano la borra (EF ya no la conoce). El
-  lock por cuenta (`LockAccountAsync`, `login-link:`) se queda con el mismo texto, porque el texto es el lock
-  ([backend](../architecture/backend.md#locks)).
+- [ ] **El segundo despliegue del enlace de ingreso retirado (AB-27, que desde el 2026-12-28 reúne AB-49).** `DetachLoginLinks`
+  es el primero de dos: el código y la entidad salieron, y la tabla `LoginLinks` quedó porque la versión anterior todavía la leía
+  y la vaciaba. `DetachLoginLinks` está en las instalaciones de clientes desde el 2026-12-25, así que ya se puede borrar, en la
+  misma migración que lo de las [carpetas](#formularios-lo-que-quedó-fuera-de-los-arreglos-del-2026-11-14) y escrita a mano, porque
+  EF ya no la conoce. El lock por cuenta (`LockAccountAsync`, `login-link:`) se queda con el mismo texto, porque el texto es el
+  lock ([backend](../architecture/backend.md#locks)).
 
 ## Formularios: lo que quedó fuera de los arreglos del 2026-11-14
 
@@ -233,10 +234,11 @@ distinto de lo previsto. Esto quedó afuera. Contrastado con el código el 2026-
   - El retiro de Flows al pasar a la app: ninguna prueba cruza `AppOnly` con `IFormUnusedVersionReader`
     (`FormRetirementSourceIntegrationTests` publica sólo por el canal). Se cierra con una de integración que publique por
     WhatsApp, pase a la app y vea la versión de WhatsApp entre las no usadas (`ListUnusedAsync`).
-- [ ] **El segundo despliegue de las carpetas como menús (CM1 a CM6).** `FoldersAsMenus` es el primero de dos: deja
+- [ ] **El segundo despliegue de las carpetas como menús (CM1 a CM6, AB-27).** `FoldersAsMenus` es el primero de dos: deja
   `MenuPlacement` y `CK_FormFolders_MenuPlacement` para la versión anterior, con el default `None`, y `AddFormIcons` deja
   `MenuIcon` ([regla](../features/formularios.md#carpetas--cp1-a-a-cp5-a-2026-11-09), «Dos despliegues»). El segundo va en otra
-  migración y otro despliegue, sólo cuando `AddFormIcons` ya esté desplegada en todos los ambientes. Esa migración:
+  migración y otro despliegue, sólo cuando `AddFormIcons` ya esté desplegada en todos los ambientes; en las instalaciones de
+  clientes lo está desde el 2026-12-25. Esa migración:
   - repite los pasos 1 a 4 de `FoldersAsMenus` para lo que haya escrito la versión anterior: pasa lo del tercer nivel o más
     abajo a su antecesora del segundo, con la clave del sistema que le falte, y borra esas carpetas;
   - completa `Icon` de los menús con el dibujo que haya escrito la versión anterior, con la lista de `AddFormIcons`, sólo donde
@@ -264,7 +266,8 @@ distinto de lo previsto. Esto quedó afuera. Contrastado con el código el 2026-
 ### Pruebas a mano de Formularios: el criterio
 
 Van en la prueba integral; lo que quede abierto después se anota acá. Lo que pide un celular real va en una sola pasada, AB-24,
-que desde el 2026-12-26 reúne AB-25, AB-26, AB-30, AB-51, AB-56, AB-63 y AB-64.
+que desde el 2026-12-26 reúne AB-25, AB-26, AB-30, AB-51, AB-56, AB-63 y AB-64, y desde el 2026-12-28, AB-438: la carga
+conversando, con sus [siete comprobaciones](formularios/README.md#otros-pendientes).
 
 - [ ] **Carga desde la app en un celular real** ([regla](../features/formularios.md#carga-desde-la-app--etapa-1-2026-10-30)): por
   USB con [probar en el celular](../guides/probar-en-el-celular.md#abrir-la-app-en-el-celular) (Android; el túnel no publica
@@ -319,7 +322,8 @@ Lo programado de las seis etapas de ARCA está en [ARCA](../features/arca.md); e
 (homologación con una CUIT del usuario, la clave fiscal de la plataforma o la imagen publicada). Las familias que siguen
 están, en su orden, en la [hoja de ruta](2026-10-31-arca-formularios-estandar.md#lo-que-sigue); las de un sector, con el
 [ADR 0057](../decisions/0057-servicios-de-arca-de-un-sector.md).
-Desde el 2026-12-26 es una sola prueba, AB-33, que reúne AB-34, AB-35, AB-72 y AB-74. El robot va aparte, en AB-73.
+Desde el 2026-12-26 es una sola prueba, AB-33, que reúne AB-34, AB-35, AB-72 y AB-74. El robot va aparte:
+desde el 2026-12-28 su corrida real es una condición para prenderlo, no una tarea (AB-73).
 
 - [ ] **Conexión en homologación** ([regla](../features/arca.md#la-prueba)): con un certificado de WSASS para una CUIT del
   usuario y `wsfe` y la constancia autorizados, «Probar» responde, la empresa trae su condición frente al IVA real,
@@ -347,7 +351,8 @@ Desde el 2026-12-26 es una sola prueba, AB-33, que reúne AB-34, AB-35, AB-72 y 
   [configurar ARCA](../guides/configurar-arca.md#conectar-por-delegación). Mirar las dos listas de la guía, «Verificar la
   delegación» en verde y el punto de venta. Confirmar el formato de `relations` del token, que un ticket nuevo traiga a la
   empresa después de aceptar y qué pasa con el ticket vigente al revocar.
-- [ ] **Robot de delegación** ([regla](../features/arca.md#delegación-con-robot-modo-3)): hacer la
+- **Antes de prender el robot de delegación** ([regla](../features/arca.md#delegación-con-robot-modo-3)). Es una condición, no una
+  tarea: viene apagado y, con pocas empresas, la delegación se hace a mano. Quien lo prenda en una instalación hace antes la
   [corrida real](../guides/robot-arca.md#la-corrida-real) con las cuentas del usuario, sobre la imagen con Chromium
   publicada por primera vez ([receta](../guides/robot-arca.md#despliegue)). Mirar las tres opciones del modo a 390 px,
   «Volver a probar la clave de la plataforma» (H5), ARCA lenta frente a pantalla cambiada (H18), el correo cuando la
@@ -379,15 +384,18 @@ Desde el 2026-12-26 es una sola prueba, AB-33, que reúne AB-34, AB-35, AB-72 y 
 
 La [calificación OpenAI](../guides/configurar-ia.md#evidencia-para-habilitar-perfiles) registra el modelo de texto y STT exactos, sus perfiles/instrucciones y los 48 casos ficticios; no acredita otra cuenta, proveedor ni datos reales.
 
-- [ ] Verificar Anthropic con credenciales propias y calificar su modelo exacto antes de declararlo. Registrar proveedor, modelo, resultado, uso y límites sin secretos; las pruebas de OpenAI no lo sustituyen.
-  Es AB-54, que desde el 2026-12-26 suma lo que quedaba de AB-323: la prueba real de Gemini, DeepSeek, Model Studio y un servicio
-  compatible, y sacar de cada instalación las variables `ArtificialIntelligence__Assistant__ModelProfiles__*`
-  ([perfiles listados de antes](../guides/configurar-ia.md)).
+- **Antes de que una empresa use otro proveedor de IA.** Es una condición, no una tarea: las instalaciones van con OpenAI y AB-54 se
+  cerró el 2026-12-28. Con la clave de esa empresa se hace la prueba real de Anthropic, Gemini, DeepSeek, Model Studio o el servicio
+  compatible que elija, y se registran proveedor, modelo exacto, resultado, uso y límites, sin secretos. Las pruebas de OpenAI no la
+  sustituyen.
+- **La próxima vez que se toque la configuración de una instalación,** sacar las variables
+  `ArtificialIntelligence__Assistant__ModelProfiles__*` ([perfiles listados de antes](../guides/configurar-ia.md)), también de los
+  user-secrets de donde las toma el provisionador. Mientras tanto no molestan. Las de audio y documentos se quedan.
 - [x] **Cerrada el 2026-12-26 (AB-15).** Qué hace OpenAI con los datos, según su
   [documentación](https://developers.openai.com/api/docs/guides/your-data), leída el 2026-12-25: no entrena con lo que llega
   por la API salvo permiso expreso, guarda registros para controlar abusos hasta 30 días, que pueden incluir el contenido, y
-  la retención cero necesita su aprobación. La app manda `store:false`, que no es retención cero. Lo de Anthropic se mira al
-  verificarlo (AB-54).
+  la retención cero necesita su aprobación. La app manda `store:false`, que no es retención cero. Lo de otro
+  proveedor se mira antes de usarlo, arriba.
 - [ ] Restaurar en un ambiente aislado la base, el anillo de claves y el `InstallationId`, y comprobar que se
   descifran la credencial, los comprobantes y el contenido del asistente antes de habilitar tráfico. El contenedor de
   archivos privados se restaura a la misma hora que la base ([Azure](../deploy/azure-setup.md#restaurar-a-un-momento-dado)),
@@ -398,7 +406,7 @@ La [calificación OpenAI](../guides/configurar-ia.md#evidencia-para-habilitar-pe
   secretos. Cada una tiene su base, su Redis con su prefijo, sus archivos, su origen, su remitente y sus secretos, y el
   script frena uno que ya esté cargado en otra (AB-370). Comparten a propósito el cliente de Google para ingresar, la clave
   de Google Places, el proyecto de Jira de Soporte y el servicio que lee el gasto de IA. La casilla de correo de la segunda
-  sigue en AB-374.
+  sigue en AB-273.
 - **Antes de pasar a dos réplicas.** Es una condición, no una tarea: hoy cada instalación corre con una, y AB-22 se cerró el
   2026-12-26. Quien lo proponga hace antes la lease de la limpieza de archivos (N28 y H35), renovar la reserva de una acción que
   tarda (F32) y la de la secuencia de ARCA ([V6](2026-12-18-arca-entregas.md#arreglos-de-la-verificación-del-2012)), cada una con
@@ -445,7 +453,7 @@ Se conservan estos pendientes del registro original para revisar antes de incorp
 - [x] **Cerrada el 2026-12-26 (AB-39).** El nombre del negocio ya sale de Configuración › Apariencia, en la web y en los correos. El
   enlace a la política en la pantalla de ingreso no se hace; si más adelante hace falta, se dibuja primero.
 - [x] **Cerrada el 2026-12-26 (AB-89).** Los errores de ingreso mandan, en los dos idiomas, a hablar con un administrador. La primera
-  instalación manda los correos desde la casilla de su dominio y la de la segunda sigue en AB-374. Lo de los proveedores
+  instalación manda los correos desde la casilla de su dominio y la de la segunda sigue en AB-273. Lo de los proveedores
   está en AB-15, arriba.
 - [x] **Cerrada el 2026-12-26 (AB-90).** En 29 días la primera instalación recibió 3 cambios que no eran mensajes, el último el
   2026-12-14, y los descartó: `WhatsAppWebhookReader` ignora los demás campos y los cuenta en el registro.
