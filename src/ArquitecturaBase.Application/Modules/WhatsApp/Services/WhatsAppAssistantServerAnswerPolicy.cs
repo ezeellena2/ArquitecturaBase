@@ -25,14 +25,14 @@ internal sealed class WhatsAppAssistantServerAnswerPolicy(
         {
             loadPermissionRevoked = true;
         }
-        else if(tap is not null && WhatsAppAssistantTurnOpeningPolicy.IsLoadAnswer(tap))
+        else if(tap is not null && WhatsAppConversationalLoadOpeningPolicy.IsLoadAnswer(tap))
         {
             answer=await proposals.LoadTurns!.PrepareAnswerAsync(original,tap.ReplyId,tap.Body,ct);
             if (answer is { IsFailure: true } && answer.Error == WhatsAppAssistantErrors.StateConflict)
                 replacedAnswer = await proposals.LoadTurns.PrepareReplacedAnswerAsync(original, tap.ReplyId, ct);
         }
         // AB-338, E5: a photo or a document that came alone and was not read is attached by the server, without the model.
-        else if(tap is not null && WhatsAppAssistantTurnOpeningPolicy.IsLoadFile(tap) && WhatsAppAssistantTurnOpeningPolicy.LoadsConversation(original))
+        else if(tap is not null && WhatsAppConversationalLoadOpeningPolicy.IsLoadFile(tap) && WhatsAppAssistantTurnOpeningPolicy.LoadsConversation(original))
             filed=await proposals.LoadTurns!.PrepareFileAsync(original,tap.Document!,ct);
         else if(!original.IsAlways)return null;
         var view=!loadPermissionRevoked && answer is null && filed is null?await proposals.ReadConfiguredAsync(original,null,ct):null;
