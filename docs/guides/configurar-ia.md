@@ -594,6 +594,15 @@ El `2026-12-06` se calificó [Soporte](../features/soporte.md) con la misma cone
 - **Uso de las dos corridas del canal:** sumaron 38 y 86 pasos de proveedor, 114.590 y 408.261 tokens de entrada y 2.065 y 4.869
   de salida. La mediana por caso fue de 6,15 s y 8,14 s, y el máximo, de 10,18 s y 14,18 s.
 
+El `2026-12-27` y el `2026-12-28` se calificó el agente que responde sin caso, con `whatsapp.agent@2`, `whatsapp.reply@2` y
+`whatsapp.draft-reply@2`, con la conexión guardada de cada proveedor y su perfil `connection@1`:
+
+| Fecha | Conexión | Set | Resultado |
+| --- | --- | --- | --- |
+| 2026-12-27 | OpenRouter, `openai/gpt-6.1-terra` | `channel-agent` | 76/76 casos; 1214/1214 controles. |
+| 2026-12-28 | OpenAI, `gpt-6.1-sol` | `channel-support` | 14/14 casos; 218/218 controles. |
+| 2026-12-28 | OpenAI, `gpt-6.1-sol` | `channel-agent` | 76/76 casos; 1214/1214 controles. |
+
 El alcance sigue siendo `fixture-facts-checked-in-memory; style/free-text-not-exhaustively-assessed`.
 
 Para otra calificación, ejecutá el [arnés](../../harnesses/assistant-qualification/README.md)
