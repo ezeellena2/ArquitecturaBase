@@ -798,9 +798,12 @@ anota acá. Lo que ya se sabe:
 - [x] **T9. Separar la apertura** (**riesgo**). Partida `ef7b1f7a1`. **Terminada el 2026-12-28** en `f946d5ce6`, `3ca600a65`, `adce6c68a`,
   `b676ebc5f`, `129852e2e` y `b8f6441ad`. Se comprobó la prioridad de botones, opciones, capturas y mensajes. La apertura ya cumple el límite
   de complejidad. Para T11 quedan el cierre de la opción y las excepciones de preparación y cierre.
-- [ ] **T10. La carga en curso y las respuestas del servidor** (**riesgo**). Partida `b8f6441ad`. Conservar las respuestas a opciones, archivos
-  y cambios de permiso. Al cancelar una carga y pedir otra cosa, el mismo pedido vuelve al turno común si sigue autorizado.
-- [ ] **T11 a T13. El turno de WhatsApp** (**riesgo**: manda mensajes). Cuando llega cada mensaje o vuelve cada resultado, entonces salen los mismos
+- [x] **T10. La carga en curso y las respuestas del servidor** (**riesgo**). Partida `b8f6441ad`. **Terminada el 2026-12-28** en
+  `18675073d` y `e66e33d22`. Se conservaron las respuestas a opciones, archivos y cambios de permiso. Al cancelar y pedir otra cosa,
+  el mismo pedido vuelve al turno común (W67). El segundo control de acceso (W68) se verificó por lectura, como prevé el plan para las ramas defensivas.
+- [ ] **T11. El cierre del turno** (**riesgo**). Partida `e66e33d22`. Mantener el orden de los mensajes y el estado guardado al volver de la IA,
+  también cuando coinciden una opción, una falla o un mensaje posterior. Un reintento no duplica la entrada en la bandeja.
+- [ ] **T12 y T13. El turno de WhatsApp** (**riesgo**: manda mensajes). Cuando llega cada mensaje o vuelve cada resultado, entonces salen los mismos
   mensajes, en el mismo orden, con un solo guardado. Cuando coinciden dos situaciones, entonces gana la que gana hoy. Ninguna pieza pasa de
   ocho dependencias.
 - [ ] **Arreglo aparte al final de la parte 2, antes de la revisión (antes AB-402).** Si llega una pregunta con botones de otra carga, «Crear borrador» sigue reconociendo el resumen vigente. Probar primero el fallo y buscar sólo pedidos con prefijo `FORM_AUTHORING:` en `FindLatestAuthoringRequestAsync`.
