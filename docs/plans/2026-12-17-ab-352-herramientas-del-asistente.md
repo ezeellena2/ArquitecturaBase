@@ -639,13 +639,13 @@ elegido y puede empezar aunque el back siga con otra.
     las rutas de formularios, por las que retiró AB-414, y se corrigió en `c3ca5d66c`. **El paquete de la segunda es el de la corrida
     `52285885063`, en verde** (back `c3ca5d66c`, front `afc439c5`). **Publicada el 2026-12-28 en todas las instalaciones de
     clientes**, con las corridas `52289548388` y `52289553755`: revisiones sanas, `/health` y la web en 200. Desde acá no se vuelve más atrás que la
-    primera (`0043cf484`). Falta el cierre del paso 1.
+    primera (`0043cf484`).
     **Prueba a mano:** el 2026-12-28, al «¡Hola!» el asistente saludó y dijo en qué puede ayudar, un renglón por cosa, con la
     información del negocio; a una pregunta que no sabe, lo dijo y mostró la lista; y a quien pidió una persona, con Derivar apagado, le
     dijo que no puede pasarlo; y a «¿Abren los sábados?», el horario cargado. Los íconos de fila y la flecha de
     volver (AB-87) responden bien desde el celular. La invitación por WhatsApp (AB-92)
     muestra el número completo antes de mandar, y un número que ya tiene cuenta se rechaza. **Prueba a mano terminada el 2026-12-28.** Del paso 1
-    falta la documentación. Para después, sin frenar:
+    no falta nada. Para después, sin frenar:
     - **los botones de arriba del editor de un formulario, en el celular** (el titular, 2026-12-28): quedan en dos renglones desparejos, con
       «Guardar borrador» cortado contra el borde derecho y «Borrador» suelto arriba. Hay que ordenarlos y mirar si pasa en otras pantallas con
       el mismo encabezado. Es del front y lleva tablero antes;
@@ -780,7 +780,7 @@ anota acá. Lo que ya se sabe:
 - **Revisión de la parte 1, sin errores, el 2026-12-28.** Una diferencia interna se deja: un turno de Inicio que nombra un documento lee
   el vencimiento de la conexión antes de buscarlo, con el mismo resultado. Van tres pruebas que faltaban, con el código bien (una función
   registrada que dejó de ofrecerse, los propósitos al cifrar y dos cuentas de la consulta de la base), y dos frases del `AGENTS.md` de IA.
-  **Hechas** en `565537f1b`, `7c0312f21`, `b6c1db353` y `4e0bfc2e8`. Sigue la documentación del paso 1. Para después: `AiAssistantChannelPolicy.Read` pasa el límite por un camino.
+  **Hechas** en `565537f1b`, `7c0312f21`, `b6c1db353` y `4e0bfc2e8`. La documentación del paso 1, también: `ab09ed89a` a `7ed20db8d`, y `22450151` en el front. Espera el «sí» del titular para publicar. Para después: `AiAssistantChannelPolicy.Read` pasa el límite por un camino.
 - [ ] **B4, B5 y B6. Lo que llega, lo que vuelve de la IA y la carga conversando.** Cuando pasa cada situación de su tabla, entonces contesta,
   guarda y manda lo de hoy.
 - [ ] **T8 a T13. El turno de WhatsApp** (**riesgo**: manda mensajes). Cuando llega cada mensaje o vuelve cada resultado, entonces salen los mismos
