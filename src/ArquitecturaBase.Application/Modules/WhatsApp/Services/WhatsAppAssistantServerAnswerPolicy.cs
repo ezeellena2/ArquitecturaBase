@@ -6,73 +6,63 @@ using ArquitecturaBase.Domain.Results;
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppAssistantServerAnswerPolicy(
-    WhatsAppAssistantSuggestionPolicy proposals, IWhatsAppAssistantReader reader,
-    WhatsAppAssistantTurnGuardPolicy guard, WhatsAppAssistantAutomaticPolicy automatic,
-    WhatsAppConversationalLoadApplyPolicy loads)
+    IWhatsAppAssistantReader reader, WhatsAppAssistantSuggestionPolicy proposals, WhatsAppAssistantAutomaticPolicy automatic,
+    WhatsAppAssistantTurnGuardPolicy guard, WhatsAppConversationalLoadOpeningPolicy opening,
+    WhatsAppConversationalLoadApplyPolicy loads, TimeProvider clock)
 {
     public async Task<WhatsAppAssistantServerAnswer?> PrepareAsync(Guid contactId, Guid requestId, CancellationToken ct)
     {
-        var original=await reader.FindAsync(contactId,requestId,ct);
-        if(original is null || original.State!=WhatsAppAssistantRequestState.Pending)return null;
-        // AB-338, E4: a tap on an option of a load's missing question is decoded by the server, outside the unit of work.
-        Result<WhatsAppConversationalLoadTurnPlan>? answer=null;
-        WhatsAppConversationalLoadReplacedAnswer? replacedAnswer=null;
-        Result<WhatsAppConversationalLoadTurnPlan>? filed=null;
-        var loadPermissionRevoked = false;
-        var tap=!original.IsAlways && proposals.LoadTurns is not null ? await reader.FindSourceAsync(contactId,original.SourceMessageId,ct) : null;
-        if (!original.IsAlways && proposals.LoadTurns is not null && WhatsAppConversationalLoadOpeningPolicy.LoadsConversation(original)
-            && !await proposals.LoadTurns.CanCreateAsync(original.SubjectUserId, ct))
-        {
-            loadPermissionRevoked = true;
-        }
-        else if(tap is not null && WhatsAppConversationalLoadOpeningPolicy.IsLoadAnswer(tap))
-        {
-            answer=await proposals.LoadTurns!.PrepareAnswerAsync(original,tap.ReplyId,tap.Body,ct);
-            if (answer is { IsFailure: true } && answer.Error == WhatsAppAssistantErrors.StateConflict)
-                replacedAnswer = await proposals.LoadTurns.PrepareReplacedAnswerAsync(original, tap.ReplyId, ct);
-        }
-        // AB-338, E5: a photo or a document that came alone and was not read is attached by the server, without the model.
-        else if(tap is not null && WhatsAppConversationalLoadOpeningPolicy.IsLoadFile(tap) && WhatsAppConversationalLoadOpeningPolicy.LoadsConversation(original))
-            filed=await proposals.LoadTurns!.PrepareFileAsync(original,tap.Document!,ct);
-        else if(!original.IsAlways)return null;
-        var view=!loadPermissionRevoked && answer is null && filed is null?await proposals.ReadConfiguredAsync(original,null,ct):null;
-        Result<WhatsAppFormSendContext?>? prepared=null;
-        if(original.Kind==WhatsAppAssistantRequestKind.Automatic && view is {IsSuccess:true})
-            prepared=await automatic.ResolveAsync(contactId,view.Value,ct);
-        return new(original, loadPermissionRevoked, answer, replacedAnswer, filed, view, prepared);
+        var original = await reader.FindAsync(contactId, requestId, ct);
+        if (original is null || original.State != WhatsAppAssistantRequestState.Pending) return null;
+        if (!original.IsAlways) return await opening.PrepareServerAnswerAsync(contactId, original, ct);
+
+        var view = await proposals.ReadConfiguredAsync(original, null, ct);
+        var prepared = original.Kind == WhatsAppAssistantRequestKind.Automatic && view.IsSuccess
+            ? await automatic.ResolveAsync(contactId, view.Value, ct) : null;
+        return new(original, View: view, Prepared: prepared);
     }
 
-    public async Task<Result> ApplyAsync(Guid contactId, Guid requestId, WhatsAppAssistantServerAnswer response, CancellationToken token)
+    public Task<Result> ApplyAsync(Guid contactId, Guid requestId, WhatsAppAssistantServerAnswer response, CancellationToken ct)
     {
-        var (original, loadPermissionRevoked, answer, replacedAnswer, filed, view, prepared) = response;
-        if (loadPermissionRevoked) return await loads.CompleteLoadUnavailableAsync(contactId, original, token);
-        if(answer is {} planned)return await loads.CompleteLoadAnswerAsync(contactId,original,planned,replacedAnswer,token);
-        if (filed is { } attached) return await loads.ApplyLoadAsync(contactId, original.RequestId, attached, token);
-        var configured=view!;
-        if (await guard.LockAsync(contactId, requestId, token) is not { } turn) return Result.Success();
+        var original = response.Original;
+        if (response.LoadPermissionRevoked) return loads.CompleteLoadUnavailableAsync(contactId, original, ct);
+        if (response.Answer is { } answer) return loads.CompleteLoadAnswerAsync(contactId, original, answer, response.ReplacedAnswer, ct);
+        if (response.Filed is { } file) return loads.ApplyLoadAsync(contactId, original.RequestId, file, ct);
+        return ApplyConfiguredAsync(contactId, requestId, response.View!, response.Prepared, ct);
+    }
+
+    private async Task<Result> ApplyConfiguredAsync(Guid contactId, Guid requestId, Result<WhatsAppAssistantSuggestionView> configured,
+        Result<WhatsAppFormSendContext?>? prepared, CancellationToken ct)
+    {
+        if (await guard.LockAsync(contactId, requestId, ct) is not { } turn) return Result.Success();
         var (contact, row) = turn;
         if (!row.IsAlways || row.State != WhatsAppAssistantRequestState.Pending) return Result.Success();
-        if(configured.IsFailure || configured.Value.Prefill is null || await guard.RevokedAsync(contact, row, token)
-            || !WhatsAppAssistantTurnGuardPolicy.MatchesSource(row,await reader.FindLatestSourceAsync(contactId,token)))
+
+        // A later message closes a configured suggestion without continuing it.
+        if (configured.IsFailure || configured.Value.Prefill is null || await guard.RevokedAsync(contact, row, ct)
+            || !WhatsAppAssistantTurnGuardPolicy.MatchesSource(row, await reader.FindLatestSourceAsync(contactId, ct)))
         {
-            row.FinishWithoutReply(true,proposals.NowUtc);return Result.Success();
+            row.FinishWithoutReply(true, clock.GetUtcNow().UtcDateTime);
+            return Result.Success();
         }
-        if(row.Kind==WhatsAppAssistantRequestKind.Manual)
-            return row.Ready(null,configured.Value.Prefill.Form.DefinitionId,proposals.NowUtc)?Result.Success():WhatsAppAssistantErrors.StateConflict;
-        if(prepared is not {IsSuccess:true} context || (await automatic.AcceptAsync(contact,row,configured.Value,context.Value,token)).IsFailure)
-            row.FinishWithoutReply(true,proposals.NowUtc);
+
+        if (row.Kind == WhatsAppAssistantRequestKind.Manual)
+            return row.Ready(null, configured.Value.Prefill.Form.DefinitionId, clock.GetUtcNow().UtcDateTime)
+                ? Result.Success() : WhatsAppAssistantErrors.StateConflict;
+        if (prepared is not { IsSuccess: true } context || (await automatic.AcceptAsync(contact, row, configured.Value, context.Value, ct)).IsFailure)
+            row.FinishWithoutReply(true, clock.GetUtcNow().UtcDateTime);
         return Result.Success();
     }
 }
 
 internal sealed record WhatsAppAssistantServerAnswer(
     WhatsAppAssistantReferenceRow Original,
-    bool LoadPermissionRevoked,
-    Result<WhatsAppConversationalLoadTurnPlan>? Answer,
-    WhatsAppConversationalLoadReplacedAnswer? ReplacedAnswer,
-    Result<WhatsAppConversationalLoadTurnPlan>? Filed,
-    Result<WhatsAppAssistantSuggestionView>? View,
-    Result<WhatsAppFormSendContext?>? Prepared)
+    bool LoadPermissionRevoked = false,
+    Result<WhatsAppConversationalLoadTurnPlan>? Answer = null,
+    WhatsAppConversationalLoadReplacedAnswer? ReplacedAnswer = null,
+    Result<WhatsAppConversationalLoadTurnPlan>? Filed = null,
+    Result<WhatsAppAssistantSuggestionView>? View = null,
+    Result<WhatsAppFormSendContext?>? Prepared = null)
 {
     public override string ToString() => "WhatsAppAssistantServerAnswer { Content = [REDACTED] }";
 }

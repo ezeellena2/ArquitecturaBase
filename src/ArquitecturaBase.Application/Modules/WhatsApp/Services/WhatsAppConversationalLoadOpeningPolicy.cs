@@ -5,7 +5,7 @@ using ArquitecturaBase.Domain.Modules.WhatsApp;
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppConversationalLoadOpeningPolicy(IWhatsAppConversationRepository conversations,
-    WhatsAppConversationalLoadTurnPolicy turns, WhatsAppAssistantReplyPolicy replies, TimeProvider clock)
+    WhatsAppConversationalLoadTurnPolicy turns, WhatsAppAssistantReplyPolicy replies, IWhatsAppAssistantReader reader, TimeProvider clock)
 {
     public async Task<WhatsAppConversationalLoad?> OpenAsync(WhatsAppContact contact, WhatsAppAssistantSourceRow source, CancellationToken ct)
     {
@@ -35,12 +35,31 @@ internal sealed class WhatsAppConversationalLoadOpeningPolicy(IWhatsAppConversat
     public async Task<bool> AnswerOnServerAsync(WhatsAppAssistantReferenceRow reference, WhatsAppAssistantSourceRow source, CancellationToken ct) =>
         IsLoadAnswer(source) || LoadsConversation(reference) && (IsLoadFile(source) || !await turns.CanCreateAsync(reference.SubjectUserId, ct));
 
+    // Outside the unit of work, recheck permission before decoding a tap or attaching an unread file.
+    public async Task<WhatsAppAssistantServerAnswer?> PrepareServerAnswerAsync(Guid contactId, WhatsAppAssistantReferenceRow original, CancellationToken ct)
+    {
+        var source = await reader.FindSourceAsync(contactId, original.SourceMessageId, ct);
+        var isLoad = LoadsConversation(original);
+        if (isLoad && !await turns.CanCreateAsync(original.SubjectUserId, ct))
+            return new(original, LoadPermissionRevoked: true);
+        if (source is not null && IsLoadAnswer(source))
+        {
+            var answer = await turns.PrepareAnswerAsync(original, source.ReplyId, source.Body, ct);
+            var replaced = answer.IsFailure && answer.Error == WhatsAppAssistantErrors.StateConflict
+                ? await turns.PrepareReplacedAnswerAsync(original, source.ReplyId, ct) : null;
+            return new(original, Answer: answer, ReplacedAnswer: replaced);
+        }
+        if (source is not null && IsLoadFile(source) && isLoad)
+            return new(original, Filed: await turns.PrepareFileAsync(original, source.Document!, ct));
+        return null;
+    }
+
     internal static bool LoadsConversation(WhatsAppAssistantReferenceRow reference) =>
         reference.ContextJson is not null && WhatsAppAssistantAccessPolicy.LoadsConversation(WhatsAppAssistantSuggestionPolicy.Context(reference));
 
-    internal static bool IsLoadFile(WhatsAppAssistantSourceRow? source) =>
+    private static bool IsLoadFile(WhatsAppAssistantSourceRow? source) =>
         source?.Document is { ReadingJson.Length: 0 } && string.IsNullOrWhiteSpace(source.Body);
 
-    internal static bool IsLoadAnswer(WhatsAppAssistantSourceRow? source) =>
+    private static bool IsLoadAnswer(WhatsAppAssistantSourceRow? source) =>
         source?.ReplyId?.StartsWith(WhatsAppConversationalLoadReplyCodec.AnswerPrefix, StringComparison.Ordinal) == true;
 }
