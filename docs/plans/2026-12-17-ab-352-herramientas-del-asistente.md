@@ -765,9 +765,10 @@ anota acá. Lo que ya se sabe:
 - [x] **T5. Resultados y cierres del motor** (**riesgo**). **Terminada el 2026-12-28** en
   `28f373a51`, `98411fcc6`, `485fe733b` y `c7dc254c6`. Cuando la IA contesta cada variante, entonces vuelve el mismo resultado o el mismo
   error. Cuando da números sin haber leído, entonces pide corregir con el mismo texto.
-- [ ] **T6. El armado del pedido** (**riesgo**: contenido cifrado). Partida `5cfa8699c`. Cuando se arma un turno, entonces el pedido a la IA es el de la foto, byte por
+- [x] **T6. El armado del pedido** (**riesgo**: contenido cifrado). **Terminada el 2026-12-28** en
+  `1b93fdb82`, `6ccbc0978`, `d0007137c` y `ec3dccb9e`. Cuando se arma un turno, entonces el pedido a la IA es el de la foto, byte por
   byte. Cuando el sello es de otra persona o la función ya no se ofrece, entonces se corta sin descifrar.
-- [ ] **T7. La aceptación y el cierre guardado** (**riesgo**: bloqueos y cifrado). Cuando se repite un pedido, entonces vuelve el mismo turno sin
+- [ ] **T7. La aceptación y el cierre guardado** (**riesgo**: bloqueos y cifrado). Partida `5d1b60605`. Cuando se repite un pedido, entonces vuelve el mismo turno sin
   contar cupo, y con otra cosa se rechaza. Cuando se rechaza, entonces no queda nada guardado. Cuando se cierra, entonces lo guardado es igual.
   Los bloqueos conservan su orden.
 - [ ] **B4, B5 y B6. Lo que llega, lo que vuelve de la IA y la carga conversando.** Cuando pasa cada situación de su tabla, entonces contesta,
