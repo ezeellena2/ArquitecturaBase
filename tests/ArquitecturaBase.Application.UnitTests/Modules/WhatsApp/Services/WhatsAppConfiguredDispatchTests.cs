@@ -7,6 +7,72 @@ public sealed class WhatsAppConfiguredDispatchTests
 {
     private static CancellationToken Ct=>TestContext.Current.CancellationToken;
     [Fact]
+    public async Task A_manual_capture_without_an_always_form_prepares_nothing()
+    {
+        var fixture = await WhatsAppConfiguredDispatchFixture.CreateAsync(false);
+        var host = fixture.Host;
+        var suggestions = host.Forms.Suggestions.Value;
+        host.Forms.Suggestions = suggestions with { Candidates = [suggestions.Candidates[0] with { Mode = "Assistant", When = "Si hay otra visita" }] };
+
+        var result = await fixture.Service.PrepareAsync(host.Context.Contact.Id, Ct);
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Value);
+        Assert.NotNull(fixture.Source.AssistantProcessedAtUtc);
+        Assert.Empty(host.Requests.Rows);
+        Assert.Empty(host.Sessions.Rows);
+        Assert.Empty(host.Conversation.Outgoing);
+        Assert.Equal((0, 0), (host.Assistant.Gets, host.Assistant.Submits));
+    }
+
+    [Fact]
+    public async Task A_capture_after_a_waiting_request_replaces_it_and_is_suggested_in_the_next_round()
+    {
+        var fixture = await WhatsAppConfiguredDispatchFixture.CreateAsync(true);
+        var host = fixture.Host;
+        var capture = host.Reader.Source!;
+        var previous = Guid.NewGuid();
+        host.Reader.Source = new(Guid.NewGuid(), capture.ContactId, "Otra consulta", capture.OccurredAtUtc.AddSeconds(-1), capture.ContentExpiresAtUtc);
+        host.Reader.ChangeRequest = previous;
+        var pending = await fixture.PrepareAsync();
+        Assert.True(pending.ShouldSubmit);
+        var waiting = Assert.Single(host.Requests.Rows);
+        Assert.Equal(previous, waiting.PreviousRequestId);
+        host.Reader.Source = capture;
+
+        var first = await fixture.Service.PrepareAsync(capture.ContactId, Ct);
+
+        Assert.True(first.IsSuccess);
+        Assert.Null(first.Value);
+        Assert.Equal((WhatsAppAssistantRequestState.Blocked, (Guid?)previous), (waiting.State, waiting.ChangeRequestId));
+        Assert.Null(waiting.OutgoingId);
+        Assert.Equal(pending.RequestId, Assert.Single(host.Assistant.Canceled).RequestId);
+        Assert.Single(host.Requests.Rows);
+        Assert.Null(fixture.Source.AssistantProcessedAtUtc);
+        Assert.Empty(host.Conversation.Outgoing);
+        Assert.Empty(host.Sessions.Rows);
+
+        var second = await fixture.PrepareAsync();
+
+        Assert.False(second.ShouldSubmit);
+        Assert.Null(second.Operation);
+        Assert.NotNull(fixture.Source.AssistantProcessedAtUtc);
+        var suggestion = Assert.Single(host.Requests.Rows, row => row.RequestId == second.RequestId);
+        Assert.Equal((WhatsAppAssistantRequestState.Pending, true), (suggestion.State, suggestion.IsAlways));
+        Assert.Equal((capture.Id, (Guid?)fixture.RecordId, (Guid?)fixture.SuggestionId),
+            (suggestion.SourceMessageId, suggestion.SourceRecordId, suggestion.SuggestionId));
+        Assert.Empty(host.Conversation.Outgoing);
+        await fixture.CompleteAsync(second.RequestId);
+        var flow = Assert.Single(host.Conversation.Outgoing);
+        Assert.Equal((WhatsAppOutgoingMessageKind.Flow, "Te preparé el formulario «Visita» para que lo completes."), (flow.Kind, flow.Body));
+        Assert.Empty(flow.QuickReplies);
+        Assert.Equal([waiting, suggestion], host.Requests.Rows);
+        Assert.Equal((WhatsAppAssistantRequestState.Sent, (Guid?)flow.Id), (suggestion.State, suggestion.OutgoingId));
+        Assert.Single(host.Sessions.Rows);
+        Assert.Equal((0, 0), (host.Assistant.Gets, host.Assistant.Submits));
+    }
+
+    [Fact]
     public async Task A_manual_capture_prepares_the_first_configured_offer_without_an_actor_or_AI_operation()
     {
         var fixture=await WhatsAppConfiguredDispatchFixture.CreateAsync(false);var work=await fixture.PrepareAsync();
