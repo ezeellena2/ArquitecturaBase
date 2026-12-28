@@ -778,6 +778,10 @@ anota acá. Lo que ya se sabe:
   `727169485`, `0a19fe21b`, `7862041d4`, `f4e283fa2` y `9ec96b24e`; sigue la revisión única de la parte 1, sobre `9ec96b24e`. Cuando se repite un pedido, entonces vuelve el mismo turno sin
   contar cupo, y con otra cosa se rechaza. Cuando se rechaza, entonces no queda nada guardado. Cuando se cierra, entonces lo guardado es igual.
   Los bloqueos conservan su orden.
+- **Revisión de la parte 1, sin errores, el 2026-12-28.** Una diferencia interna se deja: un turno de Inicio que nombra un documento lee
+  el vencimiento de la conexión antes de buscarlo, con el mismo resultado. Van tres pruebas que faltaban, con el código bien (una función
+  registrada que dejó de ofrecerse, los propósitos al cifrar y dos cuentas de la consulta de la base), y dos frases del `AGENTS.md` de IA.
+  Partida `d11d0fc45`. Para después: `AiAssistantChannelPolicy.Read` pasa el límite por un camino.
 - [ ] **B4, B5 y B6. Lo que llega, lo que vuelve de la IA y la carga conversando.** Cuando pasa cada situación de su tabla, entonces contesta,
   guarda y manda lo de hoy.
 - [ ] **T8 a T13. El turno de WhatsApp** (**riesgo**: manda mensajes). Cuando llega cada mensaje o vuelve cada resultado, entonces salen los mismos
