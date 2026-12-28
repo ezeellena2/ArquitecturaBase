@@ -30,6 +30,8 @@ internal static partial class Program
         "Program.FormsDocuments.cs","QualificationFormsDocuments.cs","FormsDocumentRunner.cs","FormDocumentAuthoringPolicy.cs",
         "Program.SupportRequests.cs","QualificationSupportRequests.cs","SupportRequestRunner.cs","SupportRequestOracle.cs",
         "Program.FormLoads.cs","QualificationFormLoads.cs","FormLoadRunner.cs","FormLoadOracle.cs","WhatsAppAssistantDispatchService.cs",
+        "WhatsAppAssistantTurnOpeningPolicy.cs","WhatsAppAssistantServerAnswerPolicy.cs","WhatsAppAssistantOutcomePreparationPolicy.cs",
+        "WhatsAppAssistantTurnClosingPolicy.cs","WhatsAppConversationalLoadApplyPolicy.cs",
         "WhatsAppAssistantAccessPolicy.cs","WhatsAppConversationalLoadCapabilitySource.cs","FormPublicationAcceptanceService.cs","BusinessFormPublicationService.cs"];
 
     internal static readonly string[] CaseSets=["home-existing","channel-stage5","audio-es-en","stage5-all","home-authoring","channel-authoring","ia-authoring","channel-dictation",

@@ -156,7 +156,7 @@ internal static class QualificationChannelDocuments
     public static string ChannelName(string fileName, string mediaType) =>
         WhatsAppMessage.DocumentName(mediaType is "image/jpeg" or "image/png" ? null : fileName, mediaType);
 
-    // A file alone is named by the server (WhatsAppAssistantDispatchService.Work, DocumentAlone or SpreadsheetAlone): a channel turn always
+    // A file alone is named by the server (WhatsAppAssistantTurnOpeningPolicy.Work, DocumentAlone or SpreadsheetAlone): a channel turn always
     // says something.
     public static string AloneText(string resource, string culture, string fileName)
     {
