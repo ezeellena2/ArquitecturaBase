@@ -16,7 +16,7 @@ namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.Artificial
 internal sealed class AssistantEngine(AiAssistantContextPolicy? contexts, AiAssistantAccessGuard guard, AiAssistantCapabilityCatalogPolicy catalog,
     IAssistantCapabilityExecutor capabilities, ILlmConversationClient client, AiAssistantLimits limits, TimeProvider clock)
 {
-    public AiAssistantExecutionService Execution { get; } = new(contexts!, guard, catalog,
+    public AiAssistantExecutionService Execution { get; } = new(contexts!, new(guard, catalog), catalog,
         new(guard, catalog, capabilities, limits, clock), client, limits, clock,
         NullLogger<AiAssistantExecutionService>.Instance);
 
