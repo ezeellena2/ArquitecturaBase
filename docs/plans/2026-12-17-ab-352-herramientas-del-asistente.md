@@ -774,7 +774,8 @@ anota acá. Lo que ya se sabe:
 - [x] **T6. El armado del pedido** (**riesgo**: contenido cifrado). **Terminada el 2026-12-28** en
   `1b93fdb82`, `6ccbc0978`, `d0007137c` y `ec3dccb9e`. Cuando se arma un turno, entonces el pedido a la IA es el de la foto, byte por
   byte. Cuando el sello es de otra persona o la función ya no se ofrece, entonces se corta sin descifrar.
-- [ ] **T7. La aceptación y el cierre guardado** (**riesgo**: bloqueos y cifrado). Partida `5d1b60605`. Cuando se repite un pedido, entonces vuelve el mismo turno sin
+- [x] **T7. La aceptación y el cierre guardado** (**riesgo**: bloqueos y cifrado). **Terminada el 2026-12-28** en
+  `727169485`, `0a19fe21b`, `7862041d4`, `f4e283fa2` y `9ec96b24e`; sigue la revisión única de la parte 1, sobre `9ec96b24e`. Cuando se repite un pedido, entonces vuelve el mismo turno sin
   contar cupo, y con otra cosa se rechaza. Cuando se rechaza, entonces no queda nada guardado. Cuando se cierra, entonces lo guardado es igual.
   Los bloqueos conservan su orden.
 - [ ] **B4, B5 y B6. Lo que llega, lo que vuelve de la IA y la carga conversando.** Cuando pasa cada situación de su tabla, entonces contesta,
