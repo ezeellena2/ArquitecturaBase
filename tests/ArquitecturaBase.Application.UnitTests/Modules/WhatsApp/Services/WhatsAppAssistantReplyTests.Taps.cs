@@ -35,6 +35,44 @@ public sealed partial class WhatsAppAssistantReplyTests
         Assert.Empty(host.Assistant.Canceled);
     }
 
+    [Fact]
+    public async Task A_case_button_is_answered_before_recovering_a_form_choice()
+    {
+        var arranged = await QuestionSentAsync();
+        var host = arranged.Host;
+        var contact = host.Context.Contact;
+        var now = host.Context.Clock.GetUtcNow().UtcDateTime;
+        var original = host.Reader.Source! with { Id = Guid.NewGuid(), Body = "Quiero cargar una visita" };
+        var question = WhatsAppAssistantRequest.Create(Guid.NewGuid(), contact.Id, original.Id, contact.UserId!.Value,
+            contact.UserId.Value, WhatsAppAssistantRequestKind.Automatic, contact.ModeRevision, contact.LinkRevision,
+            Assert.Single(host.Requests.Rows).ContextJson!, now, original.ContentExpiresAtUtc);
+        Assert.True(question.Ready(Guid.NewGuid(), null, now));
+        Assert.True(question.AttachQuestion(Guid.NewGuid(), now));
+        host.Requests.Add(question);
+        host.Reader.PinnedSource = original;
+        host.Reader.Choice = new(Guid.NewGuid(), "wamid.fictitious-choice",
+            WhatsAppAssistantReplyCodec.Encode(question.RequestId, Guid.NewGuid(), Guid.NewGuid()), now);
+        var tap = Tap(arranged, 1);
+
+        var first = await arranged.Dispatch.PrepareAsync(contact.Id, Ct);
+
+        Assert.True(first.IsSuccess);
+        Assert.Null(first.Value);
+        Assert.NotNull(tap.AssistantProcessedAtUtc);
+        var reply = Assert.Single(host.Requests.Rows, row => row.SourceMessageId == tap.Id);
+        Assert.Equal("Te esperamos de 9 a 18.", Assert.Single(host.Conversation.Outgoing, row => row.Id == reply.OutgoingId).Body);
+        Assert.Equal(WhatsAppAssistantRequestState.Ready, question.State);
+
+        host.Reader.CaseTap = null;
+        var second = await arranged.Dispatch.PrepareAsync(contact.Id, Ct);
+
+        Assert.True(second.IsSuccess);
+        Assert.NotNull(second.Value);
+        Assert.Equal(question.RequestId, second.Value.RequestId);
+        Assert.False(second.Value.ShouldSubmit);
+        Assert.Equal(2, host.Conversation.Outgoing.Count);
+    }
+
     [Theory]
     [InlineData("unknown")]
     [InlineData("relinked")]
