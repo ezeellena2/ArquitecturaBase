@@ -10,21 +10,17 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed partial class WhatsAppAssistantOutcomePreparationPolicy(
     IWhatsAppAssistantReader reader, WhatsAppAssistantSuggestionPolicy proposals, WhatsAppAssistantAutomaticPolicy automatic,
+    WhatsAppAssistantChoicePolicy choices, WhatsAppAssistantReplyPolicy replies,
     WhatsAppConversationalLoadOpeningPolicy loads, WhatsAppConversationalLoadStartPolicy starts,
     ILogger<WhatsAppAssistantOutcomePreparationPolicy> logger)
 {
     public async Task<Result<WhatsAppAssistantPreparedOutcome?>> PrepareAsync(Guid contactId, Guid requestId,
         Result<AssistantOperationResponse> response, CancellationToken ct)
     {
-        var outcome = await automatic.SettleAsync(response, ct);
+        var outcome = await replies.SettleAsync(response, ct);
         var original = await reader.FindAsync(contactId, requestId, ct);
         if (original is null) return WhatsAppChatErrors.NotFound;
-        var choice = original.State == WhatsAppAssistantRequestState.Ready && original.QuestionOutgoingId.HasValue
-            ? await reader.FindLatestChoiceAsync(contactId, ct) : null;
-        Guid? selectedDefinition = null;
-        Guid? selectedVersion = null;
-        if (choice is not null && WhatsAppAssistantReplyCodec.TryParse(choice.ReplyId, out var chosenRequest, out var definition, out var version)
-            && chosenRequest == requestId) { selectedDefinition = definition; selectedVersion = version; }
+        var (choice, selectedDefinition, selectedVersion) = await choices.ReadAsync(contactId, requestId, original, ct);
         if (original.State != WhatsAppAssistantRequestState.Pending && selectedDefinition is null) return Result.Success<WhatsAppAssistantPreparedOutcome?>(null);
         if (outcome.IsSuccess && outcome.Value.RequestId != requestId) return WhatsAppAssistantErrors.InvalidProposal;
         // AB-338, E4: a load's proposal is made of the load outside; it is applied in the one unit of work below.
@@ -33,7 +29,7 @@ internal sealed partial class WhatsAppAssistantOutcomePreparationPolicy(
         Result<WhatsAppAssistantReplyPlan>? reply = null;
         if (outcome.IsSuccess && original.Kind == WhatsAppAssistantRequestKind.Automatic && selectedDefinition is null
             && WhatsAppAssistantReplyPolicy.Handles(outcome.Value))
-            reply = await automatic.PrepareReplyAsync(original, outcome.Value, ct);
+            reply = await replies.PrepareAsync(original, outcome.Value, ct);
         await KeepForTeamAsync(original, outcome, reply, ct);
         Result<WhatsAppAssistantTerminalResponse?>? terminal = null;
         // Task 9 of the documents: a read document's proposal, or a document alone that closed without one, goes to the inbox.

@@ -28,7 +28,7 @@ internal sealed class WhatsAppAssistantTurnFixture
         capacity ??= new(host.Reader, host.Agents, host.Context.Clock);
         replies ??= WhatsAppAssistantAcceptanceFixture.CreateReply(host);
         Automatic = new(acceptance ?? WhatsAppAssistantAcceptanceFixture.Create(host), host.Reader, host.Context.Clock,
-            host.Conversation, host.Messages, terminals, capacity, replies);
+            host.Conversation, host.Messages, terminals, capacity);
 
         ILogger<T> Log<T>() => logger is null ? NullLogger<T>.Instance : new FakeLogger<T>(logger.Collector);
         var guard = new WhatsAppAssistantTurnGuardPolicy(access, host.Reader, host.Conversation, host.Requests);
@@ -41,12 +41,12 @@ internal sealed class WhatsAppAssistantTurnFixture
         var messages = new WhatsAppAssistantNewMessagePolicy(host.Reader, host.Requests, Automatic, replies, loadOpening, contexts, host.Context.Clock);
         var captures = new WhatsAppAssistantCapturedTurnPolicy(host.Requests, access, proposals, Automatic, host.Reader, capacity, host.Context.Clock);
         var waiting = new WhatsAppAssistantWaitingTurnPolicy(guard, replies, loadOpening, capacity, host.Context.Clock);
-        var choices = new WhatsAppAssistantChoicePolicy(host.Reader, host.Requests, access, Automatic);
+        var choices = new WhatsAppAssistantChoicePolicy(host.Reader, host.Requests, access, Automatic, host.Conversation, host.Context.Clock);
         Dispatch = new(guard, proposals,
             new(host.Reader, host.Requests, replies, choices, captures, messages, waiting),
             new(host.Reader, proposals, Automatic, guard, loadOpening, loads, host.Context.Clock),
-            new(host.Reader, proposals, Automatic, loadOpening, starts, Log<WhatsAppAssistantOutcomePreparationPolicy>()),
-            new(access, proposals, host.Reader, guard, host.Conversation, Automatic, loads, starts),
+            new(host.Reader, proposals, Automatic, choices, replies, loadOpening, starts, Log<WhatsAppAssistantOutcomePreparationPolicy>()),
+            new(guard, choices, replies, Automatic, host.Context.Clock, loads, starts),
             host.UnitOfWork, logger is null ? NullLogger<WhatsAppAssistantDispatchService>.Instance : logger);
     }
 }

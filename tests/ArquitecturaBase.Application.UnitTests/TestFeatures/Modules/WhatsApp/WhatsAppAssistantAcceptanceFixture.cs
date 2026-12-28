@@ -18,7 +18,7 @@ internal static class WhatsAppAssistantAcceptanceFixture
 
     public static WhatsAppAssistantAutomaticPolicy CreateAutomatic(WhatsAppAssistantSuggestionFixture host)=>
         new(Create(host),host.Reader,host.Context.Clock,host.Conversation,host.Messages,new WhatsAppAssistantTerminalFixture().Policy,
-            CreateCapacity(host),CreateReply(host));
+            CreateCapacity(host));
 
     public static WhatsAppAssistantDispatchService CreateDispatchForFiles(WhatsAppAssistantSuggestionFixture host, WhatsAppAssistantTerminalFixture owner,
         IStructuredDocumentChannel documents, IStructuredDocumentRowsChannel rows,

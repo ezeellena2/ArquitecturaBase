@@ -12,7 +12,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptancePolicy acceptance,
     IWhatsAppAssistantReader reader,TimeProvider clock,IWhatsAppConversationRepository conversations,IWhatsAppMessageRepository messages,WhatsAppAssistantTerminalPolicy terminals,
-    WhatsAppAssistantOfferCapacityPolicy capacity,WhatsAppAssistantReplyPolicy replies)
+    WhatsAppAssistantOfferCapacityPolicy capacity)
 {
     public async Task<Result<WhatsAppAssistantTerminalResponse?>> PrepareTerminalAsync(WhatsAppAssistantReferenceRow reference,WhatsAppAssistantSourceRow source,AssistantOperationResponse operation,CancellationToken ct)
     {
@@ -41,17 +41,6 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
             && await reader.ExistsCurrentContextAsync(reference,nowUtc,ct)
             ? await terminals.KeepForTeamAsync(reference,source,operation,ct) : null;
     }
-
-    public Task<Result<AssistantOperationResponse>> SettleAsync(Result<AssistantOperationResponse> outcome,CancellationToken ct)=>replies.SettleAsync(outcome,ct);
-    // Casos del asistente: the actions of a reply are checked outside the unit of work and queued inside it, in order.
-    public Task<Result<WhatsAppAssistantReplyPlan>> PrepareReplyAsync(WhatsAppAssistantReferenceRow reference,AssistantOperationResponse operation,CancellationToken ct)=>
-        replies.PrepareAsync(reference,operation,ct);
-    public Task<Result> AcceptReplyAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,WhatsAppAssistantReplyPlan plan,CancellationToken ct)=>
-        replies.ApplyAsync(contact,row,plan,ct);
-    public Task HandOffFailureAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,CancellationToken ct)=>replies.HandOffFailureAsync(contact,row,ct);
-    public Task AnswerEngineFailureAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,string? failureCode,CancellationToken ct)=>
-        replies.AnswerEngineFailureAsync(contact,row,failureCode,ct);
-    public Task HandOffOfferLimitAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,CancellationToken ct)=>replies.HandOffOfferLimitAsync(contact,row,ct);
 
     public bool AcceptTerminal(WhatsAppContact contact,WhatsAppAssistantRequest row,WhatsAppAssistantTerminalResponse terminal)
     {

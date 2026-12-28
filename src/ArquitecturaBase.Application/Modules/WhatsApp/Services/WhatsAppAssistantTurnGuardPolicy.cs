@@ -18,6 +18,9 @@ internal sealed class WhatsAppAssistantTurnGuardPolicy(WhatsAppAssistantAccessPo
         return contact is null || row?.ContactId != contactId ? null : (contact, row);
     }
 
+    internal static bool CanClose(WhatsAppAssistantRequest row, bool hasSelection) =>
+        row.State == WhatsAppAssistantRequestState.Pending || hasSelection && row.State == WhatsAppAssistantRequestState.Ready;
+
     public async Task<bool> RevokedAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, CancellationToken ct,
         AssistantReadProposal? personalRead = null) =>
         await access.RevalidateAsync(contact, WhatsAppAssistantSuggestionPolicy.Reference(row), ct, personalRead) is not null;
