@@ -783,8 +783,9 @@ anota acá. Lo que ya se sabe:
   **Hechas** en `565537f1b`, `7c0312f21`, `b6c1db353` y `4e0bfc2e8`. La documentación del paso 1, también: `ab09ed89a` a `7ed20db8d`, y `22450151` en el front. **Parte 1 publicada el 2026-12-28 en todas
   las instalaciones de clientes,** con el «sí» del titular: back `1262a175a`, front `22450151`, paquete `52330217905`, corridas `52335050171` y
   `52335056918`; revisiones sanas, `/health`, la web y el discovery en 200. Sigue la parte 2. Para después: `AiAssistantChannelPolicy.Read` pasa el límite por un camino.
-- [ ] **B4. Lo que llega a WhatsApp.** Partida `c108a6544`. Cuando llega un toque, una opción o un formulario y hay un pedido pendiente, se conserva la prioridad de hoy, también en la vuelta siguiente. En cada situación de la tabla se comprueba qué contesta, guarda y manda.
-- [ ] **B5. Lo que vuelve de la IA.** Cuando coinciden dos situaciones de cierre, gana la de hoy. Se comprueba qué contesta, guarda y manda en cada caso.
+- [x] **B4. Lo que llega a WhatsApp.** Partida `c108a6544`. **Terminada el 2026-12-28** en `0886e152b`, `21e3bda36` y `0c5a6d19f`.
+  Las 12 pruebas cubren 18 variantes de lo que contesta, guarda y manda. Con un pedido pendiente, se comprobó la prioridad de los botones, las opciones y las capturas en dos vueltas explícitas.
+- [ ] **B5. Lo que vuelve de la IA.** Partida `0c5a6d19f`. Cuando coinciden dos situaciones de cierre, gana la de hoy. Se comprueba qué contesta, guarda y manda en cada caso.
 - [ ] **B6. La carga conversando.** Se comprueba lo mismo para la carga y, cuando no se la toca, conserva su revisión.
 - [ ] **T8 a T13. El turno de WhatsApp** (**riesgo**: manda mensajes). Cuando llega cada mensaje o vuelve cada resultado, entonces salen los mismos
   mensajes, en el mismo orden, con un solo guardado. Cuando coinciden dos situaciones, entonces gana la que gana hoy. Ninguna pieza pasa de
