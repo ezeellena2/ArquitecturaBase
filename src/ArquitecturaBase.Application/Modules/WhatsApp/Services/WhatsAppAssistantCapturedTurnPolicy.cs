@@ -48,7 +48,7 @@ internal sealed class WhatsAppAssistantCapturedTurnPolicy(IWhatsAppAssistantRepo
             row.FinishWithoutReply(false, clock.GetUtcNow().UtcDateTime);
             return Result.Success<WhatsAppAssistantWorkResponse?>(null);
         }
-        return Result.Success<WhatsAppAssistantWorkResponse?>(WhatsAppAssistantTurnOpeningPolicy.Work(row, source, true));
+        return Result.Success<WhatsAppAssistantWorkResponse?>(WhatsAppAssistantWaitingTurnPolicy.Work(row, source, true));
     }
 
     private async Task<StructuredFormSuggestionCandidate?> FirstAlwaysAsync(WhatsAppContact contact,
@@ -81,7 +81,7 @@ internal sealed class WhatsAppAssistantCapturedTurnPolicy(IWhatsAppAssistantRepo
         requests.Add(row);
         if (row.Kind == WhatsAppAssistantRequestKind.Automatic && !await AllowNewAutomaticAsync(contact, row, ct))
             return Result.Success<WhatsAppAssistantWorkResponse?>(null);
-        return Result.Success<WhatsAppAssistantWorkResponse?>(WhatsAppAssistantTurnOpeningPolicy.Work(row, source, false));
+        return Result.Success<WhatsAppAssistantWorkResponse?>(WhatsAppAssistantWaitingTurnPolicy.Work(row, source, false));
     }
 
     private async Task<bool> AllowNewAutomaticAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, CancellationToken ct)

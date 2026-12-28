@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppAssistantDispatchService(
+    WhatsAppAssistantTurnGuardPolicy guard, WhatsAppAssistantSuggestionPolicy proposals,
     WhatsAppAssistantTurnOpeningPolicy opening, WhatsAppAssistantServerAnswerPolicy server,
     WhatsAppAssistantOutcomePreparationPolicy preparation, WhatsAppAssistantTurnClosingPolicy closing,
     IUnitOfWork unitOfWork, ILogger<WhatsAppAssistantDispatchService> logger) : IWhatsAppAssistantDispatchService
@@ -18,8 +19,13 @@ internal sealed class WhatsAppAssistantDispatchService(
         {
             WhatsAppAssistantReferenceRow? superseded = null;
             var result = await unitOfWork.ExecuteInTransactionAsync(
-                token => opening.PrepareAsync(contactId, row => superseded = row, token), CommitPolicy.OnSuccess, ct);
-            if (result.IsSuccess && superseded is not null) await opening.CancelSupersededAsync(superseded, ct);
+                async token =>
+                {
+                    var contact = await guard.LockContactAsync(contactId, token);
+                    if (contact is null) return Result.Success<WhatsAppAssistantWorkResponse?>(null);
+                    return await opening.PrepareAsync(contact, row => superseded = row, token);
+                }, CommitPolicy.OnSuccess, ct);
+            if (result.IsSuccess && superseded is not null) await proposals.CancelAsync(superseded, ct);
             return result;
         });
 

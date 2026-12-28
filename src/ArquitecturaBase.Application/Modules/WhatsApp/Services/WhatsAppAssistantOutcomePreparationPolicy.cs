@@ -50,7 +50,7 @@ internal sealed partial class WhatsAppAssistantOutcomePreparationPolicy(
         // it is replaced below and that message answers them, also from what the inbox kept when it registered them in between.
         var current = !(quota || outcome.IsSuccess && WhatsAppAssistantTerminalPolicy.RegistersRows(original, outcome.Value))
             || await reader.FindLatestSourceAsync(contactId, ct) is {} newest
-                && WhatsAppAssistantTurnOpeningPolicy.MakesRequest(original.SourceMessageId, original.AttachmentMessageId, original.PreviousRequestId.HasValue, newest);
+                && WhatsAppAssistantTurnGuardPolicy.MakesRequest(original.SourceMessageId, original.AttachmentMessageId, original.PreviousRequestId.HasValue, newest);
         // AB-352: with several proposals the reply says what goes out, so none of them is registered here as if it had come alone.
         if (reply is null && current && outcome.IsSuccess && (outcome.Value.Proposal?.Capability is {} capability && WhatsAppAssistantTerminalPolicy.Handles(capability)
                 || WhatsAppAssistantSupportPolicy.Handles(outcome.Value.Proposal)
@@ -139,7 +139,7 @@ internal sealed partial class WhatsAppAssistantOutcomePreparationPolicy(
         if (original.AttachmentMessageId is not { } attached || reply is not { IsSuccess: true } plan
             || plan.Value.Steps.All(step => step.Record.Kind != WhatsAppAssistantActionKind.Handoff)
             || await reader.FindLatestSourceAsync(original.ContactId, ct) is not { } source
-            || !WhatsAppAssistantTurnOpeningPolicy.MakesRequest(original.SourceMessageId, attached, original.PreviousRequestId.HasValue, source)) return;
+            || !WhatsAppAssistantTurnGuardPolicy.MakesRequest(original.SourceMessageId, attached, original.PreviousRequestId.HasValue, source)) return;
         if (await automatic.KeepForTeamAsync(original, source, outcome.Value, ct) == StructuredDocumentReplyKind.Unavailable) LogFileNotKept(logger);
     }
 

@@ -32,6 +32,12 @@ internal sealed class WhatsAppConversationalLoadOpeningPolicy(IWhatsAppConversat
         return false;
     }
 
+    public async Task<bool> AnswerOnServerAsync(WhatsAppAssistantReferenceRow reference, WhatsAppAssistantSourceRow source, CancellationToken ct) =>
+        IsLoadAnswer(source) || LoadsConversation(reference) && (IsLoadFile(source) || !await turns.CanCreateAsync(reference.SubjectUserId, ct));
+
+    internal static bool LoadsConversation(WhatsAppAssistantReferenceRow reference) =>
+        reference.ContextJson is not null && WhatsAppAssistantAccessPolicy.LoadsConversation(WhatsAppAssistantSuggestionPolicy.Context(reference));
+
     internal static bool IsLoadFile(WhatsAppAssistantSourceRow? source) =>
         source?.Document is { ReadingJson.Length: 0 } && string.IsNullOrWhiteSpace(source.Body);
 

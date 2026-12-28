@@ -28,17 +28,19 @@ internal sealed class WhatsAppAssistantTurnFixture
             host.Conversation, host.Messages, terminals, capacity, replies);
 
         ILogger<T> Log<T>() => logger is null ? NullLogger<T>.Instance : new FakeLogger<T>(logger.Collector);
-        var loads = new WhatsAppConversationalLoadApplyPolicy(access, proposals, host.Reader, host.Requests, host.Conversation, Automatic,
+        var guard = new WhatsAppAssistantTurnGuardPolicy(access, host.Reader, host.Conversation, host.Requests);
+        var loads = new WhatsAppConversationalLoadApplyPolicy(access, proposals, host.Reader, host.Requests, guard, Automatic,
             Log<WhatsAppConversationalLoadApplyPolicy>());
         var loadOpening = new WhatsAppConversationalLoadOpeningPolicy(host.Conversation, turns!, replies, host.Context.Clock);
         var contexts = new WhatsAppAssistantTurnContextPolicy(access, terminals, documents ?? WhatsAppAssistantAcceptanceFixture.CreateDocuments(host));
         var messages = new WhatsAppAssistantNewMessagePolicy(host.Reader, host.Requests, Automatic, replies, loadOpening, contexts, host.Context.Clock);
         var captures = new WhatsAppAssistantCapturedTurnPolicy(host.Requests, access, proposals, Automatic, host.Reader, capacity, host.Context.Clock);
-        Dispatch = new(
-            new(access, proposals, host.Reader, host.Requests, host.Conversation, Automatic, captures, messages),
-            new(access, proposals, host.Reader, host.Requests, host.Conversation, Automatic, loads),
+        var waiting = new WhatsAppAssistantWaitingTurnPolicy(guard, replies, loadOpening, capacity, host.Context.Clock);
+        Dispatch = new(guard, proposals,
+            new(access, host.Reader, host.Requests, Automatic, captures, messages, waiting),
+            new(proposals, host.Reader, guard, Automatic, loads),
             new(host.Reader, proposals, Automatic, Log<WhatsAppAssistantOutcomePreparationPolicy>()),
-            new(access, proposals, host.Reader, host.Requests, host.Conversation, Automatic, loads),
+            new(access, proposals, host.Reader, guard, host.Conversation, Automatic, loads),
             host.UnitOfWork, logger is null ? NullLogger<WhatsAppAssistantDispatchService>.Instance : logger);
     }
 }

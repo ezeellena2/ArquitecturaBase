@@ -32,6 +32,7 @@ internal static partial class Program
         "Program.FormLoads.cs","QualificationFormLoads.cs","FormLoadRunner.cs","FormLoadOracle.cs","WhatsAppAssistantDispatchService.cs",
         "WhatsAppAssistantNewMessagePolicy.cs","WhatsAppAssistantTurnContextPolicy.cs","WhatsAppConversationalLoadOpeningPolicy.cs",
         "WhatsAppAssistantCapturedTurnPolicy.cs",
+        "WhatsAppAssistantTurnGuardPolicy.cs","WhatsAppAssistantWaitingTurnPolicy.cs",
         "WhatsAppAssistantTurnOpeningPolicy.cs","WhatsAppAssistantServerAnswerPolicy.cs","WhatsAppAssistantOutcomePreparationPolicy.cs",
         "WhatsAppAssistantTurnClosingPolicy.cs","WhatsAppConversationalLoadApplyPolicy.cs",
         "WhatsAppAssistantAccessPolicy.cs","WhatsAppConversationalLoadCapabilitySource.cs","FormPublicationAcceptanceService.cs","BusinessFormPublicationService.cs"];

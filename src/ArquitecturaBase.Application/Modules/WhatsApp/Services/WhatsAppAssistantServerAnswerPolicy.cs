@@ -6,8 +6,8 @@ using ArquitecturaBase.Domain.Results;
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppAssistantServerAnswerPolicy(
-    WhatsAppAssistantAccessPolicy access, WhatsAppAssistantSuggestionPolicy proposals, IWhatsAppAssistantReader reader,
-    IWhatsAppAssistantRepository requests, IWhatsAppConversationRepository conversations, WhatsAppAssistantAutomaticPolicy automatic,
+    WhatsAppAssistantSuggestionPolicy proposals, IWhatsAppAssistantReader reader,
+    WhatsAppAssistantTurnGuardPolicy guard, WhatsAppAssistantAutomaticPolicy automatic,
     WhatsAppConversationalLoadApplyPolicy loads)
 {
     public async Task<WhatsAppAssistantServerAnswer?> PrepareAsync(Guid contactId, Guid requestId, CancellationToken ct)
@@ -20,7 +20,7 @@ internal sealed class WhatsAppAssistantServerAnswerPolicy(
         Result<WhatsAppConversationalLoadTurnPlan>? filed=null;
         var loadPermissionRevoked = false;
         var tap=!original.IsAlways && proposals.LoadTurns is not null ? await reader.FindSourceAsync(contactId,original.SourceMessageId,ct) : null;
-        if (!original.IsAlways && proposals.LoadTurns is not null && WhatsAppAssistantTurnOpeningPolicy.LoadsConversation(original)
+        if (!original.IsAlways && proposals.LoadTurns is not null && WhatsAppConversationalLoadOpeningPolicy.LoadsConversation(original)
             && !await proposals.LoadTurns.CanCreateAsync(original.SubjectUserId, ct))
         {
             loadPermissionRevoked = true;
@@ -32,7 +32,7 @@ internal sealed class WhatsAppAssistantServerAnswerPolicy(
                 replacedAnswer = await proposals.LoadTurns.PrepareReplacedAnswerAsync(original, tap.ReplyId, ct);
         }
         // AB-338, E5: a photo or a document that came alone and was not read is attached by the server, without the model.
-        else if(tap is not null && WhatsAppConversationalLoadOpeningPolicy.IsLoadFile(tap) && WhatsAppAssistantTurnOpeningPolicy.LoadsConversation(original))
+        else if(tap is not null && WhatsAppConversationalLoadOpeningPolicy.IsLoadFile(tap) && WhatsAppConversationalLoadOpeningPolicy.LoadsConversation(original))
             filed=await proposals.LoadTurns!.PrepareFileAsync(original,tap.Document!,ct);
         else if(!original.IsAlways)return null;
         var view=!loadPermissionRevoked && answer is null && filed is null?await proposals.ReadConfiguredAsync(original,null,ct):null;
@@ -49,11 +49,11 @@ internal sealed class WhatsAppAssistantServerAnswerPolicy(
         if(answer is {} planned)return await loads.CompleteLoadAnswerAsync(contactId,original,planned,replacedAnswer,token);
         if(filed is {} attached)return await loads.ApplyLoadAsync(contactId,original.RequestId,attached,proposals.LoadTurns!,token);
         var configured=view!;
-        var contact=await conversations.GetForUpdateAsync(contactId,token);
-        var row=await requests.GetByRequestAsync(requestId,token);
-        if(contact is null || row?.ContactId!=contactId || !row.IsAlways || row.State!=WhatsAppAssistantRequestState.Pending)return Result.Success();
-        if(configured.IsFailure || configured.Value.Prefill is null || await access.RevalidateAsync(contact,WhatsAppAssistantSuggestionPolicy.Reference(row),token) is not null
-            || !WhatsAppAssistantTurnOpeningPolicy.MatchesSource(row,await reader.FindLatestSourceAsync(contactId,token)))
+        if (await guard.LockAsync(contactId, requestId, token) is not { } turn) return Result.Success();
+        var (contact, row) = turn;
+        if (!row.IsAlways || row.State != WhatsAppAssistantRequestState.Pending) return Result.Success();
+        if(configured.IsFailure || configured.Value.Prefill is null || await guard.RevokedAsync(contact, row, token)
+            || !WhatsAppAssistantTurnGuardPolicy.MatchesSource(row,await reader.FindLatestSourceAsync(contactId,token)))
         {
             row.FinishWithoutReply(true,proposals.NowUtc);return Result.Success();
         }

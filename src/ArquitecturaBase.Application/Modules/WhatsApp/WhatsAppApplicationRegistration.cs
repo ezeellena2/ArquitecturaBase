@@ -91,6 +91,8 @@ public static class WhatsAppApplicationRegistration
         services.AddScoped<WhatsAppAssistantTurnContextPolicy>();
         services.AddScoped<WhatsAppConversationalLoadOpeningPolicy>();
         services.AddScoped<WhatsAppAssistantCapturedTurnPolicy>();
+        services.AddScoped<WhatsAppAssistantTurnGuardPolicy>();
+        services.AddScoped<WhatsAppAssistantWaitingTurnPolicy>();
         services.AddScoped<WhatsAppAssistantTurnOpeningPolicy>();
         services.AddScoped<WhatsAppAssistantServerAnswerPolicy>();
         services.AddScoped<WhatsAppAssistantOutcomePreparationPolicy>();

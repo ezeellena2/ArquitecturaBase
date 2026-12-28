@@ -7,16 +7,15 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppAssistantTurnClosingPolicy(
     WhatsAppAssistantAccessPolicy access, WhatsAppAssistantSuggestionPolicy proposals, IWhatsAppAssistantReader reader,
-    IWhatsAppAssistantRepository requests, IWhatsAppConversationRepository conversations, WhatsAppAssistantAutomaticPolicy automatic,
+    WhatsAppAssistantTurnGuardPolicy guard, IWhatsAppConversationRepository conversations, WhatsAppAssistantAutomaticPolicy automatic,
     WhatsAppConversationalLoadApplyPolicy loads)
 {
     public async Task<Result> CloseAsync(Guid contactId, Guid requestId, WhatsAppAssistantPreparedOutcome outcome, CancellationToken token)
     {
         var observed = outcome.Observed;
         if (outcome.LoadPlan is { } planned) return await loads.ApplyLoadAsync(contactId, requestId, planned, proposals.LoadTurns!, token);
-        var contact = await conversations.GetForUpdateAsync(contactId, token);
-        var row = await requests.GetByRequestAsync(requestId, token);
-        if (contact is null || row?.ContactId != contactId) return WhatsAppChatErrors.NotFound;
+        if (await guard.LockAsync(contactId, requestId, token) is not { } turn) return WhatsAppChatErrors.NotFound;
+        var (contact, row) = turn;
         if (row.State != WhatsAppAssistantRequestState.Pending && !(outcome.SelectedDefinition.HasValue && row.State == WhatsAppAssistantRequestState.Ready))
             return Result.Success();
         if (outcome.SelectedDefinition.HasValue)
@@ -37,20 +36,20 @@ internal sealed class WhatsAppAssistantTurnClosingPolicy(
             }
         }
         else if (outcome.Failed && WhatsAppAssistantAccessPolicy.InSameConversation(contact, WhatsAppAssistantSuggestionPolicy.Reference(row))
-            && await reader.FindLatestSourceAsync(contactId, token) is {} unanswered && WhatsAppAssistantTurnOpeningPolicy.MakesRequest(row, unanswered))
+            && await guard.StillLatestAsync(row, token))
         {
             // H5: in the conversation it was made in and while it is still the last message. Since AB-432, with an agent the
             // conversation stays with the assistant and the person is told to ask again; without one, a person answers.
             await automatic.AnswerEngineFailureAsync(contact, row, outcome.FailureCode, token);
             return Result.Success();
         }
-        else if (await access.RevalidateAsync(contact, WhatsAppAssistantSuggestionPolicy.Reference(row), token,
-            outcome.Reply is { IsSuccess: true, Value.Steps: [var step] } ? step.Record.PersonalRead : null) is not null)
+        else if (await guard.RevokedAsync(contact, row, token,
+            outcome.Reply is { IsSuccess: true, Value.Steps: [var step] } ? step.Record.PersonalRead : null))
         {
             row.FinishWithoutReply(true, proposals.NowUtc);
             return Result.Success();
         }
-        else if (await reader.FindLatestSourceAsync(contactId, token) is not {} latest || !WhatsAppAssistantTurnOpeningPolicy.MakesRequest(row, latest))
+        else if (!await guard.StillLatestAsync(row, token))
         {
             // Its result came after a newer message replaced it: that message continues what this one continued.
             row.Replace(proposals.NowUtc);

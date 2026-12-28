@@ -9,7 +9,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed partial class WhatsAppConversationalLoadApplyPolicy(
     WhatsAppAssistantAccessPolicy access, WhatsAppAssistantSuggestionPolicy proposals, IWhatsAppAssistantReader reader,
-    IWhatsAppAssistantRepository requests, IWhatsAppConversationRepository conversations, WhatsAppAssistantAutomaticPolicy automatic,
+    IWhatsAppAssistantRepository requests, WhatsAppAssistantTurnGuardPolicy guard, WhatsAppAssistantAutomaticPolicy automatic,
     ILogger<WhatsAppConversationalLoadApplyPolicy> logger)
 {
     // AB-338, E4: the answer to a load's proposal is queued under the lock of the contact, in the caller's unit of work, while the
@@ -17,14 +17,13 @@ internal sealed partial class WhatsAppConversationalLoadApplyPolicy(
     public async Task<Result> ApplyLoadAsync(Guid contactId, Guid requestId, Result<WhatsAppConversationalLoadTurnPlan> plan,
         WhatsAppConversationalLoadTurnPolicy turns, CancellationToken token)
     {
-        var contact = await conversations.GetForUpdateAsync(contactId, token);
-        var row = await requests.GetByRequestAsync(requestId, token);
-        if (contact is null || row?.ContactId != contactId) return WhatsAppChatErrors.NotFound;
+        if (await guard.LockAsync(contactId, requestId, token) is not { } turn) return WhatsAppChatErrors.NotFound;
+        var (contact, row) = turn;
         if (row.State != WhatsAppAssistantRequestState.Pending) return Result.Success();
         var nowUtc = proposals.NowUtc;
-        if (await access.RevalidateAsync(contact, WhatsAppAssistantSuggestionPolicy.Reference(row), token) is not null)
+        if (await guard.RevokedAsync(contact, row, token))
             row.FinishWithoutReply(true, nowUtc);
-        else if (await reader.FindLatestSourceAsync(contactId, token) is not { } latest || !WhatsAppAssistantTurnOpeningPolicy.MakesRequest(row, latest)) row.Replace(nowUtc);
+        else if (!await guard.StillLatestAsync(row, token)) row.Replace(nowUtc);
         // The owner could not read the form: nobody answers the message, so a person does (H5).
         else if (plan.IsFailure && plan.Error == WhatsAppAssistantErrors.Unavailable) await automatic.HandOffFailureAsync(contact, row, token);
         else if (plan.IsFailure) row.FinishWithoutReply(true, nowUtc);
@@ -64,12 +63,12 @@ internal sealed partial class WhatsAppConversationalLoadApplyPolicy(
         var turns = proposals.LoadTurns!;
         if (plan.IsSuccess || plan.Error != WhatsAppAssistantErrors.StateConflict)
             return await ApplyLoadAsync(contactId, original.RequestId, plan, turns, token);
-        var contact = await conversations.GetForUpdateAsync(contactId, token);
-        var row = await requests.GetByRequestAsync(original.RequestId, token);
-        if (contact is null || row?.ContactId != contactId || row.State != WhatsAppAssistantRequestState.Pending) return Result.Success();
-        if (await access.RevalidateAsync(contact, WhatsAppAssistantSuggestionPolicy.Reference(row), token) is not null)
+        if (await guard.LockAsync(contactId, original.RequestId, token) is not { } turn) return Result.Success();
+        var (contact, row) = turn;
+        if (row.State != WhatsAppAssistantRequestState.Pending) return Result.Success();
+        if (await guard.RevokedAsync(contact, row, token))
             row.FinishWithoutReply(true, proposals.NowUtc);
-        else if (await reader.FindLatestSourceAsync(contactId, token) is not { } latest || !WhatsAppAssistantTurnOpeningPolicy.MakesRequest(row, latest)) row.Replace(proposals.NowUtc);
+        else if (!await guard.StillLatestAsync(row, token)) row.Replace(proposals.NowUtc);
         else if (await turns.AnswerReplacedAsync(contact, row, WhatsAppAssistantSuggestionPolicy.Context(original).Culture, token, replaced)
             != WhatsAppConversationalLoadTurnResult.Answered) row.FinishWithoutReply(true, proposals.NowUtc);
         else if (await reader.FindLatestSourceAsync(contactId, token) is { AssistantProcessedAtUtc: null } next && next.Id != row.SourceMessageId
@@ -81,12 +80,12 @@ internal sealed partial class WhatsAppConversationalLoadApplyPolicy(
     public async Task<Result> CompleteLoadUnavailableAsync(Guid contactId, WhatsAppAssistantReferenceRow original, CancellationToken token)
     {
         var turns = proposals.LoadTurns!;
-        var contact = await conversations.GetForUpdateAsync(contactId, token);
-        var row = await requests.GetByRequestAsync(original.RequestId, token);
-        if (contact is null || row?.ContactId != contactId || row.State != WhatsAppAssistantRequestState.Pending) return Result.Success();
-        if (await access.RevalidateAsync(contact, WhatsAppAssistantSuggestionPolicy.Reference(row), token) is not null)
+        if (await guard.LockAsync(contactId, original.RequestId, token) is not { } turn) return Result.Success();
+        var (contact, row) = turn;
+        if (row.State != WhatsAppAssistantRequestState.Pending) return Result.Success();
+        if (await guard.RevokedAsync(contact, row, token))
             row.FinishWithoutReply(true, proposals.NowUtc);
-        else if (await reader.FindLatestSourceAsync(contactId, token) is not { } latest || !WhatsAppAssistantTurnOpeningPolicy.MakesRequest(row, latest)) row.Replace(proposals.NowUtc);
+        else if (!await guard.StillLatestAsync(row, token)) row.Replace(proposals.NowUtc);
         else if (await turns.AnswerUnavailableAsync(contact, row, WhatsAppAssistantSuggestionPolicy.Context(original).Culture, token)
             != WhatsAppConversationalLoadTurnResult.Answered) row.FinishWithoutReply(true, proposals.NowUtc);
         return Result.Success();
