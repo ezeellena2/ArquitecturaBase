@@ -46,33 +46,20 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
         {
             if (context.ExecutionProfile?.Purpose == AiAssistantPurpose.NormalizeAudio)
             {
-                if (response.State != "normalizedAudio" || response.NormalizedAudio is not { } audio || response.DocumentReading is not null || response.ToolCalls.Count != 0 ||
-                    response.Continuation is not null || !AiAssistantAudioPolicy.Valid(audio, limits.QuestionCharacters)) return AiAssistantErrors.InvalidOutput;
+                var audio = AiAssistantTechnicalOutputPolicy.Audio(response, limits);
+                if (audio.IsFailure) return audio.Error;
                 var authorized = await scopes.AuthorizeAsync(context, cancellationToken);
-                return authorized.IsFailure ? authorized.Error : new AiAssistantAdvanceResponse(context, null, [], response.Usage) { NormalizedAudio = audio };
+                return authorized.IsFailure ? authorized.Error : new AiAssistantAdvanceResponse(context, null, [], response.Usage) { NormalizedAudio = audio.Value };
             }
-            // A reading is valid whole or it is not one: a refusal, an incomplete answer or any other output is InvalidOutput, never cut here.
-            // Only its language is normalized before validating: a blank one is none and "es-AR" is "es".
             if (context.ExecutionProfile?.Purpose == AiAssistantPurpose.ReadDocument)
             {
-                if (response.State != LlmDocumentReadingResponse.Read || response.DocumentReading is not { } read || response.NormalizedAudio is not null ||
-                    response.ToolCalls.Count != 0 || response.Continuation is not null) return AiAssistantErrors.InvalidOutput;
-                var reading = AiAssistantDocumentPolicy.Normalize(read);
-                if (!AiAssistantDocumentPolicy.Valid(reading, limits.MaximumReadingCharacters)) return AiAssistantErrors.InvalidOutput;
+                var reading = AiAssistantTechnicalOutputPolicy.Document(response, limits);
+                if (reading.IsFailure) return reading.Error;
                 var authorized = await scopes.AuthorizeAsync(context, cancellationToken);
-                return authorized.IsFailure ? authorized.Error : new AiAssistantAdvanceResponse(context, null, [], response.Usage) { DocumentReading = reading };
+                return authorized.IsFailure ? authorized.Error : new AiAssistantAdvanceResponse(context, null, [], response.Usage) { DocumentReading = reading.Value };
             }
-            if (response.NormalizedAudio is not null || response.DocumentReading is not null) return AiAssistantErrors.InvalidOutput;
-            if (response.State == "incomplete") return AiAssistantErrors.ProviderIncomplete;
-            if (response.State == "refusal") return AiAssistantErrors.ProviderRejected;
-            if (response.State != "tools" || response.ToolCalls.Count == 0) return AiAssistantErrors.InvalidOutput;
-            if (response.Continuation is { } continuation && Encoding.UTF8.GetByteCount(continuation) is var continuationBytes
-                && continuationBytes > limits.ContinuationBytes)
-                return AiAssistantErrors.LimitExceededBy(nameof(AiAssistantLimits.ContinuationBytes), continuationBytes, limits.ContinuationBytes);
-            var uniqueIds = response.ToolCalls.Select(t => t.CallId).ToHashSet(StringComparer.Ordinal);
-            if (uniqueIds.Count != response.ToolCalls.Count || response.ToolCalls.Any(t => string.IsNullOrWhiteSpace(t.CallId) || t.CallId.Length > 200 ||
-                context.ObservedTools.Any(p => p.CallId == t.CallId) || context.SkippedCallIds.Contains(t.CallId, StringComparer.Ordinal)))
-                return AiAssistantErrors.InvalidOutput;
+            var shape = AiAssistantStepShapePolicy.Validate(context, response, limits);
+            if (shape.IsFailure) return shape.Error;
             var actor = await scopes.AuthorizeAsync(context, cancellationToken);
             if (actor.IsFailure) return actor.Error;
             var profile = context.ExecutionProfile!;
