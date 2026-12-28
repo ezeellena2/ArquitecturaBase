@@ -629,6 +629,12 @@ elegido y puede empezar aunque el back siga con otra.
     después: la lista repite «Formulario para completar:» en cada renglón (alcanza un título y debajo los nombres), y con un largo máximo de 400
     caracteres entran unos cinco formularios.
     **El titular cargó OpenAI con `gpt-6.1-sol`.** Van `channel-support` (14) y `channel-agent` (76), desde el 2026-12-28 a la mañana.
+    **En verde el 2026-12-28, sin cortes:** `channel-support`, 14 de 14 casos y 218 de 218 controles; `channel-agent`, 76 de 76 y 1214 de 1214.
+    Quedan dos corridas de cada uno. Con los dos modelos en verde, se suben los dos repos y sigue la publicación. Para después, sin frenar:
+    - la descripción de un pedido a Soporte dice «La persona indica que…» a la misma persona que lo confirma (`HelpdeskAssistantCapabilitySource`);
+    - una respuesta de datos nombra «la base» y «la consulta», que la persona no sabe qué son;
+    - a «¿A qué hora abren?» a veces contesta sólo el horario de hoy;
+    - a «Necesito hacer un pedido al soporte» a veces pregunta qué pasó, sin saber si es un problema o una mejora.
   - **Lo que sigue, aprobado el mismo día.** Vale sobre lo de arriba:
     - Se repite el examen con OpenRouter (quedan 2 corridas). Si falla por estos mismos textos, se corrigen y se usa la que queda, sin
       preguntarle.
