@@ -33,7 +33,7 @@ internal static partial class Program
         "WhatsAppAssistantNewMessagePolicy.cs","WhatsAppAssistantTurnContextPolicy.cs","WhatsAppConversationalLoadOpeningPolicy.cs",
         "WhatsAppAssistantCapturedTurnPolicy.cs",
         "WhatsAppAssistantTurnGuardPolicy.cs","WhatsAppAssistantWaitingTurnPolicy.cs",
-        "WhatsAppAssistantChoicePolicy.cs",
+        "WhatsAppAssistantCaseTapPolicy.cs","WhatsAppAssistantChoicePolicy.cs",
         "WhatsAppAssistantTurnOpeningPolicy.cs","WhatsAppAssistantServerAnswerPolicy.cs","WhatsAppAssistantOutcomePreparationPolicy.cs",
         "WhatsAppAssistantTurnClosingPolicy.cs","WhatsAppAssistantTerminalTurnPolicy.cs","WhatsAppAssistantOfferTurnPolicy.cs",
         "WhatsAppConversationalLoadApplyPolicy.cs","WhatsAppConversationalLoadStartPolicy.cs",

@@ -85,6 +85,7 @@ public static class WhatsAppApplicationRegistration
         services.AddScoped<WhatsAppAssistantHandoffPolicy>();
         services.AddScoped<WhatsAppAssistantCannotHelpPolicy>();
         services.AddScoped<WhatsAppAssistantReplyPolicy>();
+        services.AddScoped<WhatsAppAssistantCaseTapPolicy>();
         services.AddScoped<WhatsAppAssistantAgentTestPolicy>();
         services.AddScoped<IWhatsAppAssistantAgentTestService, WhatsAppAssistantAgentTestService>();
         services.AddScoped<WhatsAppAssistantNewMessagePolicy>();

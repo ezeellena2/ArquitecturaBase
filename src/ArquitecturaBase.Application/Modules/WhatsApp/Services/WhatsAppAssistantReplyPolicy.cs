@@ -28,7 +28,7 @@ internal sealed record WhatsAppAssistantReplyPlan(IReadOnlyList<WhatsAppAssistan
 /// </summary>
 internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader agents, IWhatsAppAssistantHistoryReader history,
     WhatsAppAssistantHandoffPolicy handoffs, IWhatsAppConversationRepository conversations, IWhatsAppAssistantRepository requests,
-    IWhatsAppMessageRepository messages, TimeProvider clock, WhatsAppAssistantCannotHelpPolicy cannotHelp)
+    TimeProvider clock, WhatsAppAssistantCannotHelpPolicy cannotHelp)
 {
     private static readonly AssistantCapabilityReference Knowledge = new(WhatsAppAssistantAgentCapabilitySource.KnowledgeId, 1);
 
@@ -335,7 +335,7 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
     }
 
     // The daily replies count what goes out in the end, also the text that asks for more detail (criterion 7 of CO4-B).
-    private async Task<bool> FitsDayAsync(Guid contactId, string timeZoneId, int replies, WhatsAppAssistantAgentRow agent, CancellationToken ct)
+    internal async Task<bool> FitsDayAsync(Guid contactId, string timeZoneId, int replies, WhatsAppAssistantAgentRow agent, CancellationToken ct)
     {
         if (replies == 0) return true;
         var zone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
@@ -408,74 +408,6 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
         return Result.Success();
     }
 
-    /// <summary>
-    /// A tap on a button of a case's question, inside the caller's unit of work and under its lock of the contact. A fixed text or a
-    /// handoff is answered here with a reference of its own, and the tap is marked in the same commit. A button that sends a form
-    /// returns false: the tap stays a message (its title) that the assistant interprets with the case in its read.
-    /// </summary>
-    public async Task<bool> ApplyTapAsync(WhatsAppContact contact, WhatsAppAssistantChoiceRow tap, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(contact);
-        ArgumentNullException.ThrowIfNull(tap);
-        var nowUtc = clock.GetUtcNow().UtcDateTime;
-        var message = await messages.GetInboundAsync(tap.WaMessageId, ct);
-        if (message?.Id != tap.Id || message.ContactId != contact.Id) return false;
-        var original = WhatsAppAssistantCaseButtonCodec.TryParse(tap.ReplyId, out var requestId, out var index)
-            ? await requests.GetByRequestAsync(requestId, ct) : null;
-        var outgoing = original?.OutgoingId is { } outgoingId ? await conversations.GetOutgoingAsync(outgoingId, ct) : null;
-        var sent = outgoing?.QuickReplies.SingleOrDefault(reply => reply.Id == tap.ReplyId);
-        var record = WhatsAppAssistantReplyRecordCodec.Parse(outgoing?.AssistantReplyJson);
-        var agent = await agents.FindMainAsync(ct);
-        // A tap that is not on a question of the agent, or that comes when the conversation is not the assistant's, is only marked.
-        if (original is not { Kind: WhatsAppAssistantRequestKind.Automatic, ActorUserId: { } actor, ContextJson: { } contextJson, ProposalId: { } proposalId }
-            || original.ContactId != contact.Id || outgoing?.Origin != WhatsAppMessageOrigin.Assistant || sent is null
-            || record is not { Kind: WhatsAppAssistantActionKind.AskButtons, CaseId: { } caseId } || agent is null
-            || contact.Mode != WhatsAppConversationMode.Assistant || contact.UserId != original.SubjectUserId || contact.LinkRevision != original.LinkRevision
-            || contact.WaId is not { } waId || await requests.GetBySourceAsync(contact.Id, tap.Id, WhatsAppAssistantRequestKind.Automatic, ct) is not null)
-        {
-            message.MarkAssistantProcessed(nowUtc);
-            return true;
-        }
-
-        var culture = WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(original)).Culture;
-        var button = agent.Cases.SingleOrDefault(item => item.Id == caseId && item.IsActive)?.Action.Buttons?.ElementAtOrDefault(index);
-        // The case changed after the question went out: what the button does now is not what the person saw, so a person answers.
-        var current = button is not null && button.Title.For(culture, agent.OriginalCulture) == sent.Title ? button : null;
-        if (current?.Destination == WhatsAppAssistantButtonDestination.SendForm) return false;
-        message.MarkAssistantProcessed(nowUtc);
-        var text = current?.Destination == WhatsAppAssistantButtonDestination.ExactText ? current.Text?.For(culture, agent.OriginalCulture) : null;
-        string? code = text is null ? "button" : null;
-        if (text is not null)
-        {
-            var zoneId = WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(original)).TimeZoneId;
-            if (!await FitsDayAsync(contact.Id, zoneId, 1, agent, ct)) (text, code) = (null, "dailyReplyLimit");
-        }
-
-        var row = WhatsAppAssistantRequest.Create(Guid.CreateVersion7(), contact.Id, tap.Id, actor, original.SubjectUserId, WhatsAppAssistantRequestKind.Automatic,
-            contact.ModeRevision, contact.LinkRevision, contextJson, nowUtc, nowUtc.AddDays(1));
-        requests.Add(row);
-        if (text is null && !WhatsAppAssistantHandoffPolicy.Allowed(agent))
-            return (await ApplyAsync(contact, row, WhatsAppAssistantUnsentReplyPolicy.FixedText(row.RequestId, culture, code!,
-                new(WhatsAppAssistantCaseSource.Own, caseId, record.CaseTitle)), ct)).IsSuccess;
-        var why = WhatsAppAssistantReplyRecordCodec.Serialize(new(text is null ? WhatsAppAssistantActionKind.Handoff : WhatsAppAssistantActionKind.ExactText,
-            WhatsAppAssistantCaseSource.Own, caseId, record.CaseTitle, "", [], 1, 1, code, code == "button" ? sent.Title : null, sent.Title));
-        var reply = text is not null
-            ? WhatsAppOutgoingMessage.CreateAssistantText(row.SubjectUserId, contact.Id, row.RequestId, text, nowUtc, contact.LinkRevision, waId, row.ModeRevision)
-            : await handoffs.HandOffAsync(contact, row.SubjectUserId, row.RequestId, code!, code == "button" ? sent.Title : null,
-                agent.Profile.HandoffMessage.For(culture, agent.OriginalCulture), ct);
-        if (reply is null)
-        {
-            if (!row.RecordOutcome(why) || !row.FinishWithoutReply(false, nowUtc)) throw new InvalidOperationException("A tap could not record its outcome.");
-            return true;
-        }
-
-        if (text is not null) conversations.Add(reply);
-        reply.ExplainAssistantReply(why);
-        if (!row.Ready(proposalId, null, nowUtc) || !row.Accept(reply.Id, Fingerprint(row.RequestId, proposalId), null, nowUtc))
-            throw new InvalidOperationException("A tap could not be answered.");
-        return true;
-    }
-
     private static WhatsAppAssistantReplyStep? FromReply(AssistantObservedProposal proposal, WhatsAppAssistantReplyPayload reply, WhatsAppAssistantAgentRow agent,
         string culture)
     {
@@ -546,6 +478,6 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
             : (WhatsAppAssistantCaseSource.Own, found.Id, found.When, found.Action);
     }
 
-    private static string Fingerprint(Guid requestId, Guid proposalId) =>
+    internal static string Fingerprint(Guid requestId, Guid proposalId) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(requestId.ToString("N") + proposalId.ToString("N"))));
 }

@@ -51,15 +51,14 @@ internal static class WhatsAppAssistantAcceptanceFixture
     public static WhatsAppAssistantLoadAcceptancePolicy CreateLoads(WhatsAppAssistantSuggestionFixture host, WhatsAppFormSendPolicy? sending = null) =>
         new(sending ?? CreateSending(host), host.Sessions, host.Conversation, host.Requests, host.Reader, new(host.Protector, host.Context.Clock), host.Context.Clock);
     /// <summary>Derivar (AS4) with the chat's own doubles.</summary>
-    public static WhatsAppAssistantHandoffPolicy CreateHandoffs(WhatsAppAssistantSuggestionFixture host) =>
+    public static WhatsAppAssistantHandoffPolicy CreateHandoffs(WhatsAppAssistantSuggestionFixture host, IWhatsAppAssistantAgentReader? agents = null) =>
         new(host.Conversation, new WhatsAppFormActionPolicy(host.Context.Users, new FakePhoneNumberParser(), new FakeWhatsAppAvailability(true, true),
-            host.Context.Clock), host.Context.Clock, host.Agents);
+            host.Context.Clock), host.Context.Clock, agents ?? host.Agents);
     /// <summary>Casos del asistente: the replies of the agent, with no agent saved unless the test gives one.</summary>
     public static WhatsAppAssistantReplyPolicy CreateReply(WhatsAppAssistantSuggestionFixture host, IWhatsAppAssistantAgentReader? agents = null,
         IWhatsAppAssistantHistoryReader? history = null) =>
         new(agents ?? host.Agents, history ?? new FakeWhatsAppAssistantHistoryReader(),
-            new(host.Conversation, new WhatsAppFormActionPolicy(host.Context.Users, new FakePhoneNumberParser(), new FakeWhatsAppAvailability(true, true),
-                host.Context.Clock), host.Context.Clock, agents ?? host.Agents), host.Conversation, host.Requests, host.Messages, host.Context.Clock,
+            CreateHandoffs(host, agents), host.Conversation, host.Requests, host.Context.Clock,
             host.Context.CannotHelp(host.Forms, agents ?? host.Agents));
     public static WhatsAppAssistantAcceptancePolicy Create(WhatsAppAssistantSuggestionFixture host, WhatsAppFormSendPolicy? shared = null)
     {

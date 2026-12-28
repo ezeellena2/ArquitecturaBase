@@ -6,7 +6,7 @@ using ArquitecturaBase.Domain.Results;
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppAssistantTurnOpeningPolicy(
-    IWhatsAppAssistantReader reader, IWhatsAppAssistantRepository requests, WhatsAppAssistantReplyPolicy replies,
+    IWhatsAppAssistantReader reader, IWhatsAppAssistantRepository requests, WhatsAppAssistantCaseTapPolicy taps,
     WhatsAppAssistantChoicePolicy choices, WhatsAppAssistantCapturedTurnPolicy captures,
     WhatsAppAssistantNewMessagePolicy messages, WhatsAppAssistantWaitingTurnPolicy waiting)
 {
@@ -14,7 +14,7 @@ internal sealed class WhatsAppAssistantTurnOpeningPolicy(
         Action<WhatsAppAssistantReferenceRow> supersede, CancellationToken ct)
     {
         var contactId = contact.Id;
-        if (await reader.FindLatestCaseTapAsync(contactId, ct) is { } tap && await replies.ApplyTapAsync(contact, tap, ct))
+        if (await reader.FindLatestCaseTapAsync(contactId, ct) is { } tap && await taps.ApplyTapAsync(contact, tap, ct))
             return Result.Success<WhatsAppAssistantWorkResponse?>(null);
         if (await reader.FindLatestChoiceAsync(contactId, ct) is { } choice)
             return await choices.PrepareAsync(contact, choice, ct);

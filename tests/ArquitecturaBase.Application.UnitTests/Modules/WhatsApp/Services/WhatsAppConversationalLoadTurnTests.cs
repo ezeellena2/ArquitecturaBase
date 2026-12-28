@@ -812,7 +812,7 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
         var turns = new WhatsAppConversationalLoadTurnPolicy(new Loads(host.Conversation), new(proposals, documents),
             new(settings, agents, source), host.Conversation, host.Requests, clock, outbox);
         var dispatch = new WhatsAppAssistantTurnFixture(host, capacity: new(host.Reader, agents, clock),
-            replies: WhatsAppAssistantAcceptanceFixture.CreateReply(host, agents, history), turns: turns).Dispatch;
+            agents: agents, history: history, turns: turns).Dispatch;
         host.Requests.Rows.Clear();
         host.Reader.Reference = null;
         host.Conversation.Outgoing.Clear();
