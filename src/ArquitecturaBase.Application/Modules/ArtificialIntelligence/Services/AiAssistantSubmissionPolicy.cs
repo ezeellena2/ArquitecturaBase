@@ -1,6 +1,5 @@
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
-using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
@@ -9,8 +8,8 @@ using ArquitecturaBase.Domain.Results;
 namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 
 internal sealed class AiAssistantSubmissionPolicy(IAiAssistantRepository repository, AiAssistantAdmissionPolicy admission,
-    IAiConnectionReader connectionReader, AiAssistantAccessGuard guard, IAiConversationProtector protector,
-    AiAssistantLimits limits, AiAssistantResponsePolicy responsePolicy, AiAssistantTurnSealPolicy seals)
+    IAiConnectionReader connectionReader, AiAssistantAccessGuard guard, AiAssistantLimits limits,
+    AiAssistantResponsePolicy responsePolicy, AiAssistantTurnSourcePolicy sources, AiAssistantTurnSealPolicy seals)
 {
     internal int TurnTimeoutSeconds => limits.TurnTimeoutSeconds;
 
@@ -94,6 +93,15 @@ internal sealed class AiAssistantSubmissionPolicy(IAiAssistantRepository reposit
             var replayed = await seals.ReplayAsync(userId, home, operation, channelId, receipt, ct);
             return replayed.IsFailure ? replayed.Error : Accepted(replayed.Value.Turn, replayed.Value.ConversationRevision, now);
         }
+        var conversation = await ConversationAsync(userId, home, operation, now, ct);
+        if (conversation.IsFailure) return conversation.Error;
+        return await AcceptNewAsync(userId, home, operation, channelId, actor.Value.TimeZoneId, conversation.Value, now, ct);
+    }
+
+    // The conversation the turn goes on with, already locked; null starts another one.
+    private async Task<Result<AiConversation?>> ConversationAsync(Guid userId, SubmitAiAssistantTurnRequest? home, AssistantOperationRequest? operation,
+        DateTime now, CancellationToken ct)
+    {
         AiConversation? conversation = null;
         if (home?.ConversationId is { } conversationId)
         {
@@ -105,24 +113,19 @@ internal sealed class AiAssistantSubmissionPolicy(IAiAssistantRepository reposit
         }
         else if (operation?.PreviousRequestId is { } previousRequestId)
         {
-            var continued = await ContinueAsync(operation.Context, previousRequestId, now, ct);
+            var continued = await sources.ContinueAsync(operation.Context, previousRequestId, now, ct);
             if (continued.IsFailure) return continued.Error;
             conversation = continued.Value;
         }
-        string? transcript = null;
-        if (home?.AudioRequestId is { } audioRequestId)
-        {
-            var heard = await TranscriptAsync(userId, audioRequestId, now, ct);
-            if (heard.IsFailure) return heard.Error;
-            transcript = heard.Value;
-        }
-        AssistantAttachmentInput? homeDocument = null;
-        if (home?.DocumentRequestId is { } documentRequestId)
-        {
-            var read = await DocumentAsync(userId, documentRequestId, now, ct);
-            if (read.IsFailure) return read.Error;
-            homeDocument = read.Value;
-        }
+        return Result.Success(conversation);
+    }
+
+    private async Task<Result<AiAssistantTurnAcceptedResponse>> AcceptNewAsync(Guid userId, SubmitAiAssistantTurnRequest? home,
+        AssistantOperationRequest? operation, string channelId, string actorTimeZoneId, AiConversation? conversation, DateTime now, CancellationToken ct)
+    {
+        var named = await sources.NamedAsync(userId, home, home?.DocumentRequestId is null ? null : await HomeContentExpiresAtAsync(now, ct), now, ct);
+        if (named.IsFailure) return named.Error;
+        var (transcript, homeDocument) = named.Value;
         var connection = await connectionReader.FindAsync(ct);
         if (home is not null && connection.TurnRevision != home.ExpectedConnectionRevision) return AiAssistantErrors.ConnectionChanged;
         var normalizes = operation?.Audio is not null;
@@ -130,126 +133,41 @@ internal sealed class AiAssistantSubmissionPolicy(IAiAssistantRepository reposit
         // The technical purposes take the model of their own profile: the text model's qualification does not decide them.
         if (!normalizes && !reads && guard.Availability(connection) != "available") return AiAssistantErrors.Unavailable;
         var culture = home?.Culture ?? operation!.Context.Culture;
-        var timeZoneId = home is not null ? actor.Value.TimeZoneId : operation!.Context.TimeZoneId;
-        // The turn keeps its content no longer than its sources: the channel's message, the audio or document and its own file.
+        var timeZoneId = home is not null ? actorTimeZoneId : operation!.Context.TimeZoneId;
         var attachment = home?.Attachment ?? homeDocument ?? operation?.Attachment;
-        // RC1-A: Home content, and its receipt, keep the administrator's days; another channel's, the ceiling bounded by its message.
-        var retentionDays = AiAssistantChannelPolicy.IsHome(channelId) ? connection.HomeRetentionDays(limits.RetentionDays) : limits.RetentionDays;
-        var expiresAtUtc = now.AddDays(retentionDays);
-        if (operation is not null && operation.ContentExpiresAtUtc < expiresAtUtc) expiresAtUtc = operation.ContentExpiresAtUtc;
-        if (operation?.Audio is { } source && source.ExpiresAtUtc < expiresAtUtc) expiresAtUtc = source.ExpiresAtUtc;
-        if (operation?.Document is { } copy && copy.ExpiresAtUtc < expiresAtUtc) expiresAtUtc = copy.ExpiresAtUtc;
-        if (attachment is not null && attachment.ExpiresAtUtc < expiresAtUtc) expiresAtUtc = attachment.ExpiresAtUtc;
+        var retentionDays = sources.RetentionDays(channelId, connection);
+        var expiresAtUtc = AiAssistantTurnSourcePolicy.ExpiresAt(operation, attachment, now.AddDays(retentionDays));
         if (expiresAtUtc <= now) return AiAssistantErrors.Expired;
-        // Only an interpretation reserves its channel conversation; an audio or a document never takes or waits for that slot.
-        if (channelId != "home" && !normalizes && !reads
-            && await repository.GetActiveForActorChannelAsync(userId, channelId, operation?.Context.ChannelConversationId, ct) is not null) return AiAssistantErrors.ActiveTurn;
-        if (conversation is not null && await repository.GetActiveForConversationAsync(conversation.Id, ct) is not null) return AiAssistantErrors.ActiveTurn;
+        if (await HasActiveTurnAsync(userId, operation, channelId, conversation, normalizes, reads, ct)) return AiAssistantErrors.ActiveTurn;
         if (await admission.RefusalAsync(userId, channelId, normalizes, reads, now, ct, connection.HomeDailyQuota) is { } refused) return refused;
-        // Only after the cheap refusals, under the lock of its conversation, a turn without a file of its own reads the conversation's;
-        // one that expires on its own bounds the turn.
-        if (attachment is null && conversation is not null)
-        {
-            var inherited = await InheritedAttachmentAsync(userId, conversation.Id, now, expiresAtUtc, ct);
-            if (inherited.IsFailure) return inherited.Error;
-            attachment = inherited.Value;
-            if (attachment is not null && attachment.ExpiresAtUtc < expiresAtUtc) expiresAtUtc = attachment.ExpiresAtUtc;
-        }
-        var file = attachment?.Kind ?? AssistantAttachmentKind.None;
-        var profile = home is not null ? await guard.CaptureHomeProfileAsync(connection, userId, culture, timeZoneId, file, ct)
-            : operation!.Audio is { } audioInput ? guard.CaptureAudioProfile(connection, operation.Context, audioInput, operation.OccurredAtUtc)
-            : operation.Document is { } documentInput ? guard.CaptureDocumentProfile(connection, operation.Context, documentInput, operation.OccurredAtUtc)
-            : await guard.CaptureOperationProfileAsync(connection, operation.Context, operation.OccurredAtUtc, file, ct);
+        var inherited = await sources.WithInheritedAsync(userId, conversation, attachment, now, expiresAtUtc, ct);
+        if (inherited.IsFailure) return inherited.Error;
+        (attachment, expiresAtUtc) = inherited.Value;
+        var profile = await ProfileAsync(userId, home, operation, connection, culture, timeZoneId, attachment, ct);
         if (profile.IsFailure) return profile.Error;
         var kept = await seals.KeepAsync(userId, home, operation, conversation, connection, profile.Value, culture, timeZoneId, transcript, attachment,
             now, expiresAtUtc, retentionDays, ct);
         return kept.IsFailure ? kept.Error : Accepted(kept.Value.Turn, kept.Value.ConversationRevision, now);
     }
 
-    // A channel message that continues its previous operation joins that engine conversation, like Home: a completed interpretation of
-    // the same people and channel conversation, while its content lasts and its reserve is readable. Later turns may have come after it
-    // (one the channel replaced, a question): the channel decides which proposal is current, and the new turn goes at the end once no
-    // operation of the conversation is active.
-    private async Task<Result<AiConversation>> ContinueAsync(AssistantChannelContext context, Guid previousRequestId, DateTime nowUtc, CancellationToken ct)
+    // Only an interpretation reserves its channel conversation; an audio or a document never takes or waits for that slot.
+    private async Task<bool> HasActiveTurnAsync(Guid userId, AssistantOperationRequest? operation, string channelId, AiConversation? conversation,
+        bool normalizes, bool reads, CancellationToken ct)
     {
-        var receipt = await repository.GetReceiptAsync(context.ActorUserId, previousRequestId, ct);
-        if (receipt is null) return AiAssistantErrors.NotFound;
-        await repository.LockConversationAsync(receipt.ConversationId, ct);
-        var conversation = await repository.GetConversationAsync(context.ActorUserId, receipt.ConversationId, ct);
-        var previous = await repository.GetTurnAsync(receipt.TurnId, ct);
-        if (conversation is null || previous is null || conversation.ChannelId != context.ChannelId || previous.State != AiAssistantTurnState.Completed)
-            return AiAssistantErrors.NotFound;
-        // I4, review: a value this version does not know is not «not found»; the capabilities do not matter, the new turn seals its own.
-        var captured = AiAssistantChannelPolicy.Read(previous.ExecutionProfileJson);
-        if (AiAssistantAccessGuard.IsUnknown(captured)) return captured.Error;
-        if (captured.IsFailure || captured.Value.Purpose != AiAssistantPurpose.Interpret ||
-            !AiAssistantChannelPolicy.SameConversation(context, captured.Value.ChannelContext)) return AiAssistantErrors.NotFound;
-        if (previous.ContentExpiresAtUtc <= nowUtc || previous.ProtectedQuestion is null) return AiAssistantErrors.Expired;
-        if (!await guard.CanReadAsync(context.ActorUserId, conversation.RequiredPermissions, ct)) return AiAssistantErrors.ContentBlocked;
-        return conversation;
+        if (channelId != "home" && !normalizes && !reads
+            && await repository.GetActiveForActorChannelAsync(userId, channelId, operation?.Context.ChannelConversationId, ct) is not null) return true;
+        if (conversation is not null && await repository.GetActiveForConversationAsync(conversation.Id, ct) is not null) return true;
+        return false;
     }
 
-    // A turn without a file of its own keeps its conversation's, a spreadsheet or a document: the one of the latest turn that has a file,
-    // while that turn keeps its content; a replaced one never comes back, and the new turn seals it again. A Home copy stays while a turn has it,
-    // so it takes the new turn's expiry and inheriting never ends with the first turn; any other copy expires on its own.
-    private async Task<Result<AssistantAttachmentInput?>> InheritedAttachmentAsync(Guid userId, Guid conversationId, DateTime nowUtc,
-        DateTime contentExpiresAtUtc, CancellationToken ct)
+    private async Task<Result<AiAssistantExecutionProfileSnapshot>> ProfileAsync(Guid userId, SubmitAiAssistantTurnRequest? home,
+        AssistantOperationRequest? operation, AiConnectionRow connection, string culture, string timeZoneId, AssistantAttachmentInput? attachment, CancellationToken ct)
     {
-        var latest = await repository.FindLatestAttachmentAsync(conversationId, ct);
-        if (latest?.ProtectedAttachment is not { } protectedAttachment || latest.ContentExpiresAtUtc <= nowUtc)
-            return Result.Success<AssistantAttachmentInput?>(null);
-        var plaintext = protector.Unprotect(userId, conversationId, latest.TurnId, AiAssistantAttachmentPolicy.Purpose, latest.PayloadRevision,
-            protectedAttachment);
-        // I8, review: one that cannot be decrypted is left out like an expired one, with the ids in the log, so the conversation goes on;
-        // one that decrypts and does not read still fails.
-        if (plaintext is null)
-        {
-            responsePolicy.UnreadableTurns(1, latest.TurnId, conversationId);
-            return Result.Success<AssistantAttachmentInput?>(null);
-        }
-        var attachment = AiAssistantAttachmentPolicy.Read(plaintext);
-        if (attachment is null) return AiAssistantErrors.ContentUnavailable;
-        if (AiAssistantHomeAttachmentPolicy.TryParseKey(attachment.StorageKey, out _))
-            return Result.Success<AssistantAttachmentInput?>(attachment with { ExpiresAtUtc = contentExpiresAtUtc });
-        return Result.Success<AssistantAttachmentInput?>(attachment.ExpiresAtUtc > nowUtc ? attachment : null);
-    }
-
-    // The text of a dictated Home turn comes from its completed normalization of the same person, never from the browser (IA4).
-    private async Task<Result<string>> TranscriptAsync(Guid userId, Guid audioRequestId, DateTime nowUtc, CancellationToken ct)
-    {
-        var receipt = await repository.GetReceiptAsync(userId, audioRequestId, ct);
-        if (receipt is null) return AiAssistantErrors.NotFound;
-        var conversation = await repository.GetConversationAsync(userId, receipt.ConversationId, ct);
-        var normalization = await repository.GetTurnAsync(receipt.TurnId, ct);
-        if (conversation?.ChannelId != AiAssistantChannelPolicy.HomeAudioChannelId || normalization is null || normalization.OwnerUserId != userId)
-            return AiAssistantErrors.NotFound;
-        if (normalization.State != AiAssistantTurnState.Completed) return AiAssistantErrors.ContentUnavailable;
-        if (normalization.ContentExpiresAtUtc <= nowUtc || normalization.ProtectedAnswer is null) return AiAssistantErrors.Expired;
-        var json = protector.Unprotect(userId, normalization.ConversationId, normalization.Id, "answer", normalization.PayloadRevision, normalization.ProtectedAnswer);
-        return json is not null && AiAssistantAudioPolicy.ReadNormalized(json, AiAssistantAudioPolicy.MaximumTranscriptCharacters) is { } audio
-            ? audio.Text : AiAssistantErrors.ContentUnavailable;
-    }
-
-    // The document of a Home turn comes from its completed reading of the same person, never from the browser (Stage 3): the descriptor of
-    // the copy and the whole reading, attached as the turn's own file. A Home copy stays while a turn has it, so it lasts as the turn.
-    private async Task<Result<AssistantAttachmentInput>> DocumentAsync(Guid userId, Guid documentRequestId, DateTime nowUtc, CancellationToken ct)
-    {
-        var receipt = await repository.GetReceiptAsync(userId, documentRequestId, ct);
-        if (receipt is null) return AiAssistantErrors.NotFound;
-        var conversation = await repository.GetConversationAsync(userId, receipt.ConversationId, ct);
-        var reading = await repository.GetTurnAsync(receipt.TurnId, ct);
-        if (conversation?.ChannelId != AiAssistantChannelPolicy.HomeDocumentChannelId || reading is null || reading.OwnerUserId != userId)
-            return AiAssistantErrors.NotFound;
-        if (reading.State != AiAssistantTurnState.Completed) return AiAssistantErrors.ContentUnavailable;
-        if (reading.ContentExpiresAtUtc <= nowUtc || reading.ProtectedQuestion is null || reading.ProtectedAnswer is null) return AiAssistantErrors.Expired;
-        var descriptor = AiAssistantDocumentPolicy.ReadDescriptor(protector.Unprotect(userId, reading.ConversationId, reading.Id, "question",
-            reading.PayloadRevision, reading.ProtectedQuestion));
-        var answer = protector.Unprotect(userId, reading.ConversationId, reading.Id, "answer", reading.PayloadRevision, reading.ProtectedAnswer);
-        return descriptor is not null && answer is not null && AiAssistantDocumentPolicy.ReadStored(answer) is { } read
-            && AiAssistantHomeDocumentPolicy.Attachment(documentRequestId, descriptor, read, await HomeContentExpiresAtAsync(nowUtc, ct)) is { } attachment
-            ? attachment
-            // N27: a reading a newer version wrote is left for the copy that knows it.
-            : descriptor is not null && answer is not null ? AiAssistantDocumentPolicy.Unread(answer) : AiAssistantErrors.ContentUnavailable;
+        var file = attachment?.Kind ?? AssistantAttachmentKind.None;
+        return home is not null ? await guard.CaptureHomeProfileAsync(connection, userId, culture, timeZoneId, file, ct)
+            : operation!.Audio is { } audioInput ? guard.CaptureAudioProfile(connection, operation.Context, audioInput, operation.OccurredAtUtc)
+            : operation.Document is { } documentInput ? guard.CaptureDocumentProfile(connection, operation.Context, documentInput, operation.OccurredAtUtc)
+            : await guard.CaptureOperationProfileAsync(connection, operation.Context, operation.OccurredAtUtc, file, ct);
     }
 
     private AiAssistantTurnAcceptedResponse Accepted(AiAssistantTurn turn, long conversationRevision, DateTime nowUtc) =>

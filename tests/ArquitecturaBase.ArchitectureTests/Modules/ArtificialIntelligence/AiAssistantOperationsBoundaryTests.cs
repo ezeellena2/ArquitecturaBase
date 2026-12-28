@@ -11,12 +11,14 @@ public sealed class AiAssistantOperationsBoundaryTests
         var assembly = typeof(IAssistantOperations).Assembly;
         var operations = assembly.GetType(
             "ArquitecturaBase.Application.Modules.ArtificialIntelligence.Channels.AiAssistantOperations", throwOnError: true)!;
-        var submissions = assembly.GetType(
-            "ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services.AiAssistantSubmissionPolicy", throwOnError: true)!;
+        // The acceptance and its pieces.
+        string[] helpers = ["AiAssistantSubmissionPolicy", "AiAssistantOperationRulesPolicy", "AiAssistantTurnSourcePolicy", "AiAssistantTurnSealPolicy"];
+        var submissions = helpers.Select(helper => assembly.GetType(
+            "ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services." + helper, throwOnError: true)!);
 
         Assert.Contains(typeof(IAssistantOperations), operations.GetInterfaces());
         Assert.True(UseCaseEntryPoints.Contains(operations));
-        Assert.False(UseCaseEntryPoints.Contains(submissions));
+        Assert.All(submissions, helper => Assert.False(UseCaseEntryPoints.Contains(helper)));
         Assert.False(UseCaseEntryPoints.Contains(typeof(IAssistantOperations)));
     }
 }

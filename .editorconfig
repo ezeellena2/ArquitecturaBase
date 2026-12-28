@@ -117,7 +117,7 @@ dotnet_diagnostic.CA1502.severity = none
 # CA1502: núcleo (Application), ya pasaba el límite; se parte al ordenar cada archivo.
 dotnet_diagnostic.CA1502.severity = none
 
-[src/ArquitecturaBase.Application/Modules/ArtificialIntelligence/{Services/AiAssistantChannelPolicy,Services/AiAssistantDispatchService,Services/AiAssistantResponsePolicy,Services/AiAssistantSubmissionPolicy}.cs]
+[src/ArquitecturaBase.Application/Modules/ArtificialIntelligence/{Services/AiAssistantChannelPolicy,Services/AiAssistantDispatchService,Services/AiAssistantResponsePolicy}.cs]
 # CA1502: ArtificialIntelligence (Application), ya pasaba el límite; se parte al ordenar cada archivo.
 dotnet_diagnostic.CA1502.severity = none
 
