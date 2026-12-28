@@ -24,9 +24,9 @@ public sealed class WhatsAppAssistantAuthoringTests
         var host = await WhatsAppAssistantSuggestionFixture.ReadyAsync();
         var owner = new Owner(host);
         var policy = WhatsAppAssistantAcceptanceFixture.CreateDocuments(host);
-        var turn = new WhatsAppAssistantTurnFixture(host,
-            new(owner, owner, owner, host.Reader, policy, WhatsAppAssistantAcceptanceFixture.CreateSpreadsheets(host),
-                WhatsAppAssistantAcceptanceFixture.CreateLoads(host)), policy);
+        var spreadsheets = WhatsAppAssistantAcceptanceFixture.CreateSpreadsheets(host);
+        var turn = new WhatsAppAssistantTurnFixture(host, new(owner, owner, owner, host.Reader, policy, spreadsheets), policy,
+            spreadsheets, WhatsAppAssistantAcceptanceFixture.CreateLoads(host));
         var dispatch = turn.Dispatch;
         var automatic = turn.Automatic;
         var taps = new WhatsAppAssistantAuthoringService(host.Reader, host.Requests, host.Conversation, host.UnitOfWork, automatic,

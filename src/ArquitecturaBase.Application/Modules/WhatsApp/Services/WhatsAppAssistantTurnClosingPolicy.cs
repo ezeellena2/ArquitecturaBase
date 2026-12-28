@@ -5,7 +5,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppAssistantTurnClosingPolicy(
     WhatsAppAssistantTurnGuardPolicy guard, WhatsAppAssistantChoicePolicy choices, WhatsAppAssistantReplyPolicy replies,
-    WhatsAppAssistantAutomaticPolicy automatic, TimeProvider clock,
+    WhatsAppAssistantAutomaticPolicy automatic, WhatsAppAssistantTerminalTurnPolicy terminals, TimeProvider clock,
     WhatsAppConversationalLoadApplyPolicy loads, WhatsAppConversationalLoadStartPolicy starts)
 {
     public async Task<Result> CloseAsync(Guid contactId, Guid requestId, WhatsAppAssistantPreparedOutcome outcome, CancellationToken token)
@@ -51,21 +51,7 @@ internal sealed class WhatsAppAssistantTurnClosingPolicy(
                 row.FinishWithoutReply(true, clock.GetUtcNow().UtcDateTime);
             return Result.Success();
         }
-        if (outcome.Terminal is {IsSuccess:true,Value: {} effect})
-        {
-            if (effect.Send is not null || effect.HandOff is not null || effect.List is not null || effect.Loads is not null)
-            {
-                if (!await automatic.AcceptTerminalAsync(contact,row,effect,token)) row.FinishWithoutReply(true, clock.GetUtcNow().UtcDateTime);
-            }
-            else automatic.AcceptTerminal(contact,row,effect);
-            return Result.Success();
-        }
-        // What the inbox did not register, or a file already answered when it arrived, is not said.
-        if (outcome.Document && outcome.Terminal is {IsSuccess:true,Value:null})
-        {
-            row.FinishWithoutReply(false, clock.GetUtcNow().UtcDateTime);
-            return Result.Success();
-        }
+        if (await terminals.TryCloseAsync(contact, row, outcome, token)) return Result.Success();
         var view = observed.Value;
         if(view.Suggestion is {} suggested && row.SourceRecordId is {} capturedRecord
             && !row.SetCapturedSuggestion(capturedRecord,suggested.OriginSuggestion.SuggestionSetId,suggested.OriginSuggestion.OriginSuggestionId,

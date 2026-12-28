@@ -1,18 +1,16 @@
 using ArquitecturaBase.Application.Models.Assistant;
-using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
-using Microsoft.Extensions.Logging;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
-internal sealed partial class WhatsAppAssistantOutcomePreparationPolicy(
+internal sealed class WhatsAppAssistantOutcomePreparationPolicy(
     IWhatsAppAssistantReader reader, WhatsAppAssistantSuggestionPolicy proposals, WhatsAppAssistantAutomaticPolicy automatic,
     WhatsAppAssistantChoicePolicy choices, WhatsAppAssistantReplyPolicy replies,
     WhatsAppConversationalLoadOpeningPolicy loads, WhatsAppConversationalLoadStartPolicy starts,
-    ILogger<WhatsAppAssistantOutcomePreparationPolicy> logger)
+    WhatsAppAssistantTerminalTurnPolicy terminals)
 {
     public async Task<Result<WhatsAppAssistantPreparedOutcome?>> PrepareAsync(Guid contactId, Guid requestId,
         Result<AssistantOperationResponse> response, CancellationToken ct)
@@ -30,29 +28,8 @@ internal sealed partial class WhatsAppAssistantOutcomePreparationPolicy(
         if (outcome.IsSuccess && original.Kind == WhatsAppAssistantRequestKind.Automatic && selectedDefinition is null
             && WhatsAppAssistantReplyPolicy.Handles(outcome.Value))
             reply = await replies.PrepareAsync(original, outcome.Value, ct);
-        await KeepForTeamAsync(original, outcome, reply, ct);
-        Result<WhatsAppAssistantTerminalResponse?>? terminal = null;
-        // Task 9 of the documents: a read document's proposal, or a document alone that closed without one, goes to the inbox.
-        // VC1-A (task 29): and so do the rows of a spreadsheet; what the inbox did not register, or registered before, is not said.
-        var document = outcome.IsSuccess && (outcome.Value.Proposal?.Capability is {} documentCapability
-                && (WhatsAppAssistantDocumentPolicy.Handles(documentCapability) || WhatsAppAssistantSpreadsheetPolicy.Handles(documentCapability))
-            || WhatsAppAssistantTerminalPolicy.HandlesDocumentWithoutProposal(original, outcome.Value));
-        // VC1-A (task 29): over the day's quota a spreadsheet to load goes to the inbox unclassified and its person is told (rule B7).
-        var quota = WhatsAppReceivedDocumentReadingPolicy.IsQuota(outcome) && original.Kind == WhatsAppAssistantRequestKind.Automatic && original.AttachmentMessageId is not null;
-        // Review of task 29: the rows of a spreadsheet are registered only while this reference still makes the request; after a newer message
-        // it is replaced below and that message answers them, also from what the inbox kept when it registered them in between.
-        var current = !(quota || outcome.IsSuccess && WhatsAppAssistantTerminalPolicy.RegistersRows(original, outcome.Value))
-            || await reader.FindLatestSourceAsync(contactId, ct) is {} newest
-                && WhatsAppAssistantTurnGuardPolicy.MakesRequest(original.SourceMessageId, original.AttachmentMessageId, original.PreviousRequestId.HasValue, newest);
-        // AB-352: with several proposals the reply says what goes out, so none of them is registered here as if it had come alone.
-        if (reply is null && current && outcome.IsSuccess && (outcome.Value.Proposal?.Capability is {} capability && WhatsAppAssistantTerminalPolicy.Handles(capability)
-                || WhatsAppAssistantSupportPolicy.Handles(outcome.Value.Proposal)
-                || document)
-            && await reader.FindSourceAsync(contactId,original.SourceMessageId,ct) is {} terminalSource)
-            terminal=await automatic.PrepareTerminalAsync(original,terminalSource,outcome.Value,ct);
-        if (current && quota && await reader.FindSourceAsync(contactId, original.SourceMessageId, ct) is { Spreadsheet: {} quotaSheet } quotaSource
-            && WhatsAppAssistantSpreadsheetPolicy.Loads(quotaSheet))
-            terminal = await automatic.RegisterSpreadsheetOverQuotaAsync(original, quotaSource, ct);
+        await terminals.KeepForTeamAsync(original, outcome, reply, ct);
+        var (terminal, document, quota) = await terminals.PrepareAsync(contactId, original, outcome, reply is not null, ct);
         // Owner reads and account verification are outside the contact/request transaction.
         // A load's proposal is no form offer: it is not observed as one.
         Result<WhatsAppAssistantSuggestionView> observed = loadPlan is not null ? WhatsAppAssistantErrors.InvalidProposal
@@ -60,12 +37,7 @@ internal sealed partial class WhatsAppAssistantOutcomePreparationPolicy(
         if (selectedDefinition.HasValue && (observed.IsSuccess && observed.Value.Prefill?.Form.VersionId != selectedVersion
             || outcome.IsSuccess && outcome.Value.Proposal?.Id != original.ProposalId)) observed = WhatsAppAssistantErrors.InvalidProposal;
         var (start, failedConversationOnlyStart) = await starts.PrepareAsync(contactId, original, observed, ct);
-        Result<WhatsAppFormSendContext?>? prepared = null;
-        if ((start is null || observed is { IsSuccess: true, Value.Prefill.Form.SendsChannelForm: true })
-            && original.Kind == WhatsAppAssistantRequestKind.Automatic && observed.IsSuccess
-            && observed.Value.Response.State == WhatsAppAssistantRequestState.Ready
-            && (observed.Value.Prefill is null || observed.Value.Prefill.Form.SendsChannelForm))
-            prepared = await automatic.ResolveAsync(contactId, observed.Value, ct);
+        var prepared = await PrepareSendAsync(contactId, original, observed, start, ct);
         // H5: the engine did not answer the person's message; a spreadsheet over the day's quota was already told so.
         var failed = selectedDefinition is null && WhatsAppAssistantReplyPolicy.EngineFailed(original, outcome)
             && !(quota && terminal is {IsSuccess:true,Value:not null});
@@ -87,28 +59,23 @@ internal sealed partial class WhatsAppAssistantOutcomePreparationPolicy(
         };
     }
 
+    private async Task<Result<WhatsAppFormSendContext?>?> PrepareSendAsync(Guid contactId, WhatsAppAssistantReferenceRow original,
+        Result<WhatsAppAssistantSuggestionView> observed, WhatsAppConversationalLoadStart? start, CancellationToken ct)
+    {
+        Result<WhatsAppFormSendContext?>? prepared = null;
+        if ((start is null || observed is { IsSuccess: true, Value.Prefill.Form.SendsChannelForm: true })
+            && original.Kind == WhatsAppAssistantRequestKind.Automatic && observed.IsSuccess
+            && observed.Value.Response.State == WhatsAppAssistantRequestState.Ready
+            && (observed.Value.Prefill is null || observed.Value.Prefill.Form.SendsChannelForm))
+            prepared = await automatic.ResolveAsync(contactId, observed.Value, ct);
+        return prepared;
+    }
+
     public async Task CancelBlockedAsync(Guid contactId, Guid requestId, CancellationToken ct)
     {
         if (await reader.FindAsync(contactId, requestId, ct) is { State: WhatsAppAssistantRequestState.Blocked } blocked)
             await proposals.CancelAsync(blocked, ct);
     }
-
-    // AB-352: a reply that hands the conversation to a person leaves its file in the inbox for the team, whatever the model proposed with it.
-    // Before the unit of work, like any registration of the inbox: an attempt that does not commit registers it again, which adds nothing.
-    // What the inbox could not take does not stop the handoff: it leaves a trace.
-    private async Task KeepForTeamAsync(WhatsAppAssistantReferenceRow original, Result<AssistantOperationResponse> outcome,
-        Result<WhatsAppAssistantReplyPlan>? reply, CancellationToken ct)
-    {
-        if (original.AttachmentMessageId is not { } attached || reply is not { IsSuccess: true } plan
-            || plan.Value.Steps.All(step => step.Record.Kind != WhatsAppAssistantActionKind.Handoff)
-            || await reader.FindLatestSourceAsync(original.ContactId, ct) is not { } source
-            || !WhatsAppAssistantTurnGuardPolicy.MakesRequest(original.SourceMessageId, attached, original.PreviousRequestId.HasValue, source)) return;
-        if (await automatic.KeepForTeamAsync(original, source, outcome.Value, ct) == StructuredDocumentReplyKind.Unavailable) LogFileNotKept(logger);
-    }
-
-    // Neither the person nor the file's name: only that it happened.
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The file of a WhatsApp conversation handed to a person could not be kept in the inbox")]
-    private static partial void LogFileNotKept(ILogger logger);
 }
 
 internal sealed record WhatsAppAssistantPreparedOutcome

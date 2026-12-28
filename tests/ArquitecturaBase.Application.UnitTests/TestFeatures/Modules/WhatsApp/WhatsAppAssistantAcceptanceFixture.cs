@@ -17,7 +17,7 @@ internal static class WhatsAppAssistantAcceptanceFixture
         new(host.Reader, host.Agents, host.Context.Clock);
 
     public static WhatsAppAssistantAutomaticPolicy CreateAutomatic(WhatsAppAssistantSuggestionFixture host)=>
-        new(Create(host),host.Reader,host.Context.Clock,host.Conversation,host.Messages,new WhatsAppAssistantTerminalFixture().Policy,
+        new(Create(host),host.Reader,host.Context.Clock,host.Conversation,host.Messages,CreateLoads(host),
             CreateCapacity(host));
 
     public static WhatsAppAssistantDispatchService CreateDispatchForFiles(WhatsAppAssistantSuggestionFixture host, WhatsAppAssistantTerminalFixture owner,
@@ -26,9 +26,9 @@ internal static class WhatsAppAssistantAcceptanceFixture
     {
         var sending = CreateSending(host);
         var policy = CreateDocuments(host, documents, sending);
-        return new WhatsAppAssistantTurnFixture(host,
-            new(owner, owner, owner, host.Reader, policy, CreateSpreadsheets(host, documents, sending, rows), CreateLoads(host, sending)),
-            policy, Create(host, sending), logger: logger).Dispatch;
+        var spreadsheets = CreateSpreadsheets(host, documents, sending, rows);
+        return new WhatsAppAssistantTurnFixture(host, new(owner, owner, owner, host.Reader, policy, spreadsheets), policy,
+            spreadsheets, CreateLoads(host, sending), acceptance: Create(host, sending), logger: logger).Dispatch;
     }
 
     /// <summary>

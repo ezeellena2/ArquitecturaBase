@@ -153,8 +153,8 @@ dotnet_diagnostic.CA1502.severity = none
 # CA1502: Mcp (Infrastructure), ya pasaba el límite; se parte al ordenar cada archivo.
 dotnet_diagnostic.CA1502.severity = none
 
-[src/ArquitecturaBase.Application/Modules/WhatsApp/Services/{WhatsAppAssistantOutcomePreparationPolicy,WhatsAppAssistantTurnClosingPolicy}.cs]
-# CA1502: bloques del despacho trasladados enteros en T8 (AB-352). Se parten la preparación y el cierre en T11.
+[src/ArquitecturaBase.Application/Modules/WhatsApp/Services/WhatsAppAssistantTurnClosingPolicy.cs]
+# CA1502: cierre del despacho trasladado en T8 (AB-352). Se parte en T11.
 dotnet_diagnostic.CA1502.severity = none
 
 [src/ArquitecturaBase.Application/Modules/WhatsApp/{Channels/WhatsAppAssistantCapabilitySource,Services/WhatsAppAssistantAcceptancePolicy,Services/WhatsAppAssistantLoadAcceptancePolicy,Services/WhatsAppAssistantReplyPolicy,Services/WhatsAppAssistantService,Services/WhatsAppAssistantSuggestionPolicy,Services/WhatsAppAssistantTerminalPolicy,Services/WhatsAppAudioDispatchService,Services/WhatsAppChatDispatchService,Services/WhatsAppChatQueryService,Services/WhatsAppConversationalLoadTurnPolicy,Services/WhatsAppFlowCompiler,Services/WhatsAppFlowMarks,Services/WhatsAppFlowPrefillPolicy,Services/WhatsAppFlowReplyService,Services/WhatsAppFlowScreenBuilder,Services/WhatsAppFlowSessionVerifier,Services/WhatsAppOutgoingSendGuard,Services/WhatsAppReceivedDocumentPreparationPolicy,Services/WhatsAppWebhookPersistence}.cs]

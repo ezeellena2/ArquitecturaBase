@@ -35,7 +35,7 @@ internal static partial class Program
         "WhatsAppAssistantTurnGuardPolicy.cs","WhatsAppAssistantWaitingTurnPolicy.cs",
         "WhatsAppAssistantChoicePolicy.cs",
         "WhatsAppAssistantTurnOpeningPolicy.cs","WhatsAppAssistantServerAnswerPolicy.cs","WhatsAppAssistantOutcomePreparationPolicy.cs",
-        "WhatsAppAssistantTurnClosingPolicy.cs","WhatsAppConversationalLoadApplyPolicy.cs","WhatsAppConversationalLoadStartPolicy.cs",
+        "WhatsAppAssistantTurnClosingPolicy.cs","WhatsAppAssistantTerminalTurnPolicy.cs","WhatsAppConversationalLoadApplyPolicy.cs","WhatsAppConversationalLoadStartPolicy.cs",
         "WhatsAppAssistantAccessPolicy.cs","WhatsAppConversationalLoadCapabilitySource.cs","FormPublicationAcceptanceService.cs","BusinessFormPublicationService.cs"];
 
     internal static readonly string[] CaseSets=["home-existing","channel-stage5","audio-es-en","stage5-all","home-authoring","channel-authoring","ia-authoring","channel-dictation",

@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using ArquitecturaBase.Application.Models.Assistant;
-using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
@@ -11,37 +9,9 @@ using ArquitecturaBase.Domain.Results;
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptancePolicy acceptance,
-    IWhatsAppAssistantReader reader,TimeProvider clock,IWhatsAppConversationRepository conversations,IWhatsAppMessageRepository messages,WhatsAppAssistantTerminalPolicy terminals,
-    WhatsAppAssistantOfferCapacityPolicy capacity)
+    IWhatsAppAssistantReader reader, TimeProvider clock, IWhatsAppConversationRepository conversations,
+    IWhatsAppMessageRepository messages, WhatsAppAssistantLoadAcceptancePolicy loads, WhatsAppAssistantOfferCapacityPolicy capacity)
 {
-    public async Task<Result<WhatsAppAssistantTerminalResponse?>> PrepareTerminalAsync(WhatsAppAssistantReferenceRow reference,WhatsAppAssistantSourceRow source,AssistantOperationResponse operation,CancellationToken ct)
-    {
-        var nowUtc=clock.GetUtcNow().UtcDateTime;
-        if(reference.State!=WhatsAppAssistantRequestState.Pending || reference.ContentExpiresAtUtc<=nowUtc
-            || source.ContentExpiresAtUtc<=nowUtc || !await reader.ExistsCurrentContextAsync(reference,nowUtc,ct))
-            return WhatsAppAssistantErrors.StateConflict;
-        return await terminals.ApplyAsync(reference,source,operation,ct);
-    }
-
-    /// <summary>VC1-A (task 29): a spreadsheet to load over the day's quota goes to the inbox outside the transaction, with the documents' text.</summary>
-    public async Task<Result<WhatsAppAssistantTerminalResponse?>> RegisterSpreadsheetOverQuotaAsync(WhatsAppAssistantReferenceRow reference,WhatsAppAssistantSourceRow source,CancellationToken ct)
-    {
-        var nowUtc=clock.GetUtcNow().UtcDateTime;
-        if(reference.State!=WhatsAppAssistantRequestState.Pending || reference.ContentExpiresAtUtc<=nowUtc || source.ContentExpiresAtUtc<=nowUtc
-            || !await reader.ExistsCurrentContextAsync(reference,nowUtc,ct))
-            return WhatsAppAssistantErrors.StateConflict;
-        return await terminals.RegisterSpreadsheetOverQuotaAsync(reference,source,ct);
-    }
-
-    /// <summary>AB-352: the file of a conversation that goes to a person, outside the transaction and while the reference may still answer; null when nothing was kept.</summary>
-    public async Task<StructuredDocumentReplyKind?> KeepForTeamAsync(WhatsAppAssistantReferenceRow reference,WhatsAppAssistantSourceRow source,AssistantOperationResponse operation,CancellationToken ct)
-    {
-        var nowUtc=clock.GetUtcNow().UtcDateTime;
-        return reference.State==WhatsAppAssistantRequestState.Pending && reference.ContentExpiresAtUtc>nowUtc && source.ContentExpiresAtUtc>nowUtc
-            && await reader.ExistsCurrentContextAsync(reference,nowUtc,ct)
-            ? await terminals.KeepForTeamAsync(reference,source,operation,ct) : null;
-    }
-
     public bool AcceptTerminal(WhatsAppContact contact,WhatsAppAssistantRequest row,WhatsAppAssistantTerminalResponse terminal)
     {
         var nowUtc=clock.GetUtcNow().UtcDateTime;
@@ -74,7 +44,7 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
     public async Task<bool> AcceptTerminalAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,WhatsAppAssistantTerminalResponse terminal,CancellationToken ct)
     {
         if(row.Kind==WhatsAppAssistantRequestKind.Automatic && terminal.Loads is not null)
-            return (await terminals.AcceptLoadsAsync(contact,row,terminal,ct)).IsSuccess;
+            return (await loads.AcceptAsync(contact,row,terminal,ct)).IsSuccess;
         if(row.Kind==WhatsAppAssistantRequestKind.Automatic && terminal.Send is not null)
             return (await acceptance.AcceptDocumentAsync(contact,row,terminal,ct)).IsSuccess;
         if(row.Kind==WhatsAppAssistantRequestKind.Automatic && terminal is {HandOff:{} handoff,Body:{} message})

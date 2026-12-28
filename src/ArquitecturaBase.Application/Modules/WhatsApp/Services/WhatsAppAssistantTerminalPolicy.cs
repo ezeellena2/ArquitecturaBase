@@ -16,7 +16,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 // what to tell the person.
 internal sealed class WhatsAppAssistantTerminalPolicy(IStructuredAuthoringProposalChannel authoring,
     IStructuredMissingFormRequestSink missing, IPublicOrigin origin, IWhatsAppAssistantReader reader, WhatsAppAssistantDocumentPolicy documents,
-    WhatsAppAssistantSpreadsheetPolicy spreadsheets, WhatsAppAssistantLoadAcceptancePolicy loads, WhatsAppAssistantSupportPolicy? support = null)
+    WhatsAppAssistantSpreadsheetPolicy spreadsheets, WhatsAppAssistantSupportPolicy? support = null)
 {
     private static readonly string[] Ids = ["forms.missing-request.propose", "forms.catalog-filters.propose", "forms.authoring.propose-form",
         "forms.authoring.propose-catalog", "forms.authoring.propose-import", "forms.authoring.decline"];
@@ -114,14 +114,6 @@ internal sealed class WhatsAppAssistantTerminalPolicy(IStructuredAuthoringPropos
         ? string.Format(System.Globalization.CultureInfo.InvariantCulture, AssistantTerminalTexts.Get("MissingFormInApp", culture), form.Name,
             new Uri(publicOrigin, form.AppPath.TrimStart('/')).AbsoluteUri)
         : string.Format(System.Globalization.CultureInfo.InvariantCulture, AssistantTerminalTexts.Get("MissingFormInAppWithoutLink", culture), form.Name);
-
-    /// <summary>VC1-A (task 29): a spreadsheet to load over the day's quota, outside any transaction.</summary>
-    public Task<Result<WhatsAppAssistantTerminalResponse?>> RegisterSpreadsheetOverQuotaAsync(WhatsAppAssistantReferenceRow reference,
-        WhatsAppAssistantSourceRow source, CancellationToken ct) => spreadsheets.RegisterOverQuotaAsync(reference, source, ct);
-
-    /// <summary>VC1-A (task 29): the notice of a spreadsheet and its loads, in the caller's transaction.</summary>
-    public Task<Result> AcceptLoadsAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, WhatsAppAssistantTerminalResponse terminal, CancellationToken ct) =>
-        loads.AcceptAsync(contact, row, terminal, ct);
 
     // The conversation has a spreadsheet when this request carries one or an operation it continues did, as the engine inherits it:
     // the references of a conversation chain by the operation each one continues.

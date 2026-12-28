@@ -17,9 +17,9 @@ public sealed class WhatsAppAssistantTerminalDispatchTests
         var host=await WhatsAppAssistantSuggestionFixture.ReadyAsync();
         var sinks=new Sinks(host);
         var policy = WhatsAppAssistantAcceptanceFixture.CreateDocuments(host);
-        var turn = new WhatsAppAssistantTurnFixture(host,
-            new(sinks, sinks, sinks, host.Reader, policy, WhatsAppAssistantAcceptanceFixture.CreateSpreadsheets(host),
-                WhatsAppAssistantAcceptanceFixture.CreateLoads(host)), policy);
+        var spreadsheets = WhatsAppAssistantAcceptanceFixture.CreateSpreadsheets(host);
+        var turn = new WhatsAppAssistantTurnFixture(host, new(sinks, sinks, sinks, host.Reader, policy, spreadsheets), policy,
+            spreadsheets, WhatsAppAssistantAcceptanceFixture.CreateLoads(host));
         var service = turn.Dispatch;
         var id=host.Request.RequestId;
         if(automatic)

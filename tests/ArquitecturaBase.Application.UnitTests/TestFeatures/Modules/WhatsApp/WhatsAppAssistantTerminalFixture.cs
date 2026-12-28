@@ -34,16 +34,15 @@ internal sealed class WhatsAppAssistantTerminalFixture : IStructuredAuthoringPro
     public FakeWhatsAppAssistantReader Reader { get; } = new();
     /// <summary>The support proposals, none unless the test gives their policy.</summary>
     public WhatsAppAssistantSupportPolicy? Support { get; init; }
-    public WhatsAppAssistantTerminalPolicy Policy
+    public WhatsAppAssistantTerminalPolicy Policy => CreatePolicy(out _);
+
+    public WhatsAppAssistantTerminalPolicy CreatePolicy(out WhatsAppAssistantSpreadsheetPolicy spreadsheets)
     {
-        get
-        {
-            var spreadsheets = new WhatsAppAssistantSpreadsheetPolicy(new ArquitecturaBase.Application.Channels.UnavailableStructuredDocumentRowsChannel(),
-                new ArquitecturaBase.Application.Channels.UnavailableStructuredDocumentChannel(), null!, null!, null!, Reader, TimeProvider.System,
-                new FakeWhatsAppAssistantAgentReader());
-            return new(this, this, this, Reader, new WhatsAppAssistantDocumentPolicy(new ArquitecturaBase.Application.Channels.UnavailableStructuredDocumentChannel(),
-                null!, null!, null!, Reader, TimeProvider.System, spreadsheets), spreadsheets, null!, Support);
-        }
+        spreadsheets = new WhatsAppAssistantSpreadsheetPolicy(new ArquitecturaBase.Application.Channels.UnavailableStructuredDocumentRowsChannel(),
+            new ArquitecturaBase.Application.Channels.UnavailableStructuredDocumentChannel(), null!, null!, null!, Reader, TimeProvider.System,
+            new FakeWhatsAppAssistantAgentReader());
+        return new(this, this, this, Reader, new WhatsAppAssistantDocumentPolicy(new ArquitecturaBase.Application.Channels.UnavailableStructuredDocumentChannel(),
+            null!, null!, null!, Reader, TimeProvider.System, spreadsheets), spreadsheets, Support);
     }
     public AssistantChannelContext Context => new(Kind == WhatsAppAssistantRequestKind.Manual ? "whatsapp-manual" : "whatsapp-assistant",
         Kind == WhatsAppAssistantRequestKind.Manual ? OperatorId : SubjectId, SubjectId, Culture, "America/Argentina/Buenos_Aires", new([], []), [new(CapabilityId, CapabilityVersion)], [new("assistant_proposal", 1)]) { InteractionMode = Kind == WhatsAppAssistantRequestKind.Manual ? AssistantInteractionMode.Manual : AssistantInteractionMode.Assistant };
