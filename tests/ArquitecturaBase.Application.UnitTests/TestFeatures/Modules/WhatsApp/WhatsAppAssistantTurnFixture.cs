@@ -5,24 +5,36 @@ using Microsoft.Extensions.Logging.Testing;
 
 namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 
-internal static class WhatsAppAssistantTurnFixture
+internal sealed class WhatsAppAssistantTurnFixture
 {
-    public static WhatsAppAssistantDispatchService Create(WhatsAppAssistantSuggestionFixture host,
-        WhatsAppAssistantAutomaticPolicy? automatic = null, WhatsAppConversationalLoadTurnPolicy? turns = null,
+    public WhatsAppAssistantAutomaticPolicy Automatic { get; }
+    public WhatsAppAssistantDispatchService Dispatch { get; }
+
+    public static WhatsAppAssistantDispatchService Create(WhatsAppAssistantSuggestionFixture host) =>
+        new WhatsAppAssistantTurnFixture(host).Dispatch;
+
+    public WhatsAppAssistantTurnFixture(WhatsAppAssistantSuggestionFixture host,
+        WhatsAppAssistantTerminalPolicy? terminals = null, WhatsAppAssistantDocumentPolicy? documents = null,
+        WhatsAppAssistantAcceptancePolicy? acceptance = null, WhatsAppAssistantOfferCapacityPolicy? capacity = null,
+        WhatsAppAssistantReplyPolicy? replies = null, WhatsAppConversationalLoadTurnPolicy? turns = null,
         FakeLogger<WhatsAppAssistantDispatchService>? logger = null)
     {
         var access = host.Context.Policy;
         var proposals = new WhatsAppAssistantSuggestionPolicy(host.Reader, host.Assistant, host.Forms, host.Context.Clock, host.Presentation, turns);
-        automatic ??= WhatsAppAssistantAcceptanceFixture.CreateAutomatic(host);
+        terminals ??= new WhatsAppAssistantTerminalFixture().Policy;
+        capacity ??= new(host.Reader, host.Agents, host.Context.Clock);
+        replies ??= WhatsAppAssistantAcceptanceFixture.CreateReply(host);
+        Automatic = new(acceptance ?? WhatsAppAssistantAcceptanceFixture.Create(host), host.Reader, host.Context.Clock,
+            host.Conversation, host.Messages, terminals, capacity, replies);
 
         ILogger<T> Log<T>() => logger is null ? NullLogger<T>.Instance : new FakeLogger<T>(logger.Collector);
-        var loads = new WhatsAppConversationalLoadApplyPolicy(access, proposals, host.Reader, host.Requests, host.Conversation, automatic,
+        var loads = new WhatsAppConversationalLoadApplyPolicy(access, proposals, host.Reader, host.Requests, host.Conversation, Automatic,
             Log<WhatsAppConversationalLoadApplyPolicy>());
-        return new(
-            new(access, proposals, host.Reader, host.Requests, host.Conversation, automatic),
-            new(access, proposals, host.Reader, host.Requests, host.Conversation, automatic, loads),
-            new(host.Reader, proposals, automatic, Log<WhatsAppAssistantOutcomePreparationPolicy>()),
-            new(access, proposals, host.Reader, host.Requests, host.Conversation, automatic, loads),
+        Dispatch = new(
+            new(access, proposals, host.Reader, host.Requests, host.Conversation, Automatic),
+            new(access, proposals, host.Reader, host.Requests, host.Conversation, Automatic, loads),
+            new(host.Reader, proposals, Automatic, Log<WhatsAppAssistantOutcomePreparationPolicy>()),
+            new(access, proposals, host.Reader, host.Requests, host.Conversation, Automatic, loads),
             host.UnitOfWork, logger is null ? NullLogger<WhatsAppAssistantDispatchService>.Instance : logger);
     }
 }

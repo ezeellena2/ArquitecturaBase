@@ -15,8 +15,8 @@ public sealed class WhatsAppAssistantSpreadsheetTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static WhatsAppAssistantDispatchService Service(WhatsAppAssistantSuggestionFixture host, WhatsAppAssistantAutomaticPolicy? automatic = null) =>
-        WhatsAppAssistantTurnFixture.Create(host, automatic);
+    private static WhatsAppAssistantDispatchService Service(WhatsAppAssistantSuggestionFixture host) =>
+        WhatsAppAssistantTurnFixture.Create(host);
 
     private static async Task<WhatsAppAssistantSuggestionFixture> HostAsync()
     {
@@ -61,7 +61,7 @@ public sealed class WhatsAppAssistantSpreadsheetTests
         {
             Registration = new(StructuredDocumentReplyKind.Quota) { DocumentId = Guid.NewGuid() }
         };
-        var service = Service(host, WhatsAppAssistantAcceptanceFixture.CreateAutomaticForFiles(host, new(), documents, rows));
+        var service = WhatsAppAssistantAcceptanceFixture.CreateDispatchForFiles(host, new(), documents, rows);
         var work = (await service.PrepareAsync(contact.Id, Ct)).Value!;
         Assert.True(work.ShouldSubmit);
         Assert.True(WhatsAppAssistantAccessPolicy.LoadsSpreadsheetOnly(work.Operation!.Context));

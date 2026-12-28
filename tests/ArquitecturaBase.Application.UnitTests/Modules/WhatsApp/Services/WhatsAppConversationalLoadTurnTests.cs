@@ -798,9 +798,6 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
         var agents = new FakeWhatsAppAssistantAgentReader();
         var history = new FakeWhatsAppAssistantHistoryReader();
         var clock = host.Context.Clock;
-        var automatic = new WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptanceFixture.Create(host), host.Reader, clock, host.Conversation,
-            host.Messages, new WhatsAppAssistantTerminalFixture().Policy, new(host.Reader, agents, clock),
-            WhatsAppAssistantAcceptanceFixture.CreateReply(host, agents, history));
         var contact = host.Context.Contact;
         var now = clock.GetUtcNow().UtcDateTime;
         var load = WhatsAppConversationalLoad.Start(contact.Id, Definition, Version, contact.UserId!.Value, contact.LinkRevision, culture, now, 24);
@@ -814,7 +811,8 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
         var source = new ConversationSource();
         var turns = new WhatsAppConversationalLoadTurnPolicy(new Loads(host.Conversation), new(proposals, documents),
             new(settings, agents, source), host.Conversation, host.Requests, clock, outbox);
-        var dispatch = WhatsAppAssistantTurnFixture.Create(host, automatic, turns);
+        var dispatch = new WhatsAppAssistantTurnFixture(host, capacity: new(host.Reader, agents, clock),
+            replies: WhatsAppAssistantAcceptanceFixture.CreateReply(host, agents, history), turns: turns).Dispatch;
         host.Requests.Rows.Clear();
         host.Reader.Reference = null;
         host.Conversation.Outgoing.Clear();

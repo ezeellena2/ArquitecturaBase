@@ -742,10 +742,8 @@ public sealed partial class WhatsAppAssistantReplyTests
         var history = new FakeWhatsAppAssistantHistoryReader();
         var support = new WhatsAppAssistantSupportPolicy(host.Reader, agents, host.Context.Support, host.Assistant, new WhatsAppAssistantTerminalFixture(),
             host.Context.Clock, new FakePhoneNumberParser(), new FakeWhatsAppSendQueue());
-        var automatic = new WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptanceFixture.Create(host), host.Reader, host.Context.Clock, host.Conversation,
-            host.Messages, new WhatsAppAssistantTerminalFixture { Support = support }.Policy, new(host.Reader, agents, host.Context.Clock),
-            WhatsAppAssistantAcceptanceFixture.CreateReply(host, agents, history));
-        var dispatch = WhatsAppAssistantTurnFixture.Create(host, automatic);
+        var dispatch = new WhatsAppAssistantTurnFixture(host, new WhatsAppAssistantTerminalFixture { Support = support }.Policy,
+            capacity: new(host.Reader, agents, host.Context.Clock), replies: WhatsAppAssistantAcceptanceFixture.CreateReply(host, agents, history)).Dispatch;
         host.Requests.Rows.Clear();
         host.Reader.Reference = null;
         host.Conversation.Outgoing.Clear();

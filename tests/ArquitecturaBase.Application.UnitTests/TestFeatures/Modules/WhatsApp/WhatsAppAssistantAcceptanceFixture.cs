@@ -17,13 +17,15 @@ internal static class WhatsAppAssistantAcceptanceFixture
         new(Create(host),host.Reader,host.Context.Clock,host.Conversation,host.Messages,new WhatsAppAssistantTerminalFixture().Policy,
             new(host.Reader,host.Agents,host.Context.Clock),CreateReply(host));
 
-    public static WhatsAppAssistantAutomaticPolicy CreateAutomaticForFiles(WhatsAppAssistantSuggestionFixture host, WhatsAppAssistantTerminalFixture owner,
-        IStructuredDocumentChannel documents, IStructuredDocumentRowsChannel rows)
+    public static WhatsAppAssistantDispatchService CreateDispatchForFiles(WhatsAppAssistantSuggestionFixture host, WhatsAppAssistantTerminalFixture owner,
+        IStructuredDocumentChannel documents, IStructuredDocumentRowsChannel rows,
+        Microsoft.Extensions.Logging.Testing.FakeLogger<WhatsAppAssistantDispatchService>? logger = null)
     {
         var sending = CreateSending(host);
-        return new(Create(host, sending), host.Reader, host.Context.Clock, host.Conversation, host.Messages,
-            new(owner, owner, owner, host.Reader, CreateDocuments(host, documents, sending), CreateSpreadsheets(host, documents, sending, rows),
-                CreateLoads(host, sending)), new(host.Reader, host.Agents, host.Context.Clock), CreateReply(host));
+        var policy = CreateDocuments(host, documents, sending);
+        return new WhatsAppAssistantTurnFixture(host,
+            new(owner, owner, owner, host.Reader, policy, CreateSpreadsheets(host, documents, sending, rows), CreateLoads(host, sending)),
+            policy, Create(host, sending), logger: logger).Dispatch;
     }
 
     /// <summary>
