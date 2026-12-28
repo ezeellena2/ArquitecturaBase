@@ -181,13 +181,13 @@ npm run lint
 
 ## Ordenar los casos y responder sin caso (CO1-E, CO2-C y CO4-B), 2026-12-21
 
-**Decidido el 2026-12-21, sin programar.** El titular eligió en el lienzo [Asistente · ordenar los casos](https://claude.ai/artifact/2fc81XvqQ9sw6eYxhsvyNu) y el diseño quedó en [asistente-casos.md](../../../ArquitecturaBaseFront/docs/design/asistente-casos.md#ordenar-los-casos-co1-e-co2-c-y-co4-b--2026-12-21); cada tarea del front se compara elemento por elemento con su tablero. No tiene ticket: el titular pidió el 21/12 que no se abran sin su pedido.
+**Decidido el 2026-12-21. CO4-B está programado, calificado y publicado (2026-12-28); CO1-E y CO2-C siguen sin programar.** El titular eligió en el lienzo [Asistente · ordenar los casos](https://claude.ai/artifact/2fc81XvqQ9sw6eYxhsvyNu) y el diseño quedó en [asistente-casos.md](../../../ArquitecturaBaseFront/docs/design/asistente-casos.md#ordenar-los-casos-co1-e-co2-c-y-co4-b--2026-12-21); cada tarea del front se compara elemento por elemento con su tablero. No tiene ticket: el titular pidió el 21/12 que no se abran sin su pedido.
 
 ### Qué cambia
 
 - **CO1-E · Una lista con etiquetas.** Casos deja los bloques «Casos propios», «De los formularios» y «De Soporte», las flechas y los números. Queda una sola lista: cada caso muestra sus etiquetas delante de «Cualquier entrada → acción», y arriba van «Buscar un caso» y los filtros «Etiqueta» y «Qué hace». El asistente elige con el [orden confirmado el 2026-12-23](#circuitos-armados-por-el-negocio-ci-2026-12-22), no el primero de arriba abajo.
 - **CO2-C · «De Soporte» es un caso propio.** Se va el caso fijo con candado. Donde estaba activo pasa a ser un caso propio «Cuenta un problema con la app o pide una mejora. → Pedir al soporte», que se edita, se pausa o se borra como cualquier otro.
-- **CO4-B · Sin caso, responde lo que puede.** Una pregunta de datos sigue yendo a la consulta habilitada. Una pregunta sobre el negocio se responde con la información del negocio. Lo demás recibe un «no sé» redactado, con lo que sí sabe hacer. Un caso «No responder» sigue ganando, y un tema de Límites sigue derivando. Reemplaza la regla del mismo día, «lo que no encaja en ningún caso no se responde».
+- **CO4-B · Sin caso, responde lo que puede.** Una pregunta de datos sigue yendo a la consulta habilitada. Una pregunta sobre el negocio se responde con la información del negocio. Lo demás recibe un «no sé» con lo que sí sabe hacer. Está hecho: las reglas vigentes están en [WhatsApp](../features/whatsapp.md#casos-del-asistente--2026-11-11).
 
 ### Lo que el tablero no fija
 
@@ -199,7 +199,6 @@ Se resuelve con la opción más simple:
 - **Orden de la lista.** Primero los casos propios, en su orden guardado (uno nuevo va al final); después los formularios, en el orden en que llegan hoy. No se reordena nada.
 - **Filtros.** «Etiqueta» y «Qué hace» van en la pieza para elegir, sin cantidades (DS1-A), y la búsqueda mira el «cuándo» y la acción. Si hay filtros pero ningún caso coincide, se ve el vacío de «no hay coincidencias» con su botón para quitar los filtros.
 - **El caso de Soporte en una instalación sin Soporte.** La migración no sabe qué módulos tiene cada instalación. Por eso un caso propio con `SupportRequest` se guarda igual: el editor sólo lo ofrece con Soporte, la fila dice «Soporte no está instalado» (motivo de lo apagado) y el turno no lo usa. Hoy esa capacidad ya se ofrece sólo con `ISupportRequestChannel` habilitado. El 400 de `cases[i].action.kind` sin Soporte se va.
-- **El «no sé» sin perfil calificado para redactar.** Sale un texto fijo de los recursos del módulo (es y en): «No sé contestarte sobre eso. Te puedo ayudar con:» y un renglón por cada cosa que sabe hacer. Los renglones son los formularios que puede ofrecer, por su nombre; «Consultas de datos», si hay una consulta habilitada; «Información del negocio», si hay hechos confirmados; y «Hablar con una persona», si puede derivar. Cuenta contra el tope de respuestas del día, como cualquier texto.
 
 ### Tareas
 
@@ -211,7 +210,7 @@ TDD: cada paso empieza con su prueba en rojo. Rutas del módulo desde `src/Arqui
 
 - [ ] Dominio: `WhatsAppAssistantAgent` pierde `SupportCaseActive` y el `Update` que lo recibe (`WhatsAppAssistantAgentTests`).
 - [ ] Migración `ConvertWhatsAppAssistantSupportCase`: donde `SupportCaseActive` es verdadero, agrega al final de `Cases` el caso con `SupportRequest`, entrada Cualquiera, activo y el «cuándo» fijo en el idioma original del agente. Antes, consultar en dev y en cada cliente que ningún agente tenga 20 casos. La columna se borra en el despliegue siguiente, junto con `Fallback` ([convivencia](../guides/migracion.md#convivencia-de-versiones)). Prueba en `WhatsAppAssistantAgentMigrationTests`.
-- [ ] Contrato: `GET` deja de traer `supportCase` y `PUT` rechaza `supportCaseActive`, como se hizo con `fallback`. `WhatsAppAssistantAgentReadPolicy`, `WhatsAppAssistantAgentService`, `WhatsAppAssistantAgentViewPolicy` y `WhatsAppAssistantSupportPolicy` dejan de leerlo. `WhatsAppAssistantCapabilityPolicy` ofrece `helpdesk.propose-request@1` sólo con un caso propio activo con `SupportRequest` o sin agente guardado. `whatsapp.agent@1` deja de nombrar `supportCase`.
+- [ ] Contrato: `GET` deja de traer `supportCase` y `PUT` rechaza `supportCaseActive`, como se hizo con `fallback`. `WhatsAppAssistantAgentReadPolicy`, `WhatsAppAssistantAgentService`, `WhatsAppAssistantAgentViewPolicy` y `WhatsAppAssistantSupportPolicy` dejan de leerlo. `WhatsAppAssistantCapabilityPolicy` ofrece `helpdesk.propose-request@1` sólo con un caso propio activo con `SupportRequest` o sin agente guardado. `whatsapp.agent@2` deja de nombrar `supportCase`.
 - [ ] Front: sin bloque ni candado. La fila es la de un caso propio, con su motivo si Soporte no está instalado; el editor ofrece «Pedir al soporte» sólo con Soporte. Revisar `AssistantCasesTab`, `AssistantCaseEditor`, `assistantAgentDraft`, `api/assistantAgent` y la revisión del 409 (`AssistantConflictReview`).
 - [ ] Pruebas de la clase: `WhatsAppAssistantAgentServiceTests`, `WhatsAppAssistantSupportTests` y, con PostgreSQL, `WhatsAppAssistantAgentEndpointsTests` y `WhatsAppAssistantSupportIntegrationTests`. Commit sugerido `feat(whatsapp): el caso de Soporte pasa a ser un caso propio (CO2-C)`.
 
@@ -219,26 +218,21 @@ TDD: cada paso empieza con su prueba en rojo. Rutas del módulo desde `src/Arqui
 
 - [ ] Dominio: `WhatsAppAssistantCase` suma `Labels` y `Name`. `WhatsAppAssistantAgent.Rules` normaliza (recorta y quita repetidos) y valida los topes con sus errores en `WhatsAppAssistantAgentErrors`, traducidos en es y en. `BusinessFormDefinition` suma sus etiquetas con las mismas reglas, en su propio `Errors`.
 - [ ] API: el caso propio del `PUT` y el borrador del formulario reciben las etiquetas, con su problema por ruta (`cases[2].labels[1]`), y el caso, además, su nombre. El `GET` del agente devuelve las etiquetas de cada caso y de cada formulario, y el nombre de cada caso. Se actualizan el OpenAPI, los ejemplos y la cohorte `whatsapp-assistant-agent-http`.
-- [ ] Modelo: la descripción de `whatsapp.agent@1` cambia «the first active case, in order» por «the case or form the person names; otherwise the active one whose «when» best matches; when two fit, the more specific one; if still in doubt, ask which». Los casos siguen llegando en su orden, sin que el orden decida.
+- [ ] Modelo: la descripción de `whatsapp.agent@2` cambia «the first active case, in order» por «the case or form the person names; otherwise the active one whose «when» best matches; when two fit, the more specific one; if still in doubt, ask which». Los casos siguen llegando en su orden, sin que el orden decida.
 - [ ] Preguntar cuál: hoy sólo existe entre dos o tres formularios (`forms.clarify-registration@1`). `whatsapp.reply` suma en su versión siguiente el tipo «cuál», con dos o tres casos o formularios leídos en ese turno. El servidor pone la pregunta fija y los nombres en los botones, y el toque sigue con el elegido. Se agrega a esa capacidad, no como una nueva: un turno de WhatsApp ya ofrece 15 de las 16 que admite, o las 16 con una planilla.
 - [ ] Front: `AssistantCasesTab` como el tablero CO1-E, con búsqueda, los dos filtros, las etiquetas y la lista sin flechas ni números; el nombre y las etiquetas en `AssistantCaseEditor`; las etiquetas también en `business-forms/pages/FormEditorPage`, debajo de «Cuándo lo ofrece». Escenas `assistant-agent-cases` y las del editor del formulario en es y en, a 1440, 390 y 320, con el vacío de «no hay coincidencias».
 - [ ] Pruebas de la clase: `WhatsAppAssistantAgentTests`, `WhatsAppAssistantAgentServiceTests`, `WhatsAppAssistantAgentCapabilitySourceTests`, las del borrador de BusinessForms, `WhatsAppAssistantAgentEndpointsTests` y la integración del borrador del formulario. En el front, `assistantAgentDraft.test.ts`, `AssistantAgentPage.test.tsx` y los tests del editor del formulario. Commits sugeridos `feat(whatsapp): etiquetas en los casos y el caso que mejor encaja (CO1-E)` en el back y en el front.
 
 #### 3. CO4-B · Responder sin caso
 
-- [ ] `whatsapp.draft-reply@1` vuelve a aceptar `caseSource: "fallback"` («sin caso») para dos cosas. Una es responder una pregunta sobre el negocio con sus hechos. La otra es el «no sé», que nombra el tema y lista lo que sabe hacer a partir de lo leído: el agente, los formularios candidatos, la información del negocio y la consulta habilitada. Ese «sólo `own`» del 2026-12-21 no salió de `main`. `WhatsAppDraftedReplyPolicy` lo valida igual que un redactado de un caso.
-- [ ] `whatsapp.reply@2` suma el tipo `cannotHelp` (sin caso), y el servidor contesta con el texto fijo y la lista. La `@1` sigue cerrando los turnos ya sellados. El modelo lo usa cuando no tiene la capacidad de redactar, porque el motor la deja afuera sin perfil calificado.
-- [ ] La descripción de `whatsapp.agent@1` reemplaza «anything else gets noReply with caseSource fallback» por el recorrido de CO4-B: primero una pregunta de datos, después una del negocio, después el «no sé». Un caso «No responder» y un tema de Límites conservan su conducta. `WhatsAppAssistantAgent.NoCase` queda sólo para lo que el modelo marque «no responder» sin caso, y su documentación cambia.
-- [ ] Probar y el chat ya muestran «sin caso» (sin la fila «Caso»). Cambian la (i) de «Casos» (`cases.help`, es y en) y los ejemplos de Probar.
-- [ ] Enmienda del [ADR 0021](../decisions/0021-respuestas-redactadas-por-el-asistente.md): sin caso, el asistente redacta con la información del negocio o con lo que sabe hacer, con los mismos límites.
-- [ ] Pruebas de la clase: `WhatsAppAssistantReplyTests`, que cubre la pregunta del negocio, el «no sé» redactado, el fijo sin perfil, un caso «No responder» que gana, un tema bloqueado que deriva y el tope del día. También `WhatsAppDraftedReplyPolicyTests`, `WhatsAppAssistantAgentCapabilitySourceTests`, `WhatsAppAssistantAgentTestPolicyTests`, `WhatsAppAssistantDraftContextTests` y, con PostgreSQL, `WhatsAppAssistantAgentEndpointsTests`. Commit sugerido `feat(whatsapp): sin caso, responder lo que puede o decir qué sabe hacer (CO4-B)`.
+- [x] Programado, calificado con el modelo real y publicado el 2026-12-28. Reglas en [WhatsApp](../features/whatsapp.md#casos-del-asistente--2026-11-11), decisión en la enmienda del [ADR 0021](../decisions/0021-respuestas-redactadas-por-el-asistente.md#enmiendas) y evidencia en [Configurar IA](../guides/configurar-ia.md#evidencia-para-habilitar-perfiles).
 
 #### 4. Calificación y cierre
 
-- [ ] Volver a calificar `channel-agent` en vivo, con el visto bueno del titular y la máquina quieta. Una sola corrida cubre lo pendiente del 21/12 y los casos nuevos: dos casos que se pisan (gana el más específico), uno pedido por su nombre, dos que encajan igual (pregunta cuál), una pregunta del negocio sin caso, «¿quién ganó el partido?», cadenas con un caso «No responder», una pregunta de datos y Soporte como caso propio. Se suman al set del arnés antes de correr.
-- [ ] Docs: [WhatsApp › Casos del asistente](../features/whatsapp.md#casos-del-asistente--2026-11-11) y su sección de Soporte; el `AGENTS.md` de `Domain/Modules/WhatsApp` (`NoCase` y `SupportCaseActive`); las diferencias de lo programado en el diseño del front; y el plan se retira con la auditoría documental.
+- [ ] Volver a calificar `channel-agent` en vivo, con el visto bueno del titular y la máquina quieta. Una sola corrida cubre los casos nuevos de CO1-E y CO2-C: dos casos que se pisan (gana el más específico), uno pedido por su nombre, dos que encajan igual (pregunta cuál) y Soporte como caso propio. Se suman al set del arnés antes de correr.
+- [ ] Docs: [WhatsApp › Casos del asistente](../features/whatsapp.md#casos-del-asistente--2026-11-11) y su sección de Soporte; el `AGENTS.md` de `Domain/Modules/WhatsApp` (`SupportCaseActive`); las diferencias de lo programado en el diseño del front; y el plan se retira con la auditoría documental.
 - [ ] Al terminar: build sin advertencias, Domain, Application y `ArchitectureTests` enteros (incluido `ModuleBoundaryTests`), la integración de WhatsApp y BusinessForms que cambió y, en el front, los tests y escenas afectados.
-- [ ] Publicación: el front primero. El titular pidió el 2026-12-23 publicar todo lo que está en `main`, así que «Cualquier otra cosa» (back `10ec82cf`, front `3eb24cb1`) sale antes que CO4-B: hasta programarla, lo que no encaja en ningún caso no recibe respuesta. La migración de CO2-C corre en cada instalación.
+- [ ] Publicación: el front primero. La migración de CO2-C corre en cada instalación.
 
 ## Circuitos armados por el negocio (CI), 2026-12-22
 
@@ -248,9 +242,8 @@ TDD: cada paso empieza con su prueba en rojo. Rutas del módulo desde `src/Arqui
 y los catálogos, después de comparar con dos bots de WhatsApp: uno de atención con menús y otro de consultas sobre datos propios.
 
 **Decidido el mismo día: derivar sólo si la persona lo pide.** Si falta un dato, el asistente contesta que no lo tiene y no
-deriva. Se va el motivo `unknown` de `whatsapp.reply` y se suma el pedido explícito de una persona, que hoy sin un caso propio
-no tiene motivo. Un caso o un tema de Límites que el administrador configuró para derivar se conservan. Los cuatro casos
-`agent-unknown-*` del arnés pasan a esperar la respuesta. Entra con CO4-B y se califica en su misma corrida.
+deriva. Un caso o un tema de Límites que el administrador configuró para derivar se conservan. Rige desde
+[CO4-B](#3-co4-b--responder-sin-caso).
 
 **Qué falta.** Un caso de hoy es «cuándo» y **una** acción. No encadena pasos ni recuerda en cuál va la persona. Los botones
 son hasta tres y llevan a un formulario, un texto o una derivación, nunca a otra pregunta.
