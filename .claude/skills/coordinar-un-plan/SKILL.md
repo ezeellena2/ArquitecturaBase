@@ -1,6 +1,6 @@
 ---
 name: coordinar-un-plan
-description: Usalo en un chat de Claude dentro de la app Orca cuando el titular pida seguir, coordinar o programar con agentes un plan de docs/plans, un ticket del tablero AB o una tarea de los dos repos, o cuando pregunte cómo viene un plan que ya se está coordinando así.
+description: Usalo en un chat de la app Orca cuando el titular pida seguir, coordinar o programar con agentes un plan de docs/plans, un ticket del tablero AB o una tarea de los dos repos, o cuando pregunte cómo viene un plan que ya se está coordinando así.
 ---
 
 # Coordinar un plan con agentes en Orca
@@ -107,7 +107,7 @@ El titular lo aprobó el 24/12/2026: una en el back y otra en el front, cada una
 ## Qué le decís a cada agente
 
 ```powershell
-orca.exe orchestration worker-start --environment local --worktree path:<carpeta del repo> --agent claude --task-title 'Tarea 1 de 4, programar' --spec-file <archivo>
+orca.exe orchestration worker-start --environment local --worktree path:<carpeta del repo> --agent codex --task-title 'Tarea 1 de 4, programar' --spec-file <archivo>
 ```
 
 El pedido va en un archivo de la carpeta temporal y se entiende solo, porque el agente no ve este chat. Después de lanzarlo,
@@ -140,4 +140,4 @@ esto, preguntá con `ask`.
 - **Revisor final:** como el revisor, con el cambio entero de los dos repos: que encajen contratos, rutas, permisos y textos,
   y que no queden restos de lo que se reemplazó.
 
-Codex (`--agent codex`) va sólo como segundo revisor de una tarea con riesgo, si el titular lo aprobó en el freno 1.
+Por pedido del titular del 28/12/2026, programan y revisan agentes de Codex. Cada revisión la hace un agente distinto del que programó.
