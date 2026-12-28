@@ -805,9 +805,10 @@ anota acá. Lo que ya se sabe:
 - [x] **T11. El cierre del turno** (**riesgo**). Partida `e66e33d22`. **Terminada el 2026-12-28** en `49abc7764`, `ff4dbc986`, `5975c72d7`,
   `63abefe93` y `eb83936f3`. Si se deniega recuperar la pregunta, la opción elegida queda marcada y el pedido se bloquea sin otro mensaje.
   Seis variantes de reintento conservaron una sola entrada en la bandeja. Se retiraron las excepciones de complejidad de preparación y cierre.
-- [ ] **T12. La carga conversando por dentro** (**riesgo**). Partida `eb83936f3`. Se conservan los textos y botones de la carga.
-  Si la persona no mencionó un dato, se le vuelve a preguntar como hasta ahora.
-- [ ] **T13. Botones, registros, ofertas y reenvíos** (**riesgo**). Conservar la prioridad, el orden de los mensajes y un solo guardado.
+- [x] **T12. La carga conversando por dentro** (**riesgo**). Partida `eb83936f3`. **Terminada el 2026-12-28** en `9975bd29a` y `6fd78c611`.
+  Se separaron la detección de datos mencionados y el resumen. Las 76 pruebas de carga conservaron los textos, los botones y las preguntas
+  por datos que la persona no mencionó. Se retiró la excepción de complejidad.
+- [ ] **T13. Botones, registros, ofertas y reenvíos** (**riesgo**). Partida `6fd78c611`. Conservar la prioridad, el orden de los mensajes y un solo guardado.
   Ninguna pieza pasa de ocho dependencias. Una prueba de arquitectura detecta si una pieza expone una dependencia por una propiedad.
   Queda pendiente `PersonalReads` hasta T15. Ninguna función de las tablas de M1 pasa de 25 caminos.
 - [ ] **Arreglo aparte al final de la parte 2, antes de la revisión (antes AB-402).** Si llega una pregunta con botones de otra carga, «Crear borrador» sigue reconociendo el resumen vigente. Probar primero el fallo y buscar sólo pedidos con prefijo `FORM_AUTHORING:` en `FindLatestAuthoringRequestAsync`.
