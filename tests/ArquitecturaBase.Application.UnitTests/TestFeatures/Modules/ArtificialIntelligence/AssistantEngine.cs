@@ -16,7 +16,8 @@ namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.Artificial
 internal sealed class AssistantEngine(AiAssistantContextPolicy? contexts, AiAssistantAccessGuard guard, AiAssistantCapabilityCatalogPolicy catalog,
     IAssistantCapabilityExecutor capabilities, ILlmConversationClient client, AiAssistantLimits limits, TimeProvider clock)
 {
-    public AiAssistantExecutionService Execution { get; } = new(contexts!, guard, catalog, capabilities, client, limits, clock,
+    public AiAssistantExecutionService Execution { get; } = new(contexts!, guard, catalog,
+        new(guard, catalog, capabilities, limits, clock), client, limits, clock,
         NullLogger<AiAssistantExecutionService>.Instance);
 
     public Task<Result<AiAssistantExecutionContextResponse>> PreloadAsync(AiAssistantExecutionContextResponse context, CancellationToken ct) =>

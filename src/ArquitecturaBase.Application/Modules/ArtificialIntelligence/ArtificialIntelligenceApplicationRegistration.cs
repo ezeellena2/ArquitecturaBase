@@ -44,6 +44,7 @@ public static class ArtificialIntelligenceApplicationRegistration
         services.TryAddScoped<AiAssistantSubmissionPolicy>();
         services.TryAddScoped<AiAssistantDispatchGuard>();
         services.TryAddScoped<AiAssistantContextPolicy>();
+        services.TryAddScoped<AiAssistantObservationPolicy>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantCapabilitySource, AiBusinessSystemQuerySource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<Models.SubmitAiAssistantTurnRequest>, SubmitAiAssistantTurnRequestValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<Models.CancelAiAssistantTurnRequest>, CancelAiAssistantTurnRequestValidator>());
