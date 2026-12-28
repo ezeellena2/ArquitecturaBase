@@ -257,6 +257,42 @@ public sealed class WhatsAppAssistantDocumentTests
             handoff.Body);
     }
 
+    [Fact]
+    public async Task A_document_whose_form_cannot_be_sent_is_only_recorded_when_nobody_can_follow()
+    {
+        var a = await ArrangeAsync();
+        var host = a.Host;
+        host.Agents.Agent = host.Context.Agents.Agent = new(1, "es",
+            new("Asistente", "", "", "", "", new("Te paso con una persona.", null)), [],
+            WhatsAppAssistantAgentLimits.DefaultLimits with { AllowedActions = [WhatsAppAssistantActionKind.DraftedReply] });
+        host.Context.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstQuiet);
+        a.Documents.Registration = new(Guid.NewGuid(), StructuredDocumentReplyKind.NotSendable) { Forms = [Form("Pagos a proveedores")] };
+        host.Assistant.ResetCalls();
+        var commits = host.UnitOfWork.Commits;
+
+        var (requestId, proposal) = await InterpretAsync(a);
+
+        Assert.Equal(commits + 2, host.UnitOfWork.Commits); // Prepare and complete.
+        var registration = Assert.Single(a.Documents.Registrations);
+        Assert.Equal(proposal.Id, registration.Proposal!.Id);
+        Assert.Empty(a.Documents.Sends);
+        var row = Assert.Single(host.Requests.Rows);
+        Assert.Equal((requestId, WhatsAppAssistantRequestState.NoReply), (row.RequestId, row.State));
+        Assert.Equal(a.Document.Id, row.AttachmentMessageId);
+        Assert.Null(row.OutgoingId);
+        // NotSendable supplies a handoff reason, but no reply record when handoff is disabled.
+        Assert.Null(row.OutcomeJson);
+        var contact = host.Context.Contact;
+        Assert.Equal((WhatsAppConversationMode.Assistant, false), (contact.Mode, contact.NeedsPerson));
+        Assert.Null(contact.HandoffReasonCode);
+        Assert.Null(contact.HandoffReason);
+        Assert.Empty(host.Conversation.Outgoing);
+        Assert.Null(host.Conversation.Load);
+        Assert.Empty(host.Sessions.Rows);
+        Assert.Equal((0, 0), (host.Assistant.Gets, host.Assistant.Submits));
+        Assert.Empty(host.Assistant.Canceled);
+    }
+
     [Theory]
     [InlineData(StructuredDocumentReplyKind.Rejected)]
     [InlineData(StructuredDocumentReplyKind.Unavailable)]

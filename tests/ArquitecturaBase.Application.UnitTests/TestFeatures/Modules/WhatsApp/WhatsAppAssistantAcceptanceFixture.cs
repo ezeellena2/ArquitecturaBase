@@ -16,6 +16,16 @@ internal static class WhatsAppAssistantAcceptanceFixture
     public static WhatsAppAssistantAutomaticPolicy CreateAutomatic(WhatsAppAssistantSuggestionFixture host)=>
         new(Create(host),host.Reader,host.Context.Clock,host.Conversation,host.Messages,new WhatsAppAssistantTerminalFixture().Policy,
             new(host.Reader,host.Agents,host.Context.Clock),CreateReply(host));
+
+    public static WhatsAppAssistantAutomaticPolicy CreateAutomaticForFiles(WhatsAppAssistantSuggestionFixture host, WhatsAppAssistantTerminalFixture owner,
+        IStructuredDocumentChannel documents, IStructuredDocumentRowsChannel rows)
+    {
+        var sending = CreateSending(host);
+        return new(Create(host, sending), host.Reader, host.Context.Clock, host.Conversation, host.Messages,
+            new(owner, owner, owner, host.Reader, CreateDocuments(host, documents, sending), CreateSpreadsheets(host, documents, sending, rows),
+                CreateLoads(host, sending)), new(host.Reader, host.Agents, host.Context.Clock), CreateReply(host));
+    }
+
     /// <summary>
     /// Task 9 of the documents: the circuit's policy, with the inbox's port the test gives (none answers Unavailable). The send it resolves
     /// is revalidated by the acceptance: give both the same sending policy, whose bindings keep their ids like the database's.

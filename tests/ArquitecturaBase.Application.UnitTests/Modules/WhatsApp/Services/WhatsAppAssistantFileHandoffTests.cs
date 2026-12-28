@@ -257,11 +257,7 @@ public sealed class WhatsAppAssistantFileHandoffTests
         var documents = new WhatsAppAssistantDocumentTests.Documents(host.UnitOfWork) { Registration = new(Guid.NewGuid(), StructuredDocumentReplyKind.Unknown) };
         var rows = new RowsChannel(host.UnitOfWork);
         var owner = new WhatsAppAssistantTerminalFixture();
-        var sending = WhatsAppAssistantAcceptanceFixture.CreateSending(host);
-        var automatic = new WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptanceFixture.Create(host, sending), host.Reader, host.Context.Clock, host.Conversation,
-            host.Messages, new(owner, owner, owner, host.Reader, WhatsAppAssistantAcceptanceFixture.CreateDocuments(host, documents, sending),
-                WhatsAppAssistantAcceptanceFixture.CreateSpreadsheets(host, documents, sending, rows), WhatsAppAssistantAcceptanceFixture.CreateLoads(host, sending)),
-            new(host.Reader, host.Agents, host.Context.Clock), WhatsAppAssistantAcceptanceFixture.CreateReply(host));
+        var automatic = WhatsAppAssistantAcceptanceFixture.CreateAutomaticForFiles(host, owner, documents, rows);
         var log = new FakeLogger<WhatsAppAssistantDispatchService>();
         var dispatch = new WhatsAppAssistantDispatchService(host.Context.Policy, new(host.Reader, host.Assistant, host.Forms, host.Context.Clock, host.Presentation),
             host.Reader, host.Requests, host.Conversation, host.UnitOfWork, automatic, log);
@@ -312,7 +308,7 @@ public sealed class WhatsAppAssistantFileHandoffTests
     private sealed record LoadPayload : AssistantCapabilityPayload;
 
     // The inbox's rows port, called outside any transaction of the channel.
-    private sealed class RowsChannel(FakeUnitOfWork transaction) : IStructuredDocumentRowsChannel
+    internal sealed class RowsChannel(FakeUnitOfWork transaction) : IStructuredDocumentRowsChannel
     {
         public List<StructuredDocumentRowsRegistrationRequest> Registrations { get; } = [];
         public StructuredDocumentRowsRegistration Registration { get; set; } = new(StructuredDocumentReplyKind.Unknown) { DocumentId = Guid.NewGuid() };

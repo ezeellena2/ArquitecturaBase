@@ -4,6 +4,7 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
+using ArquitecturaBase.Domain.Results;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
@@ -15,9 +16,9 @@ public sealed class WhatsAppAssistantSpreadsheetTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static WhatsAppAssistantDispatchService Service(WhatsAppAssistantSuggestionFixture host) => new(host.Context.Policy,
+    private static WhatsAppAssistantDispatchService Service(WhatsAppAssistantSuggestionFixture host, WhatsAppAssistantAutomaticPolicy? automatic = null) => new(host.Context.Policy,
         new(host.Reader, host.Assistant, host.Forms, host.Context.Clock, host.Presentation), host.Reader, host.Requests, host.Conversation, host.UnitOfWork,
-        WhatsAppAssistantAcceptanceFixture.CreateAutomatic(host), NullLogger<WhatsAppAssistantDispatchService>.Instance);
+        automatic ?? WhatsAppAssistantAcceptanceFixture.CreateAutomatic(host), NullLogger<WhatsAppAssistantDispatchService>.Instance);
 
     private static async Task<WhatsAppAssistantSuggestionFixture> HostAsync()
     {
@@ -48,6 +49,59 @@ public sealed class WhatsAppAssistantSpreadsheetTests
         WhatsAppAssistantSpreadsheetRow? spreadsheet = null) =>
         new(message.Id, message.ContactId!.Value, body, message.OccurredAtUtc, message.OccurredAtUtc.AddDays(30))
         { WaMessageId = message.WaMessageId, Kind = message.Kind, State = state, Spreadsheet = spreadsheet };
+
+    [Fact]
+    public async Task A_spreadsheet_over_the_reading_quota_stays_unclassified_and_is_told()
+    {
+        var host = await HostAsync();
+        var contact = host.Context.Contact;
+        var message = Message(host, WhatsAppMessageKind.Spreadsheet, null);
+        var sheet = Sheet(message.Id, Now(host).AddDays(20), loads: true);
+        host.Reader.Source = Source(message, "", WhatsAppAssistantSourceState.Alone, sheet);
+        var documents = new WhatsAppAssistantDocumentTests.Documents(host.UnitOfWork);
+        var rows = new WhatsAppAssistantFileHandoffTests.RowsChannel(host.UnitOfWork)
+        {
+            Registration = new(StructuredDocumentReplyKind.Quota) { DocumentId = Guid.NewGuid() }
+        };
+        var service = Service(host, WhatsAppAssistantAcceptanceFixture.CreateAutomaticForFiles(host, new(), documents, rows));
+        var work = (await service.PrepareAsync(contact.Id, Ct)).Value!;
+        Assert.True(work.ShouldSubmit);
+        Assert.True(WhatsAppAssistantAccessPolicy.LoadsSpreadsheetOnly(work.Operation!.Context));
+        Assert.Equal(sheet.StorageKey, work.Operation!.Attachment!.StorageKey);
+        var quota = Error.TooManyRequests("Ai.Assistant.QuotaExceeded", "Fictitious quota.", new Dictionary<string, object?> { ["retryAfter"] = 60 });
+        host.Assistant.ResetCalls();
+        var commits = host.UnitOfWork.Commits;
+
+        var result = await service.CompleteAsync(contact.Id, work.RequestId, quota, Ct);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(commits + 1, host.UnitOfWork.Commits);
+        var registration = Assert.Single(rows.Registrations);
+        Assert.Equal(StructuredDocumentNotRead.Quota, registration.NotRead);
+        Assert.Null(registration.Proposal);
+        Assert.Null(registration.FocusDefinitionId);
+        Assert.Equal((message.Id.ToString("N"), host.Context.Subject.Id, sheet.StorageKey),
+            (registration.SourceId, registration.SenderUserId, registration.Copy.StorageKey));
+        Assert.Empty(documents.Registrations);
+        Assert.Empty(documents.Sends);
+        var notice = Assert.Single(host.Conversation.Outgoing);
+        Assert.Equal(WhatsAppOutgoingMessageState.Pending, notice.State);
+        Assert.Equal(WhatsAppOutgoingMessageKind.Text, notice.Kind);
+        Assert.Equal("Por hoy llegué al tope de documentos que puedo leer. Lo dejé para que lo revise el equipo.", notice.Body);
+        Assert.Empty(notice.QuickReplies);
+        Assert.False(notice.IsAssistantHandoff);
+        Assert.Equal((WhatsAppConversationMode.Assistant, false), (contact.Mode, contact.NeedsPerson));
+        var row = Assert.Single(host.Requests.Rows);
+        Assert.Equal(work.RequestId, row.RequestId);
+        Assert.Equal(work.RequestId, row.ProposalId);
+        Assert.Equal(work.RequestId, notice.RequestId);
+        Assert.Equal((message.Id, (Guid?)message.Id), (row.SourceMessageId, row.AttachmentMessageId));
+        Assert.Equal((WhatsAppAssistantRequestState.Sent, (Guid?)notice.Id), (row.State, row.OutgoingId));
+        Assert.Null(host.Conversation.Load);
+        Assert.Empty(host.Sessions.Rows);
+        Assert.Equal((0, 0), (host.Assistant.Gets, host.Assistant.Submits));
+        Assert.Empty(host.Assistant.Canceled);
+    }
 
     [Fact]
     public async Task A_spreadsheet_with_its_request_goes_with_the_interpretation_and_a_recovery_makes_the_same_request()
