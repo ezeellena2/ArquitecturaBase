@@ -125,14 +125,7 @@ internal sealed partial class AiAssistantResponsePolicy(IAiConversationProtector
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var access = !canRead ? "blocked" : row.ContentExpiresAtUtc <= now || row.ProtectedQuestion is null ? "expired" : "allowed";
         string? question = null;
-        AiAssistantAnswer? answer = null;
-        bool? inheritedPrivateContext = null;
-        AssistantObservedProposal? proposal = null;
-        IReadOnlyList<AssistantObservedProposal> proposals = [];
-        AssistantNormalizedAudio? normalizedAudio = null;
-        AssistantAudioInput? normalizedRecording = null;
-        StructuredDocumentReading? documentReading = null;
-        AssistantDocumentInput? readDocument = null;
+        var content = new StoredContent();
         AiAssistantTurnAudioResponse? audio = null;
         AiAssistantTurnAttachmentResponse? attachment = null;
         string? attachedDocument = null;
@@ -162,44 +155,10 @@ internal sealed partial class AiAssistantResponsePolicy(IAiConversationProtector
             {
                 var json = Reveal(row, "answer", protectedAnswer, decryption);
                 if (json is null) return AiAssistantErrors.ContentUnavailable;
-                if (IsKind(json, "normalizedAudio"))
-                {
-                    var decoded = DecodeNormalizedAudio(row, json);
-                    if (decoded.IsFailure) return decoded.Error;
-                    normalizedAudio = decoded.Value;
-                    // A normalization's question is the descriptor of the recording it heard.
-                    normalizedRecording = AiAssistantAudioPolicy.ReadDescriptor(question);
-                    question = null;
-                }
-                else if (IsKind(json, "readDocument"))
-                {
-                    var decoded = DecodeDocumentReading(row, json);
-                    if (decoded.IsFailure) return decoded.Error;
-                    documentReading = decoded.Value;
-                    // A reading's question is the descriptor of the document it read.
-                    readDocument = AiAssistantDocumentPolicy.ReadDescriptor(question);
-                    if (readDocument is null) return AiAssistantErrors.ContentUnavailable;
-                    question = null;
-                }
-                else if (IsKind(json, "proposal"))
-                {
-                    var decoded = DecodeProposal(row, json, decryption);
-                    if (decoded.IsFailure) return decoded.Error;
-                    (proposal, answer) = decoded.Value;
-                    if (proposal is not null) proposals = [proposal];
-                }
-                else if (IsKind(json, "proposals"))
-                {
-                    var decoded = DecodeProposals(row, json, decryption);
-                    if (decoded.IsFailure) return decoded.Error;
-                    proposals = decoded.Value;
-                    proposal = proposals[0];
-                }
-                else if (JsonSerializer.Deserialize<StoredAnswer>(json, JsonOptions) is { } stored)
-                {
-                    answer = new(stored.Kind, stored.Text, stored.EvidenceIds);
-                    inheritedPrivateContext = stored.InheritedPrivateContext;
-                }
+                var stored = DecodeAnswer(row, question, json, decryption);
+                if (stored.IsFailure) return stored.Error;
+                content = stored.Value;
+                question = content.Question;
             }
             if (row.ProtectedEvidences is { } protectedEvidences)
             {
@@ -208,23 +167,97 @@ internal sealed partial class AiAssistantResponsePolicy(IAiConversationProtector
                 evidences = JsonSerializer.Deserialize<SystemQueryEvidence[]>(json, JsonOptions) ?? [];
             }
         }
-        var failure = row.FailureCode is { } code ? new AiAssistantFailure(code, ErrorMessages.Find(code) ?? AssistantTexts.Get(code),
-            row.State == AiAssistantTurnState.Uncertain ? "reviewUncertainty" : "newAttempt") : null;
-        var usage = row.AudioSeconds is not null
-            ? new LlmConversationUsage(row.UsageUnknown ? null : row.InputTokens, row.UsageUnknown ? null : row.OutputTokens) { AudioSeconds = row.AudioSeconds }
-            : row.UsageUnknown || row.InputTokens is null && row.OutputTokens is null ? null : new LlmConversationUsage(row.InputTokens, row.OutputTokens);
         return new AiAssistantTurnResponse(row.Id, row.ConversationId, row.RequestId, row.Ordinal, row.ConversationRevision,
-            row.Revision, State(row.State), row.Stage, access, question, answer, evidences, failure, usage,
+            row.Revision, State(row.State), row.Stage, access, question, content.Answer, evidences, Failure(row), Usage(row),
             row.Culture, row.TimeZoneId, row.SubmittedAtUtc, now, pollingAfterSeconds)
         {
-            CancelRequestedAtUtc = row.CancelRequestedAtUtc, ObservedProposal = proposal, ObservedProposals = proposals, NormalizedAudio = normalizedAudio, DocumentReading = documentReading,
-            ReadDocument = readDocument, NormalizedRecording = normalizedRecording,
+            CancelRequestedAtUtc = row.CancelRequestedAtUtc, ObservedProposal = content.Proposal, ObservedProposals = content.Proposals,
+            NormalizedAudio = content.NormalizedAudio, DocumentReading = content.DocumentReading,
+            ReadDocument = content.ReadDocument, NormalizedRecording = content.NormalizedRecording,
             Audio = audio, Attachment = attachment, AttachedDocument = attachedDocument,
-            InheritedPrivateContext = inheritedPrivateContext,
-            Proposal = proposal is null ? null : new AiAssistantProposalResponse(proposal.Id, proposal.Capability.Id, proposal.Capability.Version,
+            InheritedPrivateContext = content.InheritedPrivateContext,
+            Proposal = content.Proposal is not { } proposal ? null : new AiAssistantProposalResponse(proposal.Id, proposal.Capability.Id, proposal.Capability.Version,
                 JsonSerializer.SerializeToElement(proposal.Payload, proposal.Payload.GetType(), JsonOptions)),
         };
     }
+
+    // The stored answer by its kind. The question of an audio or of a reading is the descriptor of what it heard or read, never a text.
+    private Result<StoredContent> DecodeAnswer(AiAssistantTurnRow row, string? question, string json, Decryption decryption)
+    {
+        AiAssistantAnswer? answer = null;
+        bool? inheritedPrivateContext = null;
+        AssistantObservedProposal? proposal = null;
+        IReadOnlyList<AssistantObservedProposal> proposals = [];
+        AssistantNormalizedAudio? normalizedAudio = null;
+        AssistantAudioInput? normalizedRecording = null;
+        StructuredDocumentReading? documentReading = null;
+        AssistantDocumentInput? readDocument = null;
+        if (IsKind(json, "normalizedAudio"))
+        {
+            var decoded = DecodeNormalizedAudio(row, json);
+            if (decoded.IsFailure) return decoded.Error;
+            normalizedAudio = decoded.Value;
+            // A normalization's question is the descriptor of the recording it heard.
+            normalizedRecording = AiAssistantAudioPolicy.ReadDescriptor(question);
+            question = null;
+        }
+        else if (IsKind(json, "readDocument"))
+        {
+            var decoded = DecodeDocumentReading(row, json);
+            if (decoded.IsFailure) return decoded.Error;
+            documentReading = decoded.Value;
+            // A reading's question is the descriptor of the document it read.
+            readDocument = AiAssistantDocumentPolicy.ReadDescriptor(question);
+            if (readDocument is null) return AiAssistantErrors.ContentUnavailable;
+            question = null;
+        }
+        else if (IsKind(json, "proposal"))
+        {
+            var decoded = DecodeProposal(row, json, decryption);
+            if (decoded.IsFailure) return decoded.Error;
+            (proposal, answer) = decoded.Value;
+            if (proposal is not null) proposals = [proposal];
+        }
+        else if (IsKind(json, "proposals"))
+        {
+            var decoded = DecodeProposals(row, json, decryption);
+            if (decoded.IsFailure) return decoded.Error;
+            proposals = decoded.Value;
+            proposal = proposals[0];
+        }
+        else if (JsonSerializer.Deserialize<StoredAnswer>(json, JsonOptions) is { } stored)
+        {
+            answer = new(stored.Kind, stored.Text, stored.EvidenceIds);
+            inheritedPrivateContext = stored.InheritedPrivateContext;
+        }
+        return new StoredContent
+        {
+            Question = question, Answer = answer, InheritedPrivateContext = inheritedPrivateContext, Proposal = proposal, Proposals = proposals,
+            NormalizedAudio = normalizedAudio, NormalizedRecording = normalizedRecording, DocumentReading = documentReading, ReadDocument = readDocument,
+        };
+    }
+
+    private sealed class StoredContent
+    {
+        public string? Question { get; init; }
+        public AiAssistantAnswer? Answer { get; init; }
+        public bool? InheritedPrivateContext { get; init; }
+        public AssistantObservedProposal? Proposal { get; init; }
+        public IReadOnlyList<AssistantObservedProposal> Proposals { get; init; } = [];
+        public AssistantNormalizedAudio? NormalizedAudio { get; init; }
+        public AssistantAudioInput? NormalizedRecording { get; init; }
+        public StructuredDocumentReading? DocumentReading { get; init; }
+        public AssistantDocumentInput? ReadDocument { get; init; }
+    }
+
+    private static AiAssistantFailure? Failure(AiAssistantTurnRow row) =>
+        row.FailureCode is { } code ? new AiAssistantFailure(code, ErrorMessages.Find(code) ?? AssistantTexts.Get(code),
+            row.State == AiAssistantTurnState.Uncertain ? "reviewUncertainty" : "newAttempt") : null;
+
+    private static LlmConversationUsage? Usage(AiAssistantTurnRow row) =>
+        row.AudioSeconds is not null
+            ? new LlmConversationUsage(row.UsageUnknown ? null : row.InputTokens, row.UsageUnknown ? null : row.OutputTokens) { AudioSeconds = row.AudioSeconds }
+            : row.UsageUnknown || row.InputTokens is null && row.OutputTokens is null ? null : new LlmConversationUsage(row.InputTokens, row.OutputTokens);
 
     private static bool IsKind(string json, string expected)
     {
