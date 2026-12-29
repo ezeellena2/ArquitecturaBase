@@ -34,7 +34,16 @@ internal sealed class CapturingStructuredDocumentChannel : IStructuredDocumentCh
     public Task<StructuredDocumentLoading> FindLoadingAsync(Guid personUserId, CancellationToken cancellationToken) =>
         Task.FromResult(Loading with { CanLoad = Loading.CanLoad && (LoadingPerson is null ? personUserId != Guid.Empty : personUserId == LoadingPerson) });
 
-    public Task<StructuredDocumentRegistration> RegisterAsync(StructuredDocumentRegistrationRequest request, CancellationToken cancellationToken)
+    public Func<Task>? AfterRegistration { get; set; }
+
+    public async Task<StructuredDocumentRegistration> RegisterAsync(StructuredDocumentRegistrationRequest request, CancellationToken cancellationToken)
+    {
+        var registration = Register(request);
+        if (!registration.WasAlreadyRegistered && AfterRegistration is { } after) await after();
+        return registration;
+    }
+
+    private StructuredDocumentRegistration Register(StructuredDocumentRegistrationRequest request)
     {
         lock (gate)
         {
@@ -46,10 +55,10 @@ internal sealed class CapturingStructuredDocumentChannel : IStructuredDocumentCh
             // As the owner keeps it: the first registration's deadline, never recomputed by a repeated one.
             if (!deadlines.TryGetValue(key, out var deadline)) deadlines[key] = deadline = request.ReplyExpiresAtUtc;
             if (request.Reading is not null && ReadReply is { } reply)
-                return Task.FromResult(reply with { DocumentId = documentId, WasAlreadyRegistered = again, ReplyExpiresAtUtc = deadline });
-            return Task.FromResult(new StructuredDocumentRegistration(documentId,
+                return reply with { DocumentId = documentId, WasAlreadyRegistered = again, ReplyExpiresAtUtc = deadline };
+            return new StructuredDocumentRegistration(documentId,
                 request.NotRead == StructuredDocumentNotRead.Quota ? StructuredDocumentReplyKind.Quota : StructuredDocumentReplyKind.Rejected)
-            { WasAlreadyRegistered = again });
+            { WasAlreadyRegistered = again };
         }
     }
 

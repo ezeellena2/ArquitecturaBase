@@ -70,7 +70,7 @@ internal sealed partial class WhatsAppAssistantTerminalTurnPolicy(WhatsAppAssist
             && source.ContentExpiresAtUtc > nowUtc && await reader.ExistsCurrentContextAsync(reference, nowUtc, ct);
     }
 
-    // The reply window may have closed while the inbox registered the document, before automatic acceptance.
+    // The window may have closed or a newer message may have replaced this turn while the inbox registered the document.
     public async Task<bool> RecordBlockedAsync(WhatsAppAssistantRequest row, WhatsAppAssistantPreparedOutcome outcome, CancellationToken ct)
     {
         if (outcome.Terminal is not { IsSuccess: true, Value: { HandOff.ReasonCode: WhatsAppAssistantDocumentPolicy.NotSendableCode } document }

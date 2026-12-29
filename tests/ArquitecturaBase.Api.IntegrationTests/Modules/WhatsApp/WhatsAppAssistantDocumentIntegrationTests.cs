@@ -96,14 +96,7 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
             Preparation = new(StructuredDocumentSendState.NotSendable),
         };
         await using var host = await CreateAsync(probe, inbox);
-        await host.InTransactionAsync(services =>
-        {
-            var agent = WhatsAppAssistantAgent.Create("es");
-            Assert.True(agent.Update(new("Asistente", "", "", "", "", new("Te paso con una persona.", null)), [],
-                WhatsAppAssistantAgentLimits.DefaultLimits with { AllowedActions = [WhatsAppAssistantActionKind.DraftedReply] }).IsSuccess);
-            services.GetRequiredService<ApplicationDbContext>().Add(agent);
-            return Task.FromResult(true);
-        }, Ct);
+        await DisableHandoffAsync(host);
         var person = await host.ContactAsync(Ct, automatic: true);
         var waMessageId = await ReceiveAsync(host, person, probe, "Cargalo");
         host.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstLimit);
@@ -167,6 +160,70 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
             Assert.Equal((2, 1), (inbox.Asked.Count, inbox.Sends.Count));
         }
     }
+
+    [Theory]
+    [InlineData(false, StructuredDocumentReplyKind.NotSendable)]
+    [InlineData(true, StructuredDocumentReplyKind.NotSendable)]
+    [InlineData(false, StructuredDocumentReplyKind.Unknown)]
+    public async Task A_text_after_document_registration_replaces_the_turn_silently_and_keeps_only_the_unsent_reason_without_handoff(
+        bool handoff, StructuredDocumentReplyKind kind)
+    {
+        var probe = new WhatsAppDocumentProbe { Bytes = Pdf() };
+        var inbox = new CapturingStructuredDocumentChannel
+        {
+            ReadReply = new(null, kind) { Forms = [new(Guid.NewGuid(), Guid.NewGuid(), "Pagos")] },
+        };
+        await using var host = await CreateAsync(probe, inbox);
+        if (!handoff) await DisableHandoffAsync(host);
+        var person = await host.ContactAsync(Ct, automatic: true);
+        var waMessageId = await ReceiveAsync(host, person, probe, "Cargalo");
+        host.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstLimit);
+        var operation = await ReadAndInterpretAsync(host, waMessageId);
+        Guid newer = default;
+        inbox.AfterRegistration = async () => newer = await host.AddNewerSourceAsync(person, Ct);
+
+        await CompleteAsync(host, person, operation);
+        var outcome = await host.Operations.GetAsync(operation.Context, operation.RequestId, Ct);
+        await host.CompleteOutcomeAsync(person.ContactId, outcome.Value, Ct);
+
+        Assert.Single(inbox.Registrations);
+        Assert.Single(inbox.Asked);
+        Assert.Empty(inbox.Sends);
+        var replaced = await ReferenceAsync(host, operation.RequestId);
+        Assert.Equal(WhatsAppAssistantRequestState.Blocked, replaced.State);
+        Assert.Null(replaced.OutgoingId);
+        var contact = await host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppContact>().AsNoTracking()
+            .SingleAsync(row => row.Id == person.ContactId, Ct));
+        Assert.Equal((WhatsAppConversationMode.Assistant, false), (contact.Mode, contact.NeedsPerson));
+        using var reader = host.Client(host.FirstOperator);
+        var thread = await ThreadAsync(reader, person.ContactId);
+        Assert.Empty(thread.GetProperty("outgoing").EnumerateArray());
+        if (!handoff && kind == StructuredDocumentReplyKind.NotSendable)
+        {
+            const string reason = "No se puede enviar el formulario de este documento por WhatsApp.";
+            Assert.Equal(reason, WhatsAppAssistantReplyRecordCodec.Parse(replaced.OutcomeJson)?.Reason);
+            var line = Assert.Single(thread.GetProperty("assistantEvents").EnumerateArray());
+            Assert.Equal(operation.RequestId, line.GetProperty("id").GetGuid());
+            var reply = line.GetProperty("reply");
+            Assert.Equal(("NoReply", reason), (reply.GetProperty("kind").GetString(), reply.GetProperty("reason").GetString()));
+        }
+        else Assert.Null(replaced.OutcomeJson);
+
+        host.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstLimit);
+        var next = await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppAssistantDispatchService>().PrepareAsync(person.ContactId, Ct));
+        var pending = await ReferenceAsync(host, Assert.IsType<WhatsAppAssistantWorkResponse>(next.Value).RequestId);
+        Assert.Equal((newer, WhatsAppAssistantRequestState.Pending), (pending.SourceMessageId, pending.State));
+        Assert.Null(pending.OutcomeJson);
+    }
+
+    private static Task<bool> DisableHandoffAsync(WhatsAppAssistantScenario host) => host.InTransactionAsync(services =>
+    {
+        var agent = WhatsAppAssistantAgent.Create("es");
+        Assert.True(agent.Update(new("Asistente", "", "", "", "", new("Te paso con una persona.", null)), [],
+            WhatsAppAssistantAgentLimits.DefaultLimits with { AllowedActions = [WhatsAppAssistantActionKind.DraftedReply] }).IsSuccess);
+        services.GetRequiredService<ApplicationDbContext>().Add(agent);
+        return Task.FromResult(true);
+    }, Ct);
 
     [Fact]
     public async Task A_document_not_recognized_offers_the_list_kept_with_its_button()
