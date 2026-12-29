@@ -54,8 +54,7 @@ internal sealed class FormReceivedDocumentRecorder(IFormReceivedDocumentReposito
         documents.Add(document);
         var arrived = request.ReplyExpiresAtUtc is null && classification.Reply.Kind is StructuredDocumentReplyKind.Sure or StructuredDocumentReplyKind.Doubt
             ? ForTeam : JsonNamingPolicy.CamelCase.ConvertName(classification.Reply.Kind.ToString());
-        var recorded = Record(documentId, FormReceivedDocumentEventKind.Received, null, arrived, now,
-            sendRequestId: SendRequest(request, classification));
+        var recorded = Record(documentId, FormReceivedDocumentEventKind.Received, null, arrived);
         return recorded.IsFailure ? recorded.Error : document;
     }
 
@@ -171,13 +170,8 @@ internal sealed class FormReceivedDocumentRecorder(IFormReceivedDocumentReposito
             _ => Result.Failure(FormReceivedDocumentErrors.ContentInvalid),
         };
         return changed.IsFailure ? changed
-            : Record(document.Id, FormReceivedDocumentEventKind.FormChosen, null, JsonNamingPolicy.CamelCase.ConvertName(classification.Reply.Kind.ToString()),
-                clock.GetUtcNow().UtcDateTime, sendRequestId: SendRequest(request, classification));
+            : Record(document.Id, FormReceivedDocumentEventKind.FormChosen, null, JsonNamingPolicy.CamelCase.ConvertName(classification.Reply.Kind.ToString()));
     }
-
-    // Only a send requested at registration can be recovered. Review can later clear its deadline.
-    private static Guid? SendRequest(StructuredDocumentRegistrationRequest request, FormReceivedDocumentClassification classification) =>
-        classification.NotSendable && request.ReplyExpiresAtUtc.HasValue ? request.SendRequestId : null;
 
     /// <summary>
     /// Task 9 and rule B4: a document, or the single entry of a spreadsheet, nobody recognized that for the form its person chose is not legible
@@ -206,18 +200,9 @@ internal sealed class FormReceivedDocumentRecorder(IFormReceivedDocumentReposito
     public Result Record(Guid documentId, FormReceivedDocumentEventKind kind, Guid? actorUserId, string? detail = null) =>
         Record(documentId, kind, actorUserId, detail, clock.GetUtcNow().UtcDateTime);
 
-    public Result RecordFormChoice(StructuredDocumentSendRequest request, bool notSendable)
+    private Result Record(Guid documentId, FormReceivedDocumentEventKind kind, Guid? actorUserId, string? detail, DateTime atUtc)
     {
-        var choice = notSendable && request.ChoiceId is { } id ? new StructuredDocumentAppliedChoice(id, request.DefinitionId) : null;
-        return Record(request.DocumentId, FormReceivedDocumentEventKind.FormChosen, null, notSendable ? "notSendable" : null,
-            clock.GetUtcNow().UtcDateTime, choice, notSendable && choice is null ? request.SendRequestId : null);
-    }
-
-    private Result Record(Guid documentId, FormReceivedDocumentEventKind kind, Guid? actorUserId, string? detail, DateTime atUtc,
-        StructuredDocumentAppliedChoice? choice = null, Guid? sendRequestId = null)
-    {
-        var protectedDetail = detail is null ? null : protector.Protect(documentId, DetailKind, choice is null && sendRequestId is null
-            ? JsonSerializer.Serialize(detail) : FormReceivedDocumentContentPolicy.Serialize(new FormReceivedDocumentEventDetail(detail, choice, sendRequestId)));
+        var protectedDetail = detail is null ? null : protector.Protect(documentId, DetailKind, JsonSerializer.Serialize(detail));
         var recorded = FormReceivedDocumentEvent.Record(documentId, kind, actorUserId, atUtc, protectedDetail);
         if (recorded.IsFailure) return recorded.Error;
         documents.Add(recorded.Value);

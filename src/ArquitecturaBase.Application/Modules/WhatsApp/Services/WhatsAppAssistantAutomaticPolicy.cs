@@ -41,7 +41,7 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
     /// Task 9 of the documents: the reply to a read document, in the caller's transaction. The prefilled form goes out with its text, a
     /// form that cannot be sent hands off if allowed, and the rest goes as <see cref="AcceptTerminal"/> queues it.
     /// </summary>
-    public async Task<bool> AcceptTerminalAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,WhatsAppAssistantTerminalResponse terminal,CancellationToken ct)
+    public async Task<bool> AcceptTerminalAsync(WhatsAppContact contact,WhatsAppAssistantRequest row,WhatsAppAssistantTerminalResponse terminal,CancellationToken ct, bool confirmed = true)
     {
         if(row.Kind==WhatsAppAssistantRequestKind.Automatic && terminal.Loads is not null)
             return (await loads.AcceptAsync(contact,row,terminal,ct)).IsSuccess;
@@ -54,7 +54,7 @@ internal sealed class WhatsAppAssistantAutomaticPolicy(WhatsAppAssistantAcceptan
             if(outgoing is null)
             {
                 // An allowed handoff always switches to Manual, even if its message could not go out.
-                if (handoff.ReasonCode == WhatsAppAssistantDocumentPolicy.NotSendableCode && contact.Mode == WhatsAppConversationMode.Assistant)
+                if (confirmed && handoff.ReasonCode == WhatsAppAssistantDocumentPolicy.NotSendableCode && contact.Mode == WhatsAppConversationMode.Assistant)
                     return await NotifyNotLoadedAsync(contact, row, terminal, ct);
                 if(terminal.AssistantReplyJson is {} why && !row.RecordOutcome(why)) return false;
                 return row.FinishWithoutReply(false,nowUtc);

@@ -8,6 +8,7 @@ using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.BusinessForms.Channels;
+using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.BusinessForms.Services;
@@ -73,6 +74,40 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         // Only the typed amount is kept to search by: the operation of a form that is not a standard's copy is free text.
         Assert.Equal("150000", document.SearchText);
         Assert.Equal(1, await factory.ExecuteDbContextAsync(db => db.Set<FormReceivedDocumentEvent>().CountAsync(item => item.DocumentId == sent.Id, Ct)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_unsendable_send_keeps_the_history_readable_by_the_previous_version(bool recognized)
+    {
+        await using var scenario = await FormReceivedDocumentScenario.CreateAsync(factory, Ct, isolated: true);
+        var blocked = await scenario.BranchesAsync(Ct);
+        var sender = await scenario.PersonAsync("Sin zona", [BusinessFormsPermissions.RecordsCreate], Ct);
+        var proposal = scenario.CatalogProposal(blocked, sender);
+        var deadline = factory.Clock.GetUtcNow().UtcDateTime.AddHours(1);
+        var request = Guid.NewGuid();
+        var sent = recognized ? await scenario.SendAsync(Ct, outcome: "unknown", sender: sender)
+            : await scenario.SendAsync(Ct, proposal: proposal, replyExpiresAtUtc: deadline, sendRequestId: request, sender: sender);
+        var registration = recognized ? await scenario.PortAsync(port => port.RegisterAsync(sent.Request with
+        {
+            Proposal = proposal, FocusDefinitionId = blocked.DefinitionId, ReplyExpiresAtUtc = deadline, SendRequestId = request,
+        }, Ct)) : sent.Reply;
+        Assert.Equal(StructuredDocumentReplyKind.NotSendable, registration.Kind);
+        var kind = recognized ? FormReceivedDocumentEventKind.FormChosen : FormReceivedDocumentEventKind.Received;
+        var bytes = await scenario.DbAsync(db => db.Set<FormReceivedDocumentEvent>().AsNoTracking()
+            .Where(step => step.DocumentId == sent.Id && step.Kind == kind).Select(step => step.ProtectedDetail).SingleAsync(Ct));
+        var json = await scenario.ScopeAsync(services => Task.FromResult(services.GetRequiredService<IFormReceivedDocumentProtector>()
+            .Unprotect(sent.Id, FormReceivedDocumentRecorder.DetailKind, bytes!)));
+        using var reviewer = scenario.Client(scenario.Reviewer);
+        var detail = await DetailAsync(reviewer, sent.Id);
+        Assert.True(detail.GetProperty("document").GetProperty("forReview").GetBoolean());
+        var history = detail.GetProperty("history");
+        Assert.Equal("notSendable", history.EnumerateArray().Last().GetProperty("detail").GetString());
+        Assert.DoesNotContain(request.ToString(), history.GetRawText(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("notSendable", JsonSerializer.Deserialize<string>(json!));
+        Assert.False(await scenario.ScopeAsync(services => services.GetRequiredService<IStructuredDocumentDecisionSource>()
+            .WasNotSendableAsync(sent.Request.ChannelId, sent.Request.SourceId, sender, request, Ct)));
     }
 
     [Fact]
@@ -290,7 +325,7 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Choosing_an_unsendable_candidate_leaves_only_that_document_for_immediate_review(bool first)
+    public async Task An_unsendable_candidate_chosen_by_the_next_version_stays_for_immediate_review(bool first)
     {
         await using var scenario = await FormReceivedDocumentScenario.CreateAsync(factory, Ct);
         var blocked = await scenario.SuppliersAsync(201, Ct);
@@ -307,6 +342,7 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
 
         Assert.Equal(StructuredDocumentSendState.Unavailable, (await Prepare(send with { DocumentId = other.Id })).State);
         Assert.Equal(StructuredDocumentSendState.Unavailable, (await Prepare(send with { RecipientUserId = scenario.Reviewer })).State);
+        await FormReceivedDocumentScenario.SeedDecisionAsync(scenario.Host, send.SourceId, Guid.NewGuid(), blocked.DefinitionId, Ct);
         Assert.Equal(StructuredDocumentSendState.NotSendable, (await Prepare(send)).State);
         var document = await Read(sent.Id);
         Assert.True(document.NotSendable);
@@ -338,6 +374,8 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
 
         // The channel has not closed the question yet. The team can already be working on the document.
         var choice = new StructuredDocumentChoiceRequest(sent.Id, send.ChannelId, send.SourceId, scenario.Sender, "es", factory.Clock.GetUtcNow().UtcDateTime);
+        Assert.Equal(StructuredDocumentChoiceState.Unavailable, await scenario.PortAsync(port => port.ChooseOtherAsync(choice, Ct)));
+        Assert.Equal(2L, (await Read(sent.Id)).Revision);
         var extraction = Guid.NewGuid();
         using var started = await reviewer.PutAsJsonAsync($"/api/forms/documents/{sent.Id}/form",
             new { requestId = extraction, definitionId = available.DefinitionId, expectedRevision = 2 }, Ct);
@@ -384,6 +422,11 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         Assert.Equal(StructuredDocumentSendState.Expired, (await scenario.PortAsync(port => port.PrepareSendAsync(lateSend, Ct))).State);
         var kept = await factory.ExecuteDbContextAsync(db => db.Set<FormReceivedDocument>().AsNoTracking().SingleAsync(value => value.Id == late.Id, Ct));
         Assert.Equal((scenario.Form.DefinitionId, 1L), (kept.DefinitionId!.Value, kept.Revision));
+        using var reviewer = scenario.Client(scenario.Reviewer);
+        var detail = await DetailAsync(reviewer, late.Id);
+        Assert.True(detail.GetProperty("document").GetProperty("forReview").GetBoolean());
+        var step = Assert.Single(detail.GetProperty("history").EnumerateArray());
+        Assert.Equal(("received", "doubt"), (step.GetProperty("kind").GetString(), step.GetProperty("detail").GetString()));
     }
 
     // Closing task 9: a document nobody waits for (a reviewer discarded and reopened it, which clears its deadline) is for the team: a choice

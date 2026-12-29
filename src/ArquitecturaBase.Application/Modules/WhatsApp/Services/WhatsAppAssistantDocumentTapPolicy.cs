@@ -41,11 +41,13 @@ internal sealed class WhatsAppAssistantDocumentTapPolicy(IWhatsAppAssistantReade
                     return WhatsAppAssistantErrors.StateConflict;
                 state = WhatsAppAssistantDocumentTapState.Answered;
             }
-            else if (choice.Reply?.HandOff?.ReasonCode == WhatsAppAssistantDocumentPolicy.NotSendableCode)
+            else if (choice is { Applies: false, Reply: not null } or { Reply.HandOff: not null })
             {
-                // A historical reason alone does not say which tap was applied.
+                // A stored choice may have become unreadable because access was revoked.
                 if (!await documents.CanLoadAsync(reference.SubjectUserId, ct)) return Result.Success();
-                choice = new(reference, WhatsAppAssistantDocumentPolicy.NotPrepared(proposalId, choice.Reply.Culture), null);
+                // Only a fresh refusal follows the previous handoff rules, without crediting a silent tap.
+                if (choice.Reply.HandOff?.ReasonCode == WhatsAppAssistantDocumentPolicy.NotSendableCode)
+                    return await AcceptAsync(contact, Answer(tap.Id), choice, attachment, nowUtc, ct, confirmed: false);
             }
         }
         if (state == WhatsAppAssistantDocumentTapState.Answered)
@@ -56,7 +58,7 @@ internal sealed class WhatsAppAssistantDocumentTapPolicy(IWhatsAppAssistantReade
     }
 
     private async Task<Result> AcceptAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, WhatsAppAssistantDocumentChoice choice,
-        Guid attachment, DateTime nowUtc, CancellationToken ct)
+        Guid attachment, DateTime nowUtc, CancellationToken ct, bool confirmed = true)
     {
         if (choice.Reply is not { } reply) return Result.Success();
         // It answers the document the person sent: never an offer.
@@ -65,8 +67,8 @@ internal sealed class WhatsAppAssistantDocumentTapPolicy(IWhatsAppAssistantReade
         // is no turn and does not close the question.
         if (!choice.Applies) reply = reply with { ProposalId = row.RequestId };
         requests.Add(row);
-        if (!await automatic.AcceptTerminalAsync(contact, row, reply, ct)) row.FinishWithoutReply(true, nowUtc);
-        else if (choice.Applies && row.State == WhatsAppAssistantRequestState.NoReply && !row.RecordSilentDocumentChoice(reply.ProposalId))
+        if (!await automatic.AcceptTerminalAsync(contact, row, reply, ct, confirmed)) row.FinishWithoutReply(true, nowUtc);
+        else if (confirmed && choice.Applies && row.State == WhatsAppAssistantRequestState.NoReply && !row.RecordSilentDocumentChoice(reply.ProposalId))
             return WhatsAppAssistantErrors.StateConflict;
         return Result.Success();
     }
