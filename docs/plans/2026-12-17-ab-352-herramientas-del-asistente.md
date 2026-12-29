@@ -877,14 +877,16 @@ anota acá. Lo que ya se sabe:
   repetir el aviso. Se distinguió el reintento del mismo mensaje de otro toque en cualquier opción, incluso ante un fallo de
   consulta o el vencimiento del formulario. Sin elección, un fallo temporal deja la pregunta abierta. En el último cambio
   pasaron 315 pruebas unitarias, 48 de arquitectura y 98 de integración.
-- [ ] **C1 y C2. Preparar dos versiones compatibles** (**riesgo**). Partida `7153d5bc3`. Identificar los dos commits aptos
-  para publicar por separado. Comprobar también cómo cierra el toque actual en la primera etapa sin atribuir decisiones
-  a mensajes históricos que no quedaron identificados.
-  Probar la transición desde `1262a175a`, la convivencia entre las dos etapas y el regreso a la primera. Verificar el motivo
-  visible, la elección y los reintentos con y sin extracción en curso. La primera debe protegerlos antes de habilitar el formato
-  nuevo en la segunda. Conservar la lectura histórica sin inventar decisiones.
-- [ ] **Revisión independiente de la cuarta vuelta** (**riesgo**). Revisar las dos etapas, sus pruebas cruzadas y el conjunto
-  de la parte 2 con los consumidores del front. Pedir aprobación por separado para cada publicación.
+- [x] **C1 y C2. Preparar dos versiones compatibles** (**riesgo**). Partida `7153d5bc3`. **Preparadas el 2026-12-29**.
+  Se reprodujeron seis fallos y pasaron 26 pruebas cruzadas con componentes de las versiones en sucesión sobre PostgreSQL
+  local. Se probó con y sin extracción y se corrigió la respuesta a «Otro» tras perder el permiso. No se desplegaron imágenes.
+  - **A, `1c776ee66`.** Lee ambos formatos y protege las decisiones de B. Para sus propios rechazos al preparar el envío
+    mantiene la escritura anterior. Sin Derivar, el toque sin aviso deja abierta la pregunta y no se le atribuye una elección.
+  - **B, `5a783ad0c`.** Activa la identificación del pedido o del toque, la revisión inmediata y la recuperación del cierre.
+    Antes de B deben retirarse todas las copias de `1262a175a`. Si B pudo escribir, volver sólo a A.
+- [ ] **Revisión independiente de la cuarta vuelta** (**riesgo**). Desde `44e641fa5` hasta `5a783ad0c`. Revisar por separado
+  la transición de la publicada a A, de A a B y el regreso a A, las pruebas cruzadas y el conjunto de la parte 2 desde
+  `c108a6544` con los consumidores del front. Pedir aprobación por separado para cada publicación.
 - **Hallazgos previos a la parte 2, separados de esta revisión.** En una pregunta vencida, «Otro» puede cancelar una extracción en curso.
   Las búsquedas de Documentos y Soporte pueden habilitar una opción anterior si los botones recientes son ilegibles u ocultar la vigente
   tras veinte salidas ajenas.
