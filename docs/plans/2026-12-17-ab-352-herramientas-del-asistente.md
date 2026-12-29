@@ -736,7 +736,8 @@ ni crean tablas, tareas de fondo, variables de entorno o textos. Los arreglos al
 
 **Reglas:**
 - **Una sola revisión por parte, al final,** no una por tarea, tampoco en las de riesgo. Mira sobre todo permisos, textos cifrados, bloqueos
-  y mensajes que salen. Hasta dos vueltas de arreglo. El titular autorizó una tercera sólo para los tres pendientes de la parte 2.
+  y mensajes que salen. Hasta dos vueltas de arreglo. El titular autorizó por separado la tercera y la cuarta de la parte 2
+  para los casos indicados en cada una.
 - **B1, B12, B7, B8 y B9 se adelantan** mientras se espera la clave del titular, su «sí» o la corrida de GitHub. No demoran la segunda
   publicación y no corren mientras anda el examen. Van a `main` sin subir. La segunda publicación sube hasta el commit anterior a la primera
   de ellas; si después hubo que guardar algo que tiene que salir, van juntas, porque son sólo pruebas y el límite de la compilación.
@@ -859,7 +860,7 @@ anota acá. Lo que ya se sabe:
   el reintento del cierre recuperan el motivo sin repetir el registro ni el aviso. Una entrega directa al equipo queda aparte.
 - [x] **Revisión independiente de la tercera vuelta** (**riesgo**). Desde `33049c892` hasta `701e9bef4`, el 2026-12-29.
   Por lectura se confirmaron los tres casos pedidos, «Crear borrador» y el motivo de revisión en la bandeja nueva. Sin otra
-  regresión identificada en T8 a T13. **La parte 2 sigue frenada.** Lo siguiente surge de la revisión y falta reproducirlo.
+  regresión identificada en T8 a T13. Lo siguiente surge de la revisión y falta reproducirlo.
 - **Pendientes de la elección (1B).** Con Derivar desactivado, al recuperar el primer toque desplazado por «Otro» falta
   el motivo en el chat (E1). Debe quedar una sola vez en el primer toque sin volver a avisar. Otro candidato, una repetición
   de la opción o un reintento tras fallar la consulta o vencer el plazo pueden perder o reasignar la elección (E2).
@@ -869,7 +870,18 @@ anota acá. Lo que ya se sabe:
   Según la [guía de despliegue](../guides/despliegue.md), la primera publicación debe leer ambos formatos, reconocer y proteger
   las elecciones y recuperar los turnos manteniendo la escritura anterior. Sólo tras retirar la versión anterior se habilita
   la nueva escritura en la segunda. El regreso desde la segunda debe ser a la primera compatible.
-  Pendiente la decisión del titular sobre otra vuelta de correcciones, pruebas cruzadas y revisión. Sin autorización para publicar.
+- **Cuarta vuelta de la parte 2, autorizada el 2026-12-29.** El titular pidió corregir los hallazgos y volver a revisar antes de
+  publicar. Trabajo local en orden, con cada fallo en rojo primero. Sin autorización para subir ni publicar ninguna etapa.
+- [ ] **E1 y E2. Recuperar el primer toque confirmado** (**riesgo**). Partida `44e641fa5`. Primero conservar el motivo en el
+  chat al recuperar la elección sin aviso. Después comprobar el mismo mensaje reintentado y un nuevo toque sobre la misma
+  opción, otra u «Otro». La elección efectiva se reconoce una sola vez, incluso si luego falla la consulta o vence el plazo
+  del formulario. Sin elección, un fallo temporal deja la pregunta abierta. Verificar permisos, hilo, bandeja y salidas.
+- [ ] **C1 y C2. Preparar dos versiones compatibles** (**riesgo**). Identificar los dos commits aptos para publicar por separado.
+  Probar la transición desde `1262a175a`, la convivencia entre las dos etapas y el regreso a la primera. Verificar el motivo
+  visible, la elección y los reintentos con y sin extracción en curso. La primera debe protegerlos antes de habilitar el formato
+  nuevo en la segunda. Conservar la lectura histórica sin inventar decisiones.
+- [ ] **Revisión independiente de la cuarta vuelta** (**riesgo**). Revisar las dos etapas, sus pruebas cruzadas y el conjunto
+  de la parte 2 con los consumidores del front. Pedir aprobación por separado para cada publicación.
 - **Hallazgos previos a la parte 2, separados de esta revisión.** En una pregunta vencida, «Otro» puede cancelar una extracción en curso.
   Las búsquedas de Documentos y Soporte pueden habilitar una opción anterior si los botones recientes son ilegibles u ocultar la vigente
   tras veinte salidas ajenas.
