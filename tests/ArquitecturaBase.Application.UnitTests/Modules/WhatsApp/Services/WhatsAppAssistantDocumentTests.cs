@@ -39,7 +39,8 @@ public sealed class WhatsAppAssistantDocumentTests
             spreadsheets, WhatsAppAssistantAcceptanceFixture.CreateLoads(host, sending), acceptance: WhatsAppAssistantAcceptanceFixture.Create(host, sending));
         var dispatch = turn.Dispatch;
         var automatic = turn.Automatic;
-        var taps = new WhatsAppAssistantDocumentService(host.Reader, host.Requests, host.Conversation, host.UnitOfWork, automatic, policy, host.Context.Clock,
+        var closing = new WhatsAppAssistantDocumentTapPolicy(host.Reader, host.Requests, automatic, policy, host.Context.Clock, host.Agents);
+        var taps = new WhatsAppAssistantDocumentService(host.Reader, host.Conversation, host.UnitOfWork, closing, policy,
             NullLogger<WhatsAppAssistantDocumentService>.Instance);
         var now = host.Context.Clock.GetUtcNow().UtcDateTime;
         var message = WhatsAppMessage.Inbound(host.Context.Contact.Id, "wamid." + Guid.NewGuid().ToString("N"), WhatsAppMessageKind.ReceivedDocument, caption, null, now);
@@ -619,6 +620,33 @@ public sealed class WhatsAppAssistantDocumentTests
         a.Host.Reader.DocumentTap = Tap(a, WhatsAppAssistantDocumentReplyCodec.Encode(requestId, proposal.Id, null), "Otro");
         Assert.True((await a.Taps.ProcessTapAsync(a.Host.Context.Contact.Id, Ct)).IsSuccess);
         Assert.Equal((Guid?)proposal.Id, a.Host.Requests.Rows[^1].ProposalId);
+    }
+
+    [Theory]
+    [InlineData("es", false, NoticeReason)]
+    [InlineData("en", false, "The form for this document can't be sent via WhatsApp.")]
+    [InlineData("es", true, null)]
+    public async Task A_displaced_choice_keeps_its_localized_reason_only_without_handoff(string culture, bool handoff, string? reason)
+    {
+        var a = await ArrangeAsync(culture: culture);
+        ConfigureHandoff(a.Host, handoff);
+        var form = Form("Pagos");
+        a.Documents.Registration = new(Guid.NewGuid(), StructuredDocumentReplyKind.Doubt) { Forms = [form, Form("Gastos")] };
+        var (requestId, proposal) = await InterpretAsync(a);
+        Sent(a, requestId);
+        var prior = Tap(a, WhatsAppAssistantDocumentReplyCodec.Encode(requestId, proposal.Id, form.DefinitionId), form.Name);
+        a.Host.Reader.PendingDocumentTap = prior;
+        a.Documents.Applied = new(prior.Id, form.DefinitionId);
+        a.Documents.OtherState = StructuredDocumentChoiceState.Unavailable;
+        a.Host.Reader.DocumentTap = Tap(a, WhatsAppAssistantDocumentReplyCodec.Encode(requestId, proposal.Id, null), "Otro");
+
+        Assert.True((await a.Taps.ProcessTapAsync(a.Host.Context.Contact.Id, Ct)).IsSuccess);
+
+        var silent = Assert.Single(a.Host.Requests.Rows, row => row.SourceMessageId == prior.Id);
+        Assert.Equal(WhatsAppAssistantRequestState.NoReply, silent.State);
+        Assert.Equal(reason, WhatsAppAssistantReplyRecordCodec.Parse(silent.OutcomeJson)?.Reason);
+        Assert.Equal(WhatsAppConversationMode.Assistant, a.Host.Context.Contact.Mode);
+        Assert.Equal(2, a.Host.Conversation.Outgoing.Count);
     }
 
     [Theory]

@@ -158,6 +158,15 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         Assert.Null(answer.OutgoingId);
         Assert.Equal(proposal.Id, answer.ProposalId);
         Assert.Equal(original.AttachmentMessageId, answer.AttachmentMessageId);
+        const string reason = "No se puede enviar el formulario de este documento por WhatsApp.";
+        Assert.Equal(reason, WhatsAppAssistantReplyRecordCodec.Parse(answer.OutcomeJson)?.Reason);
+        using var reader = host.Client(host.FirstOperator);
+        var thread = await ThreadAsync(reader, person.ContactId);
+        Assert.Equal(option.Title, ThreadMessage(thread, tapId).GetProperty("body").GetString());
+        var line = Assert.Single(thread.GetProperty("assistantEvents").EnumerateArray());
+        Assert.Equal(answer.RequestId, line.GetProperty("id").GetGuid());
+        var record = line.GetProperty("reply");
+        Assert.Equal(("NoReply", reason), (record.GetProperty("kind").GetString(), record.GetProperty("reason").GetString()));
         Assert.NotNull((await MessageByIdAsync(host, tapId)).AssistantProcessedAtUtc);
         if (skipped is { } unused) Assert.Equal(0, await AnswersAsync(host, unused));
         var outgoing = await host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppOutgoingMessage>()
