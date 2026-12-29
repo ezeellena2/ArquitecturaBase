@@ -199,6 +199,72 @@ public sealed partial class WhatsAppAssistantAuthoringIntegrationTests(ApiFactor
             services.GetRequiredService<IWhatsAppAssistantReader>().FindLatestAuthoringRequestAsync(contact.ContactId, Ct)));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(19)] // The unreadable summary ends the first batch.
+    [InlineData(20)] // It starts the second batch.
+    public async Task Unreadable_buttons_on_the_latest_summary_do_not_reactivate_an_older_summary(int laterQuestions)
+    {
+        var owner = new WhatsAppAuthoringChannelDouble();
+        await using var host = await CreateAuthoringHostAsync(owner);
+        var contact = await host.ContactAsync(Ct, automatic: true);
+        var first = await ReferenceAsync(host, (await SummaryAsync(host, contact.ContactId)).RequestId);
+        var old = await OutgoingAsync(host, first.OutgoingId!.Value);
+        host.Clock.Advance(TimeSpan.FromMinutes(1));
+        await host.AddNewerSourceAsync(contact, Ct);
+        await AddSummaryWithUnreadableButtonsAsync(host, contact.ContactId);
+        if (laterQuestions > 0)
+        {
+            host.Clock.Advance(TimeSpan.FromMinutes(1));
+            await AddLoadQuestionsAsync(host, contact, laterQuestions);
+        }
+
+        var latest = await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppAssistantReader>()
+            .FindLatestAuthoringRequestAsync(contact.ContactId, Ct));
+        var stale = await TapAsync(host, contact.ContactId, old.QuickReplies[0].Id);
+        await ProcessTapAsync(host, contact.ContactId);
+
+        Assert.Empty(owner.Created);
+        Assert.Null(latest);
+        Assert.Equal("Esa propuesta ya cambió. Usá los botones de la última.", (await ReplyAsync(host, contact.ContactId, stale)).Body);
+    }
+
+    [Fact]
+    public async Task The_latest_summary_can_create_even_if_an_older_summary_has_unreadable_buttons()
+    {
+        var owner = new WhatsAppAuthoringChannelDouble();
+        await using var host = await CreateAuthoringHostAsync(owner);
+        var contact = await host.ContactAsync(Ct, automatic: true);
+        await AddSummaryWithUnreadableButtonsAsync(host, contact.ContactId);
+        host.Clock.Advance(TimeSpan.FromMinutes(1));
+        await host.AddNewerSourceAsync(contact, Ct);
+        var current = await ReferenceAsync(host, (await SummaryAsync(host, contact.ContactId)).RequestId);
+        var buttons = await OutgoingAsync(host, current.OutgoingId!.Value);
+
+        await TapAsync(host, contact.ContactId, buttons.QuickReplies[0].Id);
+        await ProcessTapAsync(host, contact.ContactId);
+
+        var created = Assert.Single(owner.Created);
+        Assert.Equal(current.RequestId, created.RequestId);
+        Assert.Equal(current.ProposalId, created.Proposal.Id);
+    }
+
+    private static async Task AddSummaryWithUnreadableButtonsAsync(WhatsAppAssistantScenario host, Guid contactId)
+    {
+        var summary = await ReferenceAsync(host, (await SummaryAsync(host, contactId)).RequestId);
+        var outgoingId = summary.OutgoingId!.Value;
+        await host.InTransactionAsync(async services =>
+        {
+            var db = services.GetRequiredService<ApplicationDbContext>();
+            Assert.Equal(1, await db.Database.ExecuteSqlAsync(
+                $"""UPDATE "WhatsAppOutgoingMessages" SET "QuickRepliesJson" = '\x01'::bytea WHERE "Id" = {outgoingId}""", Ct));
+            return true;
+        }, Ct);
+        var outgoing = await OutgoingAsync(host, outgoingId);
+        Assert.Null(outgoing.QuickRepliesJson);
+        Assert.NotNull(outgoing.Body);
+    }
+
     [Fact]
     public async Task Two_full_pages_of_load_questions_without_a_summary_return_no_operation()
     {

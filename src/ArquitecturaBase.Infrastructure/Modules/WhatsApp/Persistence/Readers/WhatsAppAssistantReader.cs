@@ -418,9 +418,14 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
         {
             var batch = await remaining.OrderByDescending(row => row.CreatedAtUtc).ThenByDescending(row => row.Id)
                 .Take(batchSize).ToListAsync(ct);
-            var summary = batch.FirstOrDefault(row => row.QuickRepliesJson?.Contains(
-                WhatsAppAssistantAuthoringReplyCodec.Prefix + row.RequestId.ToString("N") + ":", StringComparison.Ordinal) == true);
-            if (summary is not null || batch.Count < batchSize) return summary?.RequestId;
+            foreach (var row in batch)
+            {
+                // Unreadable buttons (ADR 0030) may belong to a newer summary. Never fall back to an older one.
+                if (row.QuickRepliesJson is null) return null;
+                if (row.QuickRepliesJson.Contains(WhatsAppAssistantAuthoringReplyCodec.Prefix + row.RequestId.ToString("N") + ":",
+                    StringComparison.Ordinal)) return row.RequestId;
+            }
+            if (batch.Count < batchSize) return null;
 
             var last = batch[^1];
             remaining = candidates.Where(row => row.CreatedAtUtc < last.CreatedAtUtc
