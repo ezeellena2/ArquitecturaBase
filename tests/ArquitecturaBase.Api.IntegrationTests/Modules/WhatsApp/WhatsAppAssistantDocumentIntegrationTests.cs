@@ -209,13 +209,7 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         Assert.Equal(WhatsAppAssistantDocumentPolicy.NotSendableCode, choice.Reply!.HandOff!.ReasonCode);
         var submits = host.Operations.SubmitRequests.Count;
         if (recovery is "revoked" or "inactive")
-            await host.InTransactionAsync(async services =>
-            {
-                var users = services.GetRequiredService<IUserRepository>();
-                if (recovery == "inactive") await users.SetActiveAsync(person.RecipientId, false, Ct);
-                else await users.SetRolesAsync(person.RecipientId, [], Ct);
-                return true;
-            }, Ct);
+            await RemoveAccessAsync(host, person, recovery);
         if (recovery == "unreachable")
         {
             // A retry of the same choice while its notice can no longer go out.
@@ -327,6 +321,77 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
             Assert.Equal(("NoReply", reason), (record.GetProperty("kind").GetString(), record.GetProperty("reason").GetString()));
             Assert.Equal(reply.Id, Assert.Single(outgoing));
         }
+    }
+
+    private static Task<bool> RemoveAccessAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact person, string reason) =>
+        host.InTransactionAsync(async services =>
+        {
+            var users = services.GetRequiredService<IUserRepository>();
+            if (reason == "inactive") await users.SetActiveAsync(person.RecipientId, false, Ct);
+            else await users.SetRolesAsync(person.RecipientId, [], Ct);
+            return true;
+        }, Ct);
+
+    [Theory]
+    [InlineData("revoked")]
+    [InlineData("inactive")]
+    [InlineData("allowed")]
+    public async Task Choosing_other_on_an_open_question_requires_current_access_to_load_responses(string access)
+    {
+        var probe = new WhatsAppDocumentProbe { Bytes = Pdf() };
+        await using var host = await CreateWithInboxAsync(probe);
+        var (person, operation, proposal) = await StartDocumentAsync(host, probe, doubt: true);
+        await CompleteAsync(host, person, operation, proposal);
+        var original = await ReferenceAsync(host, operation.RequestId);
+        var question = await OutgoingAsync(host, original.OutgoingId!.Value);
+        var other = Assert.Single(question.QuickReplies, option => option.Title == "Otro");
+        using var reviewer = host.Client(await host.OperatorAsync(["formdocuments.read", "formtemplates.manage"], Ct));
+        var item = await InboxItemAsync(reviewer, person);
+        var path = $"/api/forms/documents/{item.GetProperty("id").GetGuid()}";
+        Assert.True(item.GetProperty("replyExpiresAtUtc").GetDateTime() > host.Clock.GetUtcNow().UtcDateTime);
+        if (access != "allowed") await RemoveAccessAsync(host, person, access);
+
+        async Task<JsonElement> DetailAsync()
+        {
+            using var response = await reviewer.GetAsync(path, Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return await response.ReadJsonAsync();
+        }
+
+        var before = await DetailAsync();
+        Assert.Equal("doubt", Assert.Single(before.GetProperty("history").EnumerateArray()).GetProperty("detail").GetString());
+        var tap = await TapAsync(host, person.ContactId, other.Id, other.Title);
+        await AssertChoiceAsync(host, original, tap, null);
+        await ProcessDocumentTapAsync(host, person.ContactId);
+        Assert.NotNull((await MessageByIdAsync(host, tap)).AssistantProcessedAtUtc);
+        if (access == "allowed")
+        {
+            var repeated = await TapAsync(host, person.ContactId, other.Id, other.Title);
+            await ProcessDocumentTapAsync(host, person.ContactId);
+            await AssertChoiceAsync(host, original, repeated, other.Title);
+            Assert.Equal("Esa pregunta ya cambió. Usá la del último documento.", (await ReplyAsync(host, person.ContactId, repeated)).Body);
+        }
+
+        var after = await DetailAsync();
+        var document = after.GetProperty("document");
+        using var missing = await reviewer.GetAsync("/api/forms/missing-requests", Ct);
+        Assert.Equal(HttpStatusCode.OK, missing.StatusCode);
+        var requests = (await missing.ReadJsonAsync()).GetProperty("totalRequests").GetInt32();
+        if (access != "allowed")
+        {
+            Assert.True(JsonElement.DeepEquals(before, after));
+            Assert.Equal(0, requests);
+            Assert.Equal(0, await AnswersAsync(host, tap));
+            await AssertChoiceAsync(host, original, tap, null);
+            Assert.False(await host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppOutgoingMessage>()
+                .AnyAsync(row => row.ContactId == person.ContactId && row.Id != question.Id, Ct)));
+            return;
+        }
+        Assert.Equal(("unclassified", 2L), (document.GetProperty("state").GetString(), document.GetProperty("revision").GetInt64()));
+        Assert.Equal(["received", "choseOther"], after.GetProperty("history").EnumerateArray().Select(step => step.GetProperty("kind").GetString()));
+        Assert.Equal(1, requests);
+        Assert.Equal(1, await AnswersAsync(host, tap));
+        Assert.Equal("Listo, lo dejé para que lo revise el equipo. Si hace falta, te escriben por acá.", (await ReplyAsync(host, person.ContactId, tap)).Body);
     }
 
     [Fact]

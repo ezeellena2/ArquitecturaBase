@@ -117,6 +117,8 @@ internal sealed class FormReceivedDocumentChannelService(IFormReceivedDocumentRe
                 || document.SenderUserId != request.SenderUserId) return StructuredDocumentChoiceState.Unavailable;
             if (document is { State: FormReceivedDocumentState.Unclassified, ReasonCode: FormReceivedDocument.ChoseOther })
                 return StructuredDocumentChoiceState.AlreadyRecorded;
+            if (!await guard.HasAsync(document.SenderUserId, BusinessFormsPermissions.RecordsCreate, ct))
+                return StructuredDocumentChoiceState.Unavailable;
             var chosen = document.ChooseOther(clock.GetUtcNow().UtcDateTime);
             if (chosen.IsFailure) return StructuredDocumentChoiceState.Unavailable;
             var noted = await recorder.NoteMissingFormAsync(document, request.Culture, request.ChosenAtUtc, ct);
