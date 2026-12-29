@@ -712,9 +712,10 @@ public sealed class WhatsAppAssistantDocumentTests
 
         Assert.True((await a.Taps.ProcessTapAsync(a.Host.Context.Contact.Id, Ct)).IsSuccess);
 
-        Assert.Equal(NotPrepared, a.Host.Conversation.Outgoing[^1].Body);
+        Assert.Single(a.Host.Conversation.Outgoing);
         var answer = Assert.Single(a.Host.Requests.Rows, row => row.SourceMessageId == tap.Id);
-        Assert.Equal(answer.RequestId, answer.ProposalId);
+        Assert.Equal(WhatsAppAssistantRequestState.NoReply, answer.State);
+        Assert.Null(answer.ProposalId);
         Assert.Null(answer.OutcomeJson);
     }
 

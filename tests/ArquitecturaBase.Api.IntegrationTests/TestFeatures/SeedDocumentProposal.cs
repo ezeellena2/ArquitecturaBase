@@ -9,3 +9,7 @@ internal delegate Task<AssistantObservedProposal> SeedDocumentProposal(WebApplic
 
 internal delegate Task<(Guid DefinitionId, AssistantObservedProposal Proposal)> SeedDocumentExtraction(
     WebApplicationFactory<Program> host, Guid publisher, Guid reviewer, CancellationToken ct);
+
+// A decision committed by the next release, before the channel closes its turn.
+internal delegate Task SeedDocumentDecision(WebApplicationFactory<Program> host, string sourceId, Guid requestOrTapId,
+    Guid? definitionId, CancellationToken ct);

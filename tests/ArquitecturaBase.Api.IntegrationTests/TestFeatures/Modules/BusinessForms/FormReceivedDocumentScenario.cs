@@ -9,8 +9,10 @@ using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.BusinessForms.Channels;
+using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
+using ArquitecturaBase.Application.Modules.BusinessForms.Services;
 using ArquitecturaBase.Domain.Authorization;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Modules.BusinessForms.Documents;
@@ -458,6 +460,27 @@ internal sealed class FormReceivedDocumentScenario : IAsyncDisposable
         var target = await FormAsync(factory, host, publisher, "Otro formulario", "Another form", true, ct);
         return (target.DefinitionId, Proposal([target], reviewer, "sure",
             form => [(form.AmountId, "decimal", "150000", false), (form.OperationId, "shortText", null, false)], formRead: true));
+    }
+
+    // Build the next writer's committed state on this host with its real protector and database.
+    internal static async Task SeedDecisionAsync(WebApplicationFactory<Program> host, string sourceId, Guid requestOrTapId,
+        Guid? definitionId, CancellationToken ct)
+    {
+        await using var scope = host.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var db = services.GetRequiredService<ApplicationDbContext>();
+        var document = await db.Set<FormReceivedDocument>().SingleAsync(row => row.ChannelId == Channel && row.SourceId == sourceId, ct);
+        var protector = services.GetRequiredService<IFormReceivedDocumentProtector>();
+        var form = definitionId ?? document.DefinitionId!.Value;
+        var proposal = new FormReceivedDocumentContentPolicy(protector).ReadProposal(document.Id, document.ProtectedProposal);
+        var candidate = Assert.Single(proposal!.Candidates, item => item.DefinitionId == form);
+        Assert.True(document.Choose(form, candidate.VersionId, notSendable: true).IsSuccess);
+        var receipt = definitionId.HasValue ? new FormReceivedDocumentEventDetail("notSendable", new(requestOrTapId, form))
+            : new FormReceivedDocumentEventDetail("notSendable", null, requestOrTapId);
+        var detail = protector.Protect(document.Id, FormReceivedDocumentRecorder.DetailKind, FormReceivedDocumentContentPolicy.Serialize(receipt));
+        db.Add(FormReceivedDocumentEvent.Record(document.Id, FormReceivedDocumentEventKind.FormChosen, null,
+            services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime, detail).Value);
+        await db.SaveChangesAsync(ct);
     }
 
     internal static async Task<AssistantObservedProposal> SeedProposalAsync(ApiFactory factory, WebApplicationFactory<Program> host,
