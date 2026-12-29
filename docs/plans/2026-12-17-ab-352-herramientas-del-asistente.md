@@ -872,24 +872,33 @@ anota acá. Lo que ya se sabe:
   la nueva escritura en la segunda. El regreso desde la segunda debe ser a la primera compatible.
 - **Cuarta vuelta de la parte 2, autorizada el 2026-12-29.** El titular pidió corregir los hallazgos y volver a revisar antes de
   publicar. Trabajo local en orden, con cada fallo en rojo primero. Sin autorización para subir ni publicar ninguna etapa.
-- [x] **E1 y E2. Recuperar el primer toque confirmado** (**riesgo**). Partida `44e641fa5`. **Terminados el 2026-12-29** en
+- [ ] **E1 y E2. Recuperar el primer toque confirmado** (**riesgo**). Partida `44e641fa5`. **E1 resuelto y E2 parcial** en
   `178f7fdcb` y `7153d5bc3`. Se reprodujeron los fallos en PostgreSQL. El primer toque conserva el motivo en el chat sin
   repetir el aviso. Se distinguió el reintento del mismo mensaje de otro toque en cualquier opción, incluso ante un fallo de
   consulta o el vencimiento del formulario. Sin elección, un fallo temporal deja la pregunta abierta. En el último cambio
   pasaron 315 pruebas unitarias, 48 de arquitectura y 98 de integración.
 - [x] **C1 y C2. Preparar dos versiones compatibles** (**riesgo**). Partida `7153d5bc3`. **Preparadas el 2026-12-29**.
   Se reprodujeron seis fallos y pasaron 26 pruebas cruzadas con componentes de las versiones en sucesión sobre PostgreSQL
-  local. Se probó con y sin extracción y se corrigió la respuesta a «Otro» tras perder el permiso. No se desplegaron imágenes.
+  local. Se probó con y sin extracción y se corrigió la respuesta a «Otro» tras perder el permiso cuando ya había una elección
+  firme. No se desplegaron imágenes.
   - **A, `1c776ee66`.** Lee ambos formatos y protege las decisiones de B. Para sus propios rechazos al preparar el envío
     mantiene la escritura anterior. Sin Derivar, el toque sin aviso deja abierta la pregunta y no se le atribuye una elección.
   - **B, `5a783ad0c`.** Activa la identificación del pedido o del toque, la revisión inmediata y la recuperación del cierre.
     Antes de B deben retirarse todas las copias de `1262a175a`. Si B pudo escribir, volver sólo a A.
-- [ ] **Revisión independiente de la cuarta vuelta** (**riesgo**). Desde `44e641fa5` hasta `5a783ad0c`. Revisar por separado
-  la transición de la publicada a A, de A a B y el regreso a A, las pruebas cruzadas y el conjunto de la parte 2 desde
-  `c108a6544` con los consumidores del front. Pedir aprobación por separado para cada publicación.
+- [x] **Revisión independiente de la cuarta vuelta** (**riesgo**). Desde `44e641fa5` hasta `5a783ad0c`, el 2026-12-29.
+  Se revisaron por lectura los dos cortes, las pruebas cruzadas y toda la parte 2 desde `c108a6544` con el front.
+  E1, C1 y C2 resueltos en el orden previsto. **No publicar ninguno de estos dos cortes.** Quedan dos casos por reproducir
+  en B y en A al retomar una elección guardada por B. Formularios la conserva pero WhatsApp puede dejar la pregunta abierta.
+  - **E2a.** Si el equipo descarta el documento o termina la extracción antes del reintento, reconocer la elección original
+    aunque el documento ya no esté en duda. Probar el mismo mensaje, otro candidato y «Otro» sin repetir el cierre.
+  - **E2b.** Si se procesa el toque original sin permiso o con la cuenta inactiva, no avisar ni modificar el documento.
+    Al restituir el acceso y recibir otro toque, reconocer el original aun si quedó marcado sin respuesta. Comprobar
+    vínculo y vigencia, un solo motivo y ninguna salida tardía. Pendiente la decisión del titular sobre otra vuelta.
 - **Hallazgos previos a la parte 2, separados de esta revisión.** En una pregunta vencida, «Otro» puede cancelar una extracción en curso.
   Las búsquedas de Documentos y Soporte pueden habilitar una opción anterior si los botones recientes son ilegibles u ocultar la vigente
-  tras veinte salidas ajenas.
+  tras veinte salidas ajenas. La cuarta revisión señaló otros tres casos por lectura. En una duda aún sin elección, «Otro»
+  puede modificar la bandeja y registrar un faltante tras perder el permiso o desactivar la cuenta. Dos toques seguidos
+  pueden desplazar un texto pendiente. Una lectura de adjunto que ya no se puede descifrar puede provocar reintentos inútiles.
 - [ ] **B10 y T14. Las listas, fijas.** Cuando cambia una función, su versión o su lugar en cualquier variante, entonces falla.
 - [ ] **T15 y T16. Declarar una vez, y que WhatsApp no nombre a Formularios** (**riesgo**: qué puede hacer cada persona). Cuando se arma cualquier
   variante, entonces es igual a la de T14. Cuando vuelve algo sellado antes, entonces se reconoce igual.
