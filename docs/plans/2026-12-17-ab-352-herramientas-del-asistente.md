@@ -905,11 +905,14 @@ anota acá. Lo que ya se sabe:
   en `c6ef27d1c` y `566967ca5`. En PostgreSQL fallaron primero cuatro casos por arreglo. Tras el descarte o la extracción
   se reconoce la opción original. Al restituir el acceso, sólo un toque nuevo permite recuperar la elección sin reenviar
   el aviso anterior. Se verificaron el hilo, la bandeja y la cola. Pasaron 179 y 234 pruebas seleccionadas, respectivamente.
-- [ ] **Preparar las dos versiones corregidas** (**riesgo**). Partida `566967ca5`. Conservar en ambas los tres arreglos
-  y comprobar el paso de la versión publicada a la intermedia, de ésta a la final y el regreso a la intermedia.
-  Probar con la decisión guardada por la final y el cierre a cargo de la intermedia.
-- [ ] **Revisión independiente de la quinta vuelta** (**riesgo**). Revisar las dos versiones y el conjunto de la parte 2
-  antes de pedir aprobación por separado para cada publicación.
+- [x] **Preparar las dos versiones corregidas** (**riesgo**). Partida `566967ca5`. **Preparadas el 2026-12-29** con los tres
+  arreglos. Pasaron 636 pruebas de la intermedia A (`f59aca189`), 639 de la final B (`1a6e8c316`) y 40 cruces de componentes
+  sobre PostgreSQL local, incluida la recuperación en A de elecciones guardadas por B. Sin despliegues reales.
+  Estos dos commits reemplazan los de la cuarta vuelta. Antes de B, retirar todas las copias de `1262a175a`.
+  Si B pudo escribir, sólo se puede volver a la nueva A.
+- [ ] **Revisión independiente de la quinta vuelta** (**riesgo**). Desde `a1d82aeec` hasta `1a6e8c316`. Verificar los tres
+  casos en ambas versiones, sus cruces y la parte 2 completa desde `c108a6544` con los consumidores del front.
+  Pedir aprobación por separado para cada publicación.
 - **Hallazgos previos a la parte 2, separados de esta revisión.** En una pregunta vencida, «Otro» puede cancelar una extracción en curso.
   Las búsquedas de Documentos y Soporte pueden habilitar una opción anterior si los botones recientes son ilegibles u ocultar la vigente
   tras veinte salidas ajenas. La cuarta revisión señaló otros dos casos que quedan aparte. Dos toques seguidos
