@@ -832,10 +832,12 @@ anota acá. Lo que ya se sabe:
 - [x] **Revisión de la primera vuelta de la parte 2** (**riesgo**). Desde `ce9cc92d7` hasta `b56a5da20`, el 2026-12-28.
   Se verificaron los tres escenarios originales por lectura y se detectaron cuatro casos pendientes. Segunda vuelta, con prueba
   de cada fallo antes de corregirlo y una revisión independiente al terminar los cuatro.
-- [ ] **2. Crear borrador con botones ilegibles** (**riesgo**). Partida `af8c2a13b`. Si no se pueden leer los botones del último
-  resumen, el anterior no vuelve a habilitar la creación. Probar también en el límite entre lotes.
-- [ ] **1B. Elección del documento** (**riesgo**). «Otro» no puede deshacer una elección que ya quedó para el equipo, tampoco
-  antes de confirmar el cierre en WhatsApp ni cuando no pudo salir el aviso. Conservar los reintentos y el «Otro» legítimo.
+- [x] **2. Crear borrador con botones ilegibles** (**riesgo**). Partida `af8c2a13b`. **Terminado el 2026-12-28** en `1cce6c1d1`.
+  Se reprodujeron tres creaciones indebidas en PostgreSQL. Con 0, 19 y 20 preguntas posteriores, el resumen ilegible ya no habilita
+  uno anterior. Un resumen válido más reciente sigue permitiendo crear.
+- [ ] **1B. Elección del documento** (**riesgo**). Partida `1cce6c1d1`. «Otro» no puede deshacer una elección que ya quedó para el equipo,
+  tampoco antes de confirmar el cierre en WhatsApp ni cuando no pudo salir el aviso. El hilo y la pregunta deben reconocer la elección
+  aplicada sin aviso. Conservar los reintentos y el «Otro» legítimo.
 - [ ] **1A. Motivo visible en la bandeja** (**riesgo**). Si el formulario elegido no se pudo enviar, el historial debe indicar
   ese motivo sin atribuirle un vencimiento a la persona. Comprobar el detalle HTTP en ambos órdenes de las opciones.
 - [ ] **3. Recuperación del pendiente** (**riesgo**). Si el documento ya se guardó y se interrumpió el cierre al llegar otro mensaje,
