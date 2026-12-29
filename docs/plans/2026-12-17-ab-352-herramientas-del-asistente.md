@@ -897,12 +897,13 @@ anota acá. Lo que ya se sabe:
 - **Quinta vuelta de la parte 2, autorizada el 2026-12-29.** Corregir los tres casos indicados abajo y volver a revisar.
   El titular señaló que estamos llegando a casos muy poco probables. Priorizar el uso normal, los permisos y evitar efectos
   repetidos. Reproducir cada fallo antes de corregirlo y limitar los cambios a estos casos. Sin subir ni publicar.
-- [ ] **Permiso de «Otro» en una pregunta sin elección** (**riesgo**). Partida `a1d82aeec`. Si se quitó el permiso de carga
-  o se desactivó la cuenta con la pregunta abierta, «Otro» no debe cambiar la bandeja, registrar un faltante ni confirmar
-  la operación. Probar también la elección válida y la repetición con acceso vigente.
-- [ ] **E2a y E2b. Recuperar una elección ya confirmada** (**riesgo**). Usar la decisión original al reintentar después del
-  descarte o del cambio de estado del documento, y al recuperar el acceso tras procesar el toque sin permiso. Verificar
-  el hilo, el motivo y la cola sin repetir efectos ni reactivar mensajes antiguos.
+- [x] **Permiso de «Otro» en una pregunta sin elección** (**riesgo**). Partida `a1d82aeec`. **Terminado el 2026-12-29**
+  en `97696467d`. Se reprodujeron las dos escrituras indebidas en PostgreSQL. Al quitar el permiso de carga o desactivar
+  la cuenta, «Otro» ya no cambia la bandeja ni registra un faltante ni confirma la operación. Con acceso vigente, dos toques
+  registran un solo faltante. Pasaron las 261 pruebas seleccionadas.
+- [ ] **E2a y E2b. Recuperar una elección ya confirmada** (**riesgo**). Partida `97696467d`. Usar la decisión original
+  al reintentar después del descarte o del cambio de estado del documento, y al recuperar el acceso tras procesar el toque
+  sin permiso. Verificar el hilo, el motivo y la cola sin repetir efectos ni reactivar mensajes antiguos.
 - [ ] **Preparar y revisar las dos versiones corregidas** (**riesgo**). Conservar en ambas los tres arreglos y comprobar
   el paso de la versión publicada a la intermedia, de ésta a la final y el regreso a la intermedia. Revisión independiente
   de las dos versiones y del conjunto de la parte 2 antes de pedir aprobación por separado para cada publicación.
