@@ -820,8 +820,14 @@ anota acá. Lo que ya se sabe:
   Con Derivar desactivado se conserva la atención automática, se registra el motivo y, si se puede responder, se avisa una sola vez
   en el idioma de la persona. Se probaron la elección directa y por botón, el envío no permitido y los reintentos en PostgreSQL.
   Con Derivar activado se conserva la derivación aunque no se pueda avisar.
-- [ ] **Revisión independiente de la parte 2** (**riesgo**). Desde `c108a6544` hasta `23d796103`. Contrastar el turno completo y sus pruebas
-  con la versión anterior, incluidos permisos, cifrado, bloqueos, mensajes y reintentos. Sólo deben cambiar «Crear borrador» y W91.
+- [x] **Revisión independiente de la parte 2** (**riesgo**). Desde `c108a6544` hasta `23d796103`, el 2026-12-28.
+  Sin regresiones detectadas en el reordenamiento hasta `0efe6b199`. Se encontraron tres casos en los dos arreglos.
+- [ ] **Primera vuelta de correcciones, documentos (W91)** (**riesgo**). Partida `ce9cc92d7`. Al elegir por botón un formulario que no se
+  puede enviar, el equipo tiene que poder revisar el documento sin esperar el vencimiento. Si llega otro mensaje durante el registro,
+  conservar el motivo en el pedido reemplazado sin contestarlo. Probar primero ambos fallos, incluida la bandeja real.
+- [ ] **Primera vuelta de correcciones, Crear borrador** (**riesgo**). El resumen vigente sigue siendo válido después de veinte o más
+  preguntas con botones de otra carga. Probar primero el fallo y comprobar que un resumen reemplazado sigue sin valer.
+- [ ] **Volver a revisar la parte 2** con las tres correcciones y sus pruebas antes de pedir aprobación para subir y publicar.
 - [ ] **B10 y T14. Las listas, fijas.** Cuando cambia una función, su versión o su lugar en cualquier variante, entonces falla.
 - [ ] **T15 y T16. Declarar una vez, y que WhatsApp no nombre a Formularios** (**riesgo**: qué puede hacer cada persona). Cuando se arma cualquier
   variante, entonces es igual a la de T14. Cuando vuelve algo sellado antes, entonces se reconoce igual.
