@@ -198,15 +198,7 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         host.Clock.Advance(TimeSpan.FromHours(1));
         var tapId = await TapAsync(host, person.ContactId, option.Id, option.Title);
 
-        // Stop at the exact boundary after the inbox commit, before the contact lock.
-        var choice = await host.ScopeAsync(async services =>
-        {
-            var tap = await services.GetRequiredService<IWhatsAppAssistantReader>().FindLatestDocumentTapAsync(person.ContactId, Ct);
-            Assert.Equal(tapId, tap!.Id);
-            return await services.GetRequiredService<WhatsAppAssistantDocumentPolicy>().ChooseAsync(person.ContactId, tap, Ct);
-        });
-        Assert.True(choice!.Applies);
-        Assert.Equal(WhatsAppAssistantDocumentPolicy.NotSendableCode, choice.Reply!.HandOff!.ReasonCode);
+        await CommitInboxChoiceAsync(host, person, tapId);
         var submits = host.Operations.SubmitRequests.Count;
         if (recovery is "revoked" or "inactive")
             await RemoveAccessAsync(host, person, recovery);
@@ -299,6 +291,13 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         if (skipped is { } unused) Assert.Equal(0, await AnswersAsync(host, unused));
         var outgoing = await host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppOutgoingMessage>()
             .AsNoTracking().Where(row => row.ContactId == person.ContactId && row.Id != question.Id).Select(row => row.Id).ToListAsync(Ct));
+        AssertChoiceReason(thread, answer, notify);
+        if (notify) Assert.Equal([answer.OutgoingId!.Value, reply.Id], outgoing.OrderBy(id => id == reply.Id));
+        else Assert.Equal(reply.Id, Assert.Single(outgoing));
+    }
+
+    private static void AssertChoiceReason(JsonElement thread, WhatsAppAssistantRequest answer, bool notify)
+    {
         const string reason = "No se puede enviar el formulario de este documento por WhatsApp.";
         if (notify)
         {
@@ -308,7 +307,6 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
             Assert.Equal(answer.RequestId, notice.GetProperty("requestId").GetGuid());
             Assert.Equal("No pude cargar tu documento por WhatsApp.", notice.GetProperty("body").GetString());
             Assert.Equal(reason, notice.GetProperty("assistantReply").GetProperty("reason").GetString());
-            Assert.Equal([answer.OutgoingId.Value, reply.Id], outgoing.OrderBy(id => id == reply.Id));
         }
         else
         {
@@ -319,8 +317,89 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
             Assert.Equal(answer.RequestId, line.GetProperty("id").GetGuid());
             var record = line.GetProperty("reply");
             Assert.Equal(("NoReply", reason), (record.GetProperty("kind").GetString(), record.GetProperty("reason").GetString()));
-            Assert.Equal(reply.Id, Assert.Single(outgoing));
         }
+    }
+
+    // Stop at the exact boundary after the inbox commit, before the contact lock.
+    private static async Task CommitInboxChoiceAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact person, Guid tapId)
+    {
+        var choice = await host.ScopeAsync(async services =>
+        {
+            var tap = await services.GetRequiredService<IWhatsAppAssistantReader>().FindLatestDocumentTapAsync(person.ContactId, Ct);
+            Assert.Equal(tapId, tap!.Id);
+            return await services.GetRequiredService<WhatsAppAssistantDocumentPolicy>().ChooseAsync(person.ContactId, tap, Ct);
+        });
+        Assert.True(choice!.Applies);
+        Assert.Equal(WhatsAppAssistantDocumentPolicy.NotSendableCode, choice.Reply!.HandOff!.ReasonCode);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task A_reviewed_document_keeps_the_original_choice_on_retry_or_another_candidate(bool extract, bool retry)
+    {
+        var probe = new WhatsAppDocumentProbe { Bytes = Pdf() };
+        await using var host = await CreateWithInboxAsync(probe);
+        await DisableHandoffAsync(host);
+        var (person, operation, proposal) = await StartDocumentAsync(host, probe, doubt: true);
+        await CompleteAsync(host, person, operation, proposal);
+        var original = await ReferenceAsync(host, operation.RequestId);
+        var question = await OutgoingAsync(host, original.OutgoingId!.Value);
+        var option = question.QuickReplies[1];
+        var first = await TapAsync(host, person.ContactId, option.Id, option.Title);
+        await CommitInboxChoiceAsync(host, person, first);
+        var reviewerId = await host.OperatorAsync(["formdocuments.read", "formdocuments.review"], Ct);
+        using var reviewer = host.Client(reviewerId);
+        var item = await InboxItemAsync(reviewer, person);
+        Assert.Equal(2, item.GetProperty("revision").GetInt64());
+        var path = $"/api/forms/documents/{item.GetProperty("id").GetGuid()}";
+        if (extract)
+            await ExtractAsync(host, person, reviewer, reviewerId, path, 2);
+        else
+        {
+            using var discarded = await reviewer.PostAsJsonAsync(path + "/discard", new { expectedRevision = 2 }, Ct);
+            Assert.Equal(HttpStatusCode.OK, discarded.StatusCode);
+        }
+        var reviewed = await InboxItemAsync(reviewer, person);
+        Assert.Equal(extract ? "proposed" : "discarded", reviewed.GetProperty("state").GetString());
+        await AssertRecoveredChoiceAsync(host, person, original, question, first, retry);
+        Assert.True(JsonElement.DeepEquals(reviewed, await InboxItemAsync(reviewer, person)));
+    }
+
+    private static async Task AssertRecoveredChoiceAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact person,
+        WhatsAppAssistantRequest original, WhatsAppOutgoingMessage question, Guid first, bool retry)
+    {
+        var submits = host.Operations.SubmitRequests.Count;
+        var contact = person.ContactId;
+        async Task ProcessTwiceAsync()
+        {
+            await ProcessDocumentTapAsync(host, contact);
+            await ProcessDocumentTapAsync(host, contact);
+        }
+        if (retry) await ProcessTwiceAsync();
+        var candidate = question.QuickReplies[0];
+        var second = await TapAsync(host, contact, candidate.Id, candidate.Title);
+        await ProcessTwiceAsync();
+        const string changed = "Esa pregunta ya cambió. Usá la del último documento.";
+        Assert.Equal(changed, (await ReplyAsync(host, contact, second)).Body);
+        var other = question.QuickReplies[2];
+        var last = await TapAsync(host, contact, other.Id, other.Title);
+        await ProcessTwiceAsync();
+        Assert.Equal(changed, (await ReplyAsync(host, contact, last)).Body);
+        await AssertChoiceAsync(host, original, last, question.QuickReplies[1].Title);
+        var answers = await host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppAssistantRequest>()
+            .AsNoTracking().Where(row => row.ContactId == contact && row.Id != original.Id).ToListAsync(Ct));
+        Assert.Equal(3, answers.Count);
+        var answer = Assert.Single(answers, row => row.ProposalId == original.ProposalId);
+        Assert.Equal((first, original.AttachmentMessageId), (answer.SourceMessageId, answer.AttachmentMessageId));
+        Assert.All(answers.Where(row => row.Id != answer.Id), row => Assert.Equal(row.RequestId, row.ProposalId));
+        using var reader = host.Client(host.FirstOperator);
+        AssertChoiceReason(await ThreadAsync(reader, contact), answer, retry);
+        Assert.Equal(retry ? 3 : 2, await host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>()
+            .Set<WhatsAppOutgoingMessage>().CountAsync(row => row.ContactId == contact && row.Id != question.Id, Ct)));
+        Assert.Equal(submits, host.Operations.SubmitRequests.Count);
     }
 
     private static Task<bool> RemoveAccessAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact person, string reason) =>
@@ -691,16 +770,7 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         var revision = item.GetProperty("revision").GetInt64();
         var path = $"/api/forms/documents/{item.GetProperty("id").GetGuid()}";
         if (extract)
-        {
-            var (definitionId, result) = await host.Host.Services.GetRequiredService<SeedDocumentExtraction>()(host.Host, host.FirstOperator, reviewerId, Ct);
-            var requestId = Guid.NewGuid();
-            using var started = await reviewer.PutAsJsonAsync(path + "/form", new { requestId, definitionId, expectedRevision = revision }, Ct);
-            Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
-            host.Operations.Complete(new(requestId, "completed", result, null, null) { Proposals = [result] });
-            using var applied = await reviewer.GetAsync($"{path}/extraction?requestId={requestId}", Ct);
-            Assert.Equal(HttpStatusCode.OK, applied.StatusCode);
-            Assert.Equal(definitionId, (await InboxItemAsync(reviewer, person)).GetProperty("form").GetProperty("definitionId").GetGuid());
-        }
+            await ExtractAsync(host, person, reviewer, reviewerId, path, revision);
         else
         {
             using var discarded = await reviewer.PostAsJsonAsync(path + "/discard", new { expectedRevision = revision }, Ct);
@@ -715,6 +785,19 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         var history = (await detail.ReadJsonAsync()).GetProperty("history");
         Assert.Equal("notSendable", Assert.Single(history.EnumerateArray(), e => e.GetProperty("kind").GetString() == "formChosen").GetProperty("detail").GetString());
         Assert.DoesNotContain(operation.RequestId.ToString(), history.GetRawText(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static async Task ExtractAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact person, HttpClient reviewer,
+        Guid reviewerId, string path, long revision)
+    {
+        var (definitionId, result) = await host.Host.Services.GetRequiredService<SeedDocumentExtraction>()(host.Host, host.FirstOperator, reviewerId, Ct);
+        var requestId = Guid.NewGuid();
+        using var started = await reviewer.PutAsJsonAsync(path + "/form", new { requestId, definitionId, expectedRevision = revision }, Ct);
+        Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
+        host.Operations.Complete(new(requestId, "completed", result, null, null) { Proposals = [result] });
+        using var applied = await reviewer.GetAsync($"{path}/extraction?requestId={requestId}", Ct);
+        Assert.Equal(HttpStatusCode.OK, applied.StatusCode);
+        Assert.Equal(definitionId, (await InboxItemAsync(reviewer, person)).GetProperty("form").GetProperty("definitionId").GetGuid());
     }
 
     [Theory]

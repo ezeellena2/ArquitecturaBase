@@ -453,6 +453,9 @@ public sealed class WhatsAppAssistantDocumentTests
         Assert.Equal(WhatsAppAssistantRequestState.Sent, row.State);
         a.Host.Reader.References[requestId] = WhatsAppAssistantSuggestionPolicy.Reference(row);
         a.Host.Reader.LatestDocumentRequest = requestId;
+        var sent = a.Host.Conversation.Outgoing.Single(message => message.Id == row.OutgoingId);
+        a.Host.Reader.Outgoing = new(sent.Id, sent.RequestId, sent.OperatorUserId, sent.Body, sent.RequestedAtUtc, sent.State,
+            sent.WaMessageId, sent.Kind, Origin: sent.Origin) { QuickRepliesJson = sent.QuickRepliesJson };
     }
 
     // AB-352: next to a «No responder» or a greeting the proposal is not the first one the operation keeps, and its button still finds it.
@@ -654,6 +657,7 @@ public sealed class WhatsAppAssistantDocumentTests
     [InlineData("question")]
     [InlineData("proposal")]
     [InlineData("option")]
+    [InlineData("not-offered")]
     [InlineData("tap")]
     [InlineData("unlink")]
     [InlineData("manual")]
@@ -666,6 +670,7 @@ public sealed class WhatsAppAssistantDocumentTests
         a.Documents.Registration = new(Guid.NewGuid(), StructuredDocumentReplyKind.Doubt) { Forms = [form, Form("Gastos")] };
         var (requestId, proposal) = await InterpretAsync(a);
         Sent(a, requestId);
+        if (mismatch == "not-offered") form = Form("Otro formulario");
         var prior = Tap(a, WhatsAppAssistantDocumentReplyCodec.Encode(mismatch == "question" ? Guid.NewGuid() : requestId,
             mismatch == "proposal" ? Guid.NewGuid() : proposal.Id, form.DefinitionId), form.Name);
         a.Host.Reader.PendingDocumentTap = prior;

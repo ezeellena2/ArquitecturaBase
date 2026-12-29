@@ -29,15 +29,15 @@ internal sealed class WhatsAppAssistantDocumentTapPolicy(IWhatsAppAssistantReade
         if (state == WhatsAppAssistantDocumentTapState.Open && choice.DocumentId is { } documentId)
         {
             var applied = await documents.FindAppliedTapAsync(reference, documentId, tap, ct);
-            if (applied?.Id == tap.Id && choice.Candidate is { } form)
+            if (applied is { } current && current.Tap.Id == tap.Id)
             {
                 // A retry of the same message still owns the decision, even after the form deadline or a failed lookup.
                 var culture = WhatsAppAssistantSuggestionPolicy.Context(reference).Culture;
-                choice = new(reference, WhatsAppAssistantDocumentPolicy.NotSendable(proposalId, form, culture), null) { Applies = true };
+                choice = new(reference, WhatsAppAssistantDocumentPolicy.NotSendable(proposalId, current.FormName, culture), null) { Applies = true };
             }
-            else if (applied is not null && await requests.GetBySourceAsync(contact.Id, applied.Id, WhatsAppAssistantRequestKind.Automatic, ct) is null)
+            else if (applied is { Tap: var prior } && await requests.GetBySourceAsync(contact.Id, prior.Id, WhatsAppAssistantRequestKind.Automatic, ct) is null)
             {
-                if (!await CloseSilentlyAsync(applied, Answer(applied.Id), attachment, proposalId, nowUtc, ct))
+                if (!await CloseSilentlyAsync(prior, Answer(prior.Id), attachment, proposalId, nowUtc, ct))
                     return WhatsAppAssistantErrors.StateConflict;
                 state = WhatsAppAssistantDocumentTapState.Answered;
             }
