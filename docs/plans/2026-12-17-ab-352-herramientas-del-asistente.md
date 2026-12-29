@@ -838,10 +838,12 @@ anota acá. Lo que ya se sabe:
 - [x] **1B. Elección del documento** (**riesgo**). Partida `1cce6c1d1`. **Terminada el 2026-12-28** en `9acc8559c`. Se probaron juntos
   el toque y la bandeja reales en PostgreSQL. «Otro» ya no deshace la elección antes del cierre ni tras un cierre sin aviso. El hilo y la
   pregunta reconocen la elección aplicada. Se conservaron los reintentos y el «Otro» legítimo tras un rechazo temporal.
-- [ ] **1A. Motivo visible en la bandeja** (**riesgo**). Partida `9acc8559c`. Si el formulario elegido no se pudo enviar, el historial
-  debe indicar ese motivo sin atribuirle un vencimiento a la persona. Comprobar el detalle HTTP en ambos órdenes de las opciones.
-- [ ] **3. Recuperación del pendiente** (**riesgo**). Si el documento ya se guardó y se interrumpió el cierre al llegar otro mensaje,
-  conservar el motivo del pedido reemplazado sin volver a registrar, avisar ni trasladar el motivo al nuevo pedido.
+- [x] **1A. Motivo visible en la bandeja** (**riesgo**). Partida `9acc8559c`. **Terminado el 2026-12-28** en `6b4fae556`.
+  Si no se pudo enviar el formulario elegido, el historial registra `notSendable` en el detalle cifrado. Se verificó por HTTP en
+  ambos órdenes y con el toque real. Un vencimiento verdadero sigue distinguiéndose. No se modificaron eventos históricos.
+- [ ] **3. Recuperación del pendiente** (**riesgo**). Partida `6b4fae556`. Si el documento ya se guardó y se interrumpió el cierre al
+  llegar otro mensaje, conservar el motivo del pedido reemplazado sin volver a registrar, avisar ni trasladar el motivo al nuevo pedido.
+  Probar la recuperación al preparar el turno y al reintentar directamente el cierre.
 - [ ] **Revisión de la segunda vuelta de la parte 2**. Comprobar los cuatro casos, sus pruebas y el efecto en el turno completo.
   Para el cierre documental, corregir la referencia a `Work` en `QualificationChannelDocuments.cs`, que pertenece a `WhatsAppAssistantWaitingTurnPolicy`.
 - [ ] **B10 y T14. Las listas, fijas.** Cuando cambia una función, su versión o su lugar en cualquier variante, entonces falla.
