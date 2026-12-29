@@ -872,11 +872,14 @@ anota acá. Lo que ya se sabe:
   la nueva escritura en la segunda. El regreso desde la segunda debe ser a la primera compatible.
 - **Cuarta vuelta de la parte 2, autorizada el 2026-12-29.** El titular pidió corregir los hallazgos y volver a revisar antes de
   publicar. Trabajo local en orden, con cada fallo en rojo primero. Sin autorización para subir ni publicar ninguna etapa.
-- [ ] **E1 y E2. Recuperar el primer toque confirmado** (**riesgo**). Partida `44e641fa5`. Primero conservar el motivo en el
-  chat al recuperar la elección sin aviso. Después comprobar el mismo mensaje reintentado y un nuevo toque sobre la misma
-  opción, otra u «Otro». La elección efectiva se reconoce una sola vez, incluso si luego falla la consulta o vence el plazo
-  del formulario. Sin elección, un fallo temporal deja la pregunta abierta. Verificar permisos, hilo, bandeja y salidas.
-- [ ] **C1 y C2. Preparar dos versiones compatibles** (**riesgo**). Identificar los dos commits aptos para publicar por separado.
+- [x] **E1 y E2. Recuperar el primer toque confirmado** (**riesgo**). Partida `44e641fa5`. **Terminados el 2026-12-29** en
+  `178f7fdcb` y `7153d5bc3`. Se reprodujeron los fallos en PostgreSQL. El primer toque conserva el motivo en el chat sin
+  repetir el aviso. Se distinguió el reintento del mismo mensaje de otro toque en cualquier opción, incluso ante un fallo de
+  consulta o el vencimiento del formulario. Sin elección, un fallo temporal deja la pregunta abierta. En el último cambio
+  pasaron 315 pruebas unitarias, 48 de arquitectura y 98 de integración.
+- [ ] **C1 y C2. Preparar dos versiones compatibles** (**riesgo**). Partida `7153d5bc3`. Identificar los dos commits aptos
+  para publicar por separado. Comprobar también cómo cierra el toque actual en la primera etapa sin atribuir decisiones
+  a mensajes históricos que no quedaron identificados.
   Probar la transición desde `1262a175a`, la convivencia entre las dos etapas y el regreso a la primera. Verificar el motivo
   visible, la elección y los reintentos con y sin extracción en curso. La primera debe protegerlos antes de habilitar el formato
   nuevo en la segunda. Conservar la lectura histórica sin inventar decisiones.
