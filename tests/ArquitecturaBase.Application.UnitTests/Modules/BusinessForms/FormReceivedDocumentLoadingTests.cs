@@ -61,7 +61,7 @@ public sealed class FormReceivedDocumentLoadingTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task A_registration_without_a_receipt_never_identifies_the_request(bool requested)
+    public async Task Only_a_requested_send_can_be_recovered_when_the_form_was_unsendable_at_registration(bool requested)
     {
         var f = new Fixture();
         var now = f.Documents.Clock.GetUtcNow().UtcDateTime;
@@ -81,7 +81,7 @@ public sealed class FormReceivedDocumentLoadingTests
         Assert.True(document.Reopen(document.Revision, now).IsSuccess);
         Assert.Null(document.ReplyExpiresAtUtc);
         var decisions = new BusinessFormDocumentDecisionSource(f.Guard, f.Documents, contents);
-        Assert.False(await decisions.WasNotSendableAsync("channel", "source", f.Person, requestId, Ct));
+        Assert.Equal(requested, await decisions.WasNotSendableAsync("channel", "source", f.Person, requestId, Ct));
         Assert.False(await decisions.WasNotSendableAsync("channel", "source", f.Person, Guid.NewGuid(), Ct));
         Assert.Null(await decisions.FindAppliedChoiceAsync("channel", "source", f.Person, document.Id, Ct));
     }

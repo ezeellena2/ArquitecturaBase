@@ -77,9 +77,12 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task An_unsendable_send_keeps_the_history_readable_by_the_previous_version(bool recognized)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Historical_and_identified_refusals_show_the_same_reason_but_only_the_receipt_identifies_the_request(
+        bool recognized, bool identified)
     {
         await using var scenario = await FormReceivedDocumentScenario.CreateAsync(factory, Ct, isolated: true);
         var blocked = await scenario.BranchesAsync(Ct);
@@ -87,11 +90,12 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         var proposal = scenario.CatalogProposal(blocked, sender);
         var deadline = factory.Clock.GetUtcNow().UtcDateTime.AddHours(1);
         var request = Guid.NewGuid();
+        Guid? receipt = identified ? request : null;
         var sent = recognized ? await scenario.SendAsync(Ct, outcome: "unknown", sender: sender)
-            : await scenario.SendAsync(Ct, proposal: proposal, replyExpiresAtUtc: deadline, sendRequestId: request, sender: sender);
+            : await scenario.SendAsync(Ct, proposal: proposal, replyExpiresAtUtc: deadline, sendRequestId: receipt, sender: sender);
         var registration = recognized ? await scenario.PortAsync(port => port.RegisterAsync(sent.Request with
         {
-            Proposal = proposal, FocusDefinitionId = blocked.DefinitionId, ReplyExpiresAtUtc = deadline, SendRequestId = request,
+            Proposal = proposal, FocusDefinitionId = blocked.DefinitionId, ReplyExpiresAtUtc = deadline, SendRequestId = receipt,
         }, Ct)) : sent.Reply;
         Assert.Equal(StructuredDocumentReplyKind.NotSendable, registration.Kind);
         var kind = recognized ? FormReceivedDocumentEventKind.FormChosen : FormReceivedDocumentEventKind.Received;
@@ -105,8 +109,13 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         var history = detail.GetProperty("history");
         Assert.Equal("notSendable", history.EnumerateArray().Last().GetProperty("detail").GetString());
         Assert.DoesNotContain(request.ToString(), history.GetRawText(), StringComparison.OrdinalIgnoreCase);
-        Assert.Equal("notSendable", JsonSerializer.Deserialize<string>(json!));
-        Assert.False(await scenario.ScopeAsync(services => services.GetRequiredService<IStructuredDocumentDecisionSource>()
+        if (identified)
+        {
+            using var stored = JsonDocument.Parse(json!);
+            Assert.Equal(request, stored.RootElement.GetProperty("sendRequestId").GetGuid());
+        }
+        else Assert.Equal("notSendable", JsonSerializer.Deserialize<string>(json!));
+        Assert.Equal(identified, await scenario.ScopeAsync(services => services.GetRequiredService<IStructuredDocumentDecisionSource>()
             .WasNotSendableAsync(sent.Request.ChannelId, sent.Request.SourceId, sender, request, Ct)));
     }
 
@@ -325,7 +334,7 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task An_unsendable_candidate_chosen_by_the_next_version_stays_for_immediate_review(bool first)
+    public async Task Choosing_an_unsendable_candidate_leaves_only_that_document_for_immediate_review(bool first)
     {
         await using var scenario = await FormReceivedDocumentScenario.CreateAsync(factory, Ct);
         var blocked = await scenario.SuppliersAsync(201, Ct);
@@ -342,7 +351,6 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
 
         Assert.Equal(StructuredDocumentSendState.Unavailable, (await Prepare(send with { DocumentId = other.Id })).State);
         Assert.Equal(StructuredDocumentSendState.Unavailable, (await Prepare(send with { RecipientUserId = scenario.Reviewer })).State);
-        await FormReceivedDocumentScenario.SeedDecisionAsync(scenario.Host, send.SourceId, Guid.NewGuid(), blocked.DefinitionId, Ct);
         Assert.Equal(StructuredDocumentSendState.NotSendable, (await Prepare(send)).State);
         var document = await Read(sent.Id);
         Assert.True(document.NotSendable);
