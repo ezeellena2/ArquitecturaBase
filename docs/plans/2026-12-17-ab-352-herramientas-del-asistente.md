@@ -736,7 +736,7 @@ ni crean tablas, tareas de fondo, variables de entorno o textos. Los arreglos al
 
 **Reglas:**
 - **Una sola revisión por parte, al final,** no una por tarea, tampoco en las de riesgo. Mira sobre todo permisos, textos cifrados, bloqueos
-  y mensajes que salen. Hasta dos vueltas de arreglo. El titular autorizó por separado la tercera y la cuarta de la parte 2
+  y mensajes que salen. Hasta dos vueltas de arreglo. El titular autorizó por separado la tercera, cuarta y quinta de la parte 2
   para los casos indicados en cada una.
 - **B1, B12, B7, B8 y B9 se adelantan** mientras se espera la clave del titular, su «sí» o la corrida de GitHub. No demoran la segunda
   publicación y no corren mientras anda el examen. Van a `main` sin subir. La segunda publicación sube hasta el commit anterior a la primera
@@ -893,11 +893,22 @@ anota acá. Lo que ya se sabe:
     aunque el documento ya no esté en duda. Probar el mismo mensaje, otro candidato y «Otro» sin repetir el cierre.
   - **E2b.** Si se procesa el toque original sin permiso o con la cuenta inactiva, no avisar ni modificar el documento.
     Al restituir el acceso y recibir otro toque, reconocer el original aun si quedó marcado sin respuesta. Comprobar
-    vínculo y vigencia, un solo motivo y ninguna salida tardía. Pendiente la decisión del titular sobre otra vuelta.
+    vínculo y vigencia, un solo motivo y ninguna salida tardía.
+- **Quinta vuelta de la parte 2, autorizada el 2026-12-29.** Corregir los tres casos indicados abajo y volver a revisar.
+  El titular señaló que estamos llegando a casos muy poco probables. Priorizar el uso normal, los permisos y evitar efectos
+  repetidos. Reproducir cada fallo antes de corregirlo y limitar los cambios a estos casos. Sin subir ni publicar.
+- [ ] **Permiso de «Otro» en una pregunta sin elección** (**riesgo**). Partida `a1d82aeec`. Si se quitó el permiso de carga
+  o se desactivó la cuenta con la pregunta abierta, «Otro» no debe cambiar la bandeja, registrar un faltante ni confirmar
+  la operación. Probar también la elección válida y la repetición con acceso vigente.
+- [ ] **E2a y E2b. Recuperar una elección ya confirmada** (**riesgo**). Usar la decisión original al reintentar después del
+  descarte o del cambio de estado del documento, y al recuperar el acceso tras procesar el toque sin permiso. Verificar
+  el hilo, el motivo y la cola sin repetir efectos ni reactivar mensajes antiguos.
+- [ ] **Preparar y revisar las dos versiones corregidas** (**riesgo**). Conservar en ambas los tres arreglos y comprobar
+  el paso de la versión publicada a la intermedia, de ésta a la final y el regreso a la intermedia. Revisión independiente
+  de las dos versiones y del conjunto de la parte 2 antes de pedir aprobación por separado para cada publicación.
 - **Hallazgos previos a la parte 2, separados de esta revisión.** En una pregunta vencida, «Otro» puede cancelar una extracción en curso.
   Las búsquedas de Documentos y Soporte pueden habilitar una opción anterior si los botones recientes son ilegibles u ocultar la vigente
-  tras veinte salidas ajenas. La cuarta revisión señaló otros tres casos por lectura. En una duda aún sin elección, «Otro»
-  puede modificar la bandeja y registrar un faltante tras perder el permiso o desactivar la cuenta. Dos toques seguidos
+  tras veinte salidas ajenas. La cuarta revisión señaló otros dos casos que quedan aparte. Dos toques seguidos
   pueden desplazar un texto pendiente. Una lectura de adjunto que ya no se puede descifrar puede provocar reintentos inútiles.
 - [ ] **B10 y T14. Las listas, fijas.** Cuando cambia una función, su versión o su lugar en cualquier variante, entonces falla.
 - [ ] **T15 y T16. Declarar una vez, y que WhatsApp no nombre a Formularios** (**riesgo**: qué puede hacer cada persona). Cuando se arma cualquier
