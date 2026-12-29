@@ -197,20 +197,17 @@ internal sealed class WhatsAppChatReader(ApplicationDbContext dbContext) : IWhat
 
     private sealed record DocumentTap(string ReplyId, string? Body);
 
-    // The first tap whose choice was applied on each question asked: the lowest inbound sequence of each one, and then those taps. Closing
-    // task 9: applied is a reference that continues the operation or whose reply went out naming the question's proposal; «ya cambió», the
-    // team has it, it could not be prepared (they name their own reference) and a reply that could not be accepted (Blocked) are not.
+    // The first applied tap per question, by inbound sequence.
     private async Task<IReadOnlyDictionary<string, DocumentTap>> ListFirstTapsAsync(Guid contactId, string[] questions, CancellationToken ct)
     {
         if (questions.Length == 0) return new Dictionary<string, DocumentTap>();
         var start = WhatsAppAssistantDocumentReplyCodec.Prefix.Length;
+        var applied = WhatsAppDocumentTapQuery.Applied(dbContext, contactId);
         var answered = dbContext.Set<WhatsAppMessage>().AsNoTracking()
             .Where(message => message.ContactId == contactId && message.Direction == WhatsAppMessageDirection.Inbound && message.Kind == WhatsAppMessageKind.ButtonReply
                 && message.ReplyId != null && EF.Functions.Like(message.ReplyId, WhatsAppAssistantDocumentReplyCodec.Prefix + "%")
                 && questions.Contains(message.ReplyId.Substring(start, 32))
-                && dbContext.Set<WhatsAppAssistantRequest>().Any(reference => reference.ContactId == contactId && reference.SourceMessageId == message.Id
-                    && (reference.PreviousRequestId != null
-                        || reference.State == WhatsAppAssistantRequestState.Sent && reference.ProposalId != reference.RequestId)));
+                && applied.Any(reference => reference.SourceMessageId == message.Id));
         var firsts = await answered.GroupBy(message => message.ReplyId!.Substring(start, 32)).Select(group => group.Min(message => message.InboundSequence))
             .ToListAsync(ct);
         var rows = await answered.Where(message => firsts.Contains(message.InboundSequence)).OrderBy(message => message.InboundSequence)

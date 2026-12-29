@@ -298,6 +298,22 @@ public sealed class FormReceivedDocumentTests
     }
 
     [Fact]
+    public void Other_cannot_undo_an_unsendable_choice_or_cancel_the_teams_extraction()
+    {
+        var document = Proposed(Now.AddHours(1));
+        Assert.True(document.Describe([1], null, "").IsSuccess);
+        var form = Guid.NewGuid();
+        var version = Guid.NewGuid();
+        var extraction = Guid.NewGuid();
+        Assert.True(document.Choose(form, version, notSendable: true).IsSuccess);
+        Assert.True(document.RequestExtraction(2, extraction, Guid.NewGuid(), Guid.NewGuid(), "es", "UTC", Now).IsSuccess);
+
+        Assert.Equal(FormReceivedDocumentErrors.StateConflict, document.ChooseOther(Now).Error);
+        Assert.Equal((FormReceivedDocumentState.Proposed, form, version, 3L, extraction),
+            (document.State, document.DefinitionId, document.VersionId, document.Revision, document.ExtractionRequestId));
+    }
+
+    [Fact]
     public void Choosing_other_leaves_it_unclassified_with_its_reason_and_never_from_a_final_state()
     {
         var document = Proposed();

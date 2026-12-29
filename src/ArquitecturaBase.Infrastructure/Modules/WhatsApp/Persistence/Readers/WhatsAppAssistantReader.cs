@@ -354,14 +354,9 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
             && contact.LinkRevision==question.LinkRevision,ct);
         if(!open) return WhatsAppAssistantDocumentTapState.Closed;
         var prefix=WhatsAppAssistantDocumentReplyCodec.Prefix+question.RequestId.ToString("N")+":";
-        // Closing task 9: only a tap whose choice was applied answered it: one that continues the operation, or one whose reply went out
-        // naming the question's proposal. What could not be applied («ya cambió», the team has it, it could not be prepared) names its own
-        // reference as the proposal, and a reply that could not be accepted is Blocked: neither closes the question.
-        var answered=await (from reference in References()
+        var answered=await (from reference in WhatsAppDocumentTapQuery.Applied(db,question.ContactId)
                 join tap in BusinessInbound() on reference.SourceMessageId equals tap.Id
-                where reference.ContactId==question.ContactId && reference.Kind==WhatsAppAssistantRequestKind.Automatic && tap.Id!=tapId
-                    && tap.Kind==WhatsAppMessageKind.ButtonReply && tap.ReplyId!=null && tap.ReplyId.StartsWith(prefix)
-                    && (reference.PreviousRequestId!=null || reference.State==WhatsAppAssistantRequestState.Sent && reference.ProposalId!=reference.RequestId)
+                where tap.Id!=tapId && tap.Kind==WhatsAppMessageKind.ButtonReply && tap.ReplyId!=null && tap.ReplyId.StartsWith(prefix)
                 select reference.Id).AnyAsync(ct);
         return answered?WhatsAppAssistantDocumentTapState.Answered:WhatsAppAssistantDocumentTapState.Open;
     }

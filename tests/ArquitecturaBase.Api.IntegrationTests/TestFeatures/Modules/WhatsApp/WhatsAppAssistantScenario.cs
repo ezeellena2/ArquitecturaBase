@@ -38,7 +38,7 @@ internal sealed class WhatsAppAssistantScenario : IAsyncDisposable
     public Guid RestrictedOperator { get; private set; }
     public Guid ReadOnlyOperator { get; private set; }
     private readonly string? ownedDatabase;
-    private WhatsAppAssistantScenario(ApiFactory factory, bool sharedDatabase = false, Action<IWebHostBuilder>? configure = null)
+    private WhatsAppAssistantScenario(ApiFactory factory, bool sharedDatabase = false, Action<IWebHostBuilder>? configure = null, bool realForms = false)
     {
         Clock = sharedDatabase ? factory.Clock : new(factory.Clock.GetUtcNow());
         var flowProvider = new CapturingFlowProvider(Clock);
@@ -50,7 +50,7 @@ internal sealed class WhatsAppAssistantScenario : IAsyncDisposable
             .UseSetting("WhatsApp:WabaId", "222").ConfigureTestServices(services =>
             {
                 services.Replace(ServiceDescriptor.Singleton<IAssistantOperations>(Operations));
-                services.Replace(ServiceDescriptor.Singleton<IStructuredFormSource>(Forms));
+                if (!realForms) services.Replace(ServiceDescriptor.Singleton<IStructuredFormSource>(Forms));
                 services.Replace(ServiceDescriptor.Singleton<IWhatsAppFlowProvider>(flowProvider));
                 services.Replace(ServiceDescriptor.Singleton<IWhatsAppCloudClient>(Cloud));
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));
@@ -62,16 +62,16 @@ internal sealed class WhatsAppAssistantScenario : IAsyncDisposable
         });
     }
     public static async Task<WhatsAppAssistantScenario> CreateAsync(ApiFactory factory, CancellationToken ct, Action<IWebHostBuilder>? configure = null,
-        bool withLocation = false, bool optionalLocation = false, bool sharedQuestions = false, bool fileQuestion = false)
+        bool withLocation = false, bool optionalLocation = false, bool sharedQuestions = false, bool fileQuestion = false, bool realForms = false)
     {
         Assert.SkipUnless(factory.Services.GetService<IStructuredFormPublicationDriver>() is not null,
             "The optional structured form publisher must be installed for this composition test.");
-        var scenario = new WhatsAppAssistantScenario(factory, configure: configure);
+        var scenario = new WhatsAppAssistantScenario(factory, configure: configure, realForms: realForms);
         scenario.Forms.WithLocation = withLocation || optionalLocation;
         scenario.Forms.LocationOptional = optionalLocation;
         scenario.Forms.SharedQuestions = sharedQuestions;
         scenario.Forms.FileQuestion = fileQuestion;
-        await scenario.InitializeAsync([], ct);
+        await scenario.InitializeAsync([], ct, realForms);
         return scenario;
     }
     public static async Task<WhatsAppAssistantScenario> CreatePreviewAsync(ApiFactory factory,
@@ -82,7 +82,7 @@ internal sealed class WhatsAppAssistantScenario : IAsyncDisposable
         await scenario.InitializeAsync(additionalPermissions, ct);
         return scenario;
     }
-    private async Task InitializeAsync(IReadOnlyList<string> additionalPermissions, CancellationToken ct)
+    private async Task InitializeAsync(IReadOnlyList<string> additionalPermissions, CancellationToken ct, bool realForms = false)
     {
         if (ownedDatabase is not null) await ApiFactory.CreateSchemaAsync(ownedDatabase, ct);
         await Host.Services.SeedDatabaseAsync(ct);
@@ -95,7 +95,7 @@ internal sealed class WhatsAppAssistantScenario : IAsyncDisposable
         SecondOperator = await OperatorAsync([WhatsAppPermissions.Read, WhatsAppPermissions.Send, "formrecords.read"], ct);
         RestrictedOperator = await OperatorAsync([WhatsAppPermissions.Read, WhatsAppPermissions.Send], ct);
         ReadOnlyOperator = await OperatorAsync([WhatsAppPermissions.Read], ct);
-        await PublishAsync(ct);
+        if (!realForms) await PublishAsync(ct);
     }
     public HttpClient Client(Guid? actor = null)
     {
@@ -168,7 +168,7 @@ internal sealed class WhatsAppAssistantScenario : IAsyncDisposable
             message.Classify(WhatsAppMessagePurpose.Business); message.SetInboundSequence(contact.RegisterInboundMessage()); message.MarkProcessed(Clock.GetUtcNow().UtcDateTime); contact.RecordInbound(contact.WaId, contact.UserIdentifier, contact.ProfileName, Clock.GetUtcNow().UtcDateTime); db.Add(message); return message.Id;
         }, ct);
     }
-    private Task<Guid> OperatorAsync(string[] permissions, CancellationToken ct) => InTransactionAsync(async services =>
+    public Task<Guid> OperatorAsync(string[] permissions, CancellationToken ct) => InTransactionAsync(async services =>
     {
         var role = "assistant-http-" + Guid.NewGuid().ToString("N");
         await services.GetRequiredService<IRoleRepository>().CreateAsync(role, null, permissions, ct);

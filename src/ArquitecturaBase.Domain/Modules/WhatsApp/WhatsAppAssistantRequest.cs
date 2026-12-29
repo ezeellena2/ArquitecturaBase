@@ -63,6 +63,16 @@ public sealed partial class WhatsAppAssistantRequest : Entity
         return true;
     }
 
+    /// <summary>The inbox applied the tap even though the channel could not send its notice.</summary>
+    public bool RecordSilentDocumentChoice(Guid proposalId)
+    {
+        if (Kind != WhatsAppAssistantRequestKind.Automatic || State != WhatsAppAssistantRequestState.NoReply
+            || AttachmentMessageId is null || proposalId == Guid.Empty || proposalId == RequestId) return false;
+        if (ProposalId.HasValue) return ProposalId == proposalId;
+        ProposalId = proposalId;
+        return true;
+    }
+
     public bool Discard(Guid actorUserId, DateTime nowUtc)
     {
         if (actorUserId == Guid.Empty || Kind != WhatsAppAssistantRequestKind.Manual) return false;

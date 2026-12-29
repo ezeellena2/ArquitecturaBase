@@ -113,6 +113,31 @@ public sealed class WhatsAppAssistantRequestTests
     }
 
     [Fact]
+    public void Only_a_silent_automatic_document_answer_can_keep_its_applied_choice_once()
+    {
+        var request = Create(WhatsAppAssistantRequestKind.Automatic);
+        var proposal = Guid.CreateVersion7();
+        Assert.True(request.CarryAttachment(Guid.CreateVersion7()));
+        Assert.False(request.RecordSilentDocumentChoice(proposal));
+        Assert.True(request.FinishWithoutReply(false, Now));
+        Assert.False(request.RecordSilentDocumentChoice(Guid.Empty));
+        Assert.False(request.RecordSilentDocumentChoice(request.RequestId));
+        Assert.True(request.RecordSilentDocumentChoice(proposal));
+        Assert.True(request.RecordSilentDocumentChoice(proposal));
+        Assert.False(request.RecordSilentDocumentChoice(Guid.CreateVersion7()));
+        Assert.Equal(proposal, request.ProposalId);
+        Assert.Null(request.OutgoingId);
+
+        var unrelated = Create(WhatsAppAssistantRequestKind.Automatic);
+        Assert.True(unrelated.FinishWithoutReply(false, Now));
+        Assert.False(unrelated.RecordSilentDocumentChoice(proposal));
+        var manual = Create();
+        Assert.True(manual.CarryAttachment(Guid.CreateVersion7()));
+        Assert.True(manual.FinishWithoutReply(false, Now));
+        Assert.False(manual.RecordSilentDocumentChoice(proposal));
+    }
+
+    [Fact]
     public void Discard_is_durable_and_cannot_later_accept_the_same_proposal()
     {
         var request = Create(); var actor = Guid.CreateVersion7(); request.Ready(Guid.CreateVersion7(), Guid.CreateVersion7(), Now);

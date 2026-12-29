@@ -339,8 +339,11 @@ internal sealed class FormReceivedDocumentScenario : IAsyncDisposable
     /// A Manual catalog of its own with a text field and an option for each text and value of that field, in order; returns the catalog,
     /// its field and its options.
     /// </summary>
-    public async Task<FormReceivedDocumentScenarioCatalog> CatalogAsync(string name, string fieldName, IReadOnlyList<(string Text, string? Value)> items,
-        CancellationToken ct)
+    public Task<FormReceivedDocumentScenarioCatalog> CatalogAsync(string name, string fieldName, IReadOnlyList<(string Text, string? Value)> items,
+        CancellationToken ct) => CatalogAsync(Host, name, fieldName, items, ct);
+
+    private static async Task<FormReceivedDocumentScenarioCatalog> CatalogAsync(WebApplicationFactory<Program> host, string name, string fieldName,
+        IReadOnlyList<(string Text, string? Value)> items, CancellationToken ct)
     {
         var names = Texts(name + " " + Guid.NewGuid().ToString("N"), name);
         var catalog = BusinessFormCatalog.CreateManual("es", names, names);
@@ -354,12 +357,12 @@ internal sealed class FormReceivedDocumentScenario : IAsyncDisposable
                 Assert.True(catalog.SetManualItemFields(option, JsonSerializer.Serialize(new Dictionary<string, string> { [field.Id.ToString("D")] = item.Value })).IsSuccess);
             return option;
         }).ToArray();
-        await InTransactionAsync(async services =>
+        await InTransactionAsync(host, services =>
         {
             var repository = services.GetRequiredService<IFormCatalogRepository>();
             repository.Add(catalog);
             repository.AddItems(options);
-            await Task.CompletedTask;
+            return Task.FromResult(true);
         }, ct);
         return new(catalog.Id, field.Id, options.Select(option => option.Id).ToArray());
     }
@@ -430,22 +433,33 @@ internal sealed class FormReceivedDocumentScenario : IAsyncDisposable
     /// A published form «Compras» with reading on: an amount and the supplier, from a catalog of its own with that many options, «Proveedor 001»
     /// onwards, in order.
     /// </summary>
-    public async Task<FormReceivedDocumentScenarioCatalogForm> SuppliersAsync(int count, CancellationToken ct)
+    public Task<FormReceivedDocumentScenarioCatalogForm> SuppliersAsync(int count, CancellationToken ct) =>
+        SuppliersAsync(Factory, Host, Publisher, count, ct);
+
+    private static async Task<FormReceivedDocumentScenarioCatalogForm> SuppliersAsync(ApiFactory factory, WebApplicationFactory<Program> host,
+        Guid publisher, int count, CancellationToken ct)
     {
-        var suppliers = await CatalogAsync("Proveedores", "Código", Enumerable.Range(1, count)
+        var suppliers = await CatalogAsync(host, "Proveedores", "Código", Enumerable.Range(1, count)
             .Select(index => ("Proveedor " + index.ToString("D3", System.Globalization.CultureInfo.InvariantCulture), (string?)null)).ToArray(), ct);
         var amount = FormDashboardScenario.Field("decimal", "Monto", "Amount") with { Required = true };
         var supplier = FormDashboardScenario.Field("choice", "Proveedor", "Supplier", catalog: suppliers.CatalogId);
-        var published = await PublishAsync(Factory, Host, Publisher, "P", "Compras", "Purchases", [amount, supplier], CatalogRecognition, ct);
+        var published = await PublishAsync(factory, host, publisher, "P", "Compras", "Purchases", [amount, supplier], CatalogRecognition, ct);
         return new(published.DefinitionId, published.VersionId, published.Revision, published.Name, amount.FieldId, supplier.FieldId, suppliers.ItemIds);
     }
 
     /// <summary>The proposal for a form with an amount and a catalog choice: the amount read, the choice left to the server.</summary>
     public AssistantObservedProposal CatalogProposal(FormReceivedDocumentScenarioCatalogForm first, Guid? sender = null,
-        FormReceivedDocumentScenarioCatalogForm? second = null)
+        FormReceivedDocumentScenarioCatalogForm? second = null) => CatalogProposal(sender ?? Sender, first, second);
+
+    internal static async Task<AssistantObservedProposal> SeedDoubtAsync(ApiFactory factory, WebApplicationFactory<Program> host,
+        Guid publisher, Guid sender, CancellationToken ct) =>
+        CatalogProposal(sender, await SuppliersAsync(factory, host, publisher, 2, ct), await SuppliersAsync(factory, host, publisher, 201, ct));
+
+    private static AssistantObservedProposal CatalogProposal(Guid sender, FormReceivedDocumentScenarioCatalogForm first,
+        FormReceivedDocumentScenarioCatalogForm? second)
     {
         FormReceivedDocumentScenarioCatalogForm[] forms = second is null ? [first] : [first, second];
-        var read = new FormDocumentReadPayload("complete", sender ?? Sender, "es", true, forms.Select(form => new FormDocumentCandidate(form.DefinitionId, form.VersionId, form.Revision,
+        var read = new FormDocumentReadPayload("complete", sender, "es", true, forms.Select(form => new FormDocumentCandidate(form.DefinitionId, form.VersionId, form.Revision,
             form.Name, CatalogRecognition,
             [new(form.AmountId, "decimal", "Monto", true, null, [], null), new(form.ChoiceId, "choice", "Opción", false, null, [], "Opciones")])).ToArray());
         var proposal = new FormDocumentEntryProposal("proposed", 1, second is null ? FormDocumentEntryProposal.Sure : FormDocumentEntryProposal.Doubt,

@@ -33,8 +33,7 @@ internal sealed class WhatsAppAssistantDocumentService(IWhatsAppAssistantReader 
                 if (contact is null || current?.Id != tap.Id || current.ReplyId != tap.ReplyId) return Result.Success();
                 await automatic.MarkChoiceAsync(tap, contactId, token);
                 if (choice is not { Reference: { ActorUserId: { } actor, ContextJson: { } contextJson, AttachmentMessageId: { } attachment } reference }
-                    || contact.Mode != WhatsAppConversationMode.Assistant || contact.WaId is null || contact.UserId != reference.SubjectUserId
-                    || contact.LinkRevision != reference.LinkRevision
+                    || !CanAnswer(contact, reference)
                     || await requests.GetBySourceAsync(contactId, tap.Id, WhatsAppAssistantRequestKind.Automatic, token) is not null)
                     return Result.Success();
                 var nowUtc = clock.GetUtcNow().UtcDateTime;
@@ -68,7 +67,13 @@ internal sealed class WhatsAppAssistantDocumentService(IWhatsAppAssistantReader 
                 if (!choice.Applies) reply = reply with { ProposalId = row.RequestId };
                 requests.Add(row);
                 if (!await automatic.AcceptTerminalAsync(contact, row, reply, token)) row.FinishWithoutReply(true, nowUtc);
+                else if (choice.Applies && row.State == WhatsAppAssistantRequestState.NoReply && !row.RecordSilentDocumentChoice(reply.ProposalId))
+                    return WhatsAppAssistantErrors.StateConflict;
                 return Result.Success();
             }, CommitPolicy.OnSuccess, ct);
         });
+
+    private static bool CanAnswer(WhatsAppContact contact, WhatsAppAssistantReferenceRow question) =>
+        contact.Mode == WhatsAppConversationMode.Assistant && contact.WaId is not null
+        && contact.UserId == question.SubjectUserId && contact.LinkRevision == question.LinkRevision;
 }

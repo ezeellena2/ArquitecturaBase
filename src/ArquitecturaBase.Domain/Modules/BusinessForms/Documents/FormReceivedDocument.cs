@@ -431,7 +431,8 @@ public sealed class FormReceivedDocument : Entity, IAuditable
     public Result ChooseOther(DateTime nowUtc)
     {
         if (nowUtc.Kind != DateTimeKind.Utc) return FormReceivedDocumentErrors.ContentInvalid;
-        if (State is not (FormReceivedDocumentState.Proposed or FormReceivedDocumentState.Unclassified)) return FormReceivedDocumentErrors.StateConflict;
+        if (NotSendable || State is not (FormReceivedDocumentState.Proposed or FormReceivedDocumentState.Unclassified))
+            return FormReceivedDocumentErrors.StateConflict;
         State = FormReceivedDocumentState.Unclassified; ReasonCode = ChoseOther; DeleteAfterUtc = nowUtc.AddDays(RetentionDays);
         ClearExtraction();
         return Advance();

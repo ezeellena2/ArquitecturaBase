@@ -312,7 +312,23 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         Assert.Equal(StructuredDocumentSendState.Unavailable, (await Prepare(send with { DefinitionId = available.DefinitionId })).State);
         using var reviewer = scenario.Client(scenario.Reviewer);
         Assert.Equal(["received", "formChosen"], await HistoryAsync(reviewer, sent.Id));
-        using var discarded = await reviewer.PostAsJsonAsync($"/api/forms/documents/{sent.Id}/discard", new { expectedRevision = 2 }, Ct);
+
+        // The channel has not closed the question yet. The team can already be working on the document.
+        var choice = new StructuredDocumentChoiceRequest(sent.Id, send.ChannelId, send.SourceId, scenario.Sender, "es", factory.Clock.GetUtcNow().UtcDateTime);
+        var extraction = Guid.NewGuid();
+        using var started = await reviewer.PutAsJsonAsync($"/api/forms/documents/{sent.Id}/form",
+            new { requestId = extraction, definitionId = available.DefinitionId, expectedRevision = 2 }, Ct);
+        Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
+        var result = await scenario.PortAsync(port => port.ChooseOtherAsync(choice, Ct));
+        var kept = await Read(sent.Id);
+        var missing = await scenario.DbAsync(db => db.Set<BusinessFormMissingRequest>().AnyAsync(row => row.SourceReceiptId == sent.Id, Ct));
+        Assert.Equal((StructuredDocumentChoiceState.Unavailable, FormReceivedDocumentState.Proposed, 3L, extraction, false),
+            (result, kept.State, kept.Revision, kept.ExtractionRequestId, missing));
+        Assert.Equal((blocked.DefinitionId, blocked.VersionId, true, FormReceivedDocumentNotSentReason.NotSendable),
+            (kept.DefinitionId, kept.VersionId, kept.NotSendable, kept.NotSentReason));
+        Assert.Equal(available.DefinitionId, kept.ExtractionDefinitionId);
+        Assert.Equal(StructuredDocumentSendState.NotSendable, (await Prepare(send)).State);
+        using var discarded = await reviewer.PostAsJsonAsync($"/api/forms/documents/{sent.Id}/discard", new { expectedRevision = 3 }, Ct);
         Assert.Equal(HttpStatusCode.OK, discarded.StatusCode);
         Assert.Equal(StructuredDocumentSendState.Unavailable, (await Prepare(send)).State);
         Assert.Equal(FormReceivedDocumentState.Discarded, (await Read(sent.Id)).State);
