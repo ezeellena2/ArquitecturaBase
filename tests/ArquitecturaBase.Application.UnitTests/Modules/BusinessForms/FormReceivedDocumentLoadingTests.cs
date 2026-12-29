@@ -67,15 +67,35 @@ public sealed class FormReceivedDocumentLoadingTests
             "file.pdf", "application/pdf", 10, new string('a', 64), 1, now.AddHours(1)).Value;
         Assert.True(document.Propose(Guid.NewGuid(), Guid.NewGuid(), [1], notSendable: true).IsSuccess);
         f.Documents.Documents.Add(document);
-        var decisions = new BusinessFormDocumentDecisionSource(f.Guard, f.Documents);
+        var decisions = new BusinessFormDocumentDecisionSource(f.Guard, f.Documents, new(f.Documents));
         Task<bool> Recover() => decisions.WasNotSendableAsync("channel", "source", f.Person, Ct);
+        Task<StructuredDocumentAppliedChoice?> Choice() => decisions.FindAppliedChoiceAsync("channel", "source", f.Person, document.Id, Ct);
 
         Assert.True(await Recover());
+        Assert.Null(await Choice());
+        var legacy = f.Documents.Protect(document.Id, FormReceivedDocumentRecorder.DetailKind, JsonSerializer.Serialize("notSendable"));
+        var contents = new FormReceivedDocumentContentPolicy(f.Documents);
+        Assert.Equal("notSendable", contents.ReadDetail(document.Id, legacy));
+        Assert.Null(contents.ReadChoice(document.Id, legacy));
+        var receipt = new StructuredDocumentAppliedChoice(Guid.NewGuid(), document.DefinitionId!.Value);
+        var detail = f.Documents.Protect(document.Id, FormReceivedDocumentRecorder.DetailKind,
+            FormReceivedDocumentContentPolicy.Serialize(new FormReceivedDocumentEventDetail("notSendable", receipt)));
+        f.Documents.Add(FormReceivedDocumentEvent.Record(document.Id, FormReceivedDocumentEventKind.FormChosen, null, now, detail).Value);
+        Assert.Equal(receipt, await Choice());
+        Assert.Null(contents.ReadChoice(Guid.NewGuid(), detail));
+        Assert.Null(await decisions.FindAppliedChoiceAsync("another", "source", f.Person, document.Id, Ct));
+        Assert.Null(await decisions.FindAppliedChoiceAsync("channel", "another", f.Person, document.Id, Ct));
+        Assert.Null(await decisions.FindAppliedChoiceAsync("channel", "source", f.Person, Guid.NewGuid(), Ct));
+        var other = f.Users.AddUser("other@example.invalid").Id;
+        f.Permissions.Permissions[other] = [BusinessFormsPermissions.RecordsCreate];
+        Assert.Null(await decisions.FindAppliedChoiceAsync("channel", "source", other, document.Id, Ct));
         f.Permissions.Permissions[f.Person] = [];
         Assert.False(await Recover());
+        Assert.Null(await Choice());
         f.Permissions.Permissions[f.Person] = [BusinessFormsPermissions.RecordsCreate];
         await f.Users.ArrangeAsync(users => users.SetActiveAsync(f.Person, false, Ct));
         Assert.False(await Recover());
+        Assert.Null(await Choice());
     }
 
     [Fact]

@@ -452,11 +452,11 @@ internal sealed class FormReceivedDocumentScenario : IAsyncDisposable
         FormReceivedDocumentScenarioCatalogForm? second = null) => CatalogProposal(sender ?? Sender, first, second);
 
     internal static async Task<AssistantObservedProposal> SeedProposalAsync(ApiFactory factory, WebApplicationFactory<Program> host,
-        Guid publisher, Guid sender, bool doubt, CancellationToken ct)
+        Guid publisher, Guid sender, bool doubt, bool blockedFirst, CancellationToken ct)
     {
-        var first = doubt ? await SuppliersAsync(factory, host, publisher, 2, ct) : null;
+        var available = doubt ? await SuppliersAsync(factory, host, publisher, 2, ct) : null;
         var blocked = await SuppliersAsync(factory, host, publisher, 201, ct);
-        return first is null ? CatalogProposal(sender, blocked, null) : CatalogProposal(sender, first, blocked);
+        return available is null || blockedFirst ? CatalogProposal(sender, blocked, available) : CatalogProposal(sender, available, blocked);
     }
 
     private static AssistantObservedProposal CatalogProposal(Guid sender, FormReceivedDocumentScenarioCatalogForm first,

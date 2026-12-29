@@ -107,7 +107,15 @@ public sealed record StructuredDocumentDuplicate(DateTime AtUtc, string? RecordN
 public sealed record StructuredDocumentSendRequest(Guid DocumentId, string ChannelId, string SourceId, Guid RecipientUserId, string Culture,
     Guid DefinitionId)
 {
+    /// <summary>The channel's response to a question, absent for a direct send.</summary>
+    public Guid? ChoiceId { get; init; }
     public override string ToString() => "StructuredDocumentSendRequest { Content = [REDACTED] }";
+}
+
+/// <summary>The response that committed a form choice for the team because the form could not be sent.</summary>
+public sealed record StructuredDocumentAppliedChoice(Guid ChoiceId, Guid DefinitionId)
+{
+    public override string ToString() => "StructuredDocumentAppliedChoice { Content = [REDACTED] }";
 }
 
 /// <summary>Review of task 9: <c>Expired</c>, the owner no longer waits for its person (the reply deadline passed): it is for the team.</summary>

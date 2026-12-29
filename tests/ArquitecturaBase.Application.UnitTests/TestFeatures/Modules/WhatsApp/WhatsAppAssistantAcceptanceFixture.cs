@@ -38,7 +38,8 @@ internal static class WhatsAppAssistantAcceptanceFixture
     public static WhatsAppAssistantDocumentPolicy CreateDocuments(WhatsAppAssistantSuggestionFixture host, IStructuredDocumentChannel? documents = null,
         WhatsAppFormSendPolicy? sending = null) =>
         new(documents ?? new ArquitecturaBase.Application.Channels.UnavailableStructuredDocumentChannel(), sending ?? CreateSending(host), new Environment(host.UnitOfWork),
-            host.Assistant, host.Reader, host.Context.Clock, CreateSpreadsheets(host, documents, sending));
+            host.Assistant, host.Reader, host.Context.Clock, CreateSpreadsheets(host, documents, sending),
+            documents as IStructuredDocumentDecisionSource ?? new ArquitecturaBase.Application.Channels.UnavailableStructuredDocumentDecisionSource());
 
     /// <summary>VC1-A (task 29): the rows' circuit, with the rows' port the test gives (none answers Unavailable) and the inbox of the documents.</summary>
     public static WhatsAppAssistantSpreadsheetPolicy CreateSpreadsheets(WhatsAppAssistantSuggestionFixture host, IStructuredDocumentChannel? documents = null,

@@ -366,12 +366,17 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
         var days=await RetentionDaysAsync(ct);
         var latest=BusinessInbound().Where(message=>message.ContactId==contactId).OrderByDescending(message=>message.InboundSequence)
             .ThenByDescending(message=>message.Id).Select(message=>(Guid?)message.Id).Take(1);
-        return await BusinessInbound().Where(message=>message.ContactId==contactId && latest.Contains(message.Id)
-                && message.Kind==WhatsAppMessageKind.ButtonReply && message.ProcessedAtUtc!=null && message.AssistantProcessedAtUtc==null
+        return await PendingDocumentTapAsync(BusinessInbound().Where(message=>message.ContactId==contactId && latest.Contains(message.Id)),days,ct);
+    }
+    public async Task<WhatsAppAssistantChoiceRow?> FindPendingDocumentTapAsync(Guid contactId,Guid tapId,CancellationToken ct) =>
+        await PendingDocumentTapAsync(BusinessInbound().Where(message=>message.ContactId==contactId && message.Id==tapId),await RetentionDaysAsync(ct),ct);
+
+    private Task<WhatsAppAssistantChoiceRow?> PendingDocumentTapAsync(IQueryable<WhatsAppMessage> candidates,int days,CancellationToken ct) =>
+        candidates.Where(message=>message.Kind==WhatsAppMessageKind.ButtonReply
+                && message.ProcessedAtUtc!=null && message.AssistantProcessedAtUtc==null
                 && message.OccurredAtUtc>clock.GetUtcNow().UtcDateTime.AddDays(-days)
                 && message.ReplyId!=null && EF.Functions.Like(message.ReplyId,WhatsAppAssistantDocumentReplyCodec.Prefix+"%"))
             .Select(message=>new WhatsAppAssistantChoiceRow(message.Id,message.WaMessageId,message.ReplyId!,message.OccurredAtUtc)).SingleOrDefaultAsync(ct);
-    }
     // Task 9: the operation of the latest document question (its own outgoing with options of a document), the only one whose options count.
     // The options are JSON, read here: of the latest questions that carry a document, the first whose options are a document's.
     public async Task<Guid?> FindLatestDocumentRequestAsync(Guid contactId,CancellationToken ct)

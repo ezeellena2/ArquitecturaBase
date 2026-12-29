@@ -37,7 +37,23 @@ internal sealed class FormReceivedDocumentContentPolicy(IFormReceivedDocumentPro
 
     public FormDocumentPreparedProposal? ReadProposal(Guid documentId, byte[]? value) => Read<FormDocumentPreparedProposal>(documentId, ProposalKind, value);
 
-    public string? ReadDetail(Guid documentId, byte[]? value) => Read<string>(documentId, FormReceivedDocumentRecorder.DetailKind, value);
+    public string? ReadDetail(Guid documentId, byte[]? value) => EventDetail(documentId, value)?.Detail;
+
+    public StructuredDocumentAppliedChoice? ReadChoice(Guid documentId, byte[]? value) =>
+        EventDetail(documentId, value) is { Detail: "notSendable", Choice: { } choice }
+            && choice.ChoiceId != Guid.Empty && choice.DefinitionId != Guid.Empty ? choice : null;
+
+    // A plain detail (including a historical "notSendable") is still shown, but never identifies a choice.
+    private FormReceivedDocumentEventDetail? EventDetail(Guid documentId, byte[]? value)
+    {
+        if (value is null || protector.Unprotect(documentId, FormReceivedDocumentRecorder.DetailKind, value) is not { } json) return null;
+        try
+        {
+            return json.StartsWith('"') ? new(JsonSerializer.Deserialize<string>(json), null)
+                : JsonSerializer.Deserialize<FormReceivedDocumentEventDetail>(json, Options);
+        }
+        catch (JsonException) { return null; }
+    }
 
     public static string Serialize<T>(T value) => JsonSerializer.Serialize(value, Options);
 
@@ -47,4 +63,9 @@ internal sealed class FormReceivedDocumentContentPolicy(IFormReceivedDocumentPro
         try { return JsonSerializer.Deserialize<T>(json, Options); }
         catch (JsonException) { return null; }
     }
+}
+
+internal sealed record FormReceivedDocumentEventDetail(string? Detail, StructuredDocumentAppliedChoice? Choice)
+{
+    public override string ToString() => "FormReceivedDocumentEventDetail { Content = [REDACTED] }";
 }

@@ -350,7 +350,8 @@ public sealed class WhatsAppAssistantDocumentTests
         var contact = host.Context.Contact;
         Assert.True((await a.Taps.ProcessTapAsync(contact.Id, Ct)).IsSuccess);
 
-        Assert.Equal(chosen.DefinitionId, Assert.Single(a.Documents.Sends).DefinitionId);
+        var send = Assert.Single(a.Documents.Sends);
+        Assert.Equal((chosen.DefinitionId, (Guid?)tap.Id), (send.DefinitionId, send.ChoiceId));
         Assert.Empty(host.Sessions.Rows);
         Assert.NotNull(host.Messages.Messages.Single(item => item.Id == tap.Id).AssistantProcessedAtUtc);
         var answer = Assert.Single(host.Requests.Rows, row => row.SourceMessageId == tap.Id);
@@ -620,6 +621,39 @@ public sealed class WhatsAppAssistantDocumentTests
         Assert.Equal((Guid?)proposal.Id, a.Host.Requests.Rows[^1].ProposalId);
     }
 
+    [Theory]
+    [InlineData("question")]
+    [InlineData("proposal")]
+    [InlineData("option")]
+    [InlineData("tap")]
+    [InlineData("unlink")]
+    public async Task A_refused_other_never_closes_the_question_with_an_unrelated_choice(string mismatch)
+    {
+        var a = await ArrangeAsync();
+        var form = Form("Pagos");
+        a.Documents.Registration = new(Guid.NewGuid(), StructuredDocumentReplyKind.Doubt) { Forms = [form, Form("Gastos")] };
+        var (requestId, proposal) = await InterpretAsync(a);
+        Sent(a, requestId);
+        var prior = Tap(a, WhatsAppAssistantDocumentReplyCodec.Encode(mismatch == "question" ? Guid.NewGuid() : requestId,
+            mismatch == "proposal" ? Guid.NewGuid() : proposal.Id, form.DefinitionId), form.Name);
+        a.Host.Reader.PendingDocumentTap = prior;
+        a.Documents.Applied = new(mismatch == "tap" ? Guid.NewGuid() : prior.Id, mismatch == "option" ? Guid.NewGuid() : form.DefinitionId);
+        a.Documents.OtherState = StructuredDocumentChoiceState.Unavailable;
+        a.Host.Reader.DocumentTap = Tap(a, WhatsAppAssistantDocumentReplyCodec.Encode(requestId, proposal.Id, null), "Otro");
+        if (mismatch == "unlink") a.Documents.OnRegister = () => a.Host.Context.Contact.UnlinkUser();
+
+        Assert.True((await a.Taps.ProcessTapAsync(a.Host.Context.Contact.Id, Ct)).IsSuccess);
+
+        Assert.DoesNotContain(a.Host.Requests.Rows, row => row.SourceMessageId == prior.Id);
+        if (mismatch == "unlink") Assert.Single(a.Host.Conversation.Outgoing);
+        else
+        {
+            Assert.Equal(NotPrepared, a.Host.Conversation.Outgoing[^1].Body);
+            var answer = a.Host.Requests.Rows[^1];
+            Assert.Equal(answer.RequestId, answer.ProposalId);
+        }
+    }
+
     // Closing task 9: a candidate whose operation the engine cannot read now sends no form and says it could not prepare it.
     [Fact]
     public async Task A_candidate_whose_operation_the_engine_cannot_read_says_it_could_not_prepare_it()
@@ -772,8 +806,8 @@ public sealed class WhatsAppAssistantDocumentTests
 
     private sealed record EntryPayload : AssistantCapabilityPayload;
 
-    // The inbox's port as the channel sees it, called outside any transaction of the channel.
-    internal sealed class Documents(FakeUnitOfWork transaction) : IStructuredDocumentChannel
+    // The channel asks for a committed choice inside its transaction. All inbox writes stay outside.
+    internal sealed class Documents(FakeUnitOfWork transaction) : IStructuredDocumentChannel, IStructuredDocumentDecisionSource
     {
         public List<StructuredDocumentRegistrationRequest> Registrations { get; } = [];
         public List<StructuredDocumentSendRequest> Sends { get; } = [];
@@ -782,6 +816,18 @@ public sealed class WhatsAppAssistantDocumentTests
         public StructuredDocumentRegistration Registration { get; set; } = new(Guid.NewGuid(), StructuredDocumentReplyKind.Unavailable);
         public StructuredDocumentSendPreparation Preparation { get; set; } = new(StructuredDocumentSendState.Unavailable);
         public StructuredDocumentChoiceState OtherState { get; set; } = StructuredDocumentChoiceState.Recorded;
+        public StructuredDocumentAppliedChoice? Applied { get; set; }
+        public Task<bool> WasNotSendableAsync(string channelId, string sourceId, Guid senderUserId, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
+
+        public Task<StructuredDocumentAppliedChoice?> FindAppliedChoiceAsync(string channelId, string sourceId, Guid senderUserId, Guid documentId,
+            CancellationToken cancellationToken)
+        {
+            Assert.True(transaction.InTransaction);
+            var other = Assert.Single(Others);
+            Assert.Equal((other.ChannelId, other.SourceId, other.SenderUserId, other.DocumentId), (channelId, sourceId, senderUserId, documentId));
+            return Task.FromResult(Applied);
+        }
         // What happens elsewhere while the inbox is asked (another tap's commit, for instance).
         public Action? OnRegister { get; set; }
 

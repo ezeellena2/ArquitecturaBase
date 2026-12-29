@@ -91,6 +91,11 @@ internal sealed class FormReceivedDocumentFixture : IFormReceivedDocumentReposit
         Task.FromResult(Documents.Where(document => document.Id == documentId).Select(Row).SingleOrDefault());
     public Task<FormReceivedDocumentStoredRow?> FindBySourceAsync(string channelId, string sourceId, CancellationToken cancellationToken) =>
         Task.FromResult(Documents.Where(document => document.ChannelId == channelId && document.SourceId == sourceId && !document.IsRow).Select(Row).SingleOrDefault());
+    public Task<byte[]?> FindProtectedChoiceAsync(string channelId, string sourceId, Guid senderUserId, Guid documentId, CancellationToken cancellationToken) =>
+        Task.FromResult(Documents.Any(document => document.Id == documentId && document.ChannelId == channelId && document.SourceId == sourceId
+            && document.SenderUserId == senderUserId && !document.IsRow)
+            ? Events.FirstOrDefault(step => step.DocumentId == documentId && step.Kind == FormReceivedDocumentEventKind.FormChosen
+                && step.ProtectedDetail is not null)?.ProtectedDetail : null);
     public Task<bool> ExistsNotSendableAsync(string channelId, string sourceId, Guid senderUserId, CancellationToken cancellationToken) =>
         Task.FromResult(Documents.Any(document => document.ChannelId == channelId && document.SourceId == sourceId
             && document.SenderUserId == senderUserId && !document.IsRow && document.ReplyExpiresAtUtc is not null

@@ -16,6 +16,7 @@ public sealed class FormSourceCompositionTests
         using var scope = provider.CreateScope();
         var decisions = scope.ServiceProvider.GetRequiredService<IStructuredDocumentDecisionSource>();
         Assert.False(await decisions.WasNotSendableAsync("channel", "source", Guid.NewGuid(), TestContext.Current.CancellationToken));
+        Assert.Null(await decisions.FindAppliedChoiceAsync("channel", "source", Guid.NewGuid(), Guid.NewGuid(), TestContext.Current.CancellationToken));
         var source = Assert.IsType<DisabledStructuredFormSource>(provider.GetRequiredService<IStructuredFormSource>());
         var page = await source.ListAsync(Guid.NewGuid(), "es", new() { Page = 2, PageSize = 7 }, TestContext.Current.CancellationToken);
         Assert.Empty(page.Items); Assert.Equal(0, page.TotalCount); Assert.Equal(2, page.Page); Assert.Equal(7, page.PageSize);

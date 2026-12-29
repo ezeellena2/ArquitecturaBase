@@ -32,34 +32,33 @@ internal sealed class WhatsAppAssistantDocumentService(IWhatsAppAssistantReader 
                 var current = await reader.FindLatestDocumentTapAsync(contactId, token);
                 if (contact is null || current?.Id != tap.Id || current.ReplyId != tap.ReplyId) return Result.Success();
                 await automatic.MarkChoiceAsync(tap, contactId, token);
-                if (choice is not { Reference: { ActorUserId: { } actor, ContextJson: { } contextJson, AttachmentMessageId: { } attachment } reference }
+                if (choice is not { Reference: { ActorUserId: { } actor, ContextJson: { } contextJson, AttachmentMessageId: { } attachment,
+                        ProposalId: { } proposalId } reference }
                     || !CanAnswer(contact, reference)
                     || await requests.GetBySourceAsync(contactId, tap.Id, WhatsAppAssistantRequestKind.Automatic, token) is not null)
                     return Result.Success();
                 var nowUtc = clock.GetUtcNow().UtcDateTime;
                 if (reference.ContentExpiresAtUtc <= nowUtc) return Result.Success();
-                // Single use, also under the contact's lock: once another tap on the question got its own reference, this one is told it
-                // changed (what the inbox decided outside was already refused before asking it, as the processor takes a contact at a time).
-                if (await reader.FindDocumentTapStateAsync(reference, tap.Id, nowUtc, token) == WhatsAppAssistantDocumentTapState.Answered
-                    && WhatsAppAssistantDocumentReplyCodec.TryParse(tap.ReplyId, out _, out var answeredProposal, out _))
-                    choice = choice with { Reply = WhatsAppAssistantDocumentPolicy.Replaced(reference, answeredProposal), FocusDefinitionId = null, Applies = false };
-                if (choice.FocusDefinitionId is { } focus)
+                var state = await reader.FindDocumentTapStateAsync(reference, tap.Id, nowUtc, token);
+                if (state == WhatsAppAssistantDocumentTapState.Closed) return Result.Success();
+                WhatsAppAssistantRequest Answer(Guid sourceId) => WhatsAppAssistantRequest.Create(Guid.CreateVersion7(), contactId, sourceId,
+                    actor, reference.SubjectUserId, WhatsAppAssistantRequestKind.Automatic, contact.ModeRevision, contact.LinkRevision,
+                    contextJson, nowUtc, reference.ContentExpiresAtUtc);
+                // The inbox may have committed a choice before this tap displaced it. Close that tap silently in this same commit.
+                if (state == WhatsAppAssistantDocumentTapState.Open && choice.RefusedOtherDocumentId is { } documentId
+                    && await documents.FindAppliedTapAsync(reference, documentId, token) is { } applied
+                    && await requests.GetBySourceAsync(contactId, applied.Id, WhatsAppAssistantRequestKind.Automatic, token) is null)
                 {
-                    AssistantChannelContext? context;
-                    try { context = JsonSerializer.Deserialize<AssistantChannelContext>(contextJson, JsonSerializerOptions.Web); }
-                    catch (JsonException) { return Result.Success(); }
-                    if (context is null) return Result.Success();
-                    var focused = WhatsAppAssistantAccessPolicy.Focused(context, focus, choice.Spreadsheet);
-                    var continuation = WhatsAppAssistantRequest.Create(Guid.CreateVersion7(), contactId, tap.Id, actor, reference.SubjectUserId,
-                        WhatsAppAssistantRequestKind.Automatic, contact.ModeRevision, contact.LinkRevision, JsonSerializer.Serialize(focused, JsonSerializerOptions.Web),
-                        nowUtc, reference.ContentExpiresAtUtc);
-                    if (!continuation.ContinueFrom(reference.RequestId) || !continuation.CarryAttachment(attachment)) return WhatsAppAssistantErrors.StateConflict;
-                    requests.Add(continuation);
-                    return Result.Success();
+                    if (!await CloseSilentlyAsync(applied, Answer(applied.Id), attachment, proposalId, nowUtc, token))
+                        return WhatsAppAssistantErrors.StateConflict;
+                    state = WhatsAppAssistantDocumentTapState.Answered;
                 }
+                if (state == WhatsAppAssistantDocumentTapState.Answered)
+                    choice = new(reference, WhatsAppAssistantDocumentPolicy.Replaced(reference, proposalId), null);
+                if (choice.FocusDefinitionId is { } focus)
+                    return Continue(contact, tap.Id, choice, focus, nowUtc);
                 if (choice.Reply is not { } reply) return Result.Success();
-                var row = WhatsAppAssistantRequest.Create(Guid.CreateVersion7(), contactId, tap.Id, actor, reference.SubjectUserId,
-                    WhatsAppAssistantRequestKind.Automatic, contact.ModeRevision, contact.LinkRevision, contextJson, nowUtc, reference.ContentExpiresAtUtc);
+                var row = Answer(tap.Id);
                 // It answers the document the person sent: never an offer.
                 if (!row.CarryAttachment(attachment)) return WhatsAppAssistantErrors.StateConflict;
                 // Closing task 9: a reply that applies nothing names its own reference as the proposal (like a spreadsheet's rejection), so it
@@ -72,6 +71,33 @@ internal sealed class WhatsAppAssistantDocumentService(IWhatsAppAssistantReader 
                 return Result.Success();
             }, CommitPolicy.OnSuccess, ct);
         });
+
+    private async Task<bool> CloseSilentlyAsync(WhatsAppAssistantChoiceRow applied, WhatsAppAssistantRequest silent,
+        Guid attachment, Guid proposalId, DateTime nowUtc, CancellationToken ct)
+    {
+        if (!silent.CarryAttachment(attachment) || !silent.FinishWithoutReply(false, nowUtc)
+            || !silent.RecordSilentDocumentChoice(proposalId)) return false;
+        await automatic.MarkChoiceAsync(applied, silent.ContactId, ct);
+        requests.Add(silent);
+        return true;
+    }
+
+    private Result Continue(WhatsAppContact contact, Guid tapId, WhatsAppAssistantDocumentChoice choice, Guid focus, DateTime nowUtc)
+    {
+        var reference = choice.Reference;
+        AssistantChannelContext? context;
+        try { context = JsonSerializer.Deserialize<AssistantChannelContext>(reference.ContextJson!, JsonSerializerOptions.Web); }
+        catch (JsonException) { return Result.Success(); }
+        if (context is null) return Result.Success();
+        var focused = WhatsAppAssistantAccessPolicy.Focused(context, focus, choice.Spreadsheet);
+        var continuation = WhatsAppAssistantRequest.Create(Guid.CreateVersion7(), contact.Id, tapId, reference.ActorUserId!.Value, reference.SubjectUserId,
+            WhatsAppAssistantRequestKind.Automatic, contact.ModeRevision, contact.LinkRevision, JsonSerializer.Serialize(focused, JsonSerializerOptions.Web),
+            nowUtc, reference.ContentExpiresAtUtc);
+        if (!continuation.ContinueFrom(reference.RequestId) || !continuation.CarryAttachment(reference.AttachmentMessageId!.Value))
+            return WhatsAppAssistantErrors.StateConflict;
+        requests.Add(continuation);
+        return Result.Success();
+    }
 
     private static bool CanAnswer(WhatsAppContact contact, WhatsAppAssistantReferenceRow question) =>
         contact.Mode == WhatsAppConversationMode.Assistant && contact.WaId is not null

@@ -200,9 +200,18 @@ internal sealed class FormReceivedDocumentRecorder(IFormReceivedDocumentReposito
     public Result Record(Guid documentId, FormReceivedDocumentEventKind kind, Guid? actorUserId, string? detail = null) =>
         Record(documentId, kind, actorUserId, detail, clock.GetUtcNow().UtcDateTime);
 
-    private Result Record(Guid documentId, FormReceivedDocumentEventKind kind, Guid? actorUserId, string? detail, DateTime atUtc)
+    public Result RecordFormChoice(StructuredDocumentSendRequest request, bool notSendable)
     {
-        var protectedDetail = detail is null ? null : protector.Protect(documentId, DetailKind, JsonSerializer.Serialize(detail));
+        var choice = notSendable && request.ChoiceId is { } id ? new StructuredDocumentAppliedChoice(id, request.DefinitionId) : null;
+        return Record(request.DocumentId, FormReceivedDocumentEventKind.FormChosen, null, notSendable ? "notSendable" : null,
+            clock.GetUtcNow().UtcDateTime, choice);
+    }
+
+    private Result Record(Guid documentId, FormReceivedDocumentEventKind kind, Guid? actorUserId, string? detail, DateTime atUtc,
+        StructuredDocumentAppliedChoice? choice = null)
+    {
+        var protectedDetail = detail is null ? null : protector.Protect(documentId, DetailKind, choice is null
+            ? JsonSerializer.Serialize(detail) : FormReceivedDocumentContentPolicy.Serialize(new FormReceivedDocumentEventDetail(detail, choice)));
         var recorded = FormReceivedDocumentEvent.Record(documentId, kind, actorUserId, atUtc, protectedDetail);
         if (recorded.IsFailure) return recorded.Error;
         documents.Add(recorded.Value);

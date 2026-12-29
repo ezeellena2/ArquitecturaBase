@@ -23,7 +23,7 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// </summary>
 internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel documents, WhatsAppFormSendPolicy sending,
     IWhatsAppFlowEnvironment environment, IAssistantOperations operations, IWhatsAppAssistantReader reader, TimeProvider clock,
-    WhatsAppAssistantSpreadsheetPolicy spreadsheets)
+    WhatsAppAssistantSpreadsheetPolicy spreadsheets, IStructuredDocumentDecisionSource decisions)
 {
     /// <summary>The handoff's stable reason code when the form cannot be sent to the person (CE4-A).</summary>
     public const string NotSendableCode = "documentNotSendable";
@@ -115,7 +115,7 @@ internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel
         {
             var chosen = await documents.ChooseOtherAsync(new(documentId, WhatsAppReceivedDocumentPreparationPolicy.ChannelId, SourceId(document),
                 reference.SubjectUserId, culture, clock.GetUtcNow().UtcDateTime), ct);
-            return chosen == StructuredDocumentChoiceState.Unavailable ? new(reference, NotPrepared(proposalId, culture), null)
+            return chosen == StructuredDocumentChoiceState.Unavailable ? new(reference, NotPrepared(proposalId, culture), null) { RefusedOtherDocumentId = documentId }
                 : new(reference, new(proposalId, Text("DocumentOtherChosen", culture), culture), null) { Applies = true };
         }
         // Doubt: the candidate goes as the sure one with the proposal that recognized it, which the operation keeps.
@@ -128,7 +128,7 @@ internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel
             if (operation.IsFailure || operation.Value.Provenance is not { } provenance || WhatsAppAssistantReplyPolicy.Chosen(operation.Value, proposalId) is not { } proposal
                 || !Handles(proposal.Capability)) return new(reference, NotPrepared(proposalId, culture), null);
             var send = await SendAsync(reference, document, documentId, form, new(proposal.Id, proposal.Capability.Id, proposal.Capability.Version, provenance),
-                proposalId, Text("DocumentChosen", culture), culture, expiresAtUtc, ct);
+                proposalId, Text("DocumentChosen", culture), culture, expiresAtUtc, tap.Id, ct);
             // Applied when its form goes or the person is told it cannot be sent.
             return new(reference, send, null) { Applies = send.Send is not null || send.HandOff is not null };
         }
@@ -136,6 +136,18 @@ internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel
         if (registration.Kind == StructuredDocumentReplyKind.Unknown && registration.Forms.Any(form => form.DefinitionId == definitionId))
             return new(reference, null, definitionId) { Applies = true };
         return new(reference, NotPrepared(proposalId, culture), null);
+    }
+
+    // Only the response named by the committed choice counts. Its original button binds it to this question and proposal.
+    public async Task<WhatsAppAssistantChoiceRow?> FindAppliedTapAsync(WhatsAppAssistantReferenceRow question, Guid documentId, CancellationToken ct)
+    {
+        if (question.AttachmentMessageId is not { } attachment) return null;
+        var choice = await decisions.FindAppliedChoiceAsync(WhatsAppReceivedDocumentPreparationPolicy.ChannelId,
+            attachment.ToString("N"), question.SubjectUserId, documentId, ct);
+        if (choice is null) return null;
+        var tap = await reader.FindPendingDocumentTapAsync(question.ContactId, choice.ChoiceId, ct);
+        return tap is not null && WhatsAppAssistantDocumentReplyCodec.TryParse(tap.ReplyId, out var request, out var proposal, out var form)
+            && request == question.RequestId && proposal == question.ProposalId && form == choice.DefinitionId ? tap : null;
     }
 
     // What to say for what the inbox decided.
@@ -149,7 +161,7 @@ internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel
             case StructuredDocumentReplyKind.Sure when registration.DocumentId is { } documentId && registration.Forms is [var form] && recognized is not null:
                 if (expiresAtUtc <= clock.GetUtcNow().UtcDateTime) return Expired(proposalId, culture);
                 var body = registration.Summary is { Length: > 0 } summary ? summary : Text("DocumentSure", culture, form.Name);
-                return await SendAsync(reference, document, documentId, form, recognized, proposalId, body, culture, expiresAtUtc, ct);
+                return await SendAsync(reference, document, documentId, form, recognized, proposalId, body, culture, expiresAtUtc, null, ct);
             case StructuredDocumentReplyKind.Doubt when registration.Forms.Count is 2 or 3:
                 return Question(reference.RequestId, proposalId, Text("DocumentDoubt", culture), registration.Forms, culture);
             case StructuredDocumentReplyKind.Unknown when registration.Forms.Count > 0:
@@ -182,10 +194,10 @@ internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel
     // The chosen form prepared by formularios with what was read, its marks and the question the document goes to, resolved for the send.
     private async Task<WhatsAppAssistantTerminalResponse> SendAsync(WhatsAppAssistantReferenceRow reference, WhatsAppAssistantDocumentRow document, Guid documentId,
         StructuredDocumentFormChoice form, StructuredRecordAssistantProposal recognized, Guid proposalId, string body, string culture, DateTime expiresAtUtc,
-        CancellationToken ct)
+        Guid? choiceId, CancellationToken ct)
     {
         var prepared = await documents.PrepareSendAsync(new(documentId, WhatsAppReceivedDocumentPreparationPolicy.ChannelId, SourceId(document),
-            reference.SubjectUserId, culture, form.DefinitionId), ct);
+            reference.SubjectUserId, culture, form.DefinitionId) { ChoiceId = choiceId }, ct);
         if (prepared.State == StructuredDocumentSendState.NotSendable) return NotSendable(proposalId, form, culture);
         if (prepared.State == StructuredDocumentSendState.Expired) return Expired(proposalId, culture);
         if (prepared is not { State: StructuredDocumentSendState.Ready, Prefill: { } prefill })
@@ -313,6 +325,7 @@ internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel
 internal sealed record WhatsAppAssistantDocumentChoice(WhatsAppAssistantReferenceRow Reference, WhatsAppAssistantTerminalResponse? Reply, Guid? FocusDefinitionId)
 {
     public bool Applies { get; init; }
+    public Guid? RefusedOtherDocumentId { get; init; }
     public bool Spreadsheet { get; init; }
 
     public override string ToString() => "WhatsAppAssistantDocumentChoice { Content = [REDACTED] }";
