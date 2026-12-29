@@ -910,9 +910,12 @@ anota acá. Lo que ya se sabe:
   sobre PostgreSQL local, incluida la recuperación en A de elecciones guardadas por B. Sin despliegues reales.
   Estos dos commits reemplazan los de la cuarta vuelta. Antes de B, retirar todas las copias de `1262a175a`.
   Si B pudo escribir, sólo se puede volver a la nueva A.
-- [ ] **Revisión independiente de la quinta vuelta** (**riesgo**). Desde `a1d82aeec` hasta `1a6e8c316`. Verificar los tres
-  casos en ambas versiones, sus cruces y la parte 2 completa desde `c108a6544` con los consumidores del front.
-  Pedir aprobación por separado para cada publicación.
+- [x] **Revisión independiente de la quinta vuelta** (**riesgo**). Desde `a1d82aeec` hasta `1a6e8c316`, el 2026-12-29.
+  Se verificaron por lectura los tres arreglos, las dos versiones, los 40 cruces y toda la parte 2 desde `c108a6544`
+  con el front `22450151b`. Sin bloqueos identificados para pedir la aprobación de A.
+- [ ] **Publicar la parte 2 en dos etapas.** Sólo con aprobación del titular y la corrida completa de GitHub en verde para
+  cada etapa. Primero subir hasta A (`f59aca189`) y verificar todas las instalaciones. Antes de pedir aprobación para B
+  (`1a6e8c316`), comprobar que ninguna copia de la versión anterior a A puede seguir procesando pendientes.
 - **Hallazgos previos a la parte 2, separados de esta revisión.** En una pregunta vencida, «Otro» puede cancelar una extracción en curso.
   Las búsquedas de Documentos y Soporte pueden habilitar una opción anterior si los botones recientes son ilegibles u ocultar la vigente
   tras veinte salidas ajenas. La cuarta revisión señaló otros dos casos que quedan aparte. Dos toques seguidos
