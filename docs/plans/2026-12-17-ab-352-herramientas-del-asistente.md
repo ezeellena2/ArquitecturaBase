@@ -913,9 +913,13 @@ anota acá. Lo que ya se sabe:
 - [x] **Revisión independiente de la quinta vuelta** (**riesgo**). Desde `a1d82aeec` hasta `1a6e8c316`, el 2026-12-29.
   Se verificaron por lectura los tres arreglos, las dos versiones, los 40 cruces y toda la parte 2 desde `c108a6544`
   con el front `22450151b`. Sin bloqueos identificados para pedir la aprobación de A.
-- [ ] **Publicar la parte 2 en dos etapas.** Sólo con aprobación del titular y la corrida completa de GitHub en verde para
-  cada etapa. Primero subir hasta A (`f59aca189`) y verificar todas las instalaciones. Antes de pedir aprobación para B
-  (`1a6e8c316`), comprobar que ninguna copia de la versión anterior a A puede seguir procesando pendientes.
+- [x] **Subir la versión intermedia de la parte 2.** El 2026-12-29 el titular autorizó subir sólo A (`f59aca189`) y
+  publicarla en ambas instalaciones si pasaba la corrida completa. GitHub terminó en verde la corrida `52578707134`
+  con el front `22450151b`. Las dos publicaciones seleccionaron ese mismo paquete.
+- [ ] **Publicar A y comprobar ambas instalaciones.** Pendiente de aprobación del titular en GitHub. Comprobar la salud
+  y que no quede ninguna copia de `1262a175a` que pueda procesar pendientes.
+- [ ] **Publicar la versión final B** (`1a6e8c316`). Sólo después de comprobar A, con otra autorización del titular
+  y la corrida completa de B en verde. Si B pudo escribir, volver sólo a A (`f59aca189`).
 - **Hallazgos previos a la parte 2, separados de esta revisión.** En una pregunta vencida, «Otro» puede cancelar una extracción en curso.
   Las búsquedas de Documentos y Soporte pueden habilitar una opción anterior si los botones recientes son ilegibles u ocultar la vigente
   tras veinte salidas ajenas. La cuarta revisión señaló otros dos casos que quedan aparte. Dos toques seguidos
