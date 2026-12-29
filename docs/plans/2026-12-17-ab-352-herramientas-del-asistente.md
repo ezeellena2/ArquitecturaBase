@@ -835,9 +835,9 @@ anota acá. Lo que ya se sabe:
 - [x] **2. Crear borrador con botones ilegibles** (**riesgo**). Partida `af8c2a13b`. **Terminado el 2026-12-28** en `1cce6c1d1`.
   Se reprodujeron tres creaciones indebidas en PostgreSQL. Con 0, 19 y 20 preguntas posteriores, el resumen ilegible ya no habilita
   uno anterior. Un resumen válido más reciente sigue permitiendo crear.
-- [ ] **1B. Elección del documento** (**riesgo**). Partida `1cce6c1d1`. **Parcial** en `9acc8559c`. Se probaron juntos el toque y la
+- [x] **1B. Elección del documento** (**riesgo**). Partida `1cce6c1d1`. **Parcial** en `9acc8559c`. Se probaron juntos el toque y la
   bandeja reales en PostgreSQL. «Otro» ya no deshace la elección. El hilo y la pregunta la reconocen tras un cierre sin aviso.
-  Si «Otro» llega antes de confirmar el primer toque, la bandeja conserva la elección pero el hilo la omite y la pregunta sigue abierta.
+  El caso de «Otro» antes de confirmar el primer toque se completó en la tercera vuelta.
 - [x] **1A. Motivo visible en la bandeja** (**riesgo**). Partida `9acc8559c`. **Terminado el 2026-12-28** en `6b4fae556`.
   Si no se pudo enviar el formulario elegido, el historial registra `notSendable` en el detalle cifrado. Se verificó por HTTP en
   ambos órdenes y con el toque real. Un vencimiento verdadero sigue distinguiéndose. No se modificaron eventos históricos.
@@ -851,12 +851,14 @@ anota acá. Lo que ya se sabe:
   Para el cierre documental, corregir la referencia a `Work` en `QualificationChannelDocuments.cs`, que pertenece a `WhatsAppAssistantWaitingTurnPolicy`.
 - **Tercera vuelta de la parte 2, autorizada el 2026-12-29.** El titular pidió corregir los tres casos y volver a revisar antes de publicar.
   Probar primero cada fallo, trabajar en orden y pedirle aprobación aparte para subir y publicar.
-- [ ] **1B. Recuperar la elección interrumpida** (**riesgo**). Partida `33049c892`. Si llega «Otro» después de la elección en la bandeja
-  y antes del cierre en WhatsApp, la pregunta queda respondida y el hilo muestra la opción aplicada. No se repite el aviso ni se cierra
-  una pregunta por un rechazo temporal.
-- [ ] **3a. Atribuir el motivo al pedido correcto** (**riesgo**). Si dos pedidos comparten el PDF, sólo el que obtuvo la decisión
+- [x] **1B. Recuperar la elección interrumpida** (**riesgo**). Partida `33049c892`. **Terminada el 2026-12-29** en `040d44983`.
+  Se reprodujo el fallo en ambas posiciones de la opción. Si llega «Otro» antes del cierre, la pregunta queda respondida y el hilo
+  muestra la elección original. No se repite el aviso. El rechazo temporal sigue dejando abierta la pregunta.
+- **3a y 3b. Recuperación del motivo del documento** (**riesgo**). Partida `040d44983`. Probar las dos variantes antes de cambiar
+  la lectura de la decisión original, que comparten ambas.
+- [ ] **3a. Atribuir el motivo al pedido correcto.** Si dos pedidos comparten el PDF, sólo el que obtuvo la decisión
   registra el motivo. Una referencia sin decisión no impide la carga posterior legítima.
-- [ ] **3b. Conservar la decisión original** (**riesgo**). Al recuperar el cierre después de reabrir el documento o terminar una
+- [ ] **3b. Conservar la decisión original.** Al recuperar el cierre después de reabrir el documento o terminar una
   extracción, conservar su motivo sin confundirlo con una entrega directa al equipo.
 - [ ] **Revisión independiente de la tercera vuelta.** Verificar los tres casos, sus pruebas y el efecto en el turno completo.
 - **Hallazgos previos a la parte 2, separados de esta revisión.** En una pregunta vencida, «Otro» puede cancelar una extracción en curso.
