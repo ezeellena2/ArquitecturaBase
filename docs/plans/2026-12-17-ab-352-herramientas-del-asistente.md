@@ -826,9 +826,11 @@ anota acá. Lo que ya se sabe:
   `b64893de1` y `ba46f6993`. Se reprodujeron ambos fallos en PostgreSQL. Si el formulario elegido no se puede enviar, el equipo ya puede
   revisar el documento sin esperar el vencimiento. Si entra otro mensaje durante el registro, el pedido reemplazado conserva el motivo
   sin contestar. Se probaron por separado la bandeja real y el turno de WhatsApp con la bandeja simulada.
-- [ ] **Primera vuelta de correcciones, Crear borrador** (**riesgo**). Partida `ba46f6993`. El resumen vigente sigue siendo válido después
-  de veinte o más preguntas con botones de otra carga. Probar primero el fallo y comprobar que un resumen reemplazado sigue sin valer.
-- [ ] **Volver a revisar la parte 2** con las tres correcciones y sus pruebas antes de pedir aprobación para subir y publicar.
+- [x] **Primera vuelta de correcciones, Crear borrador** (**riesgo**). Partida `ba46f6993`. **Terminada el 2026-12-28** en `b56a5da20`.
+  Se reprodujeron cuatro fallos en PostgreSQL. El lector busca en lotes de veinte por fecha e identificador. Se comprobó que reconoce
+  el resumen vigente tras 20 y 41 preguntas, rechaza uno reemplazado y termina si no hay resumen aunque coincidan las fechas.
+- [ ] **Volver a revisar la parte 2** (**riesgo**). Primera vuelta desde `ce9cc92d7` hasta `b56a5da20`. Revisar las tres correcciones,
+  sus pruebas y el efecto en el turno completo antes de pedir aprobación para subir y publicar.
 - [ ] **B10 y T14. Las listas, fijas.** Cuando cambia una función, su versión o su lugar en cualquier variante, entonces falla.
 - [ ] **T15 y T16. Declarar una vez, y que WhatsApp no nombre a Formularios** (**riesgo**: qué puede hacer cada persona). Cuando se arma cualquier
   variante, entonces es igual a la de T14. Cuando vuelve algo sellado antes, entonces se reconoce igual.
