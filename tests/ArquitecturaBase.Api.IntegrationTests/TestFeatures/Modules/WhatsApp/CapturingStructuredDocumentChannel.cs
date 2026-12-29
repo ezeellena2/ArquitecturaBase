@@ -6,7 +6,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 // Task 8 of the documents: a neutral owner of the inbox for the WhatsApp compositions. It says whether some form reads documents and who
 // can load one (Loading, for the person it names), and registers what the channel hands it without reading the copy or deciding anything;
 // it never imports formularios. Registering the same source twice answers the same, as the owner does.
-internal sealed class CapturingStructuredDocumentChannel : IStructuredDocumentChannel
+internal sealed class CapturingStructuredDocumentChannel : IStructuredDocumentChannel, IStructuredDocumentDecisionSource
 {
     private readonly object gate = new();
     public StructuredDocumentLoading Loading { get; set; } = new(true, true);
@@ -22,6 +22,7 @@ internal sealed class CapturingStructuredDocumentChannel : IStructuredDocumentCh
     /// <summary>VC1-A (task 29): what each send is prepared with, when it depends on the entry; otherwise <see cref="Preparation"/>.</summary>
     public Func<StructuredDocumentSendRequest, StructuredDocumentSendPreparation>? Prepare { get; set; }
     public List<StructuredDocumentSendRequest> Sends { get; } = [];
+    private readonly Dictionary<Guid, StructuredDocumentSendRequest> choices = [];
     private readonly Dictionary<string, Guid> documents = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateTime?> deadlines = new(StringComparer.Ordinal);
 
@@ -67,8 +68,23 @@ internal sealed class CapturingStructuredDocumentChannel : IStructuredDocumentCh
         lock (gate)
         {
             Sends.Add(request);
-            return Task.FromResult(Prepare?.Invoke(request) ?? Preparation);
+            var result = Prepare?.Invoke(request) ?? Preparation;
+            if (result.State == StructuredDocumentSendState.NotSendable && request.ChoiceId.HasValue)
+                choices.TryAdd(request.DocumentId, request);
+            return Task.FromResult(result);
         }
+    }
+
+    public Task<bool> WasNotSendableAsync(string channelId, string sourceId, Guid senderUserId, Guid requestId, CancellationToken cancellationToken) =>
+        Task.FromResult(false);
+
+    public Task<StructuredDocumentAppliedChoice?> FindAppliedChoiceAsync(string channelId, string sourceId, Guid senderUserId, Guid documentId,
+        CancellationToken cancellationToken)
+    {
+        lock (gate)
+            return Task.FromResult(choices.TryGetValue(documentId, out var request) && request.ChannelId == channelId
+                && request.SourceId == sourceId && request.RecipientUserId == senderUserId && request.ChoiceId is { } id
+                ? new StructuredDocumentAppliedChoice(id, request.DefinitionId) : null);
     }
 
     public Task<StructuredDocumentChoiceState> ChooseOtherAsync(StructuredDocumentChoiceRequest request, CancellationToken cancellationToken)

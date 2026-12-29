@@ -346,6 +346,7 @@ public sealed class WhatsAppAssistantDocumentTests
         var question = Assert.Single(host.Conversation.Outgoing);
         var tap = Tap(a, question.QuickReplies[0].Id, chosen.Name);
         host.Reader.DocumentTap = tap;
+        a.Documents.Applied = new(tap.Id, chosen.DefinitionId);
         if (!reachable) await host.Context.Users.RemovePhoneAsync(host.Context.Subject.Id, Ct);
 
         var contact = host.Context.Contact;
@@ -655,6 +656,9 @@ public sealed class WhatsAppAssistantDocumentTests
     [InlineData("option")]
     [InlineData("tap")]
     [InlineData("unlink")]
+    [InlineData("manual")]
+    [InlineData("expired")]
+    [InlineData("newer")]
     public async Task A_refused_other_never_closes_the_question_with_an_unrelated_choice(string mismatch)
     {
         var a = await ArrangeAsync();
@@ -669,17 +673,44 @@ public sealed class WhatsAppAssistantDocumentTests
         a.Documents.OtherState = StructuredDocumentChoiceState.Unavailable;
         a.Host.Reader.DocumentTap = Tap(a, WhatsAppAssistantDocumentReplyCodec.Encode(requestId, proposal.Id, null), "Otro");
         if (mismatch == "unlink") a.Documents.OnRegister = () => a.Host.Context.Contact.UnlinkUser();
+        if (mismatch == "manual") a.Documents.OnRegister = () => a.Host.Context.Contact.ChangeMode(WhatsAppConversationMode.Manual, null, DateTime.UnixEpoch);
+        if (mismatch == "expired") a.Documents.OnRegister = () => a.Host.Context.Clock.Advance(TimeSpan.FromDays(91));
+        if (mismatch == "newer") a.Documents.OnRegister = () => a.Host.Reader.DocumentTap = prior;
 
         Assert.True((await a.Taps.ProcessTapAsync(a.Host.Context.Contact.Id, Ct)).IsSuccess);
 
         Assert.DoesNotContain(a.Host.Requests.Rows, row => row.SourceMessageId == prior.Id);
-        if (mismatch == "unlink") Assert.Single(a.Host.Conversation.Outgoing);
+        if (mismatch is "unlink" or "manual" or "expired" or "newer") Assert.Single(a.Host.Conversation.Outgoing);
         else
         {
             Assert.Equal(NotPrepared, a.Host.Conversation.Outgoing[^1].Body);
             var answer = a.Host.Requests.Rows[^1];
             Assert.Equal(answer.RequestId, answer.ProposalId);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_unsendable_candidate_without_a_matching_receipt_does_not_identify_a_tap(bool unrelated)
+    {
+        var a = await ArrangeAsync();
+        ConfigureHandoff(a.Host, enabled: false);
+        var form = Form("Pagos");
+        a.Documents.Registration = new(Guid.NewGuid(), StructuredDocumentReplyKind.Doubt) { Forms = [form, Form("Gastos")] };
+        var (requestId, proposal) = await InterpretAsync(a);
+        Sent(a, requestId);
+        var tap = Tap(a, WhatsAppAssistantDocumentReplyCodec.Encode(requestId, proposal.Id, form.DefinitionId), form.Name);
+        a.Host.Reader.DocumentTap = tap;
+        a.Documents.Preparation = new(StructuredDocumentSendState.NotSendable);
+        if (unrelated) a.Documents.Applied = new(tap.Id, Guid.NewGuid());
+
+        Assert.True((await a.Taps.ProcessTapAsync(a.Host.Context.Contact.Id, Ct)).IsSuccess);
+
+        Assert.Equal(NotPrepared, a.Host.Conversation.Outgoing[^1].Body);
+        var answer = Assert.Single(a.Host.Requests.Rows, row => row.SourceMessageId == tap.Id);
+        Assert.Equal(answer.RequestId, answer.ProposalId);
+        Assert.Null(answer.OutcomeJson);
     }
 
     // Closing task 9: a candidate whose operation the engine cannot read now sends no form and says it could not prepare it.
@@ -852,8 +883,8 @@ public sealed class WhatsAppAssistantDocumentTests
             CancellationToken cancellationToken)
         {
             Assert.True(transaction.InTransaction);
-            var other = Assert.Single(Others);
-            Assert.Equal((other.ChannelId, other.SourceId, other.SenderUserId, other.DocumentId), (channelId, sourceId, senderUserId, documentId));
+            var source = Registrations[^1];
+            Assert.Equal((source.ChannelId, source.SourceId, source.SenderUserId, Registration.DocumentId), (channelId, sourceId, senderUserId, documentId));
             return Task.FromResult(Applied);
         }
         // What happens elsewhere while the inbox is asked (another tap's commit, for instance).

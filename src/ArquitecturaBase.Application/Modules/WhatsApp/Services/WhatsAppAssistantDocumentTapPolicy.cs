@@ -26,21 +26,39 @@ internal sealed class WhatsAppAssistantDocumentTapPolicy(IWhatsAppAssistantReade
         WhatsAppAssistantRequest Answer(Guid sourceId) => WhatsAppAssistantRequest.Create(Guid.CreateVersion7(), contact.Id, sourceId,
             actor, reference.SubjectUserId, WhatsAppAssistantRequestKind.Automatic, contact.ModeRevision, contact.LinkRevision,
             contextJson, nowUtc, reference.ContentExpiresAtUtc);
-        // The inbox may have committed a choice before this tap displaced it. Close that tap silently in this same commit.
-        if (state == WhatsAppAssistantDocumentTapState.Open && choice.RefusedOtherDocumentId is { } documentId
-            && await documents.FindAppliedTapAsync(reference, documentId, ct) is { } applied
-            && await requests.GetBySourceAsync(contact.Id, applied.Id, WhatsAppAssistantRequestKind.Automatic, ct) is null)
+        if (state == WhatsAppAssistantDocumentTapState.Open && choice.DocumentId is { } documentId)
         {
-            if (!await CloseSilentlyAsync(applied, Answer(applied.Id), attachment, proposalId, nowUtc, ct))
-                return WhatsAppAssistantErrors.StateConflict;
-            state = WhatsAppAssistantDocumentTapState.Answered;
+            var applied = await documents.FindAppliedTapAsync(reference, documentId, tap, ct);
+            if (applied?.Id == tap.Id && choice.Candidate is { } form)
+            {
+                // A retry of the same message still owns the decision, even after the form deadline or a failed lookup.
+                var culture = WhatsAppAssistantSuggestionPolicy.Context(reference).Culture;
+                choice = new(reference, WhatsAppAssistantDocumentPolicy.NotSendable(proposalId, form, culture), null) { Applies = true };
+            }
+            else if (applied is not null && await requests.GetBySourceAsync(contact.Id, applied.Id, WhatsAppAssistantRequestKind.Automatic, ct) is null)
+            {
+                if (!await CloseSilentlyAsync(applied, Answer(applied.Id), attachment, proposalId, nowUtc, ct))
+                    return WhatsAppAssistantErrors.StateConflict;
+                state = WhatsAppAssistantDocumentTapState.Answered;
+            }
+            else if (choice.Reply?.HandOff?.ReasonCode == WhatsAppAssistantDocumentPolicy.NotSendableCode)
+            {
+                // A historical reason alone does not say which tap was applied.
+                if (!await documents.CanLoadAsync(reference.SubjectUserId, ct)) return Result.Success();
+                choice = new(reference, WhatsAppAssistantDocumentPolicy.NotPrepared(proposalId, choice.Reply.Culture), null);
+            }
         }
         if (state == WhatsAppAssistantDocumentTapState.Answered)
             choice = new(reference, WhatsAppAssistantDocumentPolicy.Replaced(reference, proposalId), null);
         if (choice.FocusDefinitionId is { } focus)
             return Continue(contact, tap.Id, choice, focus, nowUtc);
+        return await AcceptAsync(contact, Answer(tap.Id), choice, attachment, nowUtc, ct);
+    }
+
+    private async Task<Result> AcceptAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, WhatsAppAssistantDocumentChoice choice,
+        Guid attachment, DateTime nowUtc, CancellationToken ct)
+    {
         if (choice.Reply is not { } reply) return Result.Success();
-        var row = Answer(tap.Id);
         // It answers the document the person sent: never an offer.
         if (!row.CarryAttachment(attachment)) return WhatsAppAssistantErrors.StateConflict;
         // Closing task 9: a reply that applies nothing names its own reference as the proposal (like a spreadsheet's rejection), so it
