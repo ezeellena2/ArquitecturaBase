@@ -89,7 +89,7 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
     [InlineData(1, false)]
     [InlineData(0, true)]
     [InlineData(1, true)]
-    public async Task A_current_unsendable_tap_preserves_the_previous_question_and_review_rules(int position, bool handoff)
+    public async Task A_current_unsendable_tap_leaves_the_document_for_review_and_answers_once(int position, bool handoff)
     {
         var probe = new WhatsAppDocumentProbe { Bytes = Pdf() };
         await using var host = await CreateWithInboxAsync(probe);
@@ -110,24 +110,54 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         using var reader = host.Client(await host.OperatorAsync(["formdocuments.read"], Ct));
         var item = await InboxItemAsync(reader, person);
         Assert.Equal(option.Title, item.GetProperty("form").GetProperty("name").GetString());
-        Assert.False(item.GetProperty("forReview").GetBoolean());
+        Assert.True(item.GetProperty("forReview").GetBoolean());
         using var detail = await reader.GetAsync($"/api/forms/documents/{item.GetProperty("id").GetGuid()}", Ct);
         var history = (await detail.ReadJsonAsync()).GetProperty("history");
-        Assert.Equal(position + 1, history.GetArrayLength());
-        if (position == 1) Assert.Equal(JsonValueKind.Null, history[1].GetProperty("detail").ValueKind);
-        if (handoff)
+        Assert.Equal(2, history.GetArrayLength());
+        Assert.Equal("notSendable", history[1].GetProperty("detail").GetString());
+        Assert.DoesNotContain(tap.ToString(), history.GetRawText(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(proposal.Id, answer.ProposalId);
+        var reply = await OutgoingAsync(host, answer.OutgoingId!.Value);
+        Assert.Equal(handoff, reply.IsAssistantHandoff);
+        if (!handoff) Assert.Equal("No pude cargar tu documento por WhatsApp.", reply.Body);
+    }
+
+    [Fact]
+    public async Task A_silent_tap_without_a_proposal_leaves_a_historical_question_open()
+    {
+        var probe = new WhatsAppDocumentProbe { Bytes = Pdf() };
+        await using var host = await CreateWithInboxAsync(probe);
+        await DisableHandoffAsync(host);
+        var person = await host.ContactAsync(Ct, automatic: true);
+        var proposal = await host.Host.Services.GetRequiredService<SeedDocumentProposal>()(host.Host, host.FirstOperator, person.RecipientId, true, true, Ct);
+        var message = await ReceiveAsync(host, person, probe, "Cargalo");
+        host.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstLimit);
+        var operation = await ReadAndInterpretAsync(host, message);
+        await CompleteAsync(host, person, operation, proposal);
+        var question = await ReferenceAsync(host, operation.RequestId);
+        var options = (await OutgoingAsync(host, question.OutgoingId!.Value)).QuickReplies;
+        var first = await TapAsync(host, person.ContactId, options[0].Id, options[0].Title);
+        // Previous releases kept no choice when the first candidate was already selected and no handoff went out.
+        await host.InTransactionAsync(async services =>
         {
-            Assert.Equal(proposal.Id, answer.ProposalId);
-            Assert.True((await OutgoingAsync(host, answer.OutgoingId!.Value)).IsAssistantHandoff);
-        }
-        else
-        {
-            Assert.Equal(WhatsAppAssistantRequestState.NoReply, answer.State);
-            Assert.Null(answer.ProposalId);
-            Assert.Null(answer.OutcomeJson);
-            Assert.Null(answer.OutgoingId);
-            await AssertChoiceAsync(host, question, tap, null);
-        }
+            var tap = await services.GetRequiredService<IWhatsAppAssistantReader>().FindLatestDocumentTapAsync(person.ContactId, Ct);
+            Assert.Equal(first, tap!.Id);
+            var now = host.Clock.GetUtcNow().UtcDateTime;
+            var silent = WhatsAppAssistantRequest.Create(Guid.CreateVersion7(), person.ContactId, first, question.ActorUserId!.Value,
+                question.SubjectUserId, question.Kind, question.ModeRevision, question.LinkRevision, question.ContextJson!, now, question.ContentExpiresAtUtc);
+            Assert.True(silent.CarryAttachment(question.AttachmentMessageId!.Value));
+            Assert.True(silent.FinishWithoutReply(false, now));
+            services.GetRequiredService<IWhatsAppAssistantRepository>().Add(silent);
+            await services.GetRequiredService<WhatsAppAssistantAutomaticPolicy>().MarkChoiceAsync(tap, person.ContactId, Ct);
+            return true;
+        }, Ct);
+
+        var later = await TapAsync(host, person.ContactId, options[2].Id, options[2].Title);
+        await AssertChoiceAsync(host, question, later, null);
+        await ProcessDocumentTapAsync(host, person.ContactId);
+        await ProcessDocumentTapAsync(host, person.ContactId);
+        Assert.Equal("Listo, lo dejé para que lo revise el equipo. Si hace falta, te escriben por acá.", (await ReplyAsync(host, person.ContactId, later)).Body);
+        await AssertChoiceAsync(host, question, first, options[2].Title);
     }
 
     [Theory]
@@ -148,7 +178,7 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
     [InlineData("revoked", 0, 2)]
     [InlineData("inactive", 1, 0)]
     [InlineData("inactive", 0, 0)]
-    public async Task Only_the_tap_committed_by_the_next_version_answers_the_question(string recovery, int position, int next, bool extracting = false)
+    public async Task Only_the_tap_committed_by_the_real_inbox_answers_the_question(string recovery, int position, int next, bool extracting = false)
     {
         var probe = new WhatsAppDocumentProbe { Bytes = Pdf() };
         await using var host = await CreateWithInboxAsync(probe);
@@ -168,7 +198,7 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         host.Clock.Advance(TimeSpan.FromHours(1));
         var tapId = await TapAsync(host, person.ContactId, option.Id, option.Title);
 
-        await SeedInboxChoiceAsync(host, original, tapId, option.Id);
+        await CommitInboxChoiceAsync(host, person, tapId);
         var submits = host.Operations.SubmitRequests.Count;
         if (recovery is "revoked" or "inactive")
             await RemoveAccessAsync(host, person, recovery);
@@ -290,12 +320,17 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         }
     }
 
-    // The next writer committed the tap before the contact lock. Resume with this version.
-    private static Task SeedInboxChoiceAsync(WhatsAppAssistantScenario host, WhatsAppAssistantRequest original, Guid tapId, string buttonId)
+    // Stop at the exact boundary after the inbox commit, before the contact lock.
+    private static async Task CommitInboxChoiceAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact person, Guid tapId)
     {
-        Assert.True(WhatsAppAssistantDocumentReplyCodec.TryParse(buttonId, out _, out _, out var definitionId));
-        return host.Host.Services.GetRequiredService<SeedDocumentDecision>()(host.Host, original.AttachmentMessageId!.Value.ToString("N"),
-            tapId, definitionId!.Value, Ct);
+        var choice = await host.ScopeAsync(async services =>
+        {
+            var tap = await services.GetRequiredService<IWhatsAppAssistantReader>().FindLatestDocumentTapAsync(person.ContactId, Ct);
+            Assert.Equal(tapId, tap!.Id);
+            return await services.GetRequiredService<WhatsAppAssistantDocumentPolicy>().ChooseAsync(person.ContactId, tap, Ct);
+        });
+        Assert.True(choice!.Applies);
+        Assert.Equal(WhatsAppAssistantDocumentPolicy.NotSendableCode, choice.Reply!.HandOff!.ReasonCode);
     }
 
     [Theory]
@@ -375,7 +410,7 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         var question = await OutgoingAsync(host, original.OutgoingId!.Value);
         var option = question.QuickReplies[1];
         var first = await TapAsync(host, person.ContactId, option.Id, option.Title);
-        await SeedInboxChoiceAsync(host, original, first, option.Id);
+        await CommitInboxChoiceAsync(host, person, first);
         return (person, original, question, first);
     }
 
@@ -504,11 +539,8 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
 
         var second = await TapAsync(host, person.ContactId, option.Id, option.Title);
         await ProcessDocumentTapAsync(host, person.ContactId);
-        var answer = await host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppAssistantRequest>()
-            .AsNoTracking().SingleAsync(row => row.SourceMessageId == second, Ct));
-        Assert.Equal(WhatsAppAssistantRequestState.NoReply, answer.State);
-        Assert.Null(answer.ProposalId);
-        await AssertChoiceAsync(host, original, first, null);
+        Assert.Equal("No pude cargar tu documento por WhatsApp.", (await ReplyAsync(host, person.ContactId, second)).Body);
+        await AssertChoiceAsync(host, original, first, option.Title);
     }
 
     private static Task ProcessDocumentTapAsync(WhatsAppAssistantScenario host, Guid contactId) => host.ScopeAsync(async services =>
@@ -863,11 +895,6 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         var terminal = prepared.Value!.Terminal!.Value;
         if (doubt) Assert.Null(terminal!.HandOff);
         else Assert.Equal(WhatsAppAssistantDocumentPolicy.NotSendableCode, terminal!.HandOff!.ReasonCode);
-        if (!doubt)
-        {
-            var original = await ReferenceAsync(host, outcome.RequestId);
-            await services.GetRequiredService<SeedDocumentDecision>()(host.Host, original.AttachmentMessageId!.Value.ToString("N"), outcome.RequestId, null, Ct);
-        }
         var newer = await host.AddNewerSourceAsync(person, Ct);
         // The inbox already committed. Run the channel's actual close, then force its transaction to roll back.
         var aborted = await services.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync<Result>(async token =>
