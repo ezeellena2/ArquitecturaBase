@@ -144,6 +144,11 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         Assert.Equal(("proposed", 2L, true), (item.GetProperty("state").GetString(), item.GetProperty("revision").GetInt64(),
             item.GetProperty("forReview").GetBoolean()));
         Assert.Equal(option.Title, item.GetProperty("form").GetProperty("name").GetString());
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("replyExpiresAtUtc").ValueKind);
+        using var detail = await reviewer.GetAsync($"/api/forms/documents/{item.GetProperty("id").GetGuid()}", Ct);
+        Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+        Assert.Equal([("received", "doubt"), ("formChosen", "notSendable")], (await detail.ReadJsonAsync()).GetProperty("history").EnumerateArray()
+            .Select(step => (step.GetProperty("kind").GetString(), step.GetProperty("detail").GetString())));
         if (close)
         {
             Assert.Equal("Esa pregunta ya cambió. Usá la del último documento.", (await ReplyAsync(host, person.ContactId, later)).Body);

@@ -96,7 +96,7 @@ internal sealed class FormReceivedDocumentChannelService(IFormReceivedDocumentRe
             if (document.Revision != choice.Row.Revision) return FormReceivedDocumentErrors.RevisionConflict;
             var changed = document.Choose(request.DefinitionId, choice.Candidate.VersionId, notSendable);
             if (changed.IsFailure) return changed.Error;
-            var recorded = recorder.Record(document.Id, FormReceivedDocumentEventKind.FormChosen, null);
+            var recorded = recorder.Record(document.Id, FormReceivedDocumentEventKind.FormChosen, null, notSendable ? "notSendable" : null);
             return recorded.IsFailure ? recorded.Error : true;
         }, CommitPolicy.OnSuccess, cancellationToken);
         if (chosen.IsFailure) return new(StructuredDocumentSendState.Unavailable);

@@ -259,10 +259,18 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         var moved = await factory.ExecuteDbContextAsync(db => db.Set<FormReceivedDocument>().AsNoTracking().SingleAsync(value => value.Id == doubt.Id, Ct));
         Assert.Equal((scenario.Other.DefinitionId, scenario.Other.VersionId, 2L), (moved.DefinitionId!.Value, moved.VersionId!.Value, moved.Revision));
         using var reviewer = scenario.Client(scenario.Reviewer);
-        Assert.Equal(["received", "formChosen"], await HistoryAsync(reviewer, doubt.Id));
+        var waiting = await DetailAsync(reviewer, doubt.Id);
+        Assert.False(waiting.GetProperty("document").GetProperty("forReview").GetBoolean());
+        Assert.Equal(doubt.Reply.ReplyExpiresAtUtc, waiting.GetProperty("document").GetProperty("replyExpiresAtUtc").GetDateTime());
+        Assert.Equal([("received", "doubt"), ("formChosen", null)], waiting.GetProperty("history").EnumerateArray()
+            .Select(step => (step.GetProperty("kind").GetString(), step.GetProperty("detail").GetString())));
 
         // Once its person is no longer waited for, the reviewer who saw the first form is late; passed to the second, it is confirmed there.
         factory.Clock.Advance(TimeSpan.FromMinutes(11));
+        var expired = await DetailAsync(reviewer, doubt.Id);
+        Assert.True(expired.GetProperty("document").GetProperty("forReview").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, expired.GetProperty("document").GetProperty("replyExpiresAtUtc").ValueKind);
+        Assert.True(JsonElement.DeepEquals(waiting.GetProperty("history"), expired.GetProperty("history")));
         object Pass(Guid versionId, long revision) => new
         {
             requestId = Guid.NewGuid(), versionId, expectedRevision = revision,
@@ -305,13 +313,28 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         Assert.Equal(FormReceivedDocumentNotSentReason.NotSendable, document.NotSentReason);
         Assert.Equal((blocked.DefinitionId, blocked.VersionId, 2L), (document.DefinitionId, document.VersionId, document.Revision));
         Assert.True(document.IsForReview(factory.Clock.GetUtcNow().UtcDateTime));
+        Assert.Equal(deadline, document.ReplyExpiresAtUtc);
+
+        using var reviewer = scenario.Client(scenario.Reviewer);
+        var detail = await DetailAsync(reviewer, sent.Id);
+        var item = detail.GetProperty("document");
+        Assert.Equal(("proposed", true, JsonValueKind.Null), (item.GetProperty("state").GetString(),
+            item.GetProperty("forReview").GetBoolean(), item.GetProperty("replyExpiresAtUtc").ValueKind));
+        var definitionId = item.GetProperty("form").GetProperty("definitionId").GetGuid();
+        Assert.Equal(blocked.DefinitionId, definitionId);
+        var candidate = Assert.Single(detail.GetProperty("proposal").GetProperty("candidates").EnumerateArray(),
+            value => value.GetProperty("definitionId").GetGuid() == definitionId);
+        Assert.Equal(blocked.VersionId, candidate.GetProperty("versionId").GetGuid());
+        var history = detail.GetProperty("history");
+        Assert.Equal([("received", "doubt"), ("formChosen", "notSendable")], history.EnumerateArray()
+            .Select(step => (step.GetProperty("kind").GetString(), step.GetProperty("detail").GetString())));
 
         var replay = await scenario.PortAsync(port => port.RegisterAsync(sent.Request, Ct));
         Assert.Equal((sent.Id, StructuredDocumentReplyKind.Doubt, true), (replay.DocumentId, replay.Kind, replay.WasAlreadyRegistered));
+        Assert.Equal(deadline, replay.ReplyExpiresAtUtc);
         Assert.Equal(StructuredDocumentSendState.NotSendable, (await Prepare(send)).State);
         Assert.Equal(StructuredDocumentSendState.Unavailable, (await Prepare(send with { DefinitionId = available.DefinitionId })).State);
-        using var reviewer = scenario.Client(scenario.Reviewer);
-        Assert.Equal(["received", "formChosen"], await HistoryAsync(reviewer, sent.Id));
+        Assert.True(JsonElement.DeepEquals(history, (await DetailAsync(reviewer, sent.Id)).GetProperty("history")));
 
         // The channel has not closed the question yet. The team can already be working on the document.
         var choice = new StructuredDocumentChoiceRequest(sent.Id, send.ChannelId, send.SourceId, scenario.Sender, "es", factory.Clock.GetUtcNow().UtcDateTime);
@@ -1633,11 +1656,14 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         Assert.True(problem.GetProperty("errors").TryGetProperty(field, out _));
     }
 
-    private static async Task<IReadOnlyList<string?>> HistoryAsync(HttpClient client, Guid documentId)
+    private static async Task<IReadOnlyList<string?>> HistoryAsync(HttpClient client, Guid documentId) =>
+        (await DetailAsync(client, documentId)).GetProperty("history").EnumerateArray().Select(step => step.GetProperty("kind").GetString()).ToArray();
+
+    private static async Task<JsonElement> DetailAsync(HttpClient client, Guid documentId)
     {
         using var response = await client.GetAsync($"/api/forms/documents/{documentId}", Ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return (await response.ReadJsonAsync()).GetProperty("history").EnumerateArray().Select(step => step.GetProperty("kind").GetString()).ToArray();
+        return await response.ReadJsonAsync();
     }
 
     private static async Task<(string? Code, string? Detail)> ProblemAsync(HttpResponseMessage response)
