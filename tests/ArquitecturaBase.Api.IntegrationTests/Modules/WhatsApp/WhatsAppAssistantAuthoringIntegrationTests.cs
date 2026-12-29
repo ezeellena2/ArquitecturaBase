@@ -148,9 +148,11 @@ public sealed partial class WhatsAppAssistantAuthoringIntegrationTests(ApiFactor
     }
 
     [Theory]
-    [InlineData("General")]
-    [InlineData(WhatsAppAssistantAuthoringReplyCodec.Prefix)]
-    public async Task Creating_after_a_later_conversational_load_question_still_uses_the_latest_authoring_summary(string optionTitle)
+    [InlineData(1, "General")]
+    [InlineData(1, WhatsAppAssistantAuthoringReplyCodec.Prefix)]
+    [InlineData(20, "General")]
+    [InlineData(41, "General")]
+    public async Task Creating_after_conversational_load_questions_still_uses_the_latest_authoring_summary(int count, string optionTitle)
     {
         var owner = new WhatsAppAuthoringChannelDouble();
         await using var host = await CreateAuthoringHostAsync(owner);
@@ -159,26 +161,7 @@ public sealed partial class WhatsAppAssistantAuthoringIntegrationTests(ApiFactor
         var buttons = await OutgoingAsync(host, summary.OutgoingId!.Value);
 
         host.Clock.Advance(TimeSpan.FromMinutes(1));
-        var sourceId = await host.AddNewerSourceAsync(contact, Ct);
-        await host.InTransactionAsync(async services =>
-        {
-            var db = services.GetRequiredService<ApplicationDbContext>();
-            var chat = await db.Set<WhatsAppContact>().SingleAsync(row => row.Id == contact.ContactId, Ct);
-            var now = host.Clock.GetUtcNow().UtcDateTime;
-            var question = WhatsAppAssistantRequest.Create(Guid.CreateVersion7(), chat.Id, sourceId, contact.RecipientId, contact.RecipientId,
-                WhatsAppAssistantRequestKind.Automatic, chat.ModeRevision, chat.LinkRevision, "{}", now, now.AddDays(1));
-            // A missing choice in a load is the reference's own outgoing, without the agent's explanation.
-            var loadId = Guid.NewGuid();
-            var fieldId = Guid.NewGuid();
-            var outgoing = WhatsAppOutgoingMessage.CreateAssistantQuickReplies(contact.RecipientId, chat.Id, question.RequestId, "Elegí *Categoría*.",
-                [new(WhatsAppConversationalLoadReplyCodec.EncodeAnswer(loadId, 1, fieldId, 0), optionTitle, 0),
-                    new(WhatsAppConversationalLoadReplyCodec.EncodeAnswer(loadId, 1, fieldId, 1), "Otra", 0)],
-                now, chat.LinkRevision, chat.WaId!, chat.ModeRevision);
-            Assert.True(question.Ready(Guid.NewGuid(), null, now));
-            Assert.True(question.Accept(outgoing.Id, new string('a', 64), null, now));
-            db.AddRange(question, outgoing);
-            return true;
-        }, Ct);
+        await AddLoadQuestionsAsync(host, contact, count, optionTitle);
 
         var latest = await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppAssistantReader>()
             .FindLatestAuthoringRequestAsync(contact.ContactId, Ct));
@@ -192,6 +175,74 @@ public sealed partial class WhatsAppAssistantAuthoringIntegrationTests(ApiFactor
         Assert.Equal(summary.ProposalId, created.Proposal.Id);
         Assert.EndsWith($"/formularios/{owner.DefinitionId:D}", reply.Body, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_replaced_summary_still_cannot_create_after_a_page_of_load_questions()
+    {
+        var owner = new WhatsAppAuthoringChannelDouble();
+        await using var host = await CreateAuthoringHostAsync(owner);
+        var contact = await host.ContactAsync(Ct, automatic: true);
+        var first = await ReferenceAsync(host, (await SummaryAsync(host, contact.ContactId)).RequestId);
+        var old = await OutgoingAsync(host, first.OutgoingId!.Value);
+        host.Clock.Advance(TimeSpan.FromMinutes(1));
+        await host.AddNewerSourceAsync(contact, Ct);
+        var current = await SummaryAsync(host, contact.ContactId);
+        host.Clock.Advance(TimeSpan.FromMinutes(1));
+        await AddLoadQuestionsAsync(host, contact, 20);
+
+        var stale = await TapAsync(host, contact.ContactId, old.QuickReplies[0].Id);
+        await ProcessTapAsync(host, contact.ContactId);
+
+        Assert.Empty(owner.Created);
+        Assert.Equal("Esa propuesta ya cambió. Usá los botones de la última.", (await ReplyAsync(host, contact.ContactId, stale)).Body);
+        Assert.Equal(current.RequestId, await host.ScopeAsync(services =>
+            services.GetRequiredService<IWhatsAppAssistantReader>().FindLatestAuthoringRequestAsync(contact.ContactId, Ct)));
+    }
+
+    [Fact]
+    public async Task Two_full_pages_of_load_questions_without_a_summary_return_no_operation()
+    {
+        await using var host = await CreateAuthoringHostAsync(new WhatsAppAuthoringChannelDouble());
+        var contact = await host.ContactAsync(Ct, automatic: true);
+        await AddLoadQuestionsAsync(host, contact, 40);
+
+        using var sql = factory.CaptureSqlCommands();
+        Assert.Null(await host.ScopeAsync(services =>
+            services.GetRequiredService<IWhatsAppAssistantReader>().FindLatestAuthoringRequestAsync(contact.ContactId, Ct)));
+        Assert.Equal(3, sql.Count); // Two batches with the same timestamp and the final empty one.
+    }
+
+    // As in the load turn, each answer leads to another automatic reference with its own buttons and no agent explanation.
+    private static Task<bool> AddLoadQuestionsAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact contact, int count, string optionTitle = "General") =>
+        host.InTransactionAsync(async services =>
+        {
+            var db = services.GetRequiredService<ApplicationDbContext>();
+            var chat = await db.Set<WhatsAppContact>().SingleAsync(row => row.Id == contact.ContactId, Ct);
+            var now = host.Clock.GetUtcNow().UtcDateTime;
+            var loadId = Guid.NewGuid();
+            string? answer = null;
+            for (var revision = 1; revision <= count; revision++)
+            {
+                var source = WhatsAppMessage.Inbound(chat.Id, MetaWebhook.UniqueWaMessageId(),
+                    answer is null ? WhatsAppMessageKind.Text : WhatsAppMessageKind.ButtonReply, answer is null ? "Cargar" : optionTitle, answer, now);
+                source.Classify(WhatsAppMessagePurpose.Business);
+                source.SetInboundSequence(chat.RegisterInboundMessage());
+                source.MarkProcessed(now);
+                source.MarkAssistantProcessed(now);
+                var question = WhatsAppAssistantRequest.Create(Guid.CreateVersion7(), chat.Id, source.Id, contact.RecipientId, contact.RecipientId,
+                    WhatsAppAssistantRequestKind.Automatic, chat.ModeRevision, chat.LinkRevision, "{}", now, now.AddDays(1));
+                var fieldId = Guid.NewGuid();
+                answer = WhatsAppConversationalLoadReplyCodec.EncodeAnswer(loadId, revision, fieldId, 0);
+                var outgoing = WhatsAppOutgoingMessage.CreateAssistantQuickReplies(contact.RecipientId, chat.Id, question.RequestId, "Elegí *Categoría*.",
+                    [new(answer, optionTitle, 0), new(WhatsAppConversationalLoadReplyCodec.EncodeAnswer(loadId, revision, fieldId, 1), "Otra", 0)],
+                    now, chat.LinkRevision, chat.WaId!, chat.ModeRevision);
+                Assert.True(question.Ready(Guid.NewGuid(), null, now));
+                Assert.True(question.Accept(outgoing.Id, new string('a', 64), null, now));
+                db.AddRange(source, question, outgoing);
+            }
+            chat.RecordInbound(chat.WaId, chat.UserIdentifier, chat.ProfileName, now);
+            return true;
+        }, Ct);
 
     [Fact]
     public async Task A_later_support_kind_question_leaves_the_summary_before_it_as_the_latest()

@@ -405,15 +405,27 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
     // Only authoring buttons name a summary. Include the operation in the prefix so an option title cannot match it.
     public async Task<Guid?> FindLatestAuthoringRequestAsync(Guid contactId,CancellationToken ct)
     {
-        var latest=await (from reference in References()
+        // Buttons are encrypted. Keep reading bounded batches until the first authoring summary, even across tied timestamps.
+        const int batchSize = 20;
+        var candidates = from reference in References()
              join outgoing in db.Set<WhatsAppOutgoingMessage>().AsNoTracking() on reference.OutgoingId equals outgoing.Id
              where reference.ContactId==contactId && reference.Kind==WhatsAppAssistantRequestKind.Automatic
                 && outgoing.Kind==WhatsAppOutgoingMessageKind.QuickReplies && outgoing.Origin==WhatsAppMessageOrigin.Assistant
                 && outgoing.AssistantReplyJson==null
-             orderby reference.CreatedAtUtc descending,reference.Id descending
-             select new {reference.RequestId,outgoing.QuickRepliesJson}).Take(20).ToListAsync(ct);
-        return latest.FirstOrDefault(row=>row.QuickRepliesJson?.Contains(
-            WhatsAppAssistantAuthoringReplyCodec.Prefix+row.RequestId.ToString("N")+":",StringComparison.Ordinal)==true)?.RequestId;
+             select new { reference.CreatedAtUtc, reference.Id, reference.RequestId, outgoing.QuickRepliesJson };
+        var remaining = candidates;
+        while (true)
+        {
+            var batch = await remaining.OrderByDescending(row => row.CreatedAtUtc).ThenByDescending(row => row.Id)
+                .Take(batchSize).ToListAsync(ct);
+            var summary = batch.FirstOrDefault(row => row.QuickRepliesJson?.Contains(
+                WhatsAppAssistantAuthoringReplyCodec.Prefix + row.RequestId.ToString("N") + ":", StringComparison.Ordinal) == true);
+            if (summary is not null || batch.Count < batchSize) return summary?.RequestId;
+
+            var last = batch[^1];
+            remaining = candidates.Where(row => row.CreatedAtUtc < last.CreatedAtUtc
+                || (row.CreatedAtUtc == last.CreatedAtUtc && row.Id.CompareTo(last.Id) < 0));
+        }
     }
     public async Task<Guid?> FindLatestSupportRequestAsync(Guid contactId,CancellationToken ct)
     {
