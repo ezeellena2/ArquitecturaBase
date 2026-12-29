@@ -921,8 +921,11 @@ anota acá. Lo que ya se sabe:
   (`1262a175a`) quedó detenida y sin réplicas en ambas. Se verificaron `/health`, la web, la página de renovación de sesión
   y la configuración de autenticación. Se repitió el aviso de arranque de `libgssapi` documentado el 13/12.
   Sin ingreso manual ni envíos reales de WhatsApp.
-- [ ] **Publicar la versión final B** (`1a6e8c316`). Sólo después de comprobar A, con otra autorización del titular
-  y la corrida completa de B en verde. Si B pudo escribir, volver sólo a A (`f59aca189`).
+- [x] **Subir la versión final B** (`1a6e8c316`). Tras verificar A, el titular autorizó el 2026-12-29 subir B y
+  publicarla en ambas instalaciones con GitHub en verde. Pasó la corrida completa `52602899455` con el front
+  `22450151b`. Las dos publicaciones seleccionaron ese paquete.
+- [ ] **Publicar B y comprobar ambas instalaciones.** Pendiente de aprobación del titular en GitHub. Verificar
+  la imagen, la salud y el tráfico de cada instalación. Si B pudo escribir, volver sólo a A (`f59aca189`).
 - **Hallazgos previos a la parte 2, separados de esta revisión.** En una pregunta vencida, «Otro» puede cancelar una extracción en curso.
   Las búsquedas de Documentos y Soporte pueden habilitar una opción anterior si los botones recientes son ilegibles u ocultar la vigente
   tras veinte salidas ajenas. La cuarta revisión señaló otros dos casos que quedan aparte. Dos toques seguidos
