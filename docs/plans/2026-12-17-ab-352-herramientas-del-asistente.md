@@ -736,7 +736,7 @@ ni crean tablas, tareas de fondo, variables de entorno o textos. Los arreglos al
 
 **Reglas:**
 - **Una sola revisión por parte, al final,** no una por tarea, tampoco en las de riesgo. Mira sobre todo permisos, textos cifrados, bloqueos
-  y mensajes que salen. Hasta dos vueltas de arreglo.
+  y mensajes que salen. Hasta dos vueltas de arreglo. El titular autorizó una tercera sólo para los tres pendientes de la parte 2.
 - **B1, B12, B7, B8 y B9 se adelantan** mientras se espera la clave del titular, su «sí» o la corrida de GitHub. No demoran la segunda
   publicación y no corren mientras anda el examen. Van a `main` sin subir. La segunda publicación sube hasta el commit anterior a la primera
   de ellas; si después hubo que guardar algo que tiene que salir, van juntas, porque son sólo pruebas y el límite de la compilación.
@@ -847,9 +847,18 @@ anota acá. Lo que ya se sabe:
   que lo obtuvo. **3b.** Si el equipo reabre el documento o termina una extracción antes de recuperar el cierre, debe conservarse
   el motivo original sin atribuirlo a una entrega directa al equipo.
 - [x] **Revisión de la segunda vuelta de la parte 2** (**riesgo**). Desde `af8c2a13b` hasta `d3cefb852`, el 2026-12-29.
-  Por lectura se confirmaron 2 y 1A. Siguen abiertos 1B, 3a y 3b, sin ejecutar aún pruebas de esas variantes. Se alcanzaron las dos
-  vueltas aprobadas. **Freno antes de seguir o publicar.** Se propone reproducir los tres casos, corregirlos y volver a revisarlos.
+  Por lectura se confirmaron 2 y 1A. Quedaron pendientes 1B, 3a y 3b. Se frenó al completar las dos vueltas previstas.
   Para el cierre documental, corregir la referencia a `Work` en `QualificationChannelDocuments.cs`, que pertenece a `WhatsAppAssistantWaitingTurnPolicy`.
+- **Tercera vuelta de la parte 2, autorizada el 2026-12-29.** El titular pidió corregir los tres casos y volver a revisar antes de publicar.
+  Probar primero cada fallo, trabajar en orden y pedirle aprobación aparte para subir y publicar.
+- [ ] **1B. Recuperar la elección interrumpida** (**riesgo**). Partida `33049c892`. Si llega «Otro» después de la elección en la bandeja
+  y antes del cierre en WhatsApp, la pregunta queda respondida y el hilo muestra la opción aplicada. No se repite el aviso ni se cierra
+  una pregunta por un rechazo temporal.
+- [ ] **3a. Atribuir el motivo al pedido correcto** (**riesgo**). Si dos pedidos comparten el PDF, sólo el que obtuvo la decisión
+  registra el motivo. Una referencia sin decisión no impide la carga posterior legítima.
+- [ ] **3b. Conservar la decisión original** (**riesgo**). Al recuperar el cierre después de reabrir el documento o terminar una
+  extracción, conservar su motivo sin confundirlo con una entrega directa al equipo.
+- [ ] **Revisión independiente de la tercera vuelta.** Verificar los tres casos, sus pruebas y el efecto en el turno completo.
 - **Hallazgos previos a la parte 2, separados de esta revisión.** En una pregunta vencida, «Otro» puede cancelar una extracción en curso.
   Las búsquedas de Documentos y Soporte pueden habilitar una opción anterior si los botones recientes son ilegibles u ocultar la vigente
   tras veinte salidas ajenas.
