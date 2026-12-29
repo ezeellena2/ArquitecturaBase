@@ -157,7 +157,7 @@ internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel
         var choice = await decisions.FindAppliedChoiceAsync(WhatsAppReceivedDocumentPreparationPolicy.ChannelId,
             attachment.ToString("N"), question.SubjectUserId, documentId, ct);
         if (choice is null) return null;
-        var tap = current.Id == choice.ChoiceId ? current : await reader.FindPendingDocumentTapAsync(question.ContactId, choice.ChoiceId, ct);
+        var tap = current.Id == choice.ChoiceId ? current : await reader.FindDocumentTapAsync(question.ContactId, choice.ChoiceId, ct);
         if (tap is null || !WhatsAppAssistantDocumentReplyCodec.TryParse(tap.ReplyId, out var request, out var proposal, out var form)
             || request != question.RequestId || proposal != question.ProposalId || form != choice.DefinitionId) return null;
         // The team may already have discarded the document or extracted it for another form.

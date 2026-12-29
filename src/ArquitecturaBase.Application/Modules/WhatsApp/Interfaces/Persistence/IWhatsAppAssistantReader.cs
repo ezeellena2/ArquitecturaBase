@@ -58,7 +58,8 @@ public interface IWhatsAppAssistantReader
     /// <summary>Task 9: the newest business inbound when it is an unanswered tap on an option of a document question.</summary>
     Task<WhatsAppAssistantChoiceRow?> FindLatestDocumentTapAsync(Guid contactId, CancellationToken ct) =>
         Task.FromResult<WhatsAppAssistantChoiceRow?>(null);
-    Task<WhatsAppAssistantChoiceRow?> FindPendingDocumentTapAsync(Guid contactId, Guid tapId, CancellationToken ct) =>
+    /// <summary>The tap named by the inbox decision, even if already processed without an answer.</summary>
+    Task<WhatsAppAssistantChoiceRow?> FindDocumentTapAsync(Guid contactId, Guid tapId, CancellationToken ct) =>
         Task.FromResult<WhatsAppAssistantChoiceRow?>(null);
     /// <summary>Task 9: the operation of the latest document question sent to the contact: only its options count.</summary>
     Task<Guid?> FindLatestDocumentRequestAsync(Guid contactId, CancellationToken ct) => Task.FromResult<Guid?>(null);

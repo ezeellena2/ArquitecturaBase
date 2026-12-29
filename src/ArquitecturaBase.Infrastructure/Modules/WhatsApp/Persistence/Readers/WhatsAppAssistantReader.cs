@@ -366,14 +366,15 @@ internal sealed class WhatsAppAssistantReader(ApplicationDbContext db,IWhatsAppS
         var days=await RetentionDaysAsync(ct);
         var latest=BusinessInbound().Where(message=>message.ContactId==contactId).OrderByDescending(message=>message.InboundSequence)
             .ThenByDescending(message=>message.Id).Select(message=>(Guid?)message.Id).Take(1);
-        return await PendingDocumentTapAsync(BusinessInbound().Where(message=>message.ContactId==contactId && latest.Contains(message.Id)),days,ct);
+        return await DocumentTapAsync(BusinessInbound().Where(message=>message.ContactId==contactId && latest.Contains(message.Id)
+            && message.AssistantProcessedAtUtc==null),days,ct);
     }
-    public async Task<WhatsAppAssistantChoiceRow?> FindPendingDocumentTapAsync(Guid contactId,Guid tapId,CancellationToken ct) =>
-        await PendingDocumentTapAsync(BusinessInbound().Where(message=>message.ContactId==contactId && message.Id==tapId),await RetentionDaysAsync(ct),ct);
+    public async Task<WhatsAppAssistantChoiceRow?> FindDocumentTapAsync(Guid contactId,Guid tapId,CancellationToken ct) =>
+        await DocumentTapAsync(BusinessInbound().Where(message=>message.ContactId==contactId && message.Id==tapId),await RetentionDaysAsync(ct),ct);
 
-    private Task<WhatsAppAssistantChoiceRow?> PendingDocumentTapAsync(IQueryable<WhatsAppMessage> candidates,int days,CancellationToken ct) =>
+    private Task<WhatsAppAssistantChoiceRow?> DocumentTapAsync(IQueryable<WhatsAppMessage> candidates,int days,CancellationToken ct) =>
         candidates.Where(message=>message.Kind==WhatsAppMessageKind.ButtonReply
-                && message.ProcessedAtUtc!=null && message.AssistantProcessedAtUtc==null
+                && message.ProcessedAtUtc!=null
                 && message.OccurredAtUtc>clock.GetUtcNow().UtcDateTime.AddDays(-days)
                 && message.ReplyId!=null && EF.Functions.Like(message.ReplyId,WhatsAppAssistantDocumentReplyCodec.Prefix+"%"))
             .Select(message=>new WhatsAppAssistantChoiceRow(message.Id,message.WaMessageId,message.ReplyId!,message.OccurredAtUtc)).SingleOrDefaultAsync(ct);

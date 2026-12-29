@@ -639,7 +639,7 @@ public sealed class WhatsAppAssistantDocumentTests
         var (requestId, proposal) = await InterpretAsync(a);
         Sent(a, requestId);
         var prior = Tap(a, WhatsAppAssistantDocumentReplyCodec.Encode(requestId, proposal.Id, form.DefinitionId), form.Name);
-        a.Host.Reader.PendingDocumentTap = prior;
+        a.Host.Reader.PriorDocumentTap = prior;
         a.Documents.Applied = new(prior.Id, form.DefinitionId);
         a.Documents.OtherState = StructuredDocumentChoiceState.Unavailable;
         a.Host.Reader.DocumentTap = Tap(a, WhatsAppAssistantDocumentReplyCodec.Encode(requestId, proposal.Id, null), "Otro");
@@ -673,7 +673,7 @@ public sealed class WhatsAppAssistantDocumentTests
         if (mismatch == "not-offered") form = Form("Otro formulario");
         var prior = Tap(a, WhatsAppAssistantDocumentReplyCodec.Encode(mismatch == "question" ? Guid.NewGuid() : requestId,
             mismatch == "proposal" ? Guid.NewGuid() : proposal.Id, form.DefinitionId), form.Name);
-        a.Host.Reader.PendingDocumentTap = prior;
+        a.Host.Reader.PriorDocumentTap = prior;
         a.Documents.Applied = new(mismatch == "tap" ? Guid.NewGuid() : prior.Id, mismatch == "option" ? Guid.NewGuid() : form.DefinitionId);
         a.Documents.OtherState = StructuredDocumentChoiceState.Unavailable;
         a.Host.Reader.DocumentTap = Tap(a, WhatsAppAssistantDocumentReplyCodec.Encode(requestId, proposal.Id, null), "Otro");

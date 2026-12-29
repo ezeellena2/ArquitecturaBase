@@ -54,9 +54,9 @@ internal sealed class FakeWhatsAppAssistantReader : IWhatsAppAssistantReader
     public Task<WhatsAppAssistantDocumentRow?> FindDocumentAsync(Guid contactId,Guid messageId,CancellationToken ct)=>
         Task.FromResult(Documents.TryGetValue(messageId,out var document)?document:null);
     public WhatsAppAssistantChoiceRow? DocumentTap {get;set;}
-    public WhatsAppAssistantChoiceRow? PendingDocumentTap {get;set;}
-    public Task<WhatsAppAssistantChoiceRow?> FindPendingDocumentTapAsync(Guid contactId,Guid tapId,CancellationToken ct) =>
-        Task.FromResult(PendingDocumentTap?.Id == tapId ? PendingDocumentTap : null);
+    public WhatsAppAssistantChoiceRow? PriorDocumentTap {get;set;}
+    public Task<WhatsAppAssistantChoiceRow?> FindDocumentTapAsync(Guid contactId,Guid tapId,CancellationToken ct) =>
+        Task.FromResult(PriorDocumentTap?.Id == tapId ? PriorDocumentTap : null);
     public Task<WhatsAppAssistantChoiceRow?> FindLatestDocumentTapAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(DocumentTap);
     public Guid? LatestDocumentRequest {get;set;}
     public Task<Guid?> FindLatestDocumentRequestAsync(Guid contactId,CancellationToken ct)=>Task.FromResult(LatestDocumentRequest);

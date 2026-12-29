@@ -342,14 +342,7 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
     {
         var probe = new WhatsAppDocumentProbe { Bytes = Pdf() };
         await using var host = await CreateWithInboxAsync(probe);
-        await DisableHandoffAsync(host);
-        var (person, operation, proposal) = await StartDocumentAsync(host, probe, doubt: true);
-        await CompleteAsync(host, person, operation, proposal);
-        var original = await ReferenceAsync(host, operation.RequestId);
-        var question = await OutgoingAsync(host, original.OutgoingId!.Value);
-        var option = question.QuickReplies[1];
-        var first = await TapAsync(host, person.ContactId, option.Id, option.Title);
-        await CommitInboxChoiceAsync(host, person, first);
+        var (person, original, question, first) = await InterruptChoiceAsync(host, probe);
         var reviewerId = await host.OperatorAsync(["formdocuments.read", "formdocuments.review"], Ct);
         using var reviewer = host.Client(reviewerId);
         var item = await InboxItemAsync(reviewer, person);
@@ -368,8 +361,61 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         Assert.True(JsonElement.DeepEquals(reviewed, await InboxItemAsync(reviewer, person)));
     }
 
+    [Theory]
+    [InlineData("revoked", false)]
+    [InlineData("revoked", true)]
+    [InlineData("inactive", false)]
+    [InlineData("inactive", true)]
+    public async Task Restoring_access_recovers_the_processed_choice_only_on_a_new_tap(string access, bool otherFirst)
+    {
+        var probe = new WhatsAppDocumentProbe { Bytes = Pdf() };
+        await using var host = await CreateWithInboxAsync(probe);
+        var (person, original, question, first) = await InterruptChoiceAsync(host, probe);
+        using var reviewer = host.Client(await host.OperatorAsync(["formdocuments.read"], Ct));
+        var before = await InboxItemAsync(reviewer, person);
+        var roles = await host.ScopeAsync(services => services.GetRequiredService<IUserReader>().ListRoleNamesForUserAsync(person.RecipientId, Ct));
+        await RemoveAccessAsync(host, person, access);
+        await ProcessDocumentTapAsync(host, person.ContactId);
+        var processed = (await MessageByIdAsync(host, first)).AssistantProcessedAtUtc;
+        Assert.NotNull(processed);
+        await AssertChoiceAsync(host, original, first, null);
+        Assert.True(JsonElement.DeepEquals(before, await InboxItemAsync(reviewer, person)));
+        Assert.Equal(0, await AnswersAsync(host, first));
+        Assert.False(await host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppOutgoingMessage>()
+            .AnyAsync(row => row.ContactId == person.ContactId && row.Id != question.Id, Ct)));
+
+        await host.InTransactionAsync(async services =>
+        {
+            var users = services.GetRequiredService<IUserRepository>();
+            if (access == "inactive") await users.SetActiveAsync(person.RecipientId, true, Ct);
+            else await users.SetRolesAsync(person.RecipientId, roles, Ct);
+            return true;
+        }, Ct);
+        host.Clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Null(await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppAssistantReader>().FindLatestDocumentTapAsync(person.ContactId, Ct)));
+        await ProcessDocumentTapAsync(host, person.ContactId);
+        Assert.Equal(0, await AnswersAsync(host, first));
+        await AssertRecoveredChoiceAsync(host, person, original, question, first, retry: false, otherFirst: otherFirst);
+        Assert.Equal(processed, (await MessageByIdAsync(host, first)).AssistantProcessedAtUtc);
+        Assert.True(JsonElement.DeepEquals(before, await InboxItemAsync(reviewer, person)));
+    }
+
+    private static async Task<(WhatsAppAssistantContact, WhatsAppAssistantRequest, WhatsAppOutgoingMessage, Guid)> InterruptChoiceAsync(
+        WhatsAppAssistantScenario host, WhatsAppDocumentProbe probe)
+    {
+        await DisableHandoffAsync(host);
+        var (person, operation, proposal) = await StartDocumentAsync(host, probe, doubt: true);
+        await CompleteAsync(host, person, operation, proposal);
+        var original = await ReferenceAsync(host, operation.RequestId);
+        var question = await OutgoingAsync(host, original.OutgoingId!.Value);
+        var option = question.QuickReplies[1];
+        var first = await TapAsync(host, person.ContactId, option.Id, option.Title);
+        await CommitInboxChoiceAsync(host, person, first);
+        return (person, original, question, first);
+    }
+
     private static async Task AssertRecoveredChoiceAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact person,
-        WhatsAppAssistantRequest original, WhatsAppOutgoingMessage question, Guid first, bool retry)
+        WhatsAppAssistantRequest original, WhatsAppOutgoingMessage question, Guid first, bool retry, bool otherFirst = false)
     {
         var submits = host.Operations.SubmitRequests.Count;
         var contact = person.ContactId;
@@ -379,13 +425,13 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
             await ProcessDocumentTapAsync(host, contact);
         }
         if (retry) await ProcessTwiceAsync();
-        var candidate = question.QuickReplies[0];
-        var second = await TapAsync(host, contact, candidate.Id, candidate.Title);
+        var next = question.QuickReplies[otherFirst ? 2 : 0];
+        var second = await TapAsync(host, contact, next.Id, next.Title);
         await ProcessTwiceAsync();
         const string changed = "Esa pregunta ya cambió. Usá la del último documento.";
         Assert.Equal(changed, (await ReplyAsync(host, contact, second)).Body);
-        var other = question.QuickReplies[2];
-        var last = await TapAsync(host, contact, other.Id, other.Title);
+        var remaining = question.QuickReplies[otherFirst ? 0 : 2];
+        var last = await TapAsync(host, contact, remaining.Id, remaining.Title);
         await ProcessTwiceAsync();
         Assert.Equal(changed, (await ReplyAsync(host, contact, last)).Body);
         await AssertChoiceAsync(host, original, last, question.QuickReplies[1].Title);
