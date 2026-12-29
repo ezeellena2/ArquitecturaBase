@@ -916,8 +916,11 @@ anota acá. Lo que ya se sabe:
 - [x] **Subir la versión intermedia de la parte 2.** El 2026-12-29 el titular autorizó subir sólo A (`f59aca189`) y
   publicarla en ambas instalaciones si pasaba la corrida completa. GitHub terminó en verde la corrida `52578707134`
   con el front `22450151b`. Las dos publicaciones seleccionaron ese mismo paquete.
-- [ ] **Publicar A y comprobar ambas instalaciones.** Pendiente de aprobación del titular en GitHub. Comprobar la salud
-  y que no quede ninguna copia de `1262a175a` que pueda procesar pendientes.
+- [x] **Publicar A y comprobar ambas instalaciones.** El 2026-12-29 el titular aprobó ambas publicaciones en GitHub.
+  Las dos terminaron en verde. A quedó sana con la imagen verificada y todo el tráfico. La revisión anterior
+  (`1262a175a`) quedó detenida y sin réplicas en ambas. Se verificaron `/health`, la web, la página de renovación de sesión
+  y la configuración de autenticación. Se repitió el aviso de arranque de `libgssapi` documentado el 13/12.
+  Sin ingreso manual ni envíos reales de WhatsApp.
 - [ ] **Publicar la versión final B** (`1a6e8c316`). Sólo después de comprobar A, con otra autorización del titular
   y la corrida completa de B en verde. Si B pudo escribir, volver sólo a A (`f59aca189`).
 - **Hallazgos previos a la parte 2, separados de esta revisión.** En una pregunta vencida, «Otro» puede cancelar una extracción en curso.
