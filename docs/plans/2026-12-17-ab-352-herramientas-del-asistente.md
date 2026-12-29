@@ -841,10 +841,11 @@ anota acá. Lo que ya se sabe:
 - [x] **1A. Motivo visible en la bandeja** (**riesgo**). Partida `9acc8559c`. **Terminado el 2026-12-28** en `6b4fae556`.
   Si no se pudo enviar el formulario elegido, el historial registra `notSendable` en el detalle cifrado. Se verificó por HTTP en
   ambos órdenes y con el toque real. Un vencimiento verdadero sigue distinguiéndose. No se modificaron eventos históricos.
-- [ ] **3. Recuperación del pendiente** (**riesgo**). Partida `6b4fae556`. Si el documento ya se guardó y se interrumpió el cierre al
-  llegar otro mensaje, conservar el motivo del pedido reemplazado sin volver a registrar, avisar ni trasladar el motivo al nuevo pedido.
-  Probar la recuperación al preparar el turno y al reintentar directamente el cierre.
-- [ ] **Revisión de la segunda vuelta de la parte 2**. Comprobar los cuatro casos, sus pruebas y el efecto en el turno completo.
+- [x] **3. Recuperación del pendiente** (**riesgo**). Partida `6b4fae556`. **Terminada el 2026-12-29** en `d3cefb852`.
+  Se reprodujeron los dos fallos en PostgreSQL al revertir el cierre de WhatsApp después de guardar el documento. Tanto al preparar
+  el turno como al reintentar el cierre, el pedido reemplazado conserva el motivo sin volver a registrar ni enviar. El nuevo queda limpio.
+- [ ] **Revisión de la segunda vuelta de la parte 2** (**riesgo**). Desde `af8c2a13b` hasta `d3cefb852`. Comprobar los cuatro casos,
+  sus pruebas y el efecto en el turno completo.
   Para el cierre documental, corregir la referencia a `Work` en `QualificationChannelDocuments.cs`, que pertenece a `WhatsAppAssistantWaitingTurnPolicy`.
 - [ ] **B10 y T14. Las listas, fijas.** Cuando cambia una función, su versión o su lugar en cualquier variante, entonces falla.
 - [ ] **T15 y T16. Declarar una vez, y que WhatsApp no nombre a Formularios** (**riesgo**: qué puede hacer cada persona). Cuando se arma cualquier
