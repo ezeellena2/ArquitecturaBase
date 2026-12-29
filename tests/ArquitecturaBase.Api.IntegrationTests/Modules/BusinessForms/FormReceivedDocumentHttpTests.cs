@@ -279,6 +279,51 @@ public sealed class FormReceivedDocumentHttpTests(ApiFactory factory)
         Assert.Equal((FormReceivedDocumentState.Confirmed, scenario.Other.DefinitionId), (confirmed.State, confirmed.DefinitionId!.Value));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Choosing_an_unsendable_candidate_leaves_only_that_document_for_immediate_review(bool first)
+    {
+        await using var scenario = await FormReceivedDocumentScenario.CreateAsync(factory, Ct);
+        var blocked = await scenario.SuppliersAsync(201, Ct);
+        var available = await scenario.SuppliersAsync(2, Ct);
+        var proposal = first ? scenario.CatalogProposal(blocked, second: available) : scenario.CatalogProposal(available, second: blocked);
+        var deadline = factory.Clock.GetUtcNow().UtcDateTime.AddHours(1);
+        var sent = await scenario.SendAsync(Ct, proposal: proposal, replyExpiresAtUtc: deadline);
+        var other = await scenario.SendAsync(Ct, proposal: proposal, replyExpiresAtUtc: deadline);
+        Assert.Equal(StructuredDocumentReplyKind.Doubt, sent.Reply.Kind);
+        var send = new StructuredDocumentSendRequest(sent.Id, FormReceivedDocumentScenario.Channel, sent.Request.SourceId, scenario.Sender, "es", blocked.DefinitionId);
+        Task<StructuredDocumentSendPreparation> Prepare(StructuredDocumentSendRequest request) =>
+            scenario.PortAsync(port => port.PrepareSendAsync(request, Ct));
+        Task<FormReceivedDocument> Read(Guid id) => scenario.DbAsync(db => db.Set<FormReceivedDocument>().AsNoTracking().SingleAsync(row => row.Id == id, Ct));
+
+        Assert.Equal(StructuredDocumentSendState.Unavailable, (await Prepare(send with { DocumentId = other.Id })).State);
+        Assert.Equal(StructuredDocumentSendState.Unavailable, (await Prepare(send with { RecipientUserId = scenario.Reviewer })).State);
+        Assert.Equal(StructuredDocumentSendState.NotSendable, (await Prepare(send)).State);
+        var document = await Read(sent.Id);
+        Assert.True(document.NotSendable);
+        Assert.Equal(FormReceivedDocumentNotSentReason.NotSendable, document.NotSentReason);
+        Assert.Equal((blocked.DefinitionId, blocked.VersionId, 2L), (document.DefinitionId, document.VersionId, document.Revision));
+        Assert.True(document.IsForReview(factory.Clock.GetUtcNow().UtcDateTime));
+
+        var replay = await scenario.PortAsync(port => port.RegisterAsync(sent.Request, Ct));
+        Assert.Equal((sent.Id, StructuredDocumentReplyKind.Doubt, true), (replay.DocumentId, replay.Kind, replay.WasAlreadyRegistered));
+        Assert.Equal(StructuredDocumentSendState.NotSendable, (await Prepare(send)).State);
+        Assert.Equal(StructuredDocumentSendState.Unavailable, (await Prepare(send with { DefinitionId = available.DefinitionId })).State);
+        using var reviewer = scenario.Client(scenario.Reviewer);
+        Assert.Equal(["received", "formChosen"], await HistoryAsync(reviewer, sent.Id));
+        using var discarded = await reviewer.PostAsJsonAsync($"/api/forms/documents/{sent.Id}/discard", new { expectedRevision = 2 }, Ct);
+        Assert.Equal(HttpStatusCode.OK, discarded.StatusCode);
+        Assert.Equal(StructuredDocumentSendState.Unavailable, (await Prepare(send)).State);
+        Assert.Equal(FormReceivedDocumentState.Discarded, (await Read(sent.Id)).State);
+
+        var valid = send with { DocumentId = other.Id, SourceId = other.Request.SourceId, DefinitionId = available.DefinitionId };
+        Assert.Equal(StructuredDocumentSendState.Ready, (await Prepare(valid)).State);
+        var waiting = await Read(other.Id);
+        Assert.False(waiting.NotSendable);
+        Assert.False(waiting.IsForReview(factory.Clock.GetUtcNow().UtcDateTime));
+    }
+
     // Review of task 9: the inbox answers the deadline it keeps for the person (the first registration's, which a repeated one never
     // recomputes), and a form chosen after it is for the team: no send is prepared and the document is not moved to that form.
     [Fact]

@@ -83,6 +83,7 @@ public sealed class FormReceivedDocumentTests
         var notSendable = Received(Now.AddHours(1)).Value;
         Assert.True(notSendable.Propose(Guid.NewGuid(), Guid.NewGuid(), [1], true).IsSuccess);
         Assert.True(notSendable.IsForReview(Now));
+        Assert.Equal(FormReceivedDocumentErrors.StateConflict, notSendable.Choose(Guid.NewGuid(), Guid.NewGuid()).Error);
         var unclassified = Received().Value;
         Assert.True(unclassified.LeaveUnclassified("unknown", null, Now).IsSuccess);
         Assert.False(unclassified.IsForReview(Now));

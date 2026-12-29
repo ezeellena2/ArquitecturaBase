@@ -371,14 +371,16 @@ public sealed class FormReceivedDocument : Entity, IAuditable
     }
 
     /// <summary>
-    /// The person chose in the channel another of the forms its proposal named (Application checks it is one): the document follows that
-    /// form, and a reviewer who saw the previous one gets a revision conflict.
+    /// The person chose a candidate of the proposal (Application checks it is one). If its form cannot be sent, the same choice
+    /// leaves it for the team, even when the chosen candidate was the first one.
     /// </summary>
-    public Result Choose(Guid definitionId, Guid versionId)
+    public Result Choose(Guid definitionId, Guid versionId, bool notSendable = false)
     {
         if (definitionId == Guid.Empty || versionId == Guid.Empty) return FormReceivedDocumentErrors.ContentInvalid;
-        if (State != FormReceivedDocumentState.Proposed) return FormReceivedDocumentErrors.StateConflict;
+        if (State != FormReceivedDocumentState.Proposed || NotSendable) return FormReceivedDocumentErrors.StateConflict;
         DefinitionId = definitionId; VersionId = versionId;
+        NotSendable = notSendable;
+        NotSentReason = notSendable ? FormReceivedDocumentNotSentReason.NotSendable : null;
         return Advance();
     }
 

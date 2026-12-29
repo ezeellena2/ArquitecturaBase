@@ -157,6 +157,15 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         Assert.Equal("No pude cargar tu documento por WhatsApp.", Assert.Single(host.Cloud.Messages.OfType<WhatsAppTextMessage>()).Body);
         var sent = await OutgoingAsync(host, notice.Id);
         Assert.Equal(notice.AssistantReplyJson, (await MessageAsync(host, sent.WaMessageId!)).AssistantReplyJson);
+        if (tap)
+        {
+            var original = await ReferenceAsync(host, operation.RequestId);
+            var alternative = (await OutgoingAsync(host, original.OutgoingId!.Value)).QuickReplies[1];
+            var later = await TapAsync(host, person.ContactId, alternative.Id, alternative.Title);
+            await ProcessAsync(host);
+            Assert.Equal("Esa pregunta ya cambió. Usá la del último documento.", (await ReplyAsync(host, person.ContactId, later)).Body);
+            Assert.Equal((2, 1), (inbox.Asked.Count, inbox.Sends.Count));
+        }
     }
 
     [Fact]

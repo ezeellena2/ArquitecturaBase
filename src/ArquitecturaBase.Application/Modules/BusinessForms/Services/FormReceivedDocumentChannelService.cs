@@ -73,29 +73,34 @@ internal sealed class FormReceivedDocumentChannelService(IFormReceivedDocumentRe
 
     public async Task<StructuredDocumentSendPreparation> PrepareSendAsync(StructuredDocumentSendRequest request, CancellationToken cancellationToken)
     {
-        // The person's choice is only a candidate of the stored proposal; the document follows it, under its lock, before the form is prepared,
-        // so a reviewer who saw the previous form gets a revision conflict and the capture checks the form the person completes.
         if (await sends.ChoiceAsync(request, cancellationToken) is not { } choice) return new(StructuredDocumentSendState.Unavailable);
         // Review of task 9: only while its person is waited for; after its deadline it is for the team, and no form goes to them.
         if (!Waits(choice.Row.ReplyExpiresAtUtc)) return new(StructuredDocumentSendState.Expired);
-        if (choice.Row.DefinitionId != request.DefinitionId || choice.Row.VersionId != choice.Candidate.VersionId)
+        var same = choice.Row.DefinitionId == request.DefinitionId && choice.Row.VersionId == choice.Candidate.VersionId;
+        if (choice.Row.RowNumber is null && choice.Row.NotSendable)
+            return new(same ? StructuredDocumentSendState.NotSendable : StructuredDocumentSendState.Unavailable);
+
+        // CE4-A: check the recipient's options before saving the choice, so the form and the reason it stays with the team
+        // change in a single revision. Spreadsheet rows have their own classification.
+        var prepared = await sends.PrepareAsync(request, cancellationToken);
+        var notSendable = prepared.State == StructuredDocumentSendState.NotSendable && choice.Row.RowNumber is null;
+        if (same && !notSendable) return prepared;
+        var chosen = await unitOfWork.ExecuteInTransactionAsync<Result<bool>>(async ct =>
         {
-            var chosen = await unitOfWork.ExecuteInTransactionAsync<Result<bool>>(async ct =>
-            {
-                await repository.LockAsync(request.DocumentId, ct);
-                if (await repository.GetAsync(request.DocumentId, ct) is not { } document || document.SenderUserId != request.RecipientUserId)
-                    return FormReceivedDocumentErrors.NotFound;
-                if (!Waits(document.ReplyExpiresAtUtc)) return false;
-                if (document.DefinitionId == request.DefinitionId && document.VersionId == choice.Candidate.VersionId) return true;
-                var changed = document.Choose(request.DefinitionId, choice.Candidate.VersionId);
-                if (changed.IsFailure) return changed.Error;
-                var recorded = recorder.Record(document.Id, FormReceivedDocumentEventKind.FormChosen, null);
-                return recorded.IsFailure ? recorded.Error : true;
-            }, CommitPolicy.OnSuccess, cancellationToken);
-            if (chosen.IsFailure) return new(StructuredDocumentSendState.Unavailable);
-            if (!chosen.Value) return new(StructuredDocumentSendState.Expired);
-        }
-        return await sends.PrepareAsync(request, cancellationToken);
+            await repository.LockAsync(request.DocumentId, ct);
+            if (await repository.GetAsync(request.DocumentId, ct) is not { State: FormReceivedDocumentState.Proposed } document
+                || document.SenderUserId != request.RecipientUserId) return FormReceivedDocumentErrors.NotFound;
+            if (!Waits(document.ReplyExpiresAtUtc)) return false;
+            if (document.DefinitionId == request.DefinitionId && document.VersionId == choice.Candidate.VersionId
+                && document.NotSendable == notSendable) return true;
+            if (document.Revision != choice.Row.Revision) return FormReceivedDocumentErrors.RevisionConflict;
+            var changed = document.Choose(request.DefinitionId, choice.Candidate.VersionId, notSendable);
+            if (changed.IsFailure) return changed.Error;
+            var recorded = recorder.Record(document.Id, FormReceivedDocumentEventKind.FormChosen, null);
+            return recorded.IsFailure ? recorded.Error : true;
+        }, CommitPolicy.OnSuccess, cancellationToken);
+        if (chosen.IsFailure) return new(StructuredDocumentSendState.Unavailable);
+        return chosen.Value ? prepared : new(StructuredDocumentSendState.Expired);
     }
 
     public async Task<StructuredDocumentChoiceState> ChooseOtherAsync(StructuredDocumentChoiceRequest request, CancellationToken cancellationToken)

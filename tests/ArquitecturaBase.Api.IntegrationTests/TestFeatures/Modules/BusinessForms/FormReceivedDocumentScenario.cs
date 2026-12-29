@@ -441,14 +441,16 @@ internal sealed class FormReceivedDocumentScenario : IAsyncDisposable
     }
 
     /// <summary>The proposal for a form with an amount and a catalog choice: the amount read, the choice left to the server.</summary>
-    public AssistantObservedProposal CatalogProposal(FormReceivedDocumentScenarioCatalogForm form, Guid? sender = null)
+    public AssistantObservedProposal CatalogProposal(FormReceivedDocumentScenarioCatalogForm first, Guid? sender = null,
+        FormReceivedDocumentScenarioCatalogForm? second = null)
     {
-        var read = new FormDocumentReadPayload("complete", sender ?? Sender, "es", true, [new FormDocumentCandidate(form.DefinitionId, form.VersionId, form.Revision,
+        FormReceivedDocumentScenarioCatalogForm[] forms = second is null ? [first] : [first, second];
+        var read = new FormDocumentReadPayload("complete", sender ?? Sender, "es", true, forms.Select(form => new FormDocumentCandidate(form.DefinitionId, form.VersionId, form.Revision,
             form.Name, CatalogRecognition,
-            [new(form.AmountId, "decimal", "Monto", true, null, [], null), new(form.ChoiceId, "choice", "Opción", false, null, [], "Opciones")])]);
-        var proposal = new FormDocumentEntryProposal("proposed", 1, FormDocumentEntryProposal.Sure,
-            [new(form.DefinitionId, form.VersionId, form.Revision, [new(form.AmountId, "decimal", "150000", false), new(form.ChoiceId, "choice", null, false)])],
-            "comprobante");
+            [new(form.AmountId, "decimal", "Monto", true, null, [], null), new(form.ChoiceId, "choice", "Opción", false, null, [], "Opciones")])).ToArray());
+        var proposal = new FormDocumentEntryProposal("proposed", 1, second is null ? FormDocumentEntryProposal.Sure : FormDocumentEntryProposal.Doubt,
+            forms.Select(form => new FormDocumentEntryCandidate(form.DefinitionId, form.VersionId, form.Revision,
+                [new(form.AmountId, "decimal", "150000", false), new(form.ChoiceId, "choice", null, false)])).ToArray(), "comprobante");
         return Observed(read, proposal, BusinessFormDocumentAssistantCapabilitySource.CandidatesId);
     }
 
