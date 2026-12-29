@@ -857,9 +857,19 @@ anota acá. Lo que ya se sabe:
   pedido que obtuvo el rechazo conserva el motivo. Si el primero no llegó a registrarlo, el segundo puede hacerlo.
 - [x] **3b. Conservar la decisión original.** Tras reabrir el documento o terminar otra extracción, tanto la preparación como
   el reintento del cierre recuperan el motivo sin repetir el registro ni el aviso. Una entrega directa al equipo queda aparte.
-- [ ] **Revisión independiente de la tercera vuelta** (**riesgo**). Desde `33049c892` hasta `701e9bef4`. Verificar los tres
-  casos, sus pruebas y el efecto en toda la parte 2. Comprobar si la versión publicada interpreta el nuevo detalle cifrado
-  como ausente y qué implica para la convivencia de versiones antes de decidir cómo publicar.
+- [x] **Revisión independiente de la tercera vuelta** (**riesgo**). Desde `33049c892` hasta `701e9bef4`, el 2026-12-29.
+  Por lectura se confirmaron los tres casos pedidos, «Crear borrador» y el motivo de revisión en la bandeja nueva. Sin otra
+  regresión identificada en T8 a T13. **La parte 2 sigue frenada.** Lo siguiente surge de la revisión y falta reproducirlo.
+- **Pendientes de la elección (1B).** Con Derivar desactivado, al recuperar el primer toque desplazado por «Otro» falta
+  el motivo en el chat (E1). Debe quedar una sola vez en el primer toque sin volver a avisar. Otro candidato, una repetición
+  de la opción o un reintento tras fallar la consulta o vencer el plazo pueden perder o reasignar la elección (E2).
+  Verificar el mensaje original y distinguir una elección firme de un rechazo temporal sin elección.
+- **Convivencia de versiones.** El back publicado `1262a175a` puede mostrar un vencimiento falso al leer el nuevo detalle
+  cifrado (C1). Si procesa «Otro» tras una elección sin aviso, puede deshacerla y cancelar una extracción en curso (C2).
+  Según la [guía de despliegue](../guides/despliegue.md), la primera publicación debe leer ambos formatos, reconocer y proteger
+  las elecciones y recuperar los turnos manteniendo la escritura anterior. Sólo tras retirar la versión anterior se habilita
+  la nueva escritura en la segunda. El regreso desde la segunda debe ser a la primera compatible.
+  Pendiente la decisión del titular sobre otra vuelta de correcciones, pruebas cruzadas y revisión. Sin autorización para publicar.
 - **Hallazgos previos a la parte 2, separados de esta revisión.** En una pregunta vencida, «Otro» puede cancelar una extracción en curso.
   Las búsquedas de Documentos y Soporte pueden habilitar una opción anterior si los botones recientes son ilegibles u ocultar la vigente
   tras veinte salidas ajenas.
