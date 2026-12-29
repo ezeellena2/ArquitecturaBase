@@ -38,8 +38,7 @@ internal sealed class WhatsAppAssistantTurnClosingPolicy(
         else if (!await guard.StillLatestAsync(row, token))
         {
             // Its result came after a newer message replaced it: that message continues what this one continued.
-            if (!await terminals.RecordBlockedAsync(row, outcome, token)) return WhatsAppAssistantErrors.StateConflict;
-            row.Replace(clock.GetUtcNow().UtcDateTime);
+            if (!await terminals.ReplaceAsync(row, outcome, token)) return WhatsAppAssistantErrors.StateConflict;
             return Result.Success();
         }
         else if (observed.IsFailure && !(outcome.Quota && outcome.Terminal is { IsSuccess: true, Value: not null }))

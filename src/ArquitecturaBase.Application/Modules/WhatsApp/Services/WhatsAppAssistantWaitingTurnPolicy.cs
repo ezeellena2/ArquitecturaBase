@@ -5,7 +5,8 @@ using ArquitecturaBase.Domain.Results;
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppAssistantWaitingTurnPolicy(WhatsAppAssistantTurnGuardPolicy guard, WhatsAppAssistantReplyPolicy replies,
-    WhatsAppConversationalLoadOpeningPolicy loads, WhatsAppAssistantOfferCapacityPolicy capacity, TimeProvider clock)
+    WhatsAppConversationalLoadOpeningPolicy loads, WhatsAppAssistantOfferCapacityPolicy capacity, TimeProvider clock,
+    WhatsAppAssistantTerminalTurnPolicy terminals)
 {
     public async Task<Result<WhatsAppAssistantWorkResponse?>> PrepareAsync(WhatsAppContact contact, WhatsAppAssistantRequest row,
         WhatsAppAssistantSourceRow? latest, bool recovering, string? typing, Action<WhatsAppAssistantReferenceRow> supersede, CancellationToken ct)
@@ -19,7 +20,7 @@ internal sealed class WhatsAppAssistantWaitingTurnPolicy(WhatsAppAssistantTurnGu
                 && WhatsAppAssistantReplyPolicy.WaitedInVain(contact, WhatsAppAssistantSuggestionPolicy.Reference(row)))
                 await replies.HandOffFailureAsync(contact, row, ct);
             else if (revoked) row.FinishWithoutReply(true, clock.GetUtcNow().UtcDateTime);
-            else row.Replace(clock.GetUtcNow().UtcDateTime);
+            else if (!await terminals.ReplaceAsync(row, null, ct)) return WhatsAppAssistantErrors.StateConflict;
             return Result.Success<WhatsAppAssistantWorkResponse?>(null);
         }
 

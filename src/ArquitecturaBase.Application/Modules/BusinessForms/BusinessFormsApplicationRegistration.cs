@@ -133,6 +133,7 @@ public static class BusinessFormsApplicationRegistration
         // Task 7: the documents capabilities and the inbox «Documentos recibidos», with its port for channels, origin and retention.
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantCapabilitySource, BusinessFormDocumentAssistantCapabilitySource>());
         services.Replace(ServiceDescriptor.Scoped<IStructuredDocumentChannel, FormReceivedDocumentChannelService>());
+        services.Replace(ServiceDescriptor.Scoped<IStructuredDocumentDecisionSource, BusinessFormDocumentDecisionSource>());
         services.TryAddScoped<IFormReceivedDocumentChannelService, FormReceivedDocumentChannelService>();
         services.Replace(ServiceDescriptor.Scoped<IStructuredDocumentRowsChannel, FormReceivedDocumentRowService>());
         services.TryAddScoped<IFormReceivedDocumentRowService, FormReceivedDocumentRowService>();

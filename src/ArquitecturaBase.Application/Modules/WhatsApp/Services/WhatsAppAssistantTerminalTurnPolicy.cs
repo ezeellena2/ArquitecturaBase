@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
@@ -10,7 +11,8 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed partial class WhatsAppAssistantTerminalTurnPolicy(WhatsAppAssistantTerminalPolicy terminals,
     WhatsAppAssistantSpreadsheetPolicy spreadsheets, WhatsAppAssistantAutomaticPolicy automatic,
-    IWhatsAppAssistantReader reader, TimeProvider clock, ILogger<WhatsAppAssistantTerminalTurnPolicy> logger, IWhatsAppAssistantAgentReader agents)
+    IWhatsAppAssistantReader reader, TimeProvider clock, ILogger<WhatsAppAssistantTerminalTurnPolicy> logger, IWhatsAppAssistantAgentReader agents,
+    IStructuredDocumentDecisionSource decisions)
 {
     // AB-352: a reply that hands the conversation to a person leaves its file in the inbox for the team, whatever the model proposed with it.
     // Before the unit of work, like any registration of the inbox: an attempt that does not commit registers it again, which adds nothing.
@@ -76,6 +78,33 @@ internal sealed partial class WhatsAppAssistantTerminalTurnPolicy(WhatsAppAssist
         if (outcome.Terminal is not { IsSuccess: true, Value: { HandOff.ReasonCode: WhatsAppAssistantDocumentPolicy.NotSendableCode } document }
             || WhatsAppAssistantHandoffPolicy.Allowed(await agents.FindMainAsync(ct))) return true;
         return row.RecordOutcome(WhatsAppAssistantDocumentPolicy.NotLoadedRecord(document.Culture, notify: false));
+    }
+
+    // Both callers hold the contact and pending request and have revalidated the conversation.
+    public async Task<bool> ReplaceAsync(WhatsAppAssistantRequest row, WhatsAppAssistantPreparedOutcome? outcome, CancellationToken ct)
+    {
+        if (outcome is null or { Document: true, Terminal.IsFailure: true })
+        {
+            // The inbox may have committed before a previous close rolled back. Never register the displaced file again.
+            if (!await RecoverReasonAsync(row, ct)) return false;
+        }
+        else if (!await RecordBlockedAsync(row, outcome, ct)) return false;
+        return row.Replace(clock.GetUtcNow().UtcDateTime);
+    }
+
+    private async Task<bool> RecoverReasonAsync(WhatsAppAssistantRequest row, CancellationToken ct)
+    {
+        if (row.Kind != WhatsAppAssistantRequestKind.Automatic || row.ActorUserId != row.SubjectUserId
+            || row.AttachmentMessageId is not { } attachment || row.OutcomeJson is not null) return true;
+        var context = WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(row));
+        if (!context.AllowedCapabilities.Contains(WhatsAppAssistantDocumentPolicy.ProposeEntry)
+            || WhatsAppAssistantHandoffPolicy.Allowed(await agents.FindMainAsync(ct))
+            || await reader.FindSourceAsync(row.ContactId, row.SourceMessageId, ct) is not { Document: { } document } source
+            || source.ContactId != row.ContactId || !WhatsAppAssistantTurnGuardPolicy.MakesRequest(row, source)
+            || document.MessageId != attachment || source.ContentExpiresAtUtc <= clock.GetUtcNow().UtcDateTime
+            || !await decisions.WasNotSendableAsync(WhatsAppReceivedDocumentPreparationPolicy.ChannelId,
+                WhatsAppAssistantDocumentPolicy.SourceId(document), row.SubjectUserId, ct)) return true;
+        return row.RecordOutcome(WhatsAppAssistantDocumentPolicy.NotLoadedRecord(context.Culture, notify: false));
     }
 
     public async Task<bool> TryCloseAsync(WhatsAppContact contact, WhatsAppAssistantRequest row, WhatsAppAssistantPreparedOutcome outcome,

@@ -1,12 +1,14 @@
 using System.Text.Json;
 using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Models.StructuredData;
+using ArquitecturaBase.Application.Modules.BusinessForms.Channels;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Application.Modules.BusinessForms.Services;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Users;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
+using ArquitecturaBase.Domain.Modules.BusinessForms.Documents;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.BusinessForms;
 
@@ -54,6 +56,26 @@ public sealed class FormReceivedDocumentLoadingTests
         };
 
         Assert.Equal(StructuredDocumentLoading.None, await f.Guard.FindLoadingAsync(f.Person, Ct));
+    }
+
+    [Fact]
+    public async Task A_channel_can_recover_the_decision_only_while_the_sender_can_still_load_documents()
+    {
+        var f = new Fixture();
+        var now = f.Documents.Clock.GetUtcNow().UtcDateTime;
+        var document = FormReceivedDocument.Receive(Guid.NewGuid(), "channel", "source", f.Person, now, "forms/documents/x.pdf",
+            "file.pdf", "application/pdf", 10, new string('a', 64), 1, now.AddHours(1)).Value;
+        Assert.True(document.Propose(Guid.NewGuid(), Guid.NewGuid(), [1], notSendable: true).IsSuccess);
+        f.Documents.Documents.Add(document);
+        var decisions = new BusinessFormDocumentDecisionSource(f.Guard, f.Documents);
+        Task<bool> Recover() => decisions.WasNotSendableAsync("channel", "source", f.Person, Ct);
+
+        Assert.True(await Recover());
+        f.Permissions.Permissions[f.Person] = [];
+        Assert.False(await Recover());
+        f.Permissions.Permissions[f.Person] = [BusinessFormsPermissions.RecordsCreate];
+        await f.Users.ArrangeAsync(users => users.SetActiveAsync(f.Person, false, Ct));
+        Assert.False(await Recover());
     }
 
     [Fact]

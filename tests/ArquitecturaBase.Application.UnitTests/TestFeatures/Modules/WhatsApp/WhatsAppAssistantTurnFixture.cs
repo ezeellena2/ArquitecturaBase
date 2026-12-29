@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Modules.WhatsApp.Channels;
@@ -58,12 +59,12 @@ internal sealed class WhatsAppAssistantTurnFixture
         var starts = new WhatsAppConversationalLoadStartPolicy(loadOpening, turns!, host.Conversation, Automatic, capacity, replies,
             host.Context.Clock, Log<WhatsAppConversationalLoadStartPolicy>());
         var terminalTurn = new WhatsAppAssistantTerminalTurnPolicy(terminals, spreadsheets!, Automatic, host.Reader,
-            host.Context.Clock, Log<WhatsAppAssistantTerminalTurnPolicy>(), agents ?? host.Agents);
+            host.Context.Clock, Log<WhatsAppAssistantTerminalTurnPolicy>(), agents ?? host.Agents, new UnavailableStructuredDocumentDecisionSource());
         var offers = new WhatsAppAssistantOfferTurnPolicy(Automatic, starts, replies, host.Context.Clock);
         var contexts = new WhatsAppAssistantTurnContextPolicy(access, terminals, documents ?? WhatsAppAssistantAcceptanceFixture.CreateDocuments(host));
         var messages = new WhatsAppAssistantNewMessagePolicy(host.Reader, host.Requests, Automatic, replies, loadOpening, contexts, host.Context.Clock);
         var captures = new WhatsAppAssistantCapturedTurnPolicy(host.Requests, access, proposals, Automatic, host.Reader, capacity, host.Context.Clock);
-        var waiting = new WhatsAppAssistantWaitingTurnPolicy(guard, replies, loadOpening, capacity, host.Context.Clock);
+        var waiting = new WhatsAppAssistantWaitingTurnPolicy(guard, replies, loadOpening, capacity, host.Context.Clock, terminalTurn);
         var choices = new WhatsAppAssistantChoicePolicy(host.Reader, host.Requests, access, Automatic, host.Conversation, host.Context.Clock);
         Dispatch = new(guard, proposals,
             new(host.Reader, host.Requests, taps, choices, captures, messages, waiting),

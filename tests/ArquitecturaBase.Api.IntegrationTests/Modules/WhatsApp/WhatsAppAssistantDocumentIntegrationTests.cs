@@ -16,6 +16,7 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
+using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.AspNetCore.TestHost;
@@ -89,14 +90,10 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
     public async Task Other_cannot_undo_the_choice_in_the_real_inbox_before_the_channel_closes_or_after_a_silent_close(bool close)
     {
         var probe = new WhatsAppDocumentProbe { Bytes = Pdf() };
-        await using var host = await WhatsAppAssistantScenario.CreateAsync(factory, Ct, builder => builder.ConfigureTestServices(services =>
-        {
-            services.Replace(ServiceDescriptor.Singleton<IPrivateFileStore>(probe));
-            services.Replace(ServiceDescriptor.Singleton<IWhatsAppMediaClient>(probe));
-        }), realForms: true);
+        await using var host = await CreateWithInboxAsync(probe);
         await DisableHandoffAsync(host);
         var person = await host.ContactAsync(Ct, automatic: true);
-        var proposal = await host.Host.Services.GetRequiredService<SeedDocumentDoubt>()(host.Host, host.FirstOperator, person.RecipientId, Ct);
+        var proposal = await host.Host.Services.GetRequiredService<SeedDocumentProposal>()(host.Host, host.FirstOperator, person.RecipientId, true, Ct);
         var waMessageId = await ReceiveAsync(host, person, probe, "Cargalo");
         host.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstLimit);
         var operation = await ReadAndInterpretAsync(host, waMessageId);
@@ -284,7 +281,110 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         Assert.Single(inbox.Registrations);
         Assert.Single(inbox.Asked);
         Assert.Empty(inbox.Sends);
-        var replaced = await ReferenceAsync(host, operation.RequestId);
+        await AssertReplacedAsync(host, person, operation.RequestId, newer, !handoff && kind == StructuredDocumentReplyKind.NotSendable);
+    }
+
+    private Task<WhatsAppAssistantScenario> CreateWithInboxAsync(WhatsAppDocumentProbe probe) =>
+        WhatsAppAssistantScenario.CreateAsync(factory, Ct, builder => builder.ConfigureTestServices(services =>
+        {
+            services.Replace(ServiceDescriptor.Singleton<IPrivateFileStore>(probe));
+            services.Replace(ServiceDescriptor.Singleton<IWhatsAppMediaClient>(probe));
+        }), realForms: true);
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, true)]
+    public async Task Recovery_after_the_channel_rolls_back_keeps_only_the_displaced_documents_unsent_reason(
+        bool retryClose, bool handoff, bool doubt)
+    {
+        var probe = new WhatsAppDocumentProbe { Bytes = Pdf() };
+        await using var host = await CreateWithInboxAsync(probe);
+        if (!handoff) await DisableHandoffAsync(host);
+        var person = await host.ContactAsync(Ct, automatic: true);
+        var proposal = await host.Host.Services.GetRequiredService<SeedDocumentProposal>()(host.Host, host.FirstOperator, person.RecipientId, doubt, Ct);
+        var waMessageId = await ReceiveAsync(host, person, probe, "Cargalo");
+        host.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstLimit);
+        var operation = await ReadAndInterpretAsync(host, waMessageId);
+        var outcome = new AssistantOperationResponse(operation.RequestId, "completed", proposal,
+            new("http-fixture", 1, "http-fixture", 1, operation.OccurredAtUtc, operation.Context.ChannelId), null);
+        host.Operations.Complete(outcome);
+        var newer = await RollBackCloseAsync(host, person, outcome, doubt);
+        var pending = await ReferenceAsync(host, operation.RequestId);
+        Assert.Equal(WhatsAppAssistantRequestState.Pending, pending.State);
+        Assert.Null(pending.OutcomeJson);
+        var source = pending.AttachmentMessageId!.Value.ToString("N");
+        var other = await host.OperatorAsync(["formrecords.create"], Ct);
+        await host.ScopeAsync(async services =>
+        {
+            var decisions = services.GetRequiredService<IStructuredDocumentDecisionSource>();
+            Assert.Equal(!doubt, await decisions.WasNotSendableAsync("whatsapp", source, person.RecipientId, Ct));
+            Assert.False(await decisions.WasNotSendableAsync("whatsapp", source, other, Ct));
+            Assert.False(await decisions.WasNotSendableAsync("whatsapp", newer.ToString("N"), person.RecipientId, Ct));
+            Assert.False(await decisions.WasNotSendableAsync("other", source, person.RecipientId, Ct));
+        });
+
+        var submits = host.Operations.SubmitRequests.Count;
+        var reads = probe.Reads;
+        if (retryClose) await host.CompleteOutcomeAsync(person.ContactId, outcome, Ct);
+        else
+        {
+            var resumed = await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppAssistantDispatchService>().PrepareAsync(person.ContactId, Ct));
+            Assert.Null(resumed.Value);
+        }
+        var recovered = await ReferenceAsync(host, operation.RequestId);
+        Assert.Equal(WhatsAppAssistantRequestState.Blocked, recovered.State);
+        await host.CompleteOutcomeAsync(person.ContactId, outcome, Ct);
+        Assert.Equal(recovered.OutcomeJson, (await ReferenceAsync(host, operation.RequestId)).OutcomeJson);
+        await AssertReplacedAsync(host, person, operation.RequestId, newer, !handoff && !doubt);
+        Assert.Equal(submits, host.Operations.SubmitRequests.Count);
+        Assert.Equal(reads, probe.Reads);
+        Assert.Equal(1, probe.Downloads);
+    }
+
+    [Fact]
+    public async Task A_displaced_attachment_without_a_registration_does_not_acquire_a_reason_or_register_on_retry()
+    {
+        var probe = new WhatsAppDocumentProbe { Bytes = Pdf() };
+        var inbox = new CapturingStructuredDocumentChannel();
+        await using var host = await CreateAsync(probe, inbox);
+        await DisableHandoffAsync(host);
+        var person = await host.ContactAsync(Ct, automatic: true);
+        var waMessageId = await ReceiveAsync(host, person, probe, "Cargalo");
+        host.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstLimit);
+        var operation = await ReadAndInterpretAsync(host, waMessageId);
+        var newer = await host.AddNewerSourceAsync(person, Ct);
+        await CompleteAsync(host, person, operation);
+        await AssertReplacedAsync(host, person, operation.RequestId, newer, false);
+        Assert.Empty(inbox.Asked);
+        Assert.Empty(inbox.Sends);
+    }
+
+    private static Task<Guid> RollBackCloseAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact person, AssistantOperationResponse outcome,
+        bool doubt) => host.ScopeAsync(async services =>
+    {
+        var prepared = await services.GetRequiredService<WhatsAppAssistantOutcomePreparationPolicy>()
+            .PrepareAsync(person.ContactId, outcome.RequestId, Result.Success(outcome), Ct);
+        var terminal = prepared.Value!.Terminal!.Value;
+        if (doubt) Assert.Null(terminal!.HandOff);
+        else Assert.Equal(WhatsAppAssistantDocumentPolicy.NotSendableCode, terminal!.HandOff!.ReasonCode);
+        var newer = await host.AddNewerSourceAsync(person, Ct);
+        // The inbox already committed. Run the channel's actual close, then force its transaction to roll back.
+        var aborted = await services.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync<Result>(async token =>
+        {
+            var closed = await services.GetRequiredService<WhatsAppAssistantTurnClosingPolicy>()
+                .CloseAsync(person.ContactId, outcome.RequestId, prepared.Value, token);
+            Assert.True(closed.IsSuccess);
+            return WhatsAppAssistantErrors.StateConflict;
+        }, CommitPolicy.OnSuccess, Ct);
+        Assert.True(aborted.IsFailure);
+        return newer;
+    });
+
+    private static async Task AssertReplacedAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact person, Guid requestId, Guid newer, bool kept)
+    {
+        var replaced = await ReferenceAsync(host, requestId);
         Assert.Equal(WhatsAppAssistantRequestState.Blocked, replaced.State);
         Assert.Null(replaced.OutgoingId);
         var contact = await host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Set<WhatsAppContact>().AsNoTracking()
@@ -293,12 +393,16 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         using var reader = host.Client(host.FirstOperator);
         var thread = await ThreadAsync(reader, person.ContactId);
         Assert.Empty(thread.GetProperty("outgoing").EnumerateArray());
-        if (!handoff && kind == StructuredDocumentReplyKind.NotSendable)
+        var incoming = await MessageByIdAsync(host, newer);
+        Assert.Equal("Un pedido posterior.", incoming.Body);
+        Assert.Null(incoming.AssistantProcessedAtUtc);
+        Assert.Null(incoming.AssistantReplyJson);
+        if (kept)
         {
             const string reason = "No se puede enviar el formulario de este documento por WhatsApp.";
             Assert.Equal(reason, WhatsAppAssistantReplyRecordCodec.Parse(replaced.OutcomeJson)?.Reason);
             var line = Assert.Single(thread.GetProperty("assistantEvents").EnumerateArray());
-            Assert.Equal(operation.RequestId, line.GetProperty("id").GetGuid());
+            Assert.Equal(requestId, line.GetProperty("id").GetGuid());
             var reply = line.GetProperty("reply");
             Assert.Equal(("NoReply", reason), (reply.GetProperty("kind").GetString(), reply.GetProperty("reason").GetString()));
         }

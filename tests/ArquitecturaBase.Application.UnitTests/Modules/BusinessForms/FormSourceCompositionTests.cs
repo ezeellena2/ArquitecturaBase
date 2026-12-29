@@ -13,6 +13,9 @@ public sealed class FormSourceCompositionTests
     public async Task Core_without_the_module_keeps_an_empty_cancellable_source()
     {
         using var provider = new ServiceCollection().AddApplication().BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var decisions = scope.ServiceProvider.GetRequiredService<IStructuredDocumentDecisionSource>();
+        Assert.False(await decisions.WasNotSendableAsync("channel", "source", Guid.NewGuid(), TestContext.Current.CancellationToken));
         var source = Assert.IsType<DisabledStructuredFormSource>(provider.GetRequiredService<IStructuredFormSource>());
         var page = await source.ListAsync(Guid.NewGuid(), "es", new() { Page = 2, PageSize = 7 }, TestContext.Current.CancellationToken);
         Assert.Empty(page.Items); Assert.Equal(0, page.TotalCount); Assert.Equal(2, page.Page); Assert.Equal(7, page.PageSize);
@@ -30,6 +33,8 @@ public sealed class FormSourceCompositionTests
         services.AddBusinessFormsApplication();
         var registration = Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IStructuredFormSource));
         Assert.Equal(typeof(BusinessFormSource), registration.ImplementationType);
+        var decisions = Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IStructuredDocumentDecisionSource));
+        Assert.Equal(typeof(BusinessFormDocumentDecisionSource), decisions.ImplementationType);
         Assert.Equal(ServiceLifetime.Scoped, registration.Lifetime);
     }
 }

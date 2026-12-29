@@ -91,8 +91,8 @@ internal sealed class FormsTestModule : IApiTestModule
         services.Configure<ArquitecturaBase.Infrastructure.Modules.BusinessForms.Workers.FormCatalogFeedWorkerOptions>(options => options.ProcessInBackground = false);
         services.Configure<ArquitecturaBase.Infrastructure.Modules.BusinessForms.Workers.FormDocumentRereadWorkerOptions>(options => options.ProcessInBackground = false);
         services.AddSingleton<IStructuredFormPublicationDriver, StructuredFormPublicationDriver>();
-        services.AddSingleton<SeedDocumentDoubt>((host, publisher, sender, ct) =>
-            FormReceivedDocumentScenario.SeedDoubtAsync(factory, host, publisher, sender, ct));
+        services.AddSingleton<SeedDocumentProposal>((host, publisher, sender, doubt, ct) =>
+            FormReceivedDocumentScenario.SeedProposalAsync(factory, host, publisher, sender, doubt, ct));
         services.AddSingleton<ArquitecturaBase.Application.Interfaces.Channels.IStructuredFormStandardSource, TestFormStandardSource>();
     }
 }

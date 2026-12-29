@@ -91,6 +91,10 @@ internal sealed class FormReceivedDocumentFixture : IFormReceivedDocumentReposit
         Task.FromResult(Documents.Where(document => document.Id == documentId).Select(Row).SingleOrDefault());
     public Task<FormReceivedDocumentStoredRow?> FindBySourceAsync(string channelId, string sourceId, CancellationToken cancellationToken) =>
         Task.FromResult(Documents.Where(document => document.ChannelId == channelId && document.SourceId == sourceId && !document.IsRow).Select(Row).SingleOrDefault());
+    public Task<bool> ExistsNotSendableAsync(string channelId, string sourceId, Guid senderUserId, CancellationToken cancellationToken) =>
+        Task.FromResult(Documents.Any(document => document.ChannelId == channelId && document.SourceId == sourceId
+            && document.SenderUserId == senderUserId && !document.IsRow && document.ReplyExpiresAtUtc is not null
+            && document.NotSentReason == FormReceivedDocumentNotSentReason.NotSendable));
     public Task<IReadOnlyList<FormReceivedDocumentStoredRow>> ListBySourceAsync(string channelId, string sourceId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<FormReceivedDocumentStoredRow>>(Documents.Where(document => document.ChannelId == channelId && document.SourceId == sourceId)
             .OrderBy(document => document.RowOrder).Select(Row).ToArray());

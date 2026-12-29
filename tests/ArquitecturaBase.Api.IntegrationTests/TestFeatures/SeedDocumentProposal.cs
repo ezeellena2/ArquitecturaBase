@@ -1,0 +1,8 @@
+using ArquitecturaBase.Application.Models.Assistant;
+using Microsoft.AspNetCore.Mvc.Testing;
+
+namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures;
+
+// The published form cannot be sent. For a doubt, also offer a sendable form first.
+internal delegate Task<AssistantObservedProposal> SeedDocumentProposal(WebApplicationFactory<Program> host, Guid publisher, Guid sender,
+    bool doubt, CancellationToken ct);

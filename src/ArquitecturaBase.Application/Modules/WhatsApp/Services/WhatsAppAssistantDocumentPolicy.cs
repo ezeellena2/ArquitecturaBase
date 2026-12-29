@@ -265,7 +265,7 @@ internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel
     private static DateTime Deadline(StructuredDocumentRegistration registration, DateTime requested) =>
         registration.ReplyExpiresAtUtc is { } kept && kept < requested ? kept : requested;
 
-    private static string SourceId(WhatsAppAssistantDocumentRow document) => document.MessageId.ToString("N");
+    internal static string SourceId(WhatsAppAssistantDocumentRow document) => document.MessageId.ToString("N");
 
     private static StructuredDocumentCopy Copy(WhatsAppAssistantDocumentRow document)
     {

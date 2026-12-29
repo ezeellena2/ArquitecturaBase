@@ -160,6 +160,12 @@ internal sealed class FormReceivedDocumentReader(ApplicationDbContext dbContext)
             .Where(document => document.ChannelId == channelId && document.SourceId == sourceId && document.RowNumber == null))
             .SingleOrDefaultAsync(cancellationToken);
 
+    // A file kept directly for the team has no reply deadline. It never requested a send.
+    public Task<bool> ExistsNotSendableAsync(string channelId, string sourceId, Guid senderUserId, CancellationToken cancellationToken) =>
+        dbContext.Set<FormReceivedDocument>().AsNoTracking().AnyAsync(document => document.ChannelId == channelId && document.SourceId == sourceId
+            && document.SenderUserId == senderUserId && document.RowNumber == null && document.ReplyExpiresAtUtc != null
+            && document.NotSentReason == FormReceivedDocumentNotSentReason.NotSendable, cancellationToken);
+
     public async Task<IReadOnlyList<FormReceivedDocumentStoredRow>> ListBySourceAsync(string channelId, string sourceId, CancellationToken cancellationToken) =>
         await Rows(dbContext.Set<FormReceivedDocument>().AsNoTracking().Where(document => document.ChannelId == channelId && document.SourceId == sourceId)
             .OrderBy(document => document.RowOrder).ThenBy(document => document.Id).Take(StructuredAttachmentLimits.MaximumLoadingRows + 1))
