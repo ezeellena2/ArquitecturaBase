@@ -841,11 +841,8 @@ anota acá. Lo que ya se sabe:
 - [x] **1A. Motivo visible en la bandeja** (**riesgo**). Partida `9acc8559c`. **Terminado el 2026-12-28** en `6b4fae556`.
   Si no se pudo enviar el formulario elegido, el historial registra `notSendable` en el detalle cifrado. Se verificó por HTTP en
   ambos órdenes y con el toque real. Un vencimiento verdadero sigue distinguiéndose. No se modificaron eventos históricos.
-- [ ] **3. Recuperación del pendiente** (**riesgo**). Partida `6b4fae556`. **Parcial** en `d3cefb852`. Se probó en PostgreSQL la
-  recuperación al preparar el turno y al reintentar el cierre tras revertirlo. Quedan dos variantes por reproducir.
-  **3a.** Si un texto posterior se asocia al mismo PDF sin leyenda y otro mensaje lo desplaza, el motivo debe quedar sólo en el pedido
-  que lo obtuvo. **3b.** Si el equipo reabre el documento o termina una extracción antes de recuperar el cierre, debe conservarse
-  el motivo original sin atribuirlo a una entrega directa al equipo.
+- [x] **3. Recuperación del pendiente** (**riesgo**). Partida `6b4fae556`. En `d3cefb852` se probó en PostgreSQL la recuperación
+  al preparar el turno y al reintentar el cierre tras revertirlo. Las dos variantes restantes se completaron en la tercera vuelta.
 - [x] **Revisión de la segunda vuelta de la parte 2** (**riesgo**). Desde `af8c2a13b` hasta `d3cefb852`, el 2026-12-29.
   Por lectura se confirmaron 2 y 1A. Quedaron pendientes 1B, 3a y 3b. Se frenó al completar las dos vueltas previstas.
   Para el cierre documental, corregir la referencia a `Work` en `QualificationChannelDocuments.cs`, que pertenece a `WhatsAppAssistantWaitingTurnPolicy`.
@@ -854,13 +851,15 @@ anota acá. Lo que ya se sabe:
 - [x] **1B. Recuperar la elección interrumpida** (**riesgo**). Partida `33049c892`. **Terminada el 2026-12-29** en `040d44983`.
   Se reprodujo el fallo en ambas posiciones de la opción. Si llega «Otro» antes del cierre, la pregunta queda respondida y el hilo
   muestra la elección original. No se repite el aviso. El rechazo temporal sigue dejando abierta la pregunta.
-- **3a y 3b. Recuperación del motivo del documento** (**riesgo**). Partida `040d44983`. Probar las dos variantes antes de cambiar
-  la lectura de la decisión original, que comparten ambas.
-- [ ] **3a. Atribuir el motivo al pedido correcto.** Si dos pedidos comparten el PDF, sólo el que obtuvo la decisión
-  registra el motivo. Una referencia sin decisión no impide la carga posterior legítima.
-- [ ] **3b. Conservar la decisión original.** Al recuperar el cierre después de reabrir el documento o terminar una
-  extracción, conservar su motivo sin confundirlo con una entrega directa al equipo.
-- [ ] **Revisión independiente de la tercera vuelta.** Verificar los tres casos, sus pruebas y el efecto en el turno completo.
+- **3a y 3b. Recuperación del motivo del documento** (**riesgo**). Partida `040d44983`. **Terminadas el 2026-12-29** en
+  `701e9bef4`. Se reprodujeron cinco fallos en PostgreSQL. Pasaron 185 pruebas unitarias, 83 de arquitectura y 103 de integración.
+- [x] **3a. Atribuir el motivo al pedido correcto.** Si un PDF sin leyenda y un texto posterior comparten el adjunto, sólo el
+  pedido que obtuvo el rechazo conserva el motivo. Si el primero no llegó a registrarlo, el segundo puede hacerlo.
+- [x] **3b. Conservar la decisión original.** Tras reabrir el documento o terminar otra extracción, tanto la preparación como
+  el reintento del cierre recuperan el motivo sin repetir el registro ni el aviso. Una entrega directa al equipo queda aparte.
+- [ ] **Revisión independiente de la tercera vuelta** (**riesgo**). Desde `33049c892` hasta `701e9bef4`. Verificar los tres
+  casos, sus pruebas y el efecto en toda la parte 2. Comprobar si la versión publicada interpreta el nuevo detalle cifrado
+  como ausente y qué implica para la convivencia de versiones antes de decidir cómo publicar.
 - **Hallazgos previos a la parte 2, separados de esta revisión.** En una pregunta vencida, «Otro» puede cancelar una extracción en curso.
   Las búsquedas de Documentos y Soporte pueden habilitar una opción anterior si los botones recientes son ilegibles u ocultar la vigente
   tras veinte salidas ajenas.
