@@ -872,11 +872,11 @@ anota acá. Lo que ya se sabe:
   la nueva escritura en la segunda. El regreso desde la segunda debe ser a la primera compatible.
 - **Cuarta vuelta de la parte 2, autorizada el 2026-12-29.** El titular pidió corregir los hallazgos y volver a revisar antes de
   publicar. Trabajo local en orden, con cada fallo en rojo primero. Sin autorización para subir ni publicar ninguna etapa.
-- [ ] **E1 y E2. Recuperar el primer toque confirmado** (**riesgo**). Partida `44e641fa5`. **E1 resuelto y E2 parcial** en
+- [x] **E1 y E2. Recuperar el primer toque confirmado** (**riesgo**). Partida `44e641fa5`. Primeros arreglos en
   `178f7fdcb` y `7153d5bc3`. Se reprodujeron los fallos en PostgreSQL. El primer toque conserva el motivo en el chat sin
   repetir el aviso. Se distinguió el reintento del mismo mensaje de otro toque en cualquier opción, incluso ante un fallo de
   consulta o el vencimiento del formulario. Sin elección, un fallo temporal deja la pregunta abierta. En el último cambio
-  pasaron 315 pruebas unitarias, 48 de arquitectura y 98 de integración.
+  pasaron 315 pruebas unitarias, 48 de arquitectura y 98 de integración. Los dos reintentos restantes se corrigieron en la quinta vuelta.
 - [x] **C1 y C2. Preparar dos versiones compatibles** (**riesgo**). Partida `7153d5bc3`. **Preparadas el 2026-12-29**.
   Se reprodujeron seis fallos y pasaron 26 pruebas cruzadas con componentes de las versiones en sucesión sobre PostgreSQL
   local. Se probó con y sin extracción y se corrigió la respuesta a «Otro» tras perder el permiso cuando ya había una elección
@@ -901,12 +901,15 @@ anota acá. Lo que ya se sabe:
   en `97696467d`. Se reprodujeron las dos escrituras indebidas en PostgreSQL. Al quitar el permiso de carga o desactivar
   la cuenta, «Otro» ya no cambia la bandeja ni registra un faltante ni confirma la operación. Con acceso vigente, dos toques
   registran un solo faltante. Pasaron las 261 pruebas seleccionadas.
-- [ ] **E2a y E2b. Recuperar una elección ya confirmada** (**riesgo**). Partida `97696467d`. Usar la decisión original
-  al reintentar después del descarte o del cambio de estado del documento, y al recuperar el acceso tras procesar el toque
-  sin permiso. Verificar el hilo, el motivo y la cola sin repetir efectos ni reactivar mensajes antiguos.
-- [ ] **Preparar y revisar las dos versiones corregidas** (**riesgo**). Conservar en ambas los tres arreglos y comprobar
-  el paso de la versión publicada a la intermedia, de ésta a la final y el regreso a la intermedia. Revisión independiente
-  de las dos versiones y del conjunto de la parte 2 antes de pedir aprobación por separado para cada publicación.
+- [x] **E2a y E2b. Recuperar una elección ya confirmada** (**riesgo**). Partida `97696467d`. **Corregidos el 2026-12-29**
+  en `c6ef27d1c` y `566967ca5`. En PostgreSQL fallaron primero cuatro casos por arreglo. Tras el descarte o la extracción
+  se reconoce la opción original. Al restituir el acceso, sólo un toque nuevo permite recuperar la elección sin reenviar
+  el aviso anterior. Se verificaron el hilo, la bandeja y la cola. Pasaron 179 y 234 pruebas seleccionadas, respectivamente.
+- [ ] **Preparar las dos versiones corregidas** (**riesgo**). Partida `566967ca5`. Conservar en ambas los tres arreglos
+  y comprobar el paso de la versión publicada a la intermedia, de ésta a la final y el regreso a la intermedia.
+  Probar con la decisión guardada por la final y el cierre a cargo de la intermedia.
+- [ ] **Revisión independiente de la quinta vuelta** (**riesgo**). Revisar las dos versiones y el conjunto de la parte 2
+  antes de pedir aprobación por separado para cada publicación.
 - **Hallazgos previos a la parte 2, separados de esta revisión.** En una pregunta vencida, «Otro» puede cancelar una extracción en curso.
   Las búsquedas de Documentos y Soporte pueden habilitar una opción anterior si los botones recientes son ilegibles u ocultar la vigente
   tras veinte salidas ajenas. La cuarta revisión señaló otros dos casos que quedan aparte. Dos toques seguidos
