@@ -835,18 +835,24 @@ anota acá. Lo que ya se sabe:
 - [x] **2. Crear borrador con botones ilegibles** (**riesgo**). Partida `af8c2a13b`. **Terminado el 2026-12-28** en `1cce6c1d1`.
   Se reprodujeron tres creaciones indebidas en PostgreSQL. Con 0, 19 y 20 preguntas posteriores, el resumen ilegible ya no habilita
   uno anterior. Un resumen válido más reciente sigue permitiendo crear.
-- [x] **1B. Elección del documento** (**riesgo**). Partida `1cce6c1d1`. **Terminada el 2026-12-28** en `9acc8559c`. Se probaron juntos
-  el toque y la bandeja reales en PostgreSQL. «Otro» ya no deshace la elección antes del cierre ni tras un cierre sin aviso. El hilo y la
-  pregunta reconocen la elección aplicada. Se conservaron los reintentos y el «Otro» legítimo tras un rechazo temporal.
+- [ ] **1B. Elección del documento** (**riesgo**). Partida `1cce6c1d1`. **Parcial** en `9acc8559c`. Se probaron juntos el toque y la
+  bandeja reales en PostgreSQL. «Otro» ya no deshace la elección. El hilo y la pregunta la reconocen tras un cierre sin aviso.
+  Si «Otro» llega antes de confirmar el primer toque, la bandeja conserva la elección pero el hilo la omite y la pregunta sigue abierta.
 - [x] **1A. Motivo visible en la bandeja** (**riesgo**). Partida `9acc8559c`. **Terminado el 2026-12-28** en `6b4fae556`.
   Si no se pudo enviar el formulario elegido, el historial registra `notSendable` en el detalle cifrado. Se verificó por HTTP en
   ambos órdenes y con el toque real. Un vencimiento verdadero sigue distinguiéndose. No se modificaron eventos históricos.
-- [x] **3. Recuperación del pendiente** (**riesgo**). Partida `6b4fae556`. **Terminada el 2026-12-29** en `d3cefb852`.
-  Se reprodujeron los dos fallos en PostgreSQL al revertir el cierre de WhatsApp después de guardar el documento. Tanto al preparar
-  el turno como al reintentar el cierre, el pedido reemplazado conserva el motivo sin volver a registrar ni enviar. El nuevo queda limpio.
-- [ ] **Revisión de la segunda vuelta de la parte 2** (**riesgo**). Desde `af8c2a13b` hasta `d3cefb852`. Comprobar los cuatro casos,
-  sus pruebas y el efecto en el turno completo.
+- [ ] **3. Recuperación del pendiente** (**riesgo**). Partida `6b4fae556`. **Parcial** en `d3cefb852`. Se probó en PostgreSQL la
+  recuperación al preparar el turno y al reintentar el cierre tras revertirlo. Quedan dos variantes por reproducir.
+  **3a.** Si un texto posterior se asocia al mismo PDF sin leyenda y otro mensaje lo desplaza, el motivo debe quedar sólo en el pedido
+  que lo obtuvo. **3b.** Si el equipo reabre el documento o termina una extracción antes de recuperar el cierre, debe conservarse
+  el motivo original sin atribuirlo a una entrega directa al equipo.
+- [x] **Revisión de la segunda vuelta de la parte 2** (**riesgo**). Desde `af8c2a13b` hasta `d3cefb852`, el 2026-12-29.
+  Por lectura se confirmaron 2 y 1A. Siguen abiertos 1B, 3a y 3b, sin ejecutar aún pruebas de esas variantes. Se alcanzaron las dos
+  vueltas aprobadas. **Freno antes de seguir o publicar.** Se propone reproducir los tres casos, corregirlos y volver a revisarlos.
   Para el cierre documental, corregir la referencia a `Work` en `QualificationChannelDocuments.cs`, que pertenece a `WhatsAppAssistantWaitingTurnPolicy`.
+- **Hallazgos previos a la parte 2, separados de esta revisión.** En una pregunta vencida, «Otro» puede cancelar una extracción en curso.
+  Las búsquedas de Documentos y Soporte pueden habilitar una opción anterior si los botones recientes son ilegibles u ocultar la vigente
+  tras veinte salidas ajenas.
 - [ ] **B10 y T14. Las listas, fijas.** Cuando cambia una función, su versión o su lugar en cualquier variante, entonces falla.
 - [ ] **T15 y T16. Declarar una vez, y que WhatsApp no nombre a Formularios** (**riesgo**: qué puede hacer cada persona). Cuando se arma cualquier
   variante, entonces es igual a la de T14. Cuando vuelve algo sellado antes, entonces se reconoce igual.
