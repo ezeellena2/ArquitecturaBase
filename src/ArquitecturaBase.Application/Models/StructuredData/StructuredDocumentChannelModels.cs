@@ -45,6 +45,8 @@ public sealed record StructuredDocumentRegistrationRequest(string ChannelId, str
     /// <summary>Only without a copy, and only for one that cannot be opened (NotRead Rejected): what the person sent.</summary>
     public StructuredDocumentFile? File { get; init; }
     public StructuredDocumentReading? Reading { get; init; }
+    /// <summary>The channel turn requesting a send. The source still identifies the file across turns.</summary>
+    public Guid? SendRequestId { get; init; }
     public AssistantObservedProposal? Proposal { get; init; }
     public StructuredDocumentNotRead? NotRead { get; init; }
     /// <summary>The reason a file cannot be opened, when <see cref="NotRead"/> is Rejected (protected, legacy, too large…).</summary>
@@ -109,6 +111,8 @@ public sealed record StructuredDocumentSendRequest(Guid DocumentId, string Chann
 {
     /// <summary>The channel's response to a question, absent for a direct send.</summary>
     public Guid? ChoiceId { get; init; }
+    /// <summary>For a direct send only, the turn requesting it.</summary>
+    public Guid? SendRequestId { get; init; }
     public override string ToString() => "StructuredDocumentSendRequest { Content = [REDACTED] }";
 }
 

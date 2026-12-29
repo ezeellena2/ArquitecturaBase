@@ -35,8 +35,9 @@ public interface IFormReceivedDocumentReader
     Task<FormReceivedDocumentStoredRow?> FindAsync(Guid documentId, CancellationToken cancellationToken);
     /// <summary>The document of a channel source, never a row of a spreadsheet (VC1-A).</summary>
     Task<FormReceivedDocumentStoredRow?> FindBySourceAsync(string channelId, string sourceId, CancellationToken cancellationToken);
-    Task<bool> ExistsNotSendableAsync(string channelId, string sourceId, Guid senderUserId, CancellationToken cancellationToken);
-    Task<byte[]?> FindProtectedChoiceAsync(string channelId, string sourceId, Guid senderUserId, Guid documentId, CancellationToken cancellationToken);
+    /// <summary>The unsent file's decisions, or only the first protected choice for a specific document.</summary>
+    Task<IReadOnlyList<FormReceivedDocumentDecisionRow>> ListProtectedDecisionsAsync(string channelId, string sourceId, Guid senderUserId,
+        Guid? choiceDocumentId, CancellationToken cancellationToken);
     /// <summary>VC1-A: every entry of a channel source: the rows of its spreadsheet in the order of its book, or its single entry.</summary>
     Task<IReadOnlyList<FormReceivedDocumentStoredRow>> ListBySourceAsync(string channelId, string sourceId, CancellationToken cancellationToken);
     /// <summary>

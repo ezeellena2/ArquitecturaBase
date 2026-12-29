@@ -817,7 +817,7 @@ public sealed class WhatsAppAssistantDocumentTests
         public StructuredDocumentSendPreparation Preparation { get; set; } = new(StructuredDocumentSendState.Unavailable);
         public StructuredDocumentChoiceState OtherState { get; set; } = StructuredDocumentChoiceState.Recorded;
         public StructuredDocumentAppliedChoice? Applied { get; set; }
-        public Task<bool> WasNotSendableAsync(string channelId, string sourceId, Guid senderUserId, CancellationToken cancellationToken) =>
+        public Task<bool> WasNotSendableAsync(string channelId, string sourceId, Guid senderUserId, Guid requestId, CancellationToken cancellationToken) =>
             Task.FromResult(false);
 
         public Task<StructuredDocumentAppliedChoice?> FindAppliedChoiceAsync(string channelId, string sourceId, Guid senderUserId, Guid documentId,

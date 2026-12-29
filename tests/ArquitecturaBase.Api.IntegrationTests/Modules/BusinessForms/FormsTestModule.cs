@@ -93,6 +93,8 @@ internal sealed class FormsTestModule : IApiTestModule
         services.AddSingleton<IStructuredFormPublicationDriver, StructuredFormPublicationDriver>();
         services.AddSingleton<SeedDocumentProposal>((host, publisher, sender, doubt, blockedFirst, ct) =>
             FormReceivedDocumentScenario.SeedProposalAsync(factory, host, publisher, sender, doubt, blockedFirst, ct));
+        services.AddSingleton<SeedDocumentExtraction>((host, publisher, reviewer, ct) =>
+            FormReceivedDocumentScenario.SeedExtractionAsync(factory, host, publisher, reviewer, ct));
         services.AddSingleton<ArquitecturaBase.Application.Interfaces.Channels.IStructuredFormStandardSource, TestFormStandardSource>();
     }
 }

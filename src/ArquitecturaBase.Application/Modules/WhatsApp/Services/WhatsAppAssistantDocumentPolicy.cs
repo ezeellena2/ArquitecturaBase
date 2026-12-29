@@ -51,6 +51,7 @@ internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel
         {
             // A form chosen for a document that was not recognized: its proposal recognizes it only for that form.
             Reading = Reading(document), Proposal = proposal, ReplyExpiresAtUtc = expiresAtUtc, FocusDefinitionId = context.FocusDefinitionId,
+            SendRequestId = reference.RequestId,
         }, ct);
         var proposalId = proposal?.Id ?? reference.RequestId;
         StructuredRecordAssistantProposal? recognized = proposal is not null && operation.Provenance is { } provenance
@@ -197,7 +198,7 @@ internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel
         Guid? choiceId, CancellationToken ct)
     {
         var prepared = await documents.PrepareSendAsync(new(documentId, WhatsAppReceivedDocumentPreparationPolicy.ChannelId, SourceId(document),
-            reference.SubjectUserId, culture, form.DefinitionId) { ChoiceId = choiceId }, ct);
+            reference.SubjectUserId, culture, form.DefinitionId) { ChoiceId = choiceId, SendRequestId = choiceId is null ? reference.RequestId : null }, ct);
         if (prepared.State == StructuredDocumentSendState.NotSendable) return NotSendable(proposalId, form, culture);
         if (prepared.State == StructuredDocumentSendState.Expired) return Expired(proposalId, culture);
         if (prepared is not { State: StructuredDocumentSendState.Ready, Prefill: { } prefill })

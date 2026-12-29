@@ -39,6 +39,10 @@ internal sealed class FormReceivedDocumentContentPolicy(IFormReceivedDocumentPro
 
     public string? ReadDetail(Guid documentId, byte[]? value) => EventDetail(documentId, value)?.Detail;
 
+    public bool WasNotSendable(FormReceivedDocumentDecisionRow row, Guid requestId) =>
+        requestId != Guid.Empty && EventDetail(row.DocumentId, row.ProtectedDetail) is { Detail: "notSendable", Choice: null } decision
+            && decision.SendRequestId == requestId;
+
     public StructuredDocumentAppliedChoice? ReadChoice(Guid documentId, byte[]? value) =>
         EventDetail(documentId, value) is { Detail: "notSendable", Choice: { } choice }
             && choice.ChoiceId != Guid.Empty && choice.DefinitionId != Guid.Empty ? choice : null;
@@ -65,7 +69,8 @@ internal sealed class FormReceivedDocumentContentPolicy(IFormReceivedDocumentPro
     }
 }
 
-internal sealed record FormReceivedDocumentEventDetail(string? Detail, StructuredDocumentAppliedChoice? Choice)
+internal sealed record FormReceivedDocumentEventDetail(string? Detail, StructuredDocumentAppliedChoice? Choice,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? SendRequestId = null)
 {
     public override string ToString() => "FormReceivedDocumentEventDetail { Content = [REDACTED] }";
 }

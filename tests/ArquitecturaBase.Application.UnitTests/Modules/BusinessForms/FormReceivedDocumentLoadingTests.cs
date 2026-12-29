@@ -58,6 +58,34 @@ public sealed class FormReceivedDocumentLoadingTests
         Assert.Equal(StructuredDocumentLoading.None, await f.Guard.FindLoadingAsync(f.Person, Ct));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Only_a_requested_send_can_be_recovered_when_the_form_was_unsendable_at_registration(bool requested)
+    {
+        var f = new Fixture();
+        var now = f.Documents.Clock.GetUtcNow().UtcDateTime;
+        var contents = new FormReceivedDocumentContentPolicy(f.Documents);
+        var recorder = new FormReceivedDocumentRecorder(f.Documents, f.Documents, f.Documents, contents, f.Documents.Clock);
+        var requestId = Guid.NewGuid();
+        var request = new StructuredDocumentRegistrationRequest("channel", "source", f.Person, "es", now,
+            new("copy.pdf", "file.pdf", "application/pdf", 10, new string('a', 64), 1))
+        {
+            SendRequestId = requestId, ReplyExpiresAtUtc = requested ? now.AddHours(1) : null,
+        };
+        var proposal = new FormDocumentPreparedProposal("sure", null, [new(Guid.NewGuid(), Guid.NewGuid(), 1, [])]);
+        var document = recorder.Register(Guid.NewGuid(), "forms/documents/x.pdf", request,
+            new(FormReceivedDocumentState.Proposed, null, proposal, true, new(null, StructuredDocumentReplyKind.NotSendable))).Value;
+        Assert.Equal("notSendable", contents.ReadDetail(document.Id, Assert.Single(f.Documents.Events).ProtectedDetail));
+        Assert.True(document.Discard(document.Revision, now).IsSuccess);
+        Assert.True(document.Reopen(document.Revision, now).IsSuccess);
+        Assert.Null(document.ReplyExpiresAtUtc);
+        var decisions = new BusinessFormDocumentDecisionSource(f.Guard, f.Documents, contents);
+        Assert.Equal(requested, await decisions.WasNotSendableAsync("channel", "source", f.Person, requestId, Ct));
+        Assert.False(await decisions.WasNotSendableAsync("channel", "source", f.Person, Guid.NewGuid(), Ct));
+        Assert.Null(await decisions.FindAppliedChoiceAsync("channel", "source", f.Person, document.Id, Ct));
+    }
+
     [Fact]
     public async Task A_channel_can_recover_the_decision_only_while_the_sender_can_still_load_documents()
     {
@@ -68,20 +96,28 @@ public sealed class FormReceivedDocumentLoadingTests
         Assert.True(document.Propose(Guid.NewGuid(), Guid.NewGuid(), [1], notSendable: true).IsSuccess);
         f.Documents.Documents.Add(document);
         var decisions = new BusinessFormDocumentDecisionSource(f.Guard, f.Documents, new(f.Documents));
-        Task<bool> Recover() => decisions.WasNotSendableAsync("channel", "source", f.Person, Ct);
+        var requestId = Guid.NewGuid();
+        Task<bool> Recover() => decisions.WasNotSendableAsync("channel", "source", f.Person, requestId, Ct);
         Task<StructuredDocumentAppliedChoice?> Choice() => decisions.FindAppliedChoiceAsync("channel", "source", f.Person, document.Id, Ct);
 
-        Assert.True(await Recover());
+        Assert.False(await Recover());
         Assert.Null(await Choice());
         var legacy = f.Documents.Protect(document.Id, FormReceivedDocumentRecorder.DetailKind, JsonSerializer.Serialize("notSendable"));
         var contents = new FormReceivedDocumentContentPolicy(f.Documents);
         Assert.Equal("notSendable", contents.ReadDetail(document.Id, legacy));
         Assert.Null(contents.ReadChoice(document.Id, legacy));
+        Assert.False(contents.WasNotSendable(new(document.Id, legacy), requestId));
+        var original = f.Documents.Protect(document.Id, FormReceivedDocumentRecorder.DetailKind,
+            FormReceivedDocumentContentPolicy.Serialize(new FormReceivedDocumentEventDetail("notSendable", null, requestId)));
+        f.Documents.Add(FormReceivedDocumentEvent.Record(document.Id, FormReceivedDocumentEventKind.Received, null, now, original).Value);
+        Assert.True(await Recover());
+        Assert.False(contents.WasNotSendable(new(Guid.NewGuid(), original), requestId));
         var receipt = new StructuredDocumentAppliedChoice(Guid.NewGuid(), document.DefinitionId!.Value);
         var detail = f.Documents.Protect(document.Id, FormReceivedDocumentRecorder.DetailKind,
             FormReceivedDocumentContentPolicy.Serialize(new FormReceivedDocumentEventDetail("notSendable", receipt)));
         f.Documents.Add(FormReceivedDocumentEvent.Record(document.Id, FormReceivedDocumentEventKind.FormChosen, null, now, detail).Value);
         Assert.Equal(receipt, await Choice());
+        Assert.False(contents.WasNotSendable(new(document.Id, detail), receipt.ChoiceId));
         Assert.Null(contents.ReadChoice(Guid.NewGuid(), detail));
         Assert.Null(await decisions.FindAppliedChoiceAsync("another", "source", f.Person, document.Id, Ct));
         Assert.Null(await decisions.FindAppliedChoiceAsync("channel", "another", f.Person, document.Id, Ct));

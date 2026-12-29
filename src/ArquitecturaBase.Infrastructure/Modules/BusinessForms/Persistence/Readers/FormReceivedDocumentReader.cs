@@ -160,20 +160,18 @@ internal sealed class FormReceivedDocumentReader(ApplicationDbContext dbContext)
             .Where(document => document.ChannelId == channelId && document.SourceId == sourceId && document.RowNumber == null))
             .SingleOrDefaultAsync(cancellationToken);
 
-    // A file kept directly for the team has no reply deadline. It never requested a send.
-    public Task<bool> ExistsNotSendableAsync(string channelId, string sourceId, Guid senderUserId, CancellationToken cancellationToken) =>
-        dbContext.Set<FormReceivedDocument>().AsNoTracking().AnyAsync(document => document.ChannelId == channelId && document.SourceId == sourceId
-            && document.SenderUserId == senderUserId && document.RowNumber == null && document.ReplyExpiresAtUtc != null
-            && document.NotSentReason == FormReceivedDocumentNotSentReason.NotSendable, cancellationToken);
-
-    public Task<byte[]?> FindProtectedChoiceAsync(string channelId, string sourceId, Guid senderUserId, Guid documentId, CancellationToken cancellationToken) =>
-        (from document in dbContext.Set<FormReceivedDocument>().AsNoTracking()
-         join step in dbContext.Set<FormReceivedDocumentEvent>().AsNoTracking() on document.Id equals step.DocumentId
-         where document.Id == documentId && document.ChannelId == channelId && document.SourceId == sourceId
-            && document.SenderUserId == senderUserId && document.RowNumber == null
-            && step.Kind == FormReceivedDocumentEventKind.FormChosen && step.ProtectedDetail != null
-         orderby step.AtUtc, step.Id
-         select step.ProtectedDetail).FirstOrDefaultAsync(cancellationToken);
+    // One receipt, a possible recognition of an unknown file, and the send preparation. Review events never decide a send.
+    public async Task<IReadOnlyList<FormReceivedDocumentDecisionRow>> ListProtectedDecisionsAsync(string channelId, string sourceId, Guid senderUserId,
+        Guid? choiceDocumentId, CancellationToken cancellationToken) =>
+        await (from document in dbContext.Set<FormReceivedDocument>().AsNoTracking()
+               join step in dbContext.Set<FormReceivedDocumentEvent>().AsNoTracking() on document.Id equals step.DocumentId
+               where document.ChannelId == channelId && document.SourceId == sourceId && document.SenderUserId == senderUserId
+                  && document.RowNumber == null && step.ProtectedDetail != null
+                  && (choiceDocumentId.HasValue ? document.Id == choiceDocumentId : document.NotSentReason == FormReceivedDocumentNotSentReason.NotSendable)
+                  && (step.Kind == FormReceivedDocumentEventKind.FormChosen || !choiceDocumentId.HasValue && step.Kind == FormReceivedDocumentEventKind.Received)
+               orderby step.AtUtc, step.Id
+               select new FormReceivedDocumentDecisionRow(document.Id, step.ProtectedDetail!))
+            .Take(choiceDocumentId.HasValue ? 1 : 3).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<FormReceivedDocumentStoredRow>> ListBySourceAsync(string channelId, string sourceId, CancellationToken cancellationToken) =>
         await Rows(dbContext.Set<FormReceivedDocument>().AsNoTracking().Where(document => document.ChannelId == channelId && document.SourceId == sourceId)

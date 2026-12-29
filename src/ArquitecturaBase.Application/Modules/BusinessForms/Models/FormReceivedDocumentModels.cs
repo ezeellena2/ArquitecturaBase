@@ -106,6 +106,10 @@ public sealed record FormReceivedDocumentStoredRow(Guid Id, string ChannelId, st
     public ArquitecturaBase.Domain.Modules.BusinessForms.Documents.FormReceivedDocumentRowKind? RowKind { get; init; }
     public override string ToString() => "FormReceivedDocumentStoredRow { Content = [REDACTED] }";
 }
+public sealed record FormReceivedDocumentDecisionRow(Guid DocumentId, byte[] ProtectedDetail)
+{
+    public override string ToString() => "FormReceivedDocumentDecisionRow { Content = [REDACTED] }";
+}
 public sealed record FormReceivedDocumentEventRow(Guid Id, DateTime AtUtc, string Kind, Guid? ActorUserId, string? ActorName, byte[]? ProtectedDetail)
 {
     public override string ToString() => "FormReceivedDocumentEventRow { Content = [REDACTED] }";

@@ -5,7 +5,7 @@ namespace ArquitecturaBase.Application.Channels;
 
 internal sealed class UnavailableStructuredDocumentDecisionSource : IStructuredDocumentDecisionSource
 {
-    public Task<bool> WasNotSendableAsync(string channelId, string sourceId, Guid senderUserId, CancellationToken cancellationToken)
+    public Task<bool> WasNotSendableAsync(string channelId, string sourceId, Guid senderUserId, Guid requestId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(false);

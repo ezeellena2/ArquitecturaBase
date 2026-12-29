@@ -451,6 +451,14 @@ internal sealed class FormReceivedDocumentScenario : IAsyncDisposable
     public AssistantObservedProposal CatalogProposal(FormReceivedDocumentScenarioCatalogForm first, Guid? sender = null,
         FormReceivedDocumentScenarioCatalogForm? second = null) => CatalogProposal(sender ?? Sender, first, second);
 
+    internal static async Task<(Guid, AssistantObservedProposal)> SeedExtractionAsync(ApiFactory factory, WebApplicationFactory<Program> host,
+        Guid publisher, Guid reviewer, CancellationToken ct)
+    {
+        var target = await FormAsync(factory, host, publisher, "Otro formulario", "Another form", true, ct);
+        return (target.DefinitionId, Proposal([target], reviewer, "sure",
+            form => [(form.AmountId, "decimal", "150000", false), (form.OperationId, "shortText", null, false)], formRead: true));
+    }
+
     internal static async Task<AssistantObservedProposal> SeedProposalAsync(ApiFactory factory, WebApplicationFactory<Program> host,
         Guid publisher, Guid sender, bool doubt, bool blockedFirst, CancellationToken ct)
     {

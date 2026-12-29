@@ -91,15 +91,16 @@ internal sealed class FormReceivedDocumentFixture : IFormReceivedDocumentReposit
         Task.FromResult(Documents.Where(document => document.Id == documentId).Select(Row).SingleOrDefault());
     public Task<FormReceivedDocumentStoredRow?> FindBySourceAsync(string channelId, string sourceId, CancellationToken cancellationToken) =>
         Task.FromResult(Documents.Where(document => document.ChannelId == channelId && document.SourceId == sourceId && !document.IsRow).Select(Row).SingleOrDefault());
-    public Task<byte[]?> FindProtectedChoiceAsync(string channelId, string sourceId, Guid senderUserId, Guid documentId, CancellationToken cancellationToken) =>
-        Task.FromResult(Documents.Any(document => document.Id == documentId && document.ChannelId == channelId && document.SourceId == sourceId
-            && document.SenderUserId == senderUserId && !document.IsRow)
-            ? Events.FirstOrDefault(step => step.DocumentId == documentId && step.Kind == FormReceivedDocumentEventKind.FormChosen
-                && step.ProtectedDetail is not null)?.ProtectedDetail : null);
-    public Task<bool> ExistsNotSendableAsync(string channelId, string sourceId, Guid senderUserId, CancellationToken cancellationToken) =>
-        Task.FromResult(Documents.Any(document => document.ChannelId == channelId && document.SourceId == sourceId
-            && document.SenderUserId == senderUserId && !document.IsRow && document.ReplyExpiresAtUtc is not null
-            && document.NotSentReason == FormReceivedDocumentNotSentReason.NotSendable));
+    public Task<IReadOnlyList<FormReceivedDocumentDecisionRow>> ListProtectedDecisionsAsync(string channelId, string sourceId, Guid senderUserId,
+        Guid? choiceDocumentId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<FormReceivedDocumentDecisionRow>>((from document in Documents
+            join step in Events on document.Id equals step.DocumentId
+            where document.ChannelId == channelId && document.SourceId == sourceId && document.SenderUserId == senderUserId && !document.IsRow
+                && step.ProtectedDetail != null
+                && (choiceDocumentId.HasValue ? document.Id == choiceDocumentId : document.NotSentReason == FormReceivedDocumentNotSentReason.NotSendable)
+                && (step.Kind == FormReceivedDocumentEventKind.FormChosen || !choiceDocumentId.HasValue && step.Kind == FormReceivedDocumentEventKind.Received)
+            orderby step.AtUtc, step.Id
+            select new FormReceivedDocumentDecisionRow(document.Id, step.ProtectedDetail!)).Take(choiceDocumentId.HasValue ? 1 : 3).ToArray());
     public Task<IReadOnlyList<FormReceivedDocumentStoredRow>> ListBySourceAsync(string channelId, string sourceId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<FormReceivedDocumentStoredRow>>(Documents.Where(document => document.ChannelId == channelId && document.SourceId == sourceId)
             .OrderBy(document => document.RowOrder).Select(Row).ToArray());

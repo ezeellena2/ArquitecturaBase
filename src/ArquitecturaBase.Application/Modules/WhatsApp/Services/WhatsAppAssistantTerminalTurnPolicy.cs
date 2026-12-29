@@ -103,7 +103,7 @@ internal sealed partial class WhatsAppAssistantTerminalTurnPolicy(WhatsAppAssist
             || source.ContactId != row.ContactId || !WhatsAppAssistantTurnGuardPolicy.MakesRequest(row, source)
             || document.MessageId != attachment || source.ContentExpiresAtUtc <= clock.GetUtcNow().UtcDateTime
             || !await decisions.WasNotSendableAsync(WhatsAppReceivedDocumentPreparationPolicy.ChannelId,
-                WhatsAppAssistantDocumentPolicy.SourceId(document), row.SubjectUserId, ct)) return true;
+                WhatsAppAssistantDocumentPolicy.SourceId(document), row.SubjectUserId, row.RequestId, ct)) return true;
         return row.RecordOutcome(WhatsAppAssistantDocumentPolicy.NotLoadedRecord(context.Culture, notify: false));
     }
 
