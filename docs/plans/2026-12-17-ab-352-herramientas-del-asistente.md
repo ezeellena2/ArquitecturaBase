@@ -829,8 +829,19 @@ anota acá. Lo que ya se sabe:
 - [x] **Primera vuelta de correcciones, Crear borrador** (**riesgo**). Partida `ba46f6993`. **Terminada el 2026-12-28** en `b56a5da20`.
   Se reprodujeron cuatro fallos en PostgreSQL. El lector busca en lotes de veinte por fecha e identificador. Se comprobó que reconoce
   el resumen vigente tras 20 y 41 preguntas, rechaza uno reemplazado y termina si no hay resumen aunque coincidan las fechas.
-- [ ] **Volver a revisar la parte 2** (**riesgo**). Primera vuelta desde `ce9cc92d7` hasta `b56a5da20`. Revisar las tres correcciones,
-  sus pruebas y el efecto en el turno completo antes de pedir aprobación para subir y publicar.
+- [x] **Revisión de la primera vuelta de la parte 2** (**riesgo**). Desde `ce9cc92d7` hasta `b56a5da20`, el 2026-12-28.
+  Se verificaron los tres escenarios originales por lectura y se detectaron cuatro casos pendientes. Segunda vuelta, con prueba
+  de cada fallo antes de corregirlo y una revisión independiente al terminar los cuatro.
+- [ ] **2. Crear borrador con botones ilegibles** (**riesgo**). Partida `af8c2a13b`. Si no se pueden leer los botones del último
+  resumen, el anterior no vuelve a habilitar la creación. Probar también en el límite entre lotes.
+- [ ] **1B. Elección del documento** (**riesgo**). «Otro» no puede deshacer una elección que ya quedó para el equipo, tampoco
+  antes de confirmar el cierre en WhatsApp ni cuando no pudo salir el aviso. Conservar los reintentos y el «Otro» legítimo.
+- [ ] **1A. Motivo visible en la bandeja** (**riesgo**). Si el formulario elegido no se pudo enviar, el historial debe indicar
+  ese motivo sin atribuirle un vencimiento a la persona. Comprobar el detalle HTTP en ambos órdenes de las opciones.
+- [ ] **3. Recuperación del pendiente** (**riesgo**). Si el documento ya se guardó y se interrumpió el cierre al llegar otro mensaje,
+  conservar el motivo del pedido reemplazado sin volver a registrar, avisar ni trasladar el motivo al nuevo pedido.
+- [ ] **Revisión de la segunda vuelta de la parte 2**. Comprobar los cuatro casos, sus pruebas y el efecto en el turno completo.
+  Para el cierre documental, corregir la referencia a `Work` en `QualificationChannelDocuments.cs`, que pertenece a `WhatsAppAssistantWaitingTurnPolicy`.
 - [ ] **B10 y T14. Las listas, fijas.** Cuando cambia una función, su versión o su lugar en cualquier variante, entonces falla.
 - [ ] **T15 y T16. Declarar una vez, y que WhatsApp no nombre a Formularios** (**riesgo**: qué puede hacer cada persona). Cuando se arma cualquier
   variante, entonces es igual a la de T14. Cuando vuelve algo sellado antes, entonces se reconoce igual.
