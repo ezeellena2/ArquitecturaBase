@@ -994,8 +994,15 @@ anota acá. Lo que ya se sabe:
 - [x] **Segunda vuelta, D1. Retiro de Soporte.** Terminada el 2026-12-30 desde `58ee3cbdc` en `9c6d9dde5`.
   La guía incluye las dos referencias del arnés y las pruebas de arquitectura. Al simular el retiro en una copia
   de los archivos afectados, la búsqueda final pasó de dos coincidencias a cero con las mismas exclusiones.
-- [ ] **Revisión final de la segunda vuelta** (**riesgo**). En curso sobre `9c6d9dde5`. Comprobar los dos puntos
-  desde `8bcda983f` y toda la parte 3 frente a las versiones publicadas del back y del front.
+- [x] **Revisión final de la segunda vuelta** (**riesgo**). El 2026-12-30 se revisó por lectura `a53de67a7`
+  desde `8bcda983f` y el conjunto desde `5d32716f5` frente al back publicado `1a6e8c316` y al front `22450151`.
+  Cumplen los cinco arreglos. Queda un riesgo al cambiar de versión. Si la anterior lee un turno donde la nueva
+  guardó el fallo del certificado, puede entregar el diagnóstico aun después de retirar el permiso de consulta.
+- **Pendiente de decisión del titular tras las dos vueltas.** Se propone preparar y probar dos versiones locales.
+  Primero proteger la lectura del detalle y el historial sin guardar aún el diagnóstico nuevo. Comprobar ambas
+  lecturas con turnos de la versión final antes de retirar el permiso, sin él y al restituirlo. Publicar la final
+  sólo tras retirar las copias sin protección. Desde la final, volver únicamente a la intermedia. Cada publicación
+  requiere autorización y la corrida completa de GitHub en verde.
 
 #### Dónde queda cada cosa
 
