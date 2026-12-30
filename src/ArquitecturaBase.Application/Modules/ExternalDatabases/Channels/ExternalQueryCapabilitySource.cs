@@ -127,9 +127,7 @@ internal sealed class ExternalQueryCapabilitySource(IExternalDatabaseReader read
             if (!Current(row))
             {
                 var renewed = await RenewAsync(row, ct);
-                if (renewed.IsFailure)
-                    return renewed.Error == ExternalDatabaseErrors.ServerCertificateMismatch && await AuthorizedAsync(request.Context, ct)
-                        ? renewed.Error : ExternalDatabaseErrors.Unavailable;
+                if (renewed.IsFailure) return ExternalDatabaseErrors.Unavailable;
                 row = renewed.Value;
             }
             selection = new(row.Id, row.Revision, new());
@@ -209,7 +207,7 @@ internal sealed class ExternalQueryCapabilitySource(IExternalDatabaseReader read
         var receipt = new AssistantReadProposal(snapshot.Id, snapshot.Revision, metadata);
         if (!await CanDeliverAsync(context, receipt, ct)) return ExternalDatabaseErrors.Unavailable;
         if ((discovery?.Error ?? query?.Error) == ExternalDatabaseErrors.ServerCertificateMismatch)
-            return ExternalDatabaseErrors.ServerCertificateMismatch;
+            return ExternalDatabaseErrors.Unavailable;
         if (discovery is { IsSuccess: true }) return new AssistantCapabilityResponse("metadata", receipt, [], metadata.Count);
         if (query is { IsFailure: true } && metadata.Count > 0) return new AssistantCapabilityResponse("retry", receipt, [], metadata.Count);
 
