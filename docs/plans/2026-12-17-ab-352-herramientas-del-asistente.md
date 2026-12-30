@@ -1019,10 +1019,14 @@ anota acá. Lo que ya se sabe:
   GitHub y terminaron en verde. En ambas, A quedó sana con la misma imagen verificada y el 100 % del tráfico.
   Las versiones anteriores quedaron inactivas y sin réplicas. Las ocho comprobaciones de salud, web y autenticación
   dieron 200 con el contenido esperado. La redirección pública a HTTPS funcionó en ambas. Sin ingreso manual ni envíos.
-- **Paso a B** (`41d5c10bc`). Se comprobó la disponibilidad del paquete y la imagen de A para volver. Desarrollo
-  sigue detenido, sin réplicas y sin publicación automática. Conserva una revisión anterior y debe pasar por A
-  antes de habilitar B allí. Subir y publicar B con autorización separada y GitHub en verde. Desde que B pueda
-  escribir, volver sólo a A.
+- [x] **Subir la versión final B de la parte 3.** El 2026-12-30 el titular autorizó subir B (`41d5c10bc`) y
+  publicarla en ambas instalaciones si pasaba la corrida completa. Se verificó que A seguía sana y disponible
+  para volver. GitHub terminó en verde la corrida `52834848392` con el front `22450151` y el seguimiento
+  `52840159051`. Las dos publicaciones seleccionaron el mismo paquete de B.
+- [ ] **Publicar B y comprobar ambas instalaciones.** Las dos publicaciones requieren aprobación del titular
+  en GitHub. Verificar la imagen, la salud, el tráfico y el retiro de las revisiones anteriores.
+  Desde que B pueda escribir, volver sólo a A (`d81c34196`). Desarrollo sigue detenido, sin réplicas y sin
+  publicación automática. Conserva una revisión anterior y debe pasar por A antes de habilitar B allí.
 
 #### Dónde queda cada cosa
 
