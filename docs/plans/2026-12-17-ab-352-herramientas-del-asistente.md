@@ -991,8 +991,11 @@ anota acá. Lo que ya se sabe:
   `8bcda983f` en `58ee3cbdc`. Se reprodujo la entrega del diagnóstico al perder el permiso. El detalle y el listado
   muestran `Ai.Assistant.ContentBlocked` para cualquier fallo de un turno bloqueado por permisos. Se conserva el motivo
   original al restituir el acceso, sin repetir la consulta ni llamar al proveedor. Pasaron las 323 pruebas seleccionadas.
-- [ ] **Segunda vuelta, D1. Retiro de Soporte.** En curso desde `58ee3cbdc`. Completar la guía con las referencias
-  nuevas en el arnés y las pruebas de arquitectura y comprobar la búsqueda final sin ampliar las excepciones.
+- [x] **Segunda vuelta, D1. Retiro de Soporte.** Terminada el 2026-12-30 desde `58ee3cbdc` en `9c6d9dde5`.
+  La guía incluye las dos referencias del arnés y las pruebas de arquitectura. Al simular el retiro en una copia
+  de los archivos afectados, la búsqueda final pasó de dos coincidencias a cero con las mismas exclusiones.
+- [ ] **Revisión final de la segunda vuelta** (**riesgo**). En curso sobre `9c6d9dde5`. Comprobar los dos puntos
+  desde `8bcda983f` y toda la parte 3 frente a las versiones publicadas del back y del front.
 
 #### Dónde queda cada cosa
 
