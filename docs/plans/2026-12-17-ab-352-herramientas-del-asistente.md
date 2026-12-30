@@ -958,10 +958,13 @@ anota acá. Lo que ya se sabe:
   `StructuredContinuation` conserva cinco referencias ya publicadas para continuar trabajos preparados. Con Formularios
   apagado no registran funciones ni conceden acceso. Pasaron las 93 pruebas de T14, 323 integraciones locales,
   las 63 pruebas de arquitectura elegidas y los 371 controles del arnés sin IA.
-- [ ] **T16. Que WhatsApp no nombre a Formularios** (**riesgo por permisos**). En curso desde `5e56e8099`. La prueba de
-  arquitectura detecta referencias a `forms.` en WhatsApp. Al leer propuestas selladas y contextos anteriores se
-  reconocen las mismas operaciones. Se conserva el formato guardado y el contrato HTTP.
-- [ ] **Cierre corto.** Documentación, mapa de instrucciones y que ninguna función movida pase de 25 caminos.
+- [x] **T16. Que WhatsApp no nombre a Formularios** (**riesgo por permisos**). Terminada el 2026-12-30 desde
+  `5e56e8099` en `e8b065b86` y `334b1e3d9`. WhatsApp reconoce el rol de la versión exacta de cada propuesta.
+  Se recuperó una propuesta v1 con el contexto v2 y se verificaron las 78 variantes y cuatro contextos anteriores.
+  La prueba de arquitectura detectó la reintroducción de un identificador `forms.`. El formato guardado se conserva
+  y el OpenAPI coincidió byte por byte.
+- [ ] **Cierre corto.** En curso desde `334b1e3d9`. Actualizar la documentación y el mapa de instrucciones de los
+  pasos 2 y 3. Comprobar que ninguna función movida pase de 25 caminos.
 - [ ] **Arreglo aparte al final de la parte 3, antes de la revisión (antes AB-421).** Si el servidor cambió el certificado, conservar `ServerCertificateMismatch` al volver a probar la conexión en `ExternalQueryCapabilitySource` y al abrirla en `SqlClientExternalQuerySession.RunAsync` con una prueba vigente. Probar primero el fallo en los dos caminos.
 
 #### Dónde queda cada cosa
