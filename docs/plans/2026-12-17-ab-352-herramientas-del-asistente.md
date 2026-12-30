@@ -963,9 +963,13 @@ anota acá. Lo que ya se sabe:
   Se recuperó una propuesta v1 con el contexto v2 y se verificaron las 78 variantes y cuatro contextos anteriores.
   La prueba de arquitectura detectó la reintroducción de un identificador `forms.`. El formato guardado se conserva
   y el OpenAPI coincidió byte por byte.
-- [ ] **Cierre corto.** En curso desde `334b1e3d9`. Actualizar la documentación y el mapa de instrucciones de los
-  pasos 2 y 3. Comprobar que ninguna función movida pase de 25 caminos.
-- [ ] **Arreglo aparte al final de la parte 3, antes de la revisión (antes AB-421).** Si el servidor cambió el certificado, conservar `ServerCertificateMismatch` al volver a probar la conexión en `ExternalQueryCapabilitySource` y al abrirla en `SqlClientExternalQuerySession.RunAsync` con una prueba vigente. Probar primero el fallo en los dos caminos.
+- [x] **Cierre corto.** Terminado el 2026-12-30 desde `334b1e3d9` en `3d7af6866`. Se actualizaron la documentación
+  y el mapa de instrucciones de los pasos 2 y 3. Sin exclusiones, ninguna función movida supera 25 caminos.
+  Los nueve excesos medidos ya estaban en B1. El auditor estructural informó los mismos 23 errores que antes del cambio.
+- [ ] **Certificado distinto en la consulta de la base** (antes AB-421, **riesgo**). En curso desde `3d7af6866`.
+  Si el servidor cambió el certificado, conservar `ServerCertificateMismatch` al volver a probar la conexión en
+  `ExternalQueryCapabilitySource` y al abrirla en `SqlClientExternalQuerySession.RunAsync` con una prueba vigente.
+  Probar primero el fallo en ambos caminos. Va en un commit aparte antes de la revisión de la parte 3.
 
 #### Dónde queda cada cosa
 
