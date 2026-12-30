@@ -970,8 +970,11 @@ anota acá. Lo que ya se sabe:
   `3d7af6866` en `1560da9c4`. Se reprodujeron cuatro fallos. El ejecutor recibe `ServerCertificateMismatch`
   al renovar la prueba y al abrir la conexión para buscar, describir o consultar con la prueba vigente. Sin permiso,
   el motivo sigue oculto. Pasaron 285 pruebas locales y se retiró la excepción de complejidad de `ExternalQueryCapabilitySource`.
-- [ ] **Documentación del certificado.** En curso desde `1560da9c4`. Precisar cuándo se conserva el motivo al consultar
-  y quitar de la guía de retiro la referencia a la excepción eliminada. Después sigue la revisión conjunta de la parte 3.
+- [x] **Documentación del certificado.** Terminada el 2026-12-30 desde `1560da9c4` en `6c3f7f54b`. Se precisó
+  cuándo se conserva el motivo al consultar y se quitó de la guía de retiro la referencia a la excepción eliminada.
+- [ ] **Revisión independiente de la parte 3** (**riesgo**). En curso sobre `6c3f7f54b`. Comparar desde `5d32716f5`
+  y con la versión publicada (`1a6e8c316`, front `22450151`). Comprobar permisos, oferta por turno, compatibilidad
+  de propuestas y contextos, manejo del certificado y contratos de ambos canales antes de pedir aprobación.
 
 #### Dónde queda cada cosa
 
