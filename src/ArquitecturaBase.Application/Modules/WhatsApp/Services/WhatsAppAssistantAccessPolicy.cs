@@ -62,19 +62,6 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
         WhatsAppReceivedDocumentPreparationPolicy.TryParseKey(storageKey, out _, out var kind)
         && kind is StructuredDocumentKind.Jpeg or StructuredDocumentKind.Png;
 
-    private static bool IsExternalCapability(AssistantCapabilityReference capability) =>
-        capability != AssistantReadProposal.Reference && !capability.Id.StartsWith("forms.", StringComparison.Ordinal)
-        && !capability.Id.StartsWith("whatsapp.", StringComparison.Ordinal);
-
-    /// <summary>Whether a sealed context only loads a spreadsheet.</summary>
-    public static bool LoadsSpreadsheetOnly(AssistantChannelContext context) =>
-        context.AllowedCapabilities.Count == StructuredContinuation.Spreadsheet.Count && context.AllowedCapabilities.All(StructuredContinuation.Spreadsheet.Contains);
-
-    /// <summary>Whether a sealed context only loads a document.</summary>
-    public static bool LoadsDocumentOnly(AssistantChannelContext context) =>
-        context.AllowedCapabilities.Contains(WhatsAppAssistantDocumentPolicy.ProposeEntry)
-        && context.AllowedCapabilities.All(capability => StructuredContinuation.Document.Contains(capability) || IsExternalCapability(capability));
-
     public static bool LoadsConversation(AssistantChannelContext context) =>
         context.AllowedCapabilities.Contains(LoadProposal);
 

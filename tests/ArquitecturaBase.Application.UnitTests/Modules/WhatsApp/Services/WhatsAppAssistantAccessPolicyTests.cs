@@ -124,8 +124,8 @@ public sealed class WhatsAppAssistantAccessPolicyTests
         Assert.Null(context.PreloadedCapabilities);
         Assert.Equal((captured.ChannelId,captured.ActorUserId,captured.SubjectUserId,captured.Culture,captured.InteractionMode),
             (context.ChannelId,context.ActorUserId,context.SubjectUserId,context.Culture,context.InteractionMode));
-        Assert.True(WhatsAppAssistantAccessPolicy.LoadsDocumentOnly(context));
-        Assert.False(WhatsAppAssistantAccessPolicy.LoadsDocumentOnly(captured));
+        Assert.True(h.Capabilities.LoadsDocumentOnly(context));
+        Assert.False(h.Capabilities.LoadsDocumentOnly(captured));
     }
 
     [Fact]

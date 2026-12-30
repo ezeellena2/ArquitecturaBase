@@ -29,7 +29,7 @@ internal sealed class WhatsAppAssistantTurnFixture
         where T : IStructuredAuthoringProposalChannel, IStructuredMissingFormRequestSink, IPublicOrigin =>
         new(owner, owner, owner, host.Reader, documents, spreadsheets,
             new(host.Reader, host.Agents, host.Context.Support, host.Assistant, owner, host.Context.Clock,
-                new FakePhoneNumberParser(), new FakeWhatsAppSendQueue()));
+                new FakePhoneNumberParser(), new FakeWhatsAppSendQueue()), host.Context.Capabilities);
 
     public WhatsAppAssistantTurnFixture(WhatsAppAssistantSuggestionFixture host,
         WhatsAppAssistantTerminalPolicy? terminals = null, WhatsAppAssistantDocumentPolicy? documents = null,
@@ -43,7 +43,7 @@ internal sealed class WhatsAppAssistantTurnFixture
         var access = host.Context.Policy;
         IStructuredConversationChannel[] channels = turns is null ? [] : [new WhatsAppConversationChannel()];
         var proposals = CreateSuggestions(host, host.Forms, channels);
-        terminals ??= new WhatsAppAssistantTerminalFixture { Support = support }.CreatePolicy(out spreadsheets);
+        terminals ??= new WhatsAppAssistantTerminalFixture { Support = support, Capabilities = host.Context.Capabilities }.CreatePolicy(out spreadsheets);
         capacity ??= new(host.Reader, host.Agents, host.Context.Clock);
         var replies = WhatsAppAssistantAcceptanceFixture.CreateReply(host, agents, history);
         var taps = new WhatsAppAssistantCaseTapPolicy(agents ?? host.Agents, host.Conversation, host.Requests, host.Messages,

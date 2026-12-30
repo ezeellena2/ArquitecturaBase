@@ -12,7 +12,6 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
-using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
@@ -516,7 +515,7 @@ public sealed class WhatsAppAssistantSpreadsheetLoadTests(ApiFactory factory)
     }
 
     private static AssistantOperationResponse Outcome(AssistantOperationRequest operation) =>
-        new(operation.RequestId, "completed", new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantSpreadsheetPolicy.ProposeRows, new RowsPayload(),
+        new(operation.RequestId, "completed", new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("forms.documents.propose-rows", 1), new RowsPayload(),
             AssistantCapabilityRole.SpreadsheetRows),
             new("http-fixture", 1, "http-fixture", 1, operation.OccurredAtUtc, operation.Context.ChannelId), null);
 
@@ -578,7 +577,7 @@ public sealed class WhatsAppAssistantSpreadsheetLoadTests(ApiFactory factory)
 
     private static async Task CompleteAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact person, AssistantOperationRequest operation)
     {
-        var proposal = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantSpreadsheetPolicy.ProposeRows, new RowsPayload(),
+        var proposal = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("forms.documents.propose-rows", 1), new RowsPayload(),
             AssistantCapabilityRole.SpreadsheetRows);
         var outcome = new AssistantOperationResponse(operation.RequestId, "completed", proposal,
             new("http-fixture", 1, "http-fixture", 1, operation.OccurredAtUtc, operation.Context.ChannelId), null);

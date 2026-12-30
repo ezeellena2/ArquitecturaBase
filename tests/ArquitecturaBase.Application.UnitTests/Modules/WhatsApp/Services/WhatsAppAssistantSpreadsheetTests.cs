@@ -64,7 +64,7 @@ public sealed class WhatsAppAssistantSpreadsheetTests
         var service = WhatsAppAssistantAcceptanceFixture.CreateDispatchForFiles(host, new(), documents, rows);
         var work = (await service.PrepareAsync(contact.Id, Ct)).Value!;
         Assert.True(work.ShouldSubmit);
-        Assert.True(WhatsAppAssistantAccessPolicy.LoadsSpreadsheetOnly(work.Operation!.Context));
+        Assert.True(host.Context.Capabilities.LoadsSpreadsheetOnly(work.Operation!.Context));
         Assert.Equal(sheet.StorageKey, work.Operation!.Attachment!.StorageKey);
         var quota = Error.TooManyRequests("Ai.Assistant.QuotaExceeded", "Fictitious quota.", new Dictionary<string, object?> { ["retryAfter"] = 60 });
         host.Assistant.ResetCalls();
@@ -189,7 +189,7 @@ public sealed class WhatsAppAssistantSpreadsheetTests
         var work = (await Service(host).PrepareAsync(host.Context.Contact.Id, Ct)).Value!;
 
         Assert.Equal(("(Mandó la planilla «clientes.csv» sin mensaje)", (Guid?)null), (work.Operation!.Text, work.Operation.PreviousRequestId));
-        Assert.True(WhatsAppAssistantAccessPolicy.LoadsSpreadsheetOnly(work.Operation.Context));
+        Assert.True(host.Context.Capabilities.LoadsSpreadsheetOnly(work.Operation.Context));
         Assert.Equal($"whatsapp/documents/{alone.Id:N}.csv", work.Operation.Attachment!.StorageKey);
         Assert.Equal((alone.Id, (Guid?)alone.Id), (Assert.Single(host.Requests.Rows).SourceMessageId, host.Requests.Rows[0].AttachmentMessageId));
     }

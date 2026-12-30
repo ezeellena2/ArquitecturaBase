@@ -1,5 +1,8 @@
+using System.Text.Json;
+using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
+using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
@@ -50,6 +53,31 @@ public sealed partial class WhatsAppAssistantOfferTests
         """;
 
     [Theory]
+    [InlineData(StoredSpreadsheet)]
+    [InlineData(StoredDocument)]
+    [InlineData(StoredPhotoWithSupport)]
+    public void Opaque_continuation_references_do_not_supply_roles_without_their_owner(string json)
+    {
+        var context = JsonSerializer.Deserialize<AssistantChannelContext>(json, JsonSerializerOptions.Web)!;
+        var capabilities = new WhatsAppAssistantContextFixture(withForms: false).Capabilities;
+        Assert.False(capabilities.LoadsSpreadsheetOnly(context));
+        Assert.False(capabilities.LoadsDocumentOnly(context));
+    }
+
+    [Fact]
+    public void A_file_only_context_needs_the_exact_installed_versions_and_both_distinct_spreadsheet_roles()
+    {
+        var capabilities = new WhatsAppAssistantContextFixture().Capabilities;
+        var document = JsonSerializer.Deserialize<AssistantChannelContext>(StoredDocument, JsonSerializerOptions.Web)!;
+        var candidates = document.AllowedCapabilities[0];
+        var entry = document.AllowedCapabilities[1];
+        Assert.False(capabilities.LoadsDocumentOnly(document with { AllowedCapabilities = [entry, new("unknown.request", 1)] }));
+        Assert.False(capabilities.LoadsDocumentOnly(document with { AllowedCapabilities = [entry, new("support.propose-request", 2)] }));
+        Assert.False(capabilities.LoadsDocumentOnly(document with { AllowedCapabilities = [candidates, entry with { Version = 2 }] }));
+        Assert.False(capabilities.LoadsSpreadsheetOnly(document with { AllowedCapabilities = [candidates, candidates] }));
+    }
+
+    [Theory]
     [InlineData(StoredSpreadsheet, true, false, false)]
     [InlineData(StoredDocument, false, true, false)]
     [InlineData(StoredPhotoWithSupport, false, true, false)]
@@ -61,8 +89,9 @@ public sealed partial class WhatsAppAssistantOfferTests
             WhatsAppAssistantRequestKind.Automatic, 1, 1, json, DateTime.UnixEpoch.AddDays(1), WhatsAppAssistantRequestState.Pending, null, null, null);
 
         var context = WhatsAppAssistantSuggestionPolicy.Context(reference);
+        var capabilities = new WhatsAppAssistantContextFixture().Capabilities;
 
-        Assert.Equal((spreadsheet, document, conversation), (WhatsAppAssistantAccessPolicy.LoadsSpreadsheetOnly(context),
-            WhatsAppAssistantAccessPolicy.LoadsDocumentOnly(context), WhatsAppAssistantAccessPolicy.LoadsConversation(context)));
+        Assert.Equal((spreadsheet, document, conversation), (capabilities.LoadsSpreadsheetOnly(context),
+            capabilities.LoadsDocumentOnly(context), WhatsAppAssistantAccessPolicy.LoadsConversation(context)));
     }
 }

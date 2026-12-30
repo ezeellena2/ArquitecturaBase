@@ -123,8 +123,9 @@ public sealed class WhatsAppSpreadsheetLoadTests
         var alone = Reference(capabilities.ForFile(context, Turn.SpreadsheetAlone));
         var requested = Reference(capabilities.ForFile(context, Turn.SpreadsheetWithRequest));
 
-        Assert.True(WhatsAppAssistantTerminalPolicy.HandlesDocumentWithoutProposal(alone, new(alone.RequestId, "completed", null, null, null)));
-        Assert.False(WhatsAppAssistantTerminalPolicy.HandlesDocumentWithoutProposal(requested, new(requested.RequestId, "completed", null, null, null)));
+        var terminals = new WhatsAppAssistantTerminalFixture { Capabilities = capabilities }.Policy;
+        Assert.True(terminals.HandlesDocumentWithoutProposal(alone, new(alone.RequestId, "completed", null, null, null)));
+        Assert.False(terminals.HandlesDocumentWithoutProposal(requested, new(requested.RequestId, "completed", null, null, null)));
     }
 
     private static WhatsAppAssistantReferenceRow Reference(AssistantChannelContext context) => new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
@@ -198,8 +199,8 @@ public sealed class WhatsAppSpreadsheetLoadTests
 
         Assert.Equal(ExpectedRows, spreadsheet.AllowedCapabilities);
         Assert.Equal(focus, spreadsheet.FocusDefinitionId);
-        Assert.True(WhatsAppAssistantAccessPolicy.LoadsSpreadsheetOnly(spreadsheet));
-        Assert.True(WhatsAppAssistantAccessPolicy.LoadsDocumentOnly(document));
+        Assert.True(capabilities.LoadsSpreadsheetOnly(spreadsheet));
+        Assert.True(capabilities.LoadsDocumentOnly(document));
         Assert.Equal(((Guid?)question, (Guid?)null), (WhatsAppAssistantSpreadsheetPolicy.ContinuedQuestion(spreadsheet, question),
             WhatsAppAssistantSpreadsheetPolicy.ContinuedQuestion(context, question)));
     }
@@ -319,7 +320,7 @@ public sealed class WhatsAppSpreadsheetLoadTests
     };
 
     private static AssistantOperationResponse Operation(Guid requestId, bool proposal) => new(requestId, "completed",
-        proposal ? new(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantSpreadsheetPolicy.ProposeRows, new RowsPayload(),
+        proposal ? new(Guid.NewGuid(), Guid.NewGuid(), new("forms.documents.propose-rows", 1), new RowsPayload(),
             AssistantCapabilityRole.SpreadsheetRows) : null,
         proposal ? new("qualified-model", 3, "qualified-instructions", 7, Day, "whatsapp-assistant") : null, null);
 

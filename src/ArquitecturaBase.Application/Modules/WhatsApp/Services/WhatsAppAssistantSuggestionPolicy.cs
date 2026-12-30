@@ -71,11 +71,11 @@ internal sealed class WhatsAppAssistantSuggestionPolicy(IWhatsAppAssistantReader
             return Decline(reference, operation, proposal, decline);
 
         var requiresChannelForm = reference.Kind == WhatsAppAssistantRequestKind.Manual || !CanStartConversationalLoad;
-        if (reference.Kind == WhatsAppAssistantRequestKind.Automatic && proposal.Capability is { Id: "forms.clarify-registration", Version: 1 })
+        if (reference.Kind == WhatsAppAssistantRequestKind.Automatic && proposal.Role == AssistantCapabilityRole.Clarification)
             return await ClarificationAsync(reference, operation, proposal, selectedDefinitionId, requiresChannelForm, ct);
-        if (reference.SourceRecordId is { } recordId && proposal.Capability is { Id: "forms.propose-suggestion", Version: 1 })
+        if (reference.SourceRecordId is { } recordId && proposal.Role == AssistantCapabilityRole.Suggestion)
             return await CapturedAsync(reference, operation, proposal, recordId, viewerUserId, ct);
-        if (proposal.Capability is not { Id: "forms.propose-registration", Version: 1 })
+        if (proposal.Role != AssistantCapabilityRole.Registration)
             return View(reference, WhatsAppAssistantRequestState.Blocked, operation);
         return await RegistrationAsync(reference, operation, proposal, requiresChannelForm, ct);
     }

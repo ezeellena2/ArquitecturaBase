@@ -58,7 +58,7 @@ public sealed class WhatsAppAssistantDocumentTests
     private static async Task<(Guid RequestId, AssistantObservedProposal Proposal)> InterpretAsync(Arranged a, AssistantObservedProposal? proposal = null)
     {
         var work = (await a.Dispatch.PrepareAsync(a.Host.Context.Contact.Id, Ct)).Value!;
-        var observed = proposal ?? new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantDocumentPolicy.ProposeEntry, new EntryPayload(),
+        var observed = proposal ?? new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("forms.documents.propose-entry", 1), new EntryPayload(),
             AssistantCapabilityRole.DocumentEntry);
         var outcome = new AssistantOperationResponse(work.RequestId, "completed", observed,
             new("qualified-text", 1, "capabilities-v1", 1, a.Host.Context.Clock.GetUtcNow().UtcDateTime, "whatsapp-assistant"), null);
@@ -418,7 +418,7 @@ public sealed class WhatsAppAssistantDocumentTests
         var session = Assert.Single(a.Host.Sessions.Rows);
         Assert.Equal(a.Documents.Registrations[0].ReplyExpiresAtUtc, session.ExpiresAtUtc);
         var content = a.Host.Protector.Content!;
-        Assert.Equal((WhatsAppAssistantDocumentPolicy.ProposeEntry.Id, proposal.Id, (Guid?)documentId, "Leyó el documento «comprobante.pdf» que mandó la persona."),
+        Assert.Equal(("forms.documents.propose-entry", proposal.Id, (Guid?)documentId, "Leyó el documento «comprobante.pdf» que mandó la persona."),
             (content.Origin.Proposal!.CapabilityId, content.Origin.Proposal.ProposalId, content.Origin.Document, content.Origin.Reason));
         Assert.Equal(prefill.Fields.Select(field => field.FieldId), content.Origin.IncludedFieldIds);
         Assert.Equal(new WhatsAppFlowServerFile(documentField, a.Row.StorageKey, "comprobante.pdf", "application/pdf", 2048, new string('d', 64)), content.Server!.File);
@@ -551,7 +551,7 @@ public sealed class WhatsAppAssistantDocumentTests
         Assert.Equal((tap.Id, (Guid?)requestId, (Guid?)a.Document.Id, WhatsAppAssistantRequestState.Pending),
             (continuation.SourceMessageId, continuation.PreviousRequestId, continuation.AttachmentMessageId, continuation.State));
         var context = WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(continuation));
-        Assert.Equal((chosen.DefinitionId, true), (context.FocusDefinitionId, WhatsAppAssistantAccessPolicy.LoadsDocumentOnly(context)));
+        Assert.Equal((chosen.DefinitionId, true), (context.FocusDefinitionId, a.Host.Context.Capabilities.LoadsDocumentOnly(context)));
         // The interpretation takes it with the tap's title as its text and the document.
         a.Host.Reader.Source = new WhatsAppAssistantSourceRow(tap.Id, a.Host.Context.Contact.Id, "Gastos", tap.OccurredAtUtc, tap.OccurredAtUtc.AddDays(90))
             { WaMessageId = tap.WaMessageId, Kind = WhatsAppMessageKind.ButtonReply, Document = a.Row };
@@ -559,7 +559,7 @@ public sealed class WhatsAppAssistantDocumentTests
         Assert.Equal((continuation.RequestId, "Gastos", (Guid?)requestId, a.Row.StorageKey),
             (work.RequestId, work.Operation!.Text, work.Operation.PreviousRequestId, work.Operation.Attachment!.StorageKey));
         // Its proposal registers the document again, naming the form chosen.
-        var focused = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantDocumentPolicy.ProposeEntry, new EntryPayload(),
+        var focused = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("forms.documents.propose-entry", 1), new EntryPayload(),
             AssistantCapabilityRole.DocumentEntry);
         var outcome = new AssistantOperationResponse(work.RequestId, "completed", focused,
             new("qualified-text", 1, "capabilities-v1", 1, a.Host.Context.Clock.GetUtcNow().UtcDateTime, "whatsapp-assistant"), null);

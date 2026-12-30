@@ -84,7 +84,8 @@ public sealed class WhatsAppAssistantTerminalPolicyTests
     [InlineData("forms.authoring.propose-form", 2, true)]
     [InlineData("forms.authoring.propose-form", 3, false)]
     public void Version_two_of_the_catalog_and_of_the_form_and_the_import_close_the_operation_and_version_one_still_does(string id, int version, bool handled) =>
-        Assert.Equal(handled, WhatsAppAssistantTerminalPolicy.Handles(new(id, version)));
+        Assert.Equal(handled, WhatsAppAssistantTerminalPolicy.Handles(
+            new WhatsAppAssistantTerminalFixture { CapabilityId = id, CapabilityVersion = version }.Operation.Proposal!));
 
     [Fact]
     public async Task Questions_that_do_not_fit_one_message_join_the_ones_counted_at_the_end()

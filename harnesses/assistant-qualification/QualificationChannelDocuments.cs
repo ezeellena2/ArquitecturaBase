@@ -111,7 +111,7 @@ internal static class QualificationChannelDocuments
         };
     }
 
-    // A copy of WhatsAppAssistantAccessPolicy.LoadsDocumentOnly and LoadsSpreadsheetOnly: a sealed context that only loads the file (ForDocument,
+    // For these sets without support, WhatsAppAssistantCapabilityPolicy.LoadsDocumentOnly and LoadsSpreadsheetOnly: a sealed context that only loads the file (ForDocument,
     // ForSpreadsheet or Focused), the only one whose turn without a proposal still goes to the inbox (WhatsAppAssistantTerminalPolicy.
     // HandlesDocumentWithoutProposal) and gets «No lo reconoce» or «No se lee».
     public static bool LoadsOnly(AssistantChannelContext context, bool document)

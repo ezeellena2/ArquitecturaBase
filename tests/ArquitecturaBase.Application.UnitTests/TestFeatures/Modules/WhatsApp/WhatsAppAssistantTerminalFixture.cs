@@ -37,6 +37,7 @@ internal sealed class WhatsAppAssistantTerminalFixture : IStructuredAuthoringPro
     public FakeWhatsAppAssistantReader Reader { get; } = new();
     /// <summary>The support proposals, none unless the test gives their policy.</summary>
     public WhatsAppAssistantSupportPolicy? Support { get; init; }
+    public WhatsAppAssistantCapabilityPolicy? Capabilities { get; init; }
     public WhatsAppAssistantTerminalPolicy Policy => CreatePolicy(out _);
 
     public WhatsAppAssistantTerminalPolicy CreatePolicy(out WhatsAppAssistantSpreadsheetPolicy spreadsheets)
@@ -48,7 +49,8 @@ internal sealed class WhatsAppAssistantTerminalFixture : IStructuredAuthoringPro
             new UnavailableStructuredDocumentChannel(), null!, null!, null!, Reader, TimeProvider.System,
             agents);
         return new(this, this, this, Reader, new WhatsAppAssistantDocumentPolicy(new UnavailableStructuredDocumentChannel(),
-            null!, null!, null!, Reader, TimeProvider.System, spreadsheets, new UnavailableStructuredDocumentDecisionSource()), spreadsheets, support);
+            null!, null!, null!, Reader, TimeProvider.System, spreadsheets, new UnavailableStructuredDocumentDecisionSource()), spreadsheets, support,
+            Capabilities ?? new WhatsAppAssistantContextFixture().Capabilities);
     }
     public AssistantChannelContext Context => new(Kind == WhatsAppAssistantRequestKind.Manual ? "whatsapp-manual" : "whatsapp-assistant",
         Kind == WhatsAppAssistantRequestKind.Manual ? OperatorId : SubjectId, SubjectId, Culture, "America/Argentina/Buenos_Aires", new([], []), [new(CapabilityId, CapabilityVersion)], [new("assistant_proposal", 1)]) { InteractionMode = Kind == WhatsAppAssistantRequestKind.Manual ? AssistantInteractionMode.Manual : AssistantInteractionMode.Assistant };

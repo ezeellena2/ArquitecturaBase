@@ -16,30 +16,27 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 // what to tell the person.
 internal sealed class WhatsAppAssistantTerminalPolicy(IStructuredAuthoringProposalChannel authoring,
     IStructuredMissingFormRequestSink missing, IPublicOrigin origin, IWhatsAppAssistantReader reader, WhatsAppAssistantDocumentPolicy documents,
-    WhatsAppAssistantSpreadsheetPolicy spreadsheets, WhatsAppAssistantSupportPolicy support)
+    WhatsAppAssistantSpreadsheetPolicy spreadsheets, WhatsAppAssistantSupportPolicy support, WhatsAppAssistantCapabilityPolicy capabilities)
 {
-    private static readonly string[] Ids = ["forms.missing-request.propose", "forms.catalog-filters.propose", "forms.authoring.propose-form",
-        "forms.authoring.propose-catalog", "forms.authoring.propose-import", "forms.authoring.decline"];
+    public static bool Handles(AssistantObservedProposal proposal) =>
+        proposal.Role is AssistantCapabilityRole.Authoring or AssistantCapabilityRole.MissingRequest
+        || WhatsAppAssistantDocumentPolicy.Handles(proposal) || WhatsAppAssistantSpreadsheetPolicy.Handles(proposal);
 
-    // Version 2 of a catalog maps the spreadsheet (IA, Stage 2) and version 2 of a form reads the conversation's document (Stage 3);
-    // version 1 still closes what is in progress.
-    public static bool Handles(AssistantCapabilityReference capability) => capability.Version == 1 && Ids.Contains(capability.Id, StringComparer.Ordinal)
-        || capability is { Id: "forms.authoring.propose-catalog" or "forms.authoring.propose-form", Version: 2 }
-        || WhatsAppAssistantDocumentPolicy.Handles(capability) || WhatsAppAssistantSpreadsheetPolicy.Handles(capability);
+    public bool HasDocumentEntry(AssistantChannelContext context) => capabilities.HasRole(context, AssistantCapabilityRole.DocumentEntry);
 
     /// <summary>
     /// Task 9: an interpretation that only loads a read document and closed without a proposal still goes to the inbox, which leaves it
     /// unclassified and offers what the person can complete. VC1-A (task 29): so does one that only loads a spreadsheet.
     /// </summary>
-    public static bool HandlesDocumentWithoutProposal(WhatsAppAssistantReferenceRow reference, AssistantOperationResponse operation) =>
+    public bool HandlesDocumentWithoutProposal(WhatsAppAssistantReferenceRow reference, AssistantOperationResponse operation) =>
         operation is { State: "completed", Proposal: null } && reference.AttachmentMessageId is not null
         && reference.Kind == WhatsAppAssistantRequestKind.Automatic && WhatsAppAssistantSuggestionPolicy.Context(reference) is var context
-        && (WhatsAppAssistantAccessPolicy.LoadsDocumentOnly(context) || WhatsAppAssistantAccessPolicy.LoadsSpreadsheetOnly(context));
+        && (capabilities.LoadsDocumentOnly(context) || capabilities.LoadsSpreadsheetOnly(context));
 
     /// <summary>VC1-A (task 29): whether an outcome registers the rows of a spreadsheet: their proposal, or a spreadsheet alone without one.</summary>
-    public static bool RegistersRows(WhatsAppAssistantReferenceRow reference, AssistantOperationResponse operation) =>
-        operation.Proposal is { } proposal ? WhatsAppAssistantSpreadsheetPolicy.Handles(proposal.Capability)
-            : HandlesDocumentWithoutProposal(reference, operation) && WhatsAppAssistantAccessPolicy.LoadsSpreadsheetOnly(WhatsAppAssistantSuggestionPolicy.Context(reference));
+    public bool RegistersRows(WhatsAppAssistantReferenceRow reference, AssistantOperationResponse operation) =>
+        operation.Proposal is { } proposal ? WhatsAppAssistantSpreadsheetPolicy.Handles(proposal)
+            : HandlesDocumentWithoutProposal(reference, operation) && capabilities.LoadsSpreadsheetOnly(WhatsAppAssistantSuggestionPolicy.Context(reference));
 
     public async Task<Result<WhatsAppAssistantTerminalResponse?>> ApplyAsync(WhatsAppAssistantReferenceRow reference,
         WhatsAppAssistantSourceRow source, AssistantOperationResponse operation, CancellationToken ct)
@@ -62,10 +59,10 @@ internal sealed class WhatsAppAssistantTerminalPolicy(IStructuredAuthoringPropos
             return automatic ? await spreadsheets.RegisterAsync(reference, source, operation, context, ct)
                 : new WhatsAppAssistantTerminalResponse(operation.Proposal?.Id ?? reference.RequestId, null, context.Culture);
         // A read document goes to the inbox in the person's own conversation, which says what to answer.
-        if (documentOnly || WhatsAppAssistantDocumentPolicy.Handles(operation.Proposal!.Capability))
+        if (documentOnly || WhatsAppAssistantDocumentPolicy.Handles(operation.Proposal!))
             return automatic ? await documents.RegisterAsync(reference, operation, context, ct) : new WhatsAppAssistantTerminalResponse(operation.Proposal?.Id ?? reference.RequestId, null, context.Culture);
         var proposal = operation.Proposal!;
-        return proposal.Capability.Id == "forms.missing-request.propose"
+        return proposal.Role == AssistantCapabilityRole.MissingRequest
             ? await CaptureMissingAsync(source, context, proposal, operation.Provenance!, automatic, ct)
             : await SummarizeAsync(reference, proposal, context, automatic, ct);
     }
@@ -74,7 +71,7 @@ internal sealed class WhatsAppAssistantTerminalPolicy(IStructuredAuthoringPropos
     {
         if (operation.State != "completed") return false;
         if (documentOnly) return true;
-        return operation.Provenance is not null && (supportProposal || operation.Proposal is { } proposal && Handles(proposal.Capability));
+        return operation.Provenance is not null && (supportProposal || operation.Proposal is { } proposal && Handles(proposal));
     }
 
     private static bool MatchesContext(WhatsAppAssistantReferenceRow reference, AssistantChannelContext context)
@@ -119,11 +116,11 @@ internal sealed class WhatsAppAssistantTerminalPolicy(IStructuredAuthoringPropos
     {
         var context = WhatsAppAssistantSuggestionPolicy.Context(reference);
         var proposals = WhatsAppAssistantReplyPolicy.Proposals(operation);
-        if (context.AllowedCapabilities.Contains(WhatsAppAssistantSpreadsheetPolicy.ProposeRows))
-            return await spreadsheets.KeepForTeamAsync(reference, source, proposals.FirstOrDefault(proposal => WhatsAppAssistantSpreadsheetPolicy.Handles(proposal.Capability)),
+        if (capabilities.HasRole(context, AssistantCapabilityRole.SpreadsheetRows))
+            return await spreadsheets.KeepForTeamAsync(reference, source, proposals.FirstOrDefault(WhatsAppAssistantSpreadsheetPolicy.Handles),
                 context.Culture, ct);
-        return context.AllowedCapabilities.Contains(WhatsAppAssistantDocumentPolicy.ProposeEntry)
-            ? await documents.KeepForTeamAsync(reference, proposals.FirstOrDefault(proposal => WhatsAppAssistantDocumentPolicy.Handles(proposal.Capability)),
+        return HasDocumentEntry(context)
+            ? await documents.KeepForTeamAsync(reference, proposals.FirstOrDefault(WhatsAppAssistantDocumentPolicy.Handles),
                 context.Culture, ct)
             : null;
     }

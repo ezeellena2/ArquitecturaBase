@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Persistence;
@@ -121,6 +122,53 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
         Assert.Equal(sealedVersion == 1, provider.Preloaded!.Contains("anything else gets noReply", StringComparison.Ordinal));
         // The model got the tools of the version its turn sealed: only the second one knows these kinds.
         Assert.Equal(sealedVersion == 2, provider.OfferedSchema!.Contains("cannotHelp", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_channel_recognizes_a_catalog_proposal_observed_and_recovered_with_its_earlier_sealed_version()
+    {
+        var recognizes = factory.Services.GetService<RecognizesChannelTerminal>();
+        Assert.SkipUnless(recognizes is not null && factory.Services.GetService<IStructuredFormPublicationDriver>() is not null,
+            "This composition requires both the conversation channel and the forms module.");
+        const string id = "forms.authoring.propose-catalog";
+        await using var scenario = await AiAssistantExecutionScenario.CreateAsync(factory, AiProvider.OpenAI, id);
+        var actor = await ActorAsync(scenario, ["formcatalogs.read", "formcatalogs.manage"]);
+        var now = factory.Clock.GetUtcNow().UtcDateTime;
+        AssistantChannelContext Context(int version) => new("whatsapp-assistant", actor, actor, "es", "UTC", new([], []),
+            [new(id, version)], [new("assistant_proposal", 1)]) { InteractionMode = AssistantInteractionMode.Assistant };
+        var request = new AssistantOperationRequest(Guid.NewGuid(), Context(1), "Armá un catálogo de colores.", now.AddMinutes(-1), now.AddHours(1));
+        var accepted = await scenario.ScopeAsync(services => services.GetRequiredService<IAssistantOperations>().SubmitAsync(request, Ct));
+        Assert.True(accepted.IsSuccess, accepted.IsFailure ? accepted.Error.Code : null);
+
+        var claimed = await scenario.ScopeAsync(services => services.GetRequiredService<IAiAssistantDispatchService>().ClaimAsync(Ct));
+        var claim = Assert.IsType<AiAssistantClaimResponse>(claimed.Value);
+        var prepared = await scenario.ScopeAsync(services => services.GetRequiredService<IAiAssistantExecutionService>().PrepareAsync(claim, Ct));
+        Assert.True(prepared.IsSuccess);
+        const string arguments = """{"name":"Colores","description":"Colores disponibles","valueType":"text","code":"Código","option":"Color","fields":[]}""";
+        var step = await AdvanceAsync(prepared.Value, new("tools", [new("catalog", id, arguments)], "opaque", new(10, 2)));
+        var observed = Assert.Single(step.Context.Proposals);
+        Assert.Equal(new AssistantCapabilityReference(id, 1), observed.Capability);
+        Assert.Equal(AssistantCapabilityRole.Authoring, observed.Role);
+        Assert.True(recognizes(observed));
+        Assert.True((await scenario.ScopeAsync(services => services.GetRequiredService<IAiAssistantDispatchService>().RecordProgressAsync(claim, step, Ct))).IsSuccess);
+        var selection = JsonSerializer.Serialize(new { proposalId = observed.Id });
+        var close = await AdvanceAsync(step.Context, new("tools", [new("select", "assistant_proposal", selection)], null, new(4, 1)));
+        Assert.True((await scenario.ScopeAsync(services => services.GetRequiredService<IAiAssistantDispatchService>().CompleteAsync(claim, close, Ct))).IsSuccess);
+
+        var read = await scenario.ScopeAsync(services => services.GetRequiredService<IAssistantOperations>().GetAsync(Context(2), request.RequestId, Ct));
+        Assert.True(read.IsSuccess, read.IsFailure ? read.Error.Code : null);
+        var recovered = Assert.Single(read.Value.Proposals);
+        Assert.Equal((observed.Id, observed.Capability, observed.Role), (recovered.Id, recovered.Capability, recovered.Role));
+        Assert.True(recognizes(recovered));
+        Assert.False(recognizes(recovered with { Role = AssistantCapabilityRole.None }));
+
+        async Task<AiAssistantAdvanceResponse> AdvanceAsync(AiAssistantExecutionContextResponse context, LlmConversationResponse response)
+        {
+            Assert.True((await scenario.ScopeAsync(services => services.GetRequiredService<IAiAssistantDispatchService>().BeginProviderStepAsync(claim, Ct))).Value);
+            var advanced = await scenario.ScopeAsync(services => services.GetRequiredService<IAiAssistantExecutionService>().AdvanceAsync(context, response, Ct));
+            Assert.True(advanced.IsSuccess, advanced.IsFailure ? advanced.Error.Code : null);
+            return advanced.Value;
+        }
     }
 
     private const string DraftedText = "No sé quién ganó el partido. Te puedo pasar con una persona.";

@@ -24,12 +24,11 @@ internal sealed class WhatsAppAssistantSpreadsheetPolicy(IStructuredDocumentRows
     WhatsAppFormSendPolicy sending, IWhatsAppFlowEnvironment environment, IAssistantOperations operations, IWhatsAppAssistantReader reader, TimeProvider clock,
     IWhatsAppAssistantAgentReader agents)
 {
-    public static readonly AssistantCapabilityReference ProposeRows = new("forms.documents.propose-rows", 1);
     private const int MaximumBody = 1024;
     private static readonly StructuredDocumentRowKind[] ForTeam =
         [StructuredDocumentRowKind.NotSendable, StructuredDocumentRowKind.OverLimit, StructuredDocumentRowKind.Unmatched, StructuredDocumentRowKind.Unseen];
 
-    public static bool Handles(AssistantCapabilityReference capability) => capability == ProposeRows;
+    public static bool Handles(AssistantObservedProposal proposal) => proposal.Role == AssistantCapabilityRole.SpreadsheetRows;
 
     /// <summary>Whether a stored spreadsheet was prepared to load its rows (decision 13: its person could load when it was downloaded).</summary>
     public static bool Loads(WhatsAppAssistantSpreadsheetRow? sheet) => sheet is not null && Prepared(sheet)?.DataRowCount is not null;
@@ -45,7 +44,7 @@ internal sealed class WhatsAppAssistantSpreadsheetPolicy(IStructuredDocumentRows
     {
         var proposal = operation.Proposal;
         if (reference.AttachmentMessageId is not { } messageId || source.Spreadsheet is not { } sheet || sheet.MessageId != messageId
-            || proposal is not null && (!Handles(proposal.Capability) || operation.Provenance is null)
+            || proposal is not null && (!Handles(proposal) || operation.Provenance is null)
             || Prepared(sheet) is not { DataRowCount: not null } prepared) return WhatsAppAssistantErrors.InvalidProposal;
         var culture = context.Culture;
         var proposalId = proposal?.Id ?? reference.RequestId;
@@ -133,7 +132,7 @@ internal sealed class WhatsAppAssistantSpreadsheetPolicy(IStructuredDocumentRows
         // A spreadsheet alone that closed without a proposal asked with its reference's own request.
         var proposal = operation.IsSuccess ? WhatsAppAssistantReplyPolicy.Chosen(operation.Value, proposalId) ?? operation.Value.Proposal : null;
         if (operation.IsFailure
-            || (proposal is null ? proposalId != reference.RequestId : proposal.Id != proposalId || !Handles(proposal.Capability)))
+            || (proposal is null ? proposalId != reference.RequestId : proposal.Id != proposalId || !Handles(proposal)))
             return new(reference, NotPrepared(proposalId, culture), null);
         var registration = await rows.RegisterRowsAsync(Request(reference, source, sheet, prepared, culture, proposal, await ReplyExpiresAtUtcAsync(reference, ct),
             await MaxLoadsAsync(ct)), ct);

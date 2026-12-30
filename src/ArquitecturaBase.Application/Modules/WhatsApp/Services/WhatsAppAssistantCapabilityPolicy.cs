@@ -104,6 +104,26 @@ internal sealed class WhatsAppAssistantCapabilityPolicy(
 
     private static AssistantCapabilityReference Reference(AssistantCapabilityDefinition definition) => new(definition.Id, definition.Version);
 
+    // A sealed version can outlive its offer. An opaque continuation without an installed owner has no role.
+    private AssistantCapabilityRole RoleOf(AssistantCapabilityReference reference) =>
+        Definitions().SingleOrDefault(definition => definition.Id == reference.Id && definition.Version == reference.Version)?.Role
+            ?? AssistantCapabilityRole.None;
+
+    public bool HasRole(AssistantChannelContext context, AssistantCapabilityRole role) =>
+        context.AllowedCapabilities.Any(reference => RoleOf(reference) == role);
+
+    public bool LoadsSpreadsheetOnly(AssistantChannelContext context) =>
+        context.AllowedCapabilities.Count == 2 && HasRole(context, AssistantCapabilityRole.DocumentCandidates)
+            && HasRole(context, AssistantCapabilityRole.SpreadsheetRows);
+
+    public bool LoadsDocumentOnly(AssistantChannelContext context)
+    {
+        var roles = context.AllowedCapabilities.Select(RoleOf).ToArray();
+        return roles.Count(role => role == AssistantCapabilityRole.DocumentEntry) == 1
+            && roles.All(role => role is AssistantCapabilityRole.DocumentEntry or AssistantCapabilityRole.DocumentCandidates
+                or AssistantCapabilityRole.SupportRequest);
+    }
+
     private AssistantCapabilityReference? OfferedSupport(AssistantChannelContext context) =>
         Definitions().Where(definition => definition.Role == AssistantCapabilityRole.SupportRequest)
             .Select(Reference).SingleOrDefault(context.AllowedCapabilities.Contains);

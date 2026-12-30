@@ -151,7 +151,7 @@ internal sealed class WhatsAppAssistantAcceptancePolicy(WhatsAppFormSendPolicy s
             return await CapturedAsync(row, request, actor, sourceRecordId, proposal, ct);
         if (proposal is null) return WhatsAppAssistantErrors.StateConflict;
         var culture = WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(row)).Culture;
-        return proposal.Capability is { Id: "forms.clarify-registration", Version: 1 }
+        return proposal.Role == AssistantCapabilityRole.Clarification
             ? await ClarificationAsync(row.SubjectUserId, culture, proposal, preview.Form.DefinitionId, ct)
             : await RegistrationAsync(row.SubjectUserId, culture, proposal, ct);
     }

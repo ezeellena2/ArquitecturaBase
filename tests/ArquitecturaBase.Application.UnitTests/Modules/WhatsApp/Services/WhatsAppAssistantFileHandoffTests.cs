@@ -231,7 +231,7 @@ public sealed class WhatsAppAssistantFileHandoffTests
     private static (AssistantCapabilityReference, AssistantCapabilityPayload)[] With(Arranged a, string load, WhatsAppAssistantReplyPayload reply)
     {
         (AssistantCapabilityReference, AssistantCapabilityPayload) file =
-            (a.Sheet ? WhatsAppAssistantSpreadsheetPolicy.ProposeRows : WhatsAppAssistantDocumentPolicy.ProposeEntry, new LoadPayload());
+            (a.Sheet ? new("forms.documents.propose-rows", 1) : new("forms.documents.propose-entry", 1), new LoadPayload());
         return load switch { "first" => [file, (Reply, reply)], "second" => [(Reply, reply), file], _ => [(Reply, reply)] };
     }
 

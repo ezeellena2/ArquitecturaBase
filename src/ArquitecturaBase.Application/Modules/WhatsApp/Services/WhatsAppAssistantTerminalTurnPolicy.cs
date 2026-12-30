@@ -37,11 +37,11 @@ internal sealed partial class WhatsAppAssistantTerminalTurnPolicy(WhatsAppAssist
         var quota = WhatsAppReceivedDocumentReadingPolicy.IsQuota(outcome) && original.Kind == WhatsAppAssistantRequestKind.Automatic && original.AttachmentMessageId is not null;
         // Review of task 29: the rows of a spreadsheet are registered only while this reference still makes the request; after a newer message
         // it is replaced below and that message answers them, also from what the inbox kept when it registered them in between.
-        var current = !(quota || outcome.IsSuccess && WhatsAppAssistantTerminalPolicy.RegistersRows(original, outcome.Value))
+        var current = !(quota || outcome.IsSuccess && terminals.RegistersRows(original, outcome.Value))
             || await reader.FindLatestSourceAsync(contactId, ct) is { } newest
                 && WhatsAppAssistantTurnGuardPolicy.MakesRequest(original.SourceMessageId, original.AttachmentMessageId, original.PreviousRequestId.HasValue, newest);
         // AB-352: with several proposals the reply says what goes out, so none of them is registered here as if it had come alone.
-        if (!hasReply && current && outcome.IsSuccess && (outcome.Value.Proposal?.Capability is { } capability && WhatsAppAssistantTerminalPolicy.Handles(capability)
+        if (!hasReply && current && outcome.IsSuccess && (outcome.Value.Proposal is { } proposal && WhatsAppAssistantTerminalPolicy.Handles(proposal)
                 || WhatsAppAssistantSupportPolicy.Handles(outcome.Value.Proposal)
                 || document)
             && await reader.FindSourceAsync(contactId, original.SourceMessageId, ct) is { } terminalSource)
@@ -56,13 +56,13 @@ internal sealed partial class WhatsAppAssistantTerminalTurnPolicy(WhatsAppAssist
         return (terminal, document, quota);
     }
 
-    private static bool IsDocument(WhatsAppAssistantReferenceRow original, AssistantOperationResponse operation)
+    private bool IsDocument(WhatsAppAssistantReferenceRow original, AssistantOperationResponse operation)
     {
         // Task 9 of the documents: a read document's proposal, or a document alone that closed without one, goes to the inbox.
         // VC1-A (task 29): and so do the rows of a spreadsheet; what the inbox did not register, or registered before, is not said.
-        return operation.Proposal?.Capability is { } documentCapability
-                && (WhatsAppAssistantDocumentPolicy.Handles(documentCapability) || WhatsAppAssistantSpreadsheetPolicy.Handles(documentCapability))
-            || WhatsAppAssistantTerminalPolicy.HandlesDocumentWithoutProposal(original, operation);
+        return operation.Proposal is { } proposal
+                && (WhatsAppAssistantDocumentPolicy.Handles(proposal) || WhatsAppAssistantSpreadsheetPolicy.Handles(proposal))
+            || terminals.HandlesDocumentWithoutProposal(original, operation);
     }
 
     private async Task<bool> IsCurrentAsync(WhatsAppAssistantReferenceRow reference, WhatsAppAssistantSourceRow source, CancellationToken ct)
@@ -97,7 +97,7 @@ internal sealed partial class WhatsAppAssistantTerminalTurnPolicy(WhatsAppAssist
         if (row.Kind != WhatsAppAssistantRequestKind.Automatic || row.ActorUserId != row.SubjectUserId
             || row.AttachmentMessageId is not { } attachment || row.OutcomeJson is not null) return true;
         var context = WhatsAppAssistantSuggestionPolicy.Context(WhatsAppAssistantSuggestionPolicy.Reference(row));
-        if (!context.AllowedCapabilities.Contains(WhatsAppAssistantDocumentPolicy.ProposeEntry)
+        if (!terminals.HasDocumentEntry(context)
             || WhatsAppAssistantHandoffPolicy.Allowed(await agents.FindMainAsync(ct))
             || await reader.FindSourceAsync(row.ContactId, row.SourceMessageId, ct) is not { Document: { } document } source
             || source.ContactId != row.ContactId || !WhatsAppAssistantTurnGuardPolicy.MakesRequest(row, source)

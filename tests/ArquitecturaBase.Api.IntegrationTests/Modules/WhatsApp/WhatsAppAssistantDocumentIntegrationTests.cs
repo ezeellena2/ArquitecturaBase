@@ -770,7 +770,7 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         await ReplacePendingAsync(host, person);
         var second = await AssertReplacedAsync(host, person, first.RequestId, text, firstRegistered);
         Assert.Equal(file, (await ReferenceAsync(host, second.RequestId)).AttachmentMessageId);
-        Assert.Contains(WhatsAppAssistantDocumentPolicy.ProposeEntry, second.Context.AllowedCapabilities);
+        Assert.Contains(new AssistantCapabilityReference("forms.documents.propose-entry", 1), second.Context.AllowedCapabilities);
         var outcome = DocumentOutcome(second, proposal);
         var last = firstRegistered ? await host.AddNewerSourceAsync(person, Ct) : await RollBackCloseAsync(host, person, outcome, false);
         await RecoverAsync(host, probe, person, outcome, last, retryClose: false, kept: !firstRegistered);
@@ -1644,7 +1644,8 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
     private static async Task<AssistantObservedProposal> CompleteAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact person, AssistantOperationRequest operation,
         AssistantObservedProposal? proposal = null)
     {
-        proposal ??= new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantDocumentPolicy.ProposeEntry, new EntryPayload(), AssistantCapabilityRole.DocumentEntry);
+        proposal ??= new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("forms.documents.propose-entry", 1), new EntryPayload(),
+            AssistantCapabilityRole.DocumentEntry);
         var outcome = new AssistantOperationResponse(operation.RequestId, "completed", proposal,
             new("http-fixture", 1, "http-fixture", 1, operation.OccurredAtUtc, operation.Context.ChannelId), null);
         host.Operations.Complete(outcome);

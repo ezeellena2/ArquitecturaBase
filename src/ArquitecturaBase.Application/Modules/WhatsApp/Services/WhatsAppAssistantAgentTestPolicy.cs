@@ -109,7 +109,7 @@ internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientRea
                 null);
         }
 
-        if (proposal.Capability is { Id: "forms.propose-registration", Version: 1 })
+        if (proposal.Role == AssistantCapabilityRole.Registration)
         {
             var prefill = await forms.ValidatePrefillAsync(new(subject, context.Culture, proposal) { RequiresChannelForm = true }, ct);
             if (prefill.IsFailure) return null;
@@ -119,7 +119,7 @@ internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientRea
                 new(name, [.. prefill.Value.Fields.Select(field => new WhatsAppAssistantAgentTestField(field.Label, field.DisplayValue))]), null, null);
         }
 
-        if (proposal.Capability is not { Id: "forms.clarify-registration", Version: 1 }) return null;
+        if (proposal.Role != AssistantCapabilityRole.Clarification) return null;
         var clarification = await forms.ValidateClarificationAsync(new(subject, context.Culture, proposal) { RequiresChannelForm = true }, ct);
         return clarification.IsFailure ? null : new(WhatsAppAssistantActionKind.AskButtons, WhatsAppAssistantCaseSource.Form, null, "", [],
             clarification.Value.Question, [.. clarification.Value.Choices.Select(choice => choice.Label)], null, null, null);

@@ -7,6 +7,25 @@ public sealed partial class ModuleBoundaryTests
     private static readonly string[] WhatsAppAssistantChannelIds = ["whatsapp-assistant", "whatsapp-manual"];
 
     [Fact]
+    public void WhatsApp_does_not_name_form_capabilities()
+    {
+        var files = SourceFiles().Where(file => file.Key.Contains("/Modules/WhatsApp/", StringComparison.Ordinal)).ToArray();
+        Assert.NotEmpty(files);
+        var violations = files.Where(file => NamesFormCapability(file.Value)).Select(file => file.Key).ToArray();
+        Assert.True(violations.Length == 0, "WhatsApp names form capabilities in " + string.Join(", ", violations));
+    }
+
+    [Theory]
+    [InlineData("new(\"forms.documents.propose-entry\", 1)", true)]
+    [InlineData("const string Prefix = \"forms.\";", true)]
+    [InlineData("error.Code == \"Forms.Document.Invalid\"", false)]
+    [InlineData("forms.ListAsync()", false)]
+    public void The_form_boundary_distinguishes_capabilities_from_public_errors_and_variables(string source, bool violation) =>
+        Assert.Equal(violation, NamesFormCapability(source));
+
+    private static bool NamesFormCapability(string source) => source.Contains("\"forms.", StringComparison.Ordinal);
+
+    [Fact]
     public void Private_channel_ids_are_interpreted_only_by_their_own_module()
     {
         var literals = Assemblies.SelectMany(CallSites.Literals).ToArray();

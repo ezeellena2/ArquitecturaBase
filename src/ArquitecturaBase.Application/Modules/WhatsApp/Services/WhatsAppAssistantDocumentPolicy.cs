@@ -27,10 +27,9 @@ internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel
 {
     /// <summary>The handoff's stable reason code when the form cannot be sent to the person (CE4-A).</summary>
     public const string NotSendableCode = "documentNotSendable";
-    public static readonly AssistantCapabilityReference ProposeEntry = new("forms.documents.propose-entry", 1);
     private const int MaximumButtonTitle = 20;
 
-    public static bool Handles(AssistantCapabilityReference capability) => capability == ProposeEntry;
+    public static bool Handles(AssistantObservedProposal proposal) => proposal.Role == AssistantCapabilityRole.DocumentEntry;
 
     public async Task<bool> CanLoadAsync(Guid subjectUserId, CancellationToken ct) =>
         (await documents.FindLoadingAsync(subjectUserId, ct)).CanLoad;
@@ -44,7 +43,7 @@ internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel
     {
         if (reference.AttachmentMessageId is not { } messageId || await reader.FindDocumentAsync(reference.ContactId, messageId, ct) is not { } document)
             return WhatsAppAssistantErrors.InvalidProposal;
-        var proposal = operation.Proposal is { } observed && Handles(observed.Capability) ? observed : null;
+        var proposal = operation.Proposal is { } observed && Handles(observed) ? observed : null;
         var expiresAtUtc = await ReplyExpiresAtUtcAsync(reference, ct);
         var registration = await documents.RegisterAsync(new StructuredDocumentRegistrationRequest(WhatsAppReceivedDocumentPreparationPolicy.ChannelId,
             SourceId(document), reference.SubjectUserId, context.Culture, document.ReceivedAtUtc, Copy(document))
@@ -145,7 +144,7 @@ internal sealed class WhatsAppAssistantDocumentPolicy(IStructuredDocumentChannel
     {
         var operation = await operations.GetAsync(context, requestId, ct);
         if (operation.IsFailure || operation.Value.Provenance is not { } provenance
-            || WhatsAppAssistantReplyPolicy.Chosen(operation.Value, proposalId) is not { } proposal || !Handles(proposal.Capability)) return null;
+            || WhatsAppAssistantReplyPolicy.Chosen(operation.Value, proposalId) is not { } proposal || !Handles(proposal)) return null;
         return new(proposal.Id, proposal.Capability.Id, proposal.Capability.Version, provenance);
     }
 

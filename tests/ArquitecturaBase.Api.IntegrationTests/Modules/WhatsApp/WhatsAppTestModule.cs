@@ -2,6 +2,7 @@ using ArquitecturaBase.Api.IntegrationTests.Contracts;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
+using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,6 +21,7 @@ internal sealed class WhatsAppTestModule : IApiTestModule
     public void ConfigureServices(ApiFactory factory, IServiceCollection services)
     {
         factory.ConfigureWhatsAppServices(services);
+        services.AddSingleton<RecognizesChannelTerminal>(WhatsAppAssistantTerminalPolicy.Handles);
         services.AddSingleton<IStructuredFormAppPreviewDriver, StructuredFormAppPreviewDriver>();
     }
     public IReadOnlyCollection<string> Routes => ExplicitRouteInventoryTests.InstalledWhatsAppRoutes;
