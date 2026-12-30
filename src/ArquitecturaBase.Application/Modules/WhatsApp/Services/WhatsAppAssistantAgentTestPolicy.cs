@@ -2,7 +2,6 @@ using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
-using ArquitecturaBase.Application.Modules.WhatsApp.Channels;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
@@ -20,19 +19,6 @@ internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientRea
 {
     public const string ChannelId = "whatsapp-assistant-test";
 
-    // As in a conversation with the agent: the engine preloads the agent, the form candidates and the history, and the test closes on
-    // up to three proposals.
-    private static readonly AssistantCapabilityReference[] Preloaded =
-    [
-        new(WhatsAppAssistantAgentCapabilitySource.AgentId, 2), new("forms.assistant-candidates", 1), new(WhatsAppAssistantAgentCapabilitySource.HistoryId, 1),
-    ];
-
-    private static readonly AssistantCapabilityReference[] Capabilities =
-    [
-        new(WhatsAppAssistantAgentCapabilitySource.KnowledgeId, 1), new("forms.propose-registration", 1), new("forms.clarify-registration", 1),
-        new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 2), new(WhatsAppAssistantAgentCapabilitySource.DraftId, 2),
-    ];
-
     /// <summary>
     /// The tester is the Actor and the chosen account the Subject; the conversation is that account's chat. The model reads its real
     /// history, so the engine also asks the tester to read WhatsApp chats (H4).
@@ -45,8 +31,8 @@ internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientRea
         if (!TimeZoneInfo.TryFindSystemTimeZoneById(presentation.DefaultTimeZoneId, out _)) return WhatsAppAssistantErrors.Unavailable;
         // B5: without Formularios, Probar asks only for what is installed, like the conversation.
         return await capabilities.ForTestAsync(new AssistantChannelContext(ChannelId, actorUserId, subject, recipient.Culture, presentation.DefaultTimeZoneId,
-            new([WhatsAppPermissions.ConfigureAssistant, WhatsAppPermissions.Read], []), Capabilities, [new("assistant_proposal", 2)])
-        { InteractionMode = AssistantInteractionMode.Assistant, ChannelConversationId = contactId, PreloadedCapabilities = Preloaded }, ct);
+            new([WhatsAppPermissions.ConfigureAssistant, WhatsAppPermissions.Read], []), [], [])
+        { InteractionMode = AssistantInteractionMode.Assistant, ChannelConversationId = contactId }, ct);
     }
 
     /// <summary>

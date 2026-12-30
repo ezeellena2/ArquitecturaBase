@@ -13,9 +13,9 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Channels;
 internal sealed class BusinessFormSuggestionAssistantCapabilitySource(FormSuggestionCandidatePolicy candidates,
     FormAssistantCandidatePolicy eligibility, FormSuggestionHistoryAccessGuard history) : IAssistantCapabilitySource
 {
-    public const string CandidatesId = "forms.suggestion-candidates";
-    public const string RegistrationId = "forms.propose-suggestion";
-    public const int Version = 1;
+    public const string CandidatesId = StructuredContinuation.SuggestionCandidatesId;
+    public const string RegistrationId = StructuredContinuation.SuggestionId;
+    public const int Version = StructuredContinuation.Version;
     public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } = [
         new(CandidatesId, Version, AssistantCapabilityKind.Read, "Read configured Assistant suggestions only for the exact captured response fixed by the trusted server context. Return the complete eligible set, source scalar answers, mapping values and each suggestion's own offering instruction. Always suggestions are handled by the owner without the model.",
             FormSuggestionAssistantCapabilityCodec.ReadInputSchemaJson, FormSuggestionAssistantCapabilityCodec.ReadSchemaJson,

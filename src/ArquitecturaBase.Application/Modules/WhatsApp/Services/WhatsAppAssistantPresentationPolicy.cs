@@ -17,12 +17,9 @@ internal sealed class WhatsAppAssistantPresentationPolicy(IWhatsAppFlowSessionPr
     /// every permission that read asks of whoever asks, read from its owner through the neutral port: whoever holds them could have
     /// asked the same. Nobody while no owner offers the read.
     /// </summary>
-    public async Task<bool> CanReadPersonalAnswersAsync(Guid reader,CancellationToken ct)
-    {
-        if(capabilities.ReadPermissions is not {} required)return false;
-        var granted=await permissions.GetPermissionsAsync(reader,ct);
-        return required.Actor.Concat(required.Subject).All(granted.Contains);
-    }
+    public Task<bool> CanReadPersonalAnswersAsync(Guid reader, CancellationToken ct) =>
+        capabilities.CanReadPersonalAnswersAsync(reader, ct);
+
     /// <summary>
     /// Review of task 9: the names the channel's forms have now in the reader's language, by id, to name the forms of «Por qué lo propuso» and
     /// «Por qué preguntó» when the chat is read.

@@ -1,8 +1,4 @@
-using ArquitecturaBase.Application;
-using ArquitecturaBase.Application.Interfaces.Channels;
-using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.TestSupport;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ArquitecturaBase.ArchitectureTests;
 
@@ -22,13 +18,7 @@ public sealed class AssistantConversationOfferTests
     [Fact]
     public void Every_registered_version_declares_its_turns_or_is_explicitly_excluded()
     {
-        var services = new ServiceCollection();
-        services.AddApplication();
-        ModuleApplicationRegistration.AddAll(services);
-        var definitions = services.Where(service => service.ServiceType == typeof(IAssistantCapabilitySource))
-            .SelectMany(service => Definitions(service.ImplementationType!)).ToArray();
-
-        Assert.NotEmpty(definitions);
+        var definitions = ModuleApplicationRegistration.CapabilityDefinitions();
         foreach (var definition in definitions)
         {
             var key = $"{definition.Id}@{definition.Version}";
@@ -36,10 +26,13 @@ public sealed class AssistantConversationOfferTests
         }
     }
 
-    // Read only the declarations. No database, provider or execution dependencies are needed.
-    private static IReadOnlyList<AssistantCapabilityDefinition> Definitions(Type source)
+    [Fact]
+    public void Older_versions_keep_the_role_and_only_one_version_is_offered()
     {
-        var constructor = Assert.Single(source.GetConstructors());
-        return ((IAssistantCapabilitySource)constructor.Invoke(new object?[constructor.GetParameters().Length])).Definitions;
+        foreach (var versions in ModuleApplicationRegistration.CapabilityDefinitions().GroupBy(definition => definition.Id))
+        {
+            Assert.Single(versions.Select(version => version.Role).Distinct());
+            Assert.True(versions.Count(version => version.Conversation.Count > 0) <= 1, versions.Key);
+        }
     }
 }

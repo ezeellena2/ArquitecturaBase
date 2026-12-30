@@ -1,5 +1,7 @@
 using System.Net;
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Infrastructure.Jobs;
 using Hangfire;
 using Hangfire.Storage;
@@ -63,6 +65,16 @@ public sealed class DisabledModuleIntegrationTests(ApiFactory factory)
         Assert.DoesNotContain($"\"{permission}\"", await catalog.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
 
         Assert.DoesNotContain(host.Services.GetServices<IHostedService>(), service => IsFromModule(service, module));
+        var sources = scope.ServiceProvider.GetServices<IAssistantCapabilitySource>();
+        Assert.DoesNotContain(sources, source => IsFromModule(source, module));
+        if (module == "BusinessForms")
+        {
+            Assert.DoesNotContain(sources.SelectMany(source => source.Definitions),
+                definition => definition.Id.StartsWith("forms.", StringComparison.Ordinal));
+            var documents = scope.ServiceProvider.GetRequiredService<IStructuredDocumentChannel>();
+            Assert.Equal(StructuredDocumentLoading.None, await documents.FindLoadingAsync(Guid.NewGuid(), Ct));
+        }
+
         var registrar = host.Services.GetRequiredService<HangfireRecurringJobRegistrar>();
         Assert.DoesNotContain(registrar.Jobs, job => IsFromModule(job, module));
     }

@@ -2,7 +2,6 @@ using System.Text.Json;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Channels;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
-using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 
@@ -205,8 +204,9 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
         host.Permissions.Permissions[host.Subject.Id] = ["reports.read"];
         var text = (await host.Policy.CaptureAsync(host.Contact, null, Ct)).Value.Context;
         var spreadsheet = (await host.Policy.CaptureAsync(host.Contact, null, Ct, spreadsheet: true)).Value.Context;
-        return [.. new[] { text, WhatsAppAssistantAccessPolicy.WithDocument(text), WhatsAppAssistantAccessPolicy.WithSpreadsheet(spreadsheet) }
-            .SelectMany(context => context.AllowedCapabilities).Select(capability => capability.Id)];
+        var document = host.Capabilities.ForFile(text, AssistantConversationTurn.DocumentWithRequest);
+        var rows = host.Capabilities.ForFile(spreadsheet, AssistantConversationTurn.SpreadsheetWithRequest);
+        return [.. new[] { text, document, rows }.SelectMany(context => context.AllowedCapabilities).Select(capability => capability.Id)];
     }
 
     // Its fixed texts depend on the person, so the proposal carries none: the channel writes them when it answers.

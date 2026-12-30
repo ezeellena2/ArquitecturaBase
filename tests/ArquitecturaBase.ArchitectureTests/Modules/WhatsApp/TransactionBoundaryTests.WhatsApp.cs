@@ -20,11 +20,6 @@ internal sealed class WhatsAppTransactionContribution : IModuleArchitectureContr
             typeof(IWhatsAppConversationalLoadReader), typeof(IWhatsAppReceivedDocumentReader),
             typeof(ArquitecturaBase.Application.Interfaces.Channels.IStructuredConversationProposalSource)];
 
-    // AB-352, T15: AccessPolicy usa la fuente que CapabilityPolicy selecciona entre las capacidades instaladas.
-    public IReadOnlyCollection<(string Owner, string Property, Type Dependency)> ExposedDependencies =>
-        [(WhatsAppServices + "WhatsAppAssistantCapabilityPolicy", "PersonalReads",
-            typeof(ArquitecturaBase.Application.Interfaces.Channels.IAssistantPersonalReadSource))];
-
     public IReadOnlyCollection<string> LockOwners => [WhatsAppLockKeys];
 
     public IReadOnlyDictionary<string, string> WritesWithoutRevision { get; } = new Dictionary<string, string>(StringComparer.Ordinal)

@@ -58,7 +58,7 @@ public sealed class WhatsAppAssistantSpreadsheetLoadTests(ApiFactory factory)
         var operation = await InterpretAsync(host);
 
         var sheet = await MessageAsync(host, waMessageId);
-        Assert.Equal(WhatsAppAssistantAccessPolicy.SpreadsheetCapabilities, operation.Context.AllowedCapabilities);
+        Assert.Equal(StructuredContinuation.Spreadsheet, operation.Context.AllowedCapabilities);
         Assert.Equal((7, $"whatsapp/documents/{sheet.Id:N}.csv"), (operation.Attachment!.Spreadsheet!.DataRowCount, operation.Attachment.StorageKey));
         Assert.Equal($"(Mandó la planilla «{sheet.SpreadsheetFileName}» sin mensaje)", operation.Text);
         await CompleteAsync(host, person, operation);
@@ -198,7 +198,7 @@ public sealed class WhatsAppAssistantSpreadsheetLoadTests(ApiFactory factory)
         Assert.Equal(((Guid?)operation.RequestId, (Guid?)sheet.Id), (continuation.PreviousRequestId, continuation.AttachmentMessageId));
         Assert.Equal((continuation.RequestId, "Registrar visita", (Guid?)operation.RequestId, (Guid?)visit.DefinitionId, $"whatsapp/documents/{sheet.Id:N}.csv"),
             (focused.RequestId, focused.Text, focused.PreviousRequestId, focused.Context.FocusDefinitionId, focused.Attachment!.StorageKey));
-        Assert.Equal(WhatsAppAssistantAccessPolicy.SpreadsheetCapabilities, focused.Context.AllowedCapabilities);
+        Assert.Equal(StructuredContinuation.Spreadsheet, focused.Context.AllowedCapabilities);
         Assert.Empty(rows.Recognitions);
 
         await CompleteAsync(host, person, focused);

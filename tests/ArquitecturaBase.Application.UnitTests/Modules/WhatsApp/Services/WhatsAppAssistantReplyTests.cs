@@ -7,6 +7,7 @@ using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
+using Turn = ArquitecturaBase.Application.Models.Assistant.AssistantConversationTurn;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
@@ -36,8 +37,8 @@ public sealed partial class WhatsAppAssistantReplyTests
         context.Permissions.Permissions[context.Subject.Id] = ["reports.read"];
         var allowed = await context.Policy.CaptureAsync(context.Contact, null, Ct);
         Assert.Contains(report, allowed.Value.Context.AllowedCapabilities);
-        Assert.DoesNotContain(report, WhatsAppAssistantAccessPolicy.WithDocument(allowed.Value.Context).AllowedCapabilities);
-        Assert.DoesNotContain(report, WhatsAppAssistantAccessPolicy.ForDocument(allowed.Value.Context, true).AllowedCapabilities);
+        Assert.DoesNotContain(report, context.Capabilities.ForFile(allowed.Value.Context, Turn.DocumentWithRequest).AllowedCapabilities);
+        Assert.DoesNotContain(report, context.Capabilities.ForFile(allowed.Value.Context, Turn.PhotoAlone).AllowedCapabilities);
         Assert.DoesNotContain(report, (await context.Policy.CaptureAsync(context.Contact, null, Ct, spreadsheet: true)).Value.Context.AllowedCapabilities);
         context.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstQuiet);
         var work = await arranged.Dispatch.PrepareAsync(context.Contact.Id, Ct);

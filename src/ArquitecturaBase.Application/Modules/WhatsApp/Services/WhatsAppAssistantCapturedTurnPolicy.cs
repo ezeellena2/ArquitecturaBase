@@ -36,9 +36,9 @@ internal sealed class WhatsAppAssistantCapturedTurnPolicy(IWhatsAppAssistantRepo
             return await PrepareAlwaysAsync(contact, source, recordId, setId, always.SuggestionId, culture.Value, ct);
 
         if (contact.Mode == WhatsAppConversationMode.Manual) return Result.Success<WhatsAppAssistantWorkResponse?>(null);
-        var context = await access.CaptureAsync(contact, null, ct);
+        var context = await access.CaptureAsync(contact, null, ct, recordId: recordId);
         if (context.IsFailure) return Result.Success<WhatsAppAssistantWorkResponse?>(null);
-        var row = CreateAutomatic(contact, source, WhatsAppAssistantAccessPolicy.ForCapturedRecord(context.Value.Context, recordId));
+        var row = CreateAutomatic(contact, source, context.Value.Context);
         if (!row.SetCapturedSuggestion(recordId, null, null, culture.Value, false, clock.GetUtcNow().UtcDateTime))
             return WhatsAppAssistantErrors.StateConflict;
         requests.Add(row);
@@ -72,9 +72,9 @@ internal sealed class WhatsAppAssistantCapturedTurnPolicy(IWhatsAppAssistantRepo
                 recordId, setId, suggestionId, culture, contact.ModeRevision, contact.LinkRevision, clock.GetUtcNow().UtcDateTime, source.ContentExpiresAtUtc);
         else
         {
-            var captured = await access.CaptureAsync(contact, null, ct);
+            var captured = await access.CaptureAsync(contact, null, ct, recordId: recordId);
             if (captured.IsFailure) return Result.Success<WhatsAppAssistantWorkResponse?>(null);
-            row = CreateAutomatic(contact, source, WhatsAppAssistantAccessPolicy.ForCapturedRecord(captured.Value.Context, recordId));
+            row = CreateAutomatic(contact, source, captured.Value.Context);
             if (!row.SetCapturedSuggestion(recordId, setId, suggestionId, culture, true, clock.GetUtcNow().UtcDateTime))
                 return WhatsAppAssistantErrors.StateConflict;
         }

@@ -1,6 +1,7 @@
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.Identity;
+using ArquitecturaBase.Application.Modules.WhatsApp.Channels;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
@@ -45,7 +46,7 @@ internal sealed class WhatsAppAssistantContextFixture
     public FakeSupportRequestChannel Support { get; } = new();
     /// <summary>CO4-B: the fixed texts with what this account can use, for the forms the test gives.</summary>
     public WhatsAppAssistantCannotHelpPolicy CannotHelp(IStructuredFormSource? forms = null, IWhatsAppAssistantAgentReader? agents = null) =>
-        new(agents ?? Agents, forms ?? new FakeAssistantForms(), Knowledge, Permissions, Capabilities);
+        new(agents ?? Agents, forms ?? new FakeAssistantForms(), Knowledge, Capabilities);
     public WhatsAppAssistantContextFixture(bool withForms = true, ISupportRequestChannel? support = null)
     {
         Subject = Users.AddUser("assistant-subject@example.test",phoneNumber:"+5493413654813");
@@ -55,8 +56,11 @@ internal sealed class WhatsAppAssistantContextFixture
         Settings.Presentation = Settings.Presentation with { DefaultTimeZoneId = "America/New_York" };
         Recipients = new Recipient(this);
         if (withForms) Sources.Add(new FakeInstalledAssistantCapabilities(FakeInstalledAssistantCapabilities.Forms));
-        Capabilities = new(Agents, Sources,
-            support ?? Support);
+        // Removing an optional owner from Sources leaves the channel and its independent support double in place.
+        var declared = Sources.Append(new WhatsAppAssistantCapabilitySource(null!))
+            .Append(new WhatsAppAssistantAgentCapabilitySource(Agents, Knowledge, null!, null!, Clock))
+            .Append(new FakeInstalledAssistantCapabilities(FakeSupportRequestChannel.Capability));
+        Capabilities = new(Agents, declared, support ?? Support, Permissions);
         Policy = new(Users,Permissions,Current,Recipients,
             new WhatsAppFormActionPolicy(Users,new FakePhoneNumberParser(),new FakeWhatsAppAvailability(true,true),Clock),Settings,Clock,Capabilities);
     }

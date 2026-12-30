@@ -1,11 +1,13 @@
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
+using Turn = ArquitecturaBase.Application.Models.Assistant.AssistantConversationTurn;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 internal sealed class WhatsAppAssistantTurnContextPolicy(WhatsAppAssistantAccessPolicy access,
-    WhatsAppAssistantTerminalPolicy terminals, WhatsAppAssistantDocumentPolicy documents)
+    WhatsAppAssistantTerminalPolicy terminals, WhatsAppAssistantDocumentPolicy documents,
+    WhatsAppAssistantCapabilityPolicy capabilities)
 {
     public async Task<AssistantChannelContext?> CaptureAsync(WhatsAppContact contact, WhatsAppAssistantSourceRow source,
         Guid? previous, CancellationToken ct)
@@ -24,16 +26,15 @@ internal sealed class WhatsAppAssistantTurnContextPolicy(WhatsAppAssistantAccess
     public async Task<AssistantChannelContext> ForMessageAsync(WhatsAppContact contact, AssistantChannelContext context, WhatsAppAssistantSourceRow source,
         Guid? previous, bool loading, CancellationToken ct)
     {
-        if (loading) return WhatsAppAssistantAccessPolicy.ForConversationalLoad(context);
+        if (loading) return WhatsAppAssistantCapabilityPolicy.ForConversationalLoad(context);
         var alone = source.State == WhatsAppAssistantSourceState.Alone && previous is null;
         if (source.Document is { } document)
         {
-            if (!alone) return access.Installed(WhatsAppAssistantAccessPolicy.WithDocument(context));
-            return access.Installed(WhatsAppAssistantAccessPolicy.ForDocument(context,
-                photo: WhatsAppAssistantAccessPolicy.IsPhotoKey(document.StorageKey),
-                canLoadDocument: await documents.CanLoadAsync(contact.UserId!.Value, ct)));
+            if (!alone) return capabilities.ForFile(context, Turn.DocumentWithRequest);
+            var turn = WhatsAppAssistantAccessPolicy.IsPhotoKey(document.StorageKey) ? Turn.PhotoAlone : Turn.DocumentAlone;
+            return capabilities.ForFile(context, turn, await documents.CanLoadAsync(contact.UserId!.Value, ct));
         }
         if (!WhatsAppAssistantSpreadsheetPolicy.Loads(source.Spreadsheet)) return context;
-        return alone ? WhatsAppAssistantAccessPolicy.ForSpreadsheet(context) : WhatsAppAssistantAccessPolicy.WithSpreadsheet(context);
+        return capabilities.ForFile(context, alone ? Turn.SpreadsheetAlone : Turn.SpreadsheetWithRequest);
     }
 }

@@ -173,6 +173,7 @@ public sealed partial class WhatsAppAssistantSupportIntegrationTests(ApiFactory 
         await using var host = await WhatsAppAssistantScenario.CreateAsync(factory, Ct, builder => builder.ConfigureTestServices(services =>
         {
             services.Replace(ServiceDescriptor.Singleton<ISupportRequestChannel>(port));
+            services.AddSingleton<IAssistantCapabilitySource>(new NeutralSupportCapabilitySource(SupportCapability));
             services.Replace(ServiceDescriptor.Singleton<IStructuredAuthoringProposalChannel>(authoring));
         }));
 
@@ -365,6 +366,7 @@ public sealed partial class WhatsAppAssistantSupportIntegrationTests(ApiFactory 
             services.Replace(ServiceDescriptor.Singleton<IWhatsAppMediaClient>(probe));
             services.Replace(ServiceDescriptor.Singleton<IStructuredDocumentChannel>(inbox));
             services.Replace(ServiceDescriptor.Singleton<ISupportRequestChannel>(port));
+            services.AddSingleton<IAssistantCapabilitySource>(new NeutralSupportCapabilitySource(SupportCapability));
         }));
         host.Operations.AllowSubmit = true;
         var reading = new StructuredDocumentReading(StructuredDocumentReadability.Readable, null, "es", "Algo salió mal · código 00-4bf92f35", false);
@@ -463,7 +465,10 @@ public sealed partial class WhatsAppAssistantSupportIntegrationTests(ApiFactory 
 
     private Task<WhatsAppAssistantScenario> CreateHostAsync(ISupportRequestChannel port) =>
         WhatsAppAssistantScenario.CreateAsync(factory, Ct, builder => builder.ConfigureTestServices(services =>
-            services.Replace(ServiceDescriptor.Singleton(port))));
+        {
+            services.Replace(ServiceDescriptor.Singleton(port));
+            services.AddSingleton<IAssistantCapabilitySource>(new NeutralSupportCapabilitySource(SupportCapability));
+        }));
 
     private static async Task<WhatsAppAssistantWorkResponse> ProposeAsync(
         WhatsAppAssistantScenario host,

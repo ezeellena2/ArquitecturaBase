@@ -73,7 +73,7 @@ public sealed class WhatsAppReceivedDocumentPostgresTests(ApiFactory factory)
         Assert.Single(host.Operations.SubmitRequests, request => request.Document is not null);
         var interpretation = host.Operations.SubmitRequests.Last();
         Assert.Equal((AssistantAttachmentKind.Document, read.DocumentStorageKey), (interpretation.Attachment!.Kind, interpretation.Attachment.StorageKey));
-        Assert.Equal(WhatsAppAssistantAccessPolicy.DocumentCapabilities, interpretation.Context.AllowedCapabilities);
+        Assert.Equal(StructuredContinuation.Document, interpretation.Context.AllowedCapabilities);
         Assert.Empty(inbox.Registrations);
         Assert.Empty(await OutgoingAsync(host, person.ContactId));
     }

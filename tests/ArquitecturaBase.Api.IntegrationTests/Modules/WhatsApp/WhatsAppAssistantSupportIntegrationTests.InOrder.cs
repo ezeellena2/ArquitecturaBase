@@ -100,6 +100,7 @@ public sealed partial class WhatsAppAssistantSupportIntegrationTests
         await using var host = await WhatsAppAssistantScenario.CreateAsync(factory, Ct, builder => builder.ConfigureTestServices(services =>
         {
             services.Replace(ServiceDescriptor.Singleton<ISupportRequestChannel>(port));
+            services.AddSingleton<IAssistantCapabilitySource>(new NeutralSupportCapabilitySource(SupportCapability));
             services.Replace(ServiceDescriptor.Singleton<IStructuredAuthoringProposalChannel>(new WhatsAppAuthoringChannelDouble()));
         }));
         var contact = await host.ContactAsync(Ct, automatic: true);

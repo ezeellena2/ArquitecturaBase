@@ -229,16 +229,23 @@ internal static class AgentOfflineChecks
         Require(QualificationAgentTurns.Inventory(Cases()).ToHashSet().SetEquals([.. QualificationChannelContexts.AgentInventory, .. QualificationChannelContexts.AgentExtras]));
     }
 
-    // WhatsAppAssistantAccessPolicy is internal: the run compares each turn with what the dispatch sealed, and here its source says when the
-    // app adds each extra, so a change shows without a database.
+    // Fixed T14 expectations, independent of the harness context builders. The live run also compares the sealed context.
     public static void Agent_context_copy_is_the_app_s()
     {
-        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
-        var policy = File.ReadAllText(Path.Combine(root, "src", "ArquitecturaBase.Application", "Modules", "WhatsApp", "Services", "WhatsAppAssistantAccessPolicy.cs"));
-        Require(policy.Contains("AssistantCapabilityReference[] preloaded = [new(\"whatsapp.agent\", 2), new(\"forms.assistant-candidates\", 1), new(\"whatsapp.agent-history\", 1)];", StringComparison.Ordinal)
-            && policy.Contains("new(\"whatsapp.reply\", 2), new(\"whatsapp.draft-reply\", 2), new(\"whatsapp.agent-knowledge\", 1)],", StringComparison.Ordinal)
-            && policy.Contains("AllowedTerminals = [new(\"assistant_proposal\", automatic ? 2 : 1)],", StringComparison.Ordinal)
-            && policy.Contains("context = context with { AllowedCapabilities = [.. context.AllowedCapabilities, AssistantReadProposal.Reference] };", StringComparison.Ordinal));
+        const string automatic = "forms.propose-registration@1 forms.clarify-registration@1 whatsapp.decline-form@1 forms.missing-request.propose@1 "
+            + "forms.catalog-filters.metadata@1 forms.catalog-filters.propose@1 forms.authoring.forms@1 forms.authoring.catalogs@1 forms.authoring.propose-form@2 "
+            + "forms.authoring.propose-catalog@2 forms.authoring.propose-import@1 forms.authoring.decline@1 whatsapp.reply@2 whatsapp.draft-reply@2 whatsapp.agent-knowledge@1";
+        const string preloads = "whatsapp.agent@2 forms.assistant-candidates@1 whatsapp.agent-history@1";
+        Check(Context("agent"), automatic);
+        Check(Context("agent-data"), automatic + " business_query@1");
+
+        static void Check(AssistantChannelContext context, string expected)
+        {
+            static string Versioned(AssistantCapabilityReference item) => $"{item.Id}@{item.Version}";
+            Require(context.AllowedCapabilities.Select(Versioned).SequenceEqual(expected.Split(' '))
+                && context.PreloadedCapabilities is { } reads && reads.Select(Versioned).SequenceEqual(preloads.Split(' '))
+                && context.AllowedTerminals is [{ Id: "assistant_proposal", Version: 2 }]);
+        }
     }
 
     public static void Agent_set_is_listed_and_uses_the_drafting_candidate()

@@ -15,6 +15,7 @@ using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
+using Turn = ArquitecturaBase.Application.Models.Assistant.AssistantConversationTurn;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
@@ -242,8 +243,8 @@ public sealed class WhatsAppAssistantSupportTests
 
         var spreadsheetTurn = (await fixture.Policy.CaptureAsync(fixture.Contact, null, Ct, spreadsheet: true)).Value.Context;
         Assert.DoesNotContain(SupportCapability, spreadsheetTurn.AllowedCapabilities);
-        Assert.DoesNotContain(SupportCapability, WhatsAppAssistantAccessPolicy.WithSpreadsheet(withoutAgent).AllowedCapabilities);
-        Assert.DoesNotContain(SupportCapability, WhatsAppAssistantAccessPolicy.ForSpreadsheet(withoutAgent).AllowedCapabilities);
+        Assert.DoesNotContain(SupportCapability, fixture.Capabilities.ForFile(withoutAgent, Turn.SpreadsheetWithRequest).AllowedCapabilities);
+        Assert.DoesNotContain(SupportCapability, fixture.Capabilities.ForFile(withoutAgent, Turn.SpreadsheetAlone).AllowedCapabilities);
 
         // With saved agent: included when SupportCaseActive is true, omitted when false without own support case, included when an active own case uses SupportRequest.
         fixture.Agents.Agent = new(1, "es", AgentHost.Profile(), [], WhatsAppAssistantAgentLimits.DefaultLimits, SupportCaseActive: false);

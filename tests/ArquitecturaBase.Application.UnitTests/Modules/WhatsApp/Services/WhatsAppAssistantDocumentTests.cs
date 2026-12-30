@@ -39,7 +39,7 @@ public sealed class WhatsAppAssistantDocumentTests
             spreadsheets, WhatsAppAssistantAcceptanceFixture.CreateLoads(host, sending), acceptance: WhatsAppAssistantAcceptanceFixture.Create(host, sending));
         var dispatch = turn.Dispatch;
         var automatic = turn.Automatic;
-        var closing = new WhatsAppAssistantDocumentTapPolicy(host.Reader, host.Requests, automatic, policy, host.Context.Clock, host.Agents);
+        var closing = new WhatsAppAssistantDocumentTapPolicy(host.Reader, host.Requests, automatic, policy, host.Context.Clock, host.Agents, host.Context.Capabilities);
         var taps = new WhatsAppAssistantDocumentService(host.Reader, host.Conversation, host.UnitOfWork, closing, policy,
             NullLogger<WhatsAppAssistantDocumentService>.Instance);
         var now = host.Context.Clock.GetUtcNow().UtcDateTime;
@@ -81,7 +81,7 @@ public sealed class WhatsAppAssistantDocumentTests
             (operation.Attachment!.StorageKey, operation.Attachment.Name, operation.Attachment.ContentType, operation.Attachment.Kind));
         Assert.Equal((StructuredDocumentKind.Pdf, (int?)2, Reading), (operation.Attachment.Document!.Kind, operation.Attachment.Document.Pages, operation.Attachment.Document.Reading));
         Assert.Contains(new AssistantCapabilityReference("forms.authoring.propose-form", 2), operation.Context.AllowedCapabilities);
-        Assert.Equal(WhatsAppAssistantAccessPolicy.DocumentCapabilities, operation.Context.AllowedCapabilities.TakeLast(2));
+        Assert.Equal(StructuredContinuation.Document, operation.Context.AllowedCapabilities.TakeLast(2));
         Assert.Equal((a.Document.Id, (Guid?)a.Document.Id), (Assert.Single(a.Host.Requests.Rows).SourceMessageId, a.Host.Requests.Rows[0].AttachmentMessageId));
     }
 
@@ -122,7 +122,7 @@ public sealed class WhatsAppAssistantDocumentTests
         var work = (await a.Dispatch.PrepareAsync(a.Host.Context.Contact.Id, Ct)).Value!;
 
         Assert.Equal("(Mandó el documento «comprobante.pdf» sin mensaje)", work.Operation!.Text);
-        Assert.Equal(WhatsAppAssistantAccessPolicy.DocumentCapabilities, work.Operation.Context.AllowedCapabilities);
+        Assert.Equal(StructuredContinuation.Document, work.Operation.Context.AllowedCapabilities);
         Assert.Null(work.Operation.Context.PreloadedCapabilities);
         Assert.Equal(a.Row.StorageKey, work.Operation.Attachment!.StorageKey);
     }

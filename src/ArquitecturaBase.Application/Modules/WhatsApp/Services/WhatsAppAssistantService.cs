@@ -76,7 +76,7 @@ internal sealed class WhatsAppAssistantService(WhatsAppAssistantAccessPolicy acc
     private async Task<Result<WhatsAppAssistantReferenceRow>> CreateRequestAsync(WhatsAppContact contact, WhatsAppAssistantSourceRow source,
         Guid requestId, Guid actor, CancellationToken ct)
     {
-        var captured = await access.CaptureAsync(contact, actor, ct);
+        var captured = await access.CaptureAsync(contact, actor, ct, recordId: source.CapturedRecordId);
         if (captured.IsFailure) return captured.Error;
         var context = captured.Value.Context;
         var hasConfiguredAssistant = true;
@@ -93,7 +93,6 @@ internal sealed class WhatsAppAssistantService(WhatsAppAssistantAccessPolicy acc
                 return WhatsAppAssistantSuggestionPolicy.Reference(configuredRow);
             }
             hasConfiguredAssistant = configured.Value.Candidates.Any(candidate => candidate.Mode == "Assistant");
-            context = WhatsAppAssistantAccessPolicy.ForCapturedRecord(context, capturedRecord);
         }
         if (hasConfiguredAssistant && (await policy.GetAvailabilityAsync(ct)).State != "available")
             return WhatsAppAssistantErrors.Unavailable;

@@ -175,7 +175,7 @@ public sealed partial class WhatsAppAssistantOfferTests
         var original = await MessageAsync(host, source);
         var chosen = Guid.NewGuid();
 
-        var focused = WhatsAppAssistantAccessPolicy.Focused(original, chosen, source.Spreadsheet is not null);
+        var focused = host.Context.Capabilities.Focused(original, chosen, source.Spreadsheet is not null);
 
         Assert.Equal(chosen, focused.FocusDefinitionId);
         AssertOffer(focused, offered);
@@ -208,7 +208,7 @@ public sealed partial class WhatsAppAssistantOfferTests
         var captured = await h.Policy.CaptureAsync(h.Contact, automatic ? null : h.Operator.Id, Ct);
         var record = Guid.NewGuid();
 
-        var suggestion = WhatsAppAssistantAccessPolicy.ForCapturedRecord(captured.Value.Context, record);
+        var suggestion = h.Capabilities.ForCapturedRecord(captured.Value.Context, record);
 
         Assert.Equal(record, suggestion.SourceRecordId);
         AssertOffer(suggestion, BasicReplies + " forms.suggestion-candidates@1 forms.propose-suggestion@1");
@@ -244,7 +244,7 @@ public sealed partial class WhatsAppAssistantOfferTests
         if (inherited) terminals.Reader.Reference = terminals.Reference with { ContactId = contact.Id, AttachmentMessageId = Guid.NewGuid() };
         var documents = new WhatsAppAssistantDocumentTests.Documents(host.UnitOfWork) { Loading = new(true, canLoad) };
         var policy = new WhatsAppAssistantTurnContextPolicy(host.Context.Policy, terminals.Policy,
-            WhatsAppAssistantAcceptanceFixture.CreateDocuments(host, documents));
+            WhatsAppAssistantAcceptanceFixture.CreateDocuments(host, documents), host.Context.Capabilities);
         var previous = terminals.Reader.Reference?.RequestId;
         var captured = await policy.CaptureAsync(contact, source, previous, Ct);
         Assert.NotNull(captured);

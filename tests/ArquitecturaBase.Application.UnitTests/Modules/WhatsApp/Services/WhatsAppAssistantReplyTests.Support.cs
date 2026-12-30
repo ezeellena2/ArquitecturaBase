@@ -4,6 +4,7 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
+using Turn = ArquitecturaBase.Application.Models.Assistant.AssistantConversationTurn;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
@@ -63,7 +64,7 @@ public sealed partial class WhatsAppAssistantReplyTests
         if (what == "permission") host.Support.Requesters.Clear();
         if (what == "uninstalled") host.Support.Installed = false;
         if (what == "case") arranged.Agents.Agent = arranged.Agents.Agent! with { SupportCaseActive = false };
-        if (what == "spreadsheet") context = WhatsAppAssistantAccessPolicy.WithSpreadsheet(context);
+        if (what == "spreadsheet") context = host.Capabilities.ForFile(context, Turn.SpreadsheetWithRequest);
 
         var texts = await host.CannotHelp(arranged.Host.Forms, arranged.Agents).ListTextsAsync(
             [new(Guid.NewGuid(), Guid.NewGuid(), ReplyV2, CannotHelp)], context, Ct);

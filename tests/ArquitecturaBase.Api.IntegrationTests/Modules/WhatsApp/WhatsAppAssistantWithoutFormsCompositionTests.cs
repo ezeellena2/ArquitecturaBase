@@ -1,5 +1,6 @@
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
@@ -34,7 +35,7 @@ public sealed class WhatsAppAssistantWithoutFormsCompositionTests(ApiFactory fac
 
         var captured = await ActivatorUtilities.CreateInstance<WhatsAppAssistantAccessPolicy>(services,
             new WhatsAppAssistantCapabilityPolicy(services.GetRequiredService<IWhatsAppAssistantAgentReader>(), withoutForms,
-                services.GetRequiredService<ISupportRequestChannel>())).CaptureAsync(contact, null, Ct);
+                services.GetRequiredService<ISupportRequestChannel>(), services.GetRequiredService<IPermissionService>())).CaptureAsync(contact, null, Ct);
         var complete = await services.GetRequiredService<WhatsAppAssistantAccessPolicy>().CaptureAsync(contact, null, Ct);
 
         Assert.True(captured.IsSuccess);

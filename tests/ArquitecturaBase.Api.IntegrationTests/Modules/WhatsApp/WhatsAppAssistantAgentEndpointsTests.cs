@@ -447,6 +447,7 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
 
     private sealed class NeutralSupportPort(SupportRequestChannelAvailability availability, AssistantCapabilityReference? capability) : ISupportRequestChannel
     {
+        public AssistantCapabilityReference? Capability => capability;
         public int CreatedCount { get; private set; }
         public Task<SupportRequestAccess> FindAccessAsync(Guid requesterUserId, CancellationToken cancellationToken) =>
             Task.FromResult(new SupportRequestAccess(availability, availability == SupportRequestChannelAvailability.Available, capability,
@@ -481,6 +482,8 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
                 {
                     services.Replace(ServiceDescriptor.Singleton<IAssistantOperations>(_ => host!.Operations));
                     if (support is not null) services.Replace(ServiceDescriptor.Singleton<ISupportRequestChannel>(support));
+                    if (support is NeutralSupportPort { Capability: { } capability })
+                        services.AddSingleton<IAssistantCapabilitySource>(new NeutralSupportCapabilitySource(capability));
                     if (meta is not null) Dispatching(services, meta);
                     if (typing is not null)
                         services.AddHttpClient(WhatsAppInfrastructureRegistration.TypingHttpClientName).ConfigurePrimaryHttpMessageHandler(() => typing);

@@ -1,10 +1,12 @@
 using System.Text.Json;
 using ArquitecturaBase.Application.Models.Assistant;
+using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
+using Turn = ArquitecturaBase.Application.Models.Assistant.AssistantConversationTurn;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
@@ -85,7 +87,7 @@ public sealed class WhatsAppAssistantAccessPolicyTests
         Assert.Equal(16,context.AllowedCapabilities.Count+context.AllowedTerminals.Count);
         Assert.Equal(context.AllowedCapabilities.Count,context.AllowedCapabilities.Select(capability=>capability.Id).Distinct(StringComparer.Ordinal).Count());
         // Task 9 of the documents: only a turn with a document declares the documents' candidates and proposal.
-        Assert.DoesNotContain(context.AllowedCapabilities,WhatsAppAssistantAccessPolicy.DocumentCapabilities.Contains);
+        Assert.DoesNotContain(context.AllowedCapabilities,StructuredContinuation.Document.Contains);
     }
 
     // Task 9: a read document with its request keeps the whole conversation, with or without an agent, and adds the documents' two.
@@ -98,11 +100,11 @@ public sealed class WhatsAppAssistantAccessPolicyTests
         if(agent) h.Agents.Agent=new(1,"es",new("Asistente","","","","",new("Te paso con una persona.",null)),[],
             WhatsAppAssistantAgentLimits.DefaultLimits);
         var captured=(await h.Policy.CaptureAsync(h.Contact,null,Ct)).Value.Context;
-        var context=WhatsAppAssistantAccessPolicy.WithDocument(captured);
-        Assert.Equal([..captured.AllowedCapabilities,..WhatsAppAssistantAccessPolicy.DocumentCapabilities],context.AllowedCapabilities);
+        var context=h.Capabilities.ForFile(captured, Turn.DocumentWithRequest);
+        Assert.Equal([..captured.AllowedCapabilities,..StructuredContinuation.Document],context.AllowedCapabilities);
         Assert.Equal(declared,context.AllowedCapabilities.Count);
         Assert.Equal((captured.PreloadedCapabilities,captured.AllowedTerminals),(context.PreloadedCapabilities,context.AllowedTerminals));
-        Assert.Equal(context.AllowedCapabilities,WhatsAppAssistantAccessPolicy.WithDocument(context).AllowedCapabilities);
+        Assert.Equal(context.AllowedCapabilities,h.Capabilities.ForFile(context, Turn.DocumentWithRequest).AllowedCapabilities);
     }
 
     // Task 9 of the documents: a read document without a request only loads it, with or without an agent: the documents' candidates and
@@ -116,8 +118,8 @@ public sealed class WhatsAppAssistantAccessPolicyTests
         if(agent) h.Agents.Agent=new(1,"es",new("Asistente","","","","",new("Te paso con una persona.",null)),[],
             WhatsAppAssistantAgentLimits.DefaultLimits);
         var captured=(await h.Policy.CaptureAsync(h.Contact,null,Ct)).Value.Context;
-        var context=WhatsAppAssistantAccessPolicy.ForDocument(captured);
-        Assert.Equal(WhatsAppAssistantAccessPolicy.DocumentCapabilities,context.AllowedCapabilities);
+        var context=h.Capabilities.ForFile(captured, Turn.DocumentAlone);
+        Assert.Equal(StructuredContinuation.Document,context.AllowedCapabilities);
         Assert.Equal(new[]{new AssistantTerminalReference("assistant_proposal",1)},context.AllowedTerminals);
         Assert.Null(context.PreloadedCapabilities);
         Assert.Equal((captured.ChannelId,captured.ActorUserId,captured.SubjectUserId,captured.Culture,captured.InteractionMode),
@@ -134,7 +136,7 @@ public sealed class WhatsAppAssistantAccessPolicyTests
         h.Support.Requesters.Add(h.Subject.Id);
         var captured = await h.Policy.CaptureAsync(h.Contact, null, Ct);
 
-        var context = WhatsAppAssistantAccessPolicy.ForDocument(captured.Value.Context, photo: true, canLoadDocument: false);
+        var context = h.Capabilities.ForFile(captured.Value.Context, Turn.PhotoAlone, canLoadDocument: false);
 
         Assert.Equal(new AssistantCapabilityReference[] { new("whatsapp.no-reply", 1), new("support.propose-request", 1) },
             context.AllowedCapabilities);
@@ -149,7 +151,7 @@ public sealed class WhatsAppAssistantAccessPolicyTests
         var captured = await h.Policy.CaptureAsync(h.Contact, null, Ct, spreadsheet: true);
         var chosen = Guid.NewGuid();
 
-        var context = WhatsAppAssistantAccessPolicy.Focused(captured.Value.Context, chosen, spreadsheet: true);
+        var context = h.Capabilities.Focused(captured.Value.Context, chosen, spreadsheet: true);
 
         Assert.Equal(chosen, context.FocusDefinitionId);
         Assert.Equal(new AssistantCapabilityReference[] { new("forms.documents.candidates", 1), new("forms.documents.propose-rows", 1) },
@@ -202,7 +204,7 @@ public sealed class WhatsAppAssistantAccessPolicyTests
         h.Agents.Agent = new(1, "es", new("Asistente", "", "", "", "", new("Te paso con una persona.", null)), [],
             WhatsAppAssistantAgentLimits.DefaultLimits);
         h.Contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);
-        var c4 = WhatsAppAssistantAccessPolicy.ForCapturedRecord((await h.Policy.CaptureAsync(h.Contact, null, Ct)).Value.Context, Guid.NewGuid());
+        var c4 = h.Capabilities.ForCapturedRecord((await h.Policy.CaptureAsync(h.Contact, null, Ct)).Value.Context, Guid.NewGuid());
         Assert.Null(c4.PreloadedCapabilities);
         Assert.Equal(new[] { new AssistantTerminalReference("assistant_proposal", 1) }, c4.AllowedTerminals);
         Assert.Contains(new AssistantCapabilityReference("forms.propose-suggestion", 1), c4.AllowedCapabilities);
@@ -228,7 +230,7 @@ public sealed class WhatsAppAssistantAccessPolicyTests
         Assert.Null(captured.Value.Context.SourceRecordId);
         Assert.DoesNotContain(captured.Value.Context.AllowedCapabilities, capability => capability.Id is "forms.suggestion-candidates" or "forms.propose-suggestion");
         var source = Guid.NewGuid();
-        var c4 = WhatsAppAssistantAccessPolicy.ForCapturedRecord(captured.Value.Context, source);
+        var c4 = h.Capabilities.ForCapturedRecord(captured.Value.Context, source);
         Assert.Equal(source, c4.SourceRecordId);
         Assert.Equal(AssistantInteractionMode.Manual, c4.InteractionMode);
         Assert.Contains(c4.AllowedCapabilities, capability => capability.Id == "forms.suggestion-candidates");

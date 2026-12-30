@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Turn = ArquitecturaBase.Application.Models.Assistant.AssistantConversationTurn;
 
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
@@ -68,15 +69,17 @@ public sealed class WhatsAppAssistantFileCatalogTests(ApiFactory factory)
         int Offered(AssistantChannelContext offered, AssistantAttachmentKind file) =>
             offered.AllowedCapabilities.Count(reference => definitions[reference].OfferedWith(file)) + offered.AllowedTerminals.Count;
 
-        var counts = new[] { context, WhatsAppAssistantAccessPolicy.WithAgent(context, automatic: true) }.SelectMany(conversation => new[]
+        await using var scope = host.Host.Services.CreateAsyncScope();
+        var capabilities = scope.ServiceProvider.GetRequiredService<WhatsAppAssistantCapabilityPolicy>();
+        var counts = new[] { context, capabilities.ForTurn(context, Turn.Person, true) }.SelectMany(conversation => new[]
         {
             Offered(conversation, AssistantAttachmentKind.None),
             Offered(conversation, AssistantAttachmentKind.Spreadsheet),
-            Offered(WhatsAppAssistantAccessPolicy.WithDocument(conversation), AssistantAttachmentKind.Document),
-            Offered(WhatsAppAssistantAccessPolicy.ForDocument(conversation), AssistantAttachmentKind.Document),
+            Offered(capabilities.ForFile(conversation, Turn.DocumentWithRequest), AssistantAttachmentKind.Document),
+            Offered(capabilities.ForFile(conversation, Turn.DocumentAlone), AssistantAttachmentKind.Document),
             // VC1-A (task 29): a spreadsheet to load swaps the three that register with text for the two that load, or offers only them alone.
-            Offered(WhatsAppAssistantAccessPolicy.WithSpreadsheet(conversation), AssistantAttachmentKind.Spreadsheet),
-            Offered(WhatsAppAssistantAccessPolicy.ForSpreadsheet(conversation), AssistantAttachmentKind.Spreadsheet),
+            Offered(capabilities.ForFile(conversation, Turn.SpreadsheetWithRequest), AssistantAttachmentKind.Spreadsheet),
+            Offered(capabilities.ForFile(conversation, Turn.SpreadsheetAlone), AssistantAttachmentKind.Spreadsheet),
         }).ToArray();
 
         Assert.Equal([15, 16, 13, 3, 15, 3, 15, 16, 14, 3, 16, 3], counts);
@@ -114,22 +117,25 @@ public sealed class WhatsAppAssistantFileCatalogTests(ApiFactory factory)
         Assert.Contains(supportCapability, withoutSpreadsheet.AllowedCapabilities);
         Assert.DoesNotContain(supportCapability, withSpreadsheet.AllowedCapabilities);
 
+        await using var scope = host.Host.Services.CreateAsyncScope();
+        var capabilities = scope.ServiceProvider.GetRequiredService<WhatsAppAssistantCapabilityPolicy>();
+        var withAgent = capabilities.ForTurn(withoutSpreadsheet, Turn.Person, true, supportCapability);
         var counts = new[]
         {
             Offered(withoutSpreadsheet, AssistantAttachmentKind.None),
             Offered(withSpreadsheet, AssistantAttachmentKind.Spreadsheet),
-            Offered(WhatsAppAssistantAccessPolicy.WithDocument(withoutSpreadsheet), AssistantAttachmentKind.Document),
-            Offered(WhatsAppAssistantAccessPolicy.ForDocument(withoutSpreadsheet, photo: true), AssistantAttachmentKind.Document),
-            Offered(WhatsAppAssistantAccessPolicy.ForDocument(withoutSpreadsheet, photo: false), AssistantAttachmentKind.Document),
-            Offered(WhatsAppAssistantAccessPolicy.WithSpreadsheet(withoutSpreadsheet), AssistantAttachmentKind.Spreadsheet),
-            Offered(WhatsAppAssistantAccessPolicy.ForSpreadsheet(withoutSpreadsheet), AssistantAttachmentKind.Spreadsheet),
-            Offered(WhatsAppAssistantAccessPolicy.WithAgent(withoutSpreadsheet, automatic: true), AssistantAttachmentKind.None),
-            Offered(WhatsAppAssistantAccessPolicy.WithAgent(withSpreadsheet, automatic: true), AssistantAttachmentKind.Spreadsheet),
-            Offered(WhatsAppAssistantAccessPolicy.WithDocument(WhatsAppAssistantAccessPolicy.WithAgent(withoutSpreadsheet, automatic: true)), AssistantAttachmentKind.Document),
-            Offered(WhatsAppAssistantAccessPolicy.ForDocument(WhatsAppAssistantAccessPolicy.WithAgent(withoutSpreadsheet, automatic: true), photo: true), AssistantAttachmentKind.Document),
-            Offered(WhatsAppAssistantAccessPolicy.ForDocument(WhatsAppAssistantAccessPolicy.WithAgent(withoutSpreadsheet, automatic: true), photo: false), AssistantAttachmentKind.Document),
-            Offered(WhatsAppAssistantAccessPolicy.WithSpreadsheet(WhatsAppAssistantAccessPolicy.WithAgent(withoutSpreadsheet, automatic: true)), AssistantAttachmentKind.Spreadsheet),
-            Offered(WhatsAppAssistantAccessPolicy.ForSpreadsheet(WhatsAppAssistantAccessPolicy.WithAgent(withoutSpreadsheet, automatic: true)), AssistantAttachmentKind.Spreadsheet),
+            Offered(capabilities.ForFile(withoutSpreadsheet, Turn.DocumentWithRequest), AssistantAttachmentKind.Document),
+            Offered(capabilities.ForFile(withoutSpreadsheet, Turn.PhotoAlone), AssistantAttachmentKind.Document),
+            Offered(capabilities.ForFile(withoutSpreadsheet, Turn.DocumentAlone), AssistantAttachmentKind.Document),
+            Offered(capabilities.ForFile(withoutSpreadsheet, Turn.SpreadsheetWithRequest), AssistantAttachmentKind.Spreadsheet),
+            Offered(capabilities.ForFile(withoutSpreadsheet, Turn.SpreadsheetAlone), AssistantAttachmentKind.Spreadsheet),
+            Offered(withAgent, AssistantAttachmentKind.None),
+            Offered(capabilities.ForTurn(withSpreadsheet, Turn.Person, true), AssistantAttachmentKind.Spreadsheet),
+            Offered(capabilities.ForFile(withAgent, Turn.DocumentWithRequest), AssistantAttachmentKind.Document),
+            Offered(capabilities.ForFile(withAgent, Turn.PhotoAlone), AssistantAttachmentKind.Document),
+            Offered(capabilities.ForFile(withAgent, Turn.DocumentAlone), AssistantAttachmentKind.Document),
+            Offered(capabilities.ForFile(withAgent, Turn.SpreadsheetWithRequest), AssistantAttachmentKind.Spreadsheet),
+            Offered(capabilities.ForFile(withAgent, Turn.SpreadsheetAlone), AssistantAttachmentKind.Spreadsheet),
         };
 
         Assert.Equal([16, 16, 14, 4, 3, 15, 3, 16, 16, 15, 4, 3, 16, 3], counts);
@@ -141,21 +147,6 @@ public sealed class WhatsAppAssistantFileCatalogTests(ApiFactory factory)
         public Task<SupportRequestAccess> FindAccessAsync(Guid requesterUserId, CancellationToken cancellationToken) =>
             Task.FromResult(new SupportRequestAccess(SupportRequestChannelAvailability.Available, true, capability, new(5, 5_000_000, 120, 4000)));
         public Task<ArquitecturaBase.Domain.Results.Result<SupportRequestCreatedResponse>> CreateAsync(SupportRequestCreationRequest request, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-    }
-
-    private sealed class NeutralSupportCapabilitySource(AssistantCapabilityReference capability) : IAssistantCapabilitySource
-    {
-        public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } =
-        [
-            new(capability.Id, capability.Version, AssistantCapabilityKind.Proposal, "Neutral support proposal",
-                """{"type":"object","properties":{},"required":[],"additionalProperties":false}""",
-                """{"type":"object","properties":{},"required":[],"additionalProperties":false}""",
-                new([], []), new(1024, 1024, 1, 5)),
-        ];
-        public Task<ArquitecturaBase.Domain.Results.Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-        public ArquitecturaBase.Domain.Results.Result<AssistantCapabilityPayload> ParseOutput(AssistantCapabilityReference reference, string outputJson) =>
             throw new NotSupportedException();
     }
 }

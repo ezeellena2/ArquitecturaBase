@@ -12,7 +12,7 @@ internal sealed class FakePersonalReadSource : IAssistantPersonalReadSource
     public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } =
     [
         new(AssistantReadProposal.Reference.Id, 1, AssistantCapabilityKind.Proposal, "Count", "{}", "{}",
-            new(["reports.read"], ["reports.read"]), new(512, 1024, 1, 5))
+            new(["reports.read"], ["reports.read"]), new(512, 1024, 1, 5)) { Conversation = [new(AssistantConversationTurn.Person, 200)] }
     ];
 
     public Task<bool> CanDeliverAsync(AssistantChannelContext context, AssistantReadProposal proposal, CancellationToken cancellationToken) =>

@@ -9,7 +9,8 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 
 // The caller holds the contact lock and has checked that the tap is still the latest.
 internal sealed class WhatsAppAssistantDocumentTapPolicy(IWhatsAppAssistantReader reader, IWhatsAppAssistantRepository requests,
-    WhatsAppAssistantAutomaticPolicy automatic, WhatsAppAssistantDocumentPolicy documents, TimeProvider clock, IWhatsAppAssistantAgentReader agents)
+    WhatsAppAssistantAutomaticPolicy automatic, WhatsAppAssistantDocumentPolicy documents, TimeProvider clock, IWhatsAppAssistantAgentReader agents,
+    WhatsAppAssistantCapabilityPolicy capabilities)
 {
     public async Task<Result> CloseAsync(WhatsAppContact contact, WhatsAppAssistantChoiceRow tap, WhatsAppAssistantDocumentChoice? choice, CancellationToken ct)
     {
@@ -95,7 +96,7 @@ internal sealed class WhatsAppAssistantDocumentTapPolicy(IWhatsAppAssistantReade
         try { context = JsonSerializer.Deserialize<AssistantChannelContext>(reference.ContextJson!, JsonSerializerOptions.Web); }
         catch (JsonException) { return Result.Success(); }
         if (context is null) return Result.Success();
-        var focused = WhatsAppAssistantAccessPolicy.Focused(context, focus, choice.Spreadsheet);
+        var focused = capabilities.Focused(context, focus, choice.Spreadsheet);
         var continuation = WhatsAppAssistantRequest.Create(Guid.CreateVersion7(), contact.Id, tapId, reference.ActorUserId!.Value, reference.SubjectUserId,
             WhatsAppAssistantRequestKind.Automatic, contact.ModeRevision, contact.LinkRevision, JsonSerializer.Serialize(focused, JsonSerializerOptions.Web),
             nowUtc, reference.ContentExpiresAtUtc);

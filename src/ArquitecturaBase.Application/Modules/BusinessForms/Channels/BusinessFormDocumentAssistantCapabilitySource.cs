@@ -2,6 +2,7 @@ using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
+using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Application.Modules.BusinessForms.Services;
@@ -24,11 +25,11 @@ namespace ArquitecturaBase.Application.Modules.BusinessForms.Channels;
 internal sealed class BusinessFormDocumentAssistantCapabilitySource(IFormReceivedDocumentReader reader, IUserReader users, IPermissionService permissions)
     : IAssistantCapabilitySource
 {
-    public const string CandidatesId = "forms.documents.candidates";
+    public const string CandidatesId = StructuredContinuation.DocumentCandidatesId;
     public const string FormId = "forms.documents.form";
-    public const string ProposeEntryId = "forms.documents.propose-entry";
-    public const string ProposeRowsId = "forms.documents.propose-rows";
-    public const int Version = 1;
+    public const string ProposeEntryId = StructuredContinuation.DocumentEntryId;
+    public const string ProposeRowsId = StructuredContinuation.SpreadsheetRowsId;
+    public const int Version = StructuredContinuation.Version;
 
     public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } = [
         new(CandidatesId, Version, AssistantCapabilityKind.Read, "Read the published forms with document reading that the person who sent the document can complete: each with how to recognize its documents and the questions to read, with their type, whether they are required and their options or catalog. A partial read never proves that no form fits.",

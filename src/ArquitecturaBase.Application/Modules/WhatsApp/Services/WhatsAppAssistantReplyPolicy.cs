@@ -28,7 +28,7 @@ internal sealed record WhatsAppAssistantReplyPlan(IReadOnlyList<WhatsAppAssistan
 /// </summary>
 internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader agents, IWhatsAppAssistantHistoryReader history,
     WhatsAppAssistantHandoffPolicy handoffs, IWhatsAppConversationRepository conversations, IWhatsAppAssistantRepository requests,
-    TimeProvider clock, WhatsAppAssistantCannotHelpPolicy cannotHelp)
+    TimeProvider clock, WhatsAppAssistantCannotHelpPolicy cannotHelp, WhatsAppAssistantCapabilityPolicy capabilities)
 {
     private static readonly AssistantCapabilityReference Knowledge = new(WhatsAppAssistantAgentCapabilitySource.KnowledgeId, 1);
 
@@ -317,10 +317,10 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
             if (context.ChannelId != "whatsapp-assistant" || reference.AttachmentMessageId is not null || context.ActorUserId != context.SubjectUserId ||
                 context.ActorUserId != reference.SubjectUserId || context.ActorUserId != reference.ActorUserId ||
                 !context.AllowedCapabilities.Contains(selected.Capability) || operation.Provenance.ChannelId != context.ChannelId ||
-                cannotHelp.PersonalReads is not { } owner) return WhatsAppAssistantErrors.Forbidden;
+                !capabilities.HasPersonalReadSource()) return WhatsAppAssistantErrors.Forbidden;
             if (agent.Limits.AllowedActions.Contains(WhatsAppAssistantActionKind.DraftedReply) &&
                 operation.PersonalAnswer is { Text.Length: > 0 and <= WhatsAppMessage.MaxBodyLength } answer &&
-                await owner.CanDeliverAsync(context, read, ct))
+                await capabilities.CanDeliverAsync(context, read, ct))
             {
                 steps = [new(selected.Id, new(WhatsAppAssistantActionKind.DraftedReply, WhatsAppAssistantCaseSource.Fallback,
                     null, null, "", [selected.Capability.Id], 1, 1) { PersonalRead = read },

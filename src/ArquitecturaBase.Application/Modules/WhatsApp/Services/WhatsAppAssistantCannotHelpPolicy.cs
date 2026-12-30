@@ -1,5 +1,4 @@
 using ArquitecturaBase.Application.Interfaces.Channels;
-using ArquitecturaBase.Application.Interfaces.Integrations.Identity;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Channels;
@@ -16,12 +15,9 @@ namespace ArquitecturaBase.Application.Modules.WhatsApp.Services;
 /// request when this turn offers it and talking to a person. The conversation, Probar and the operator's suggestion build them here; it only reads.
 /// </summary>
 internal sealed class WhatsAppAssistantCannotHelpPolicy(IWhatsAppAssistantAgentReader agents, IStructuredFormSource forms,
-    IBusinessKnowledgeSource knowledge, IPermissionService permissions, WhatsAppAssistantCapabilityPolicy capabilities)
+    IBusinessKnowledgeSource knowledge, WhatsAppAssistantCapabilityPolicy capabilities)
 {
     private static readonly Dictionary<string, string> None = [];
-
-    /// <summary>The owner of the data questions, which a reply also asks before it delivers their answer.</summary>
-    public IAssistantPersonalReadSource? PersonalReads => capabilities.PersonalReads;
 
     /// <summary>Whether a proposal asks for one of the fixed texts, which only the second version of the reply has.</summary>
     public static bool Handles(AssistantObservedProposal proposal) =>
@@ -38,7 +34,7 @@ internal sealed class WhatsAppAssistantCannotHelpPolicy(IWhatsAppAssistantAgentR
         // A data answer and one with the business information both go out as a drafted reply: turned off in Límites, neither is offered.
         var drafts = agent.Limits.AllowedActions.Contains(WhatsAppAssistantActionKind.DraftedReply);
         var others = new List<string>();
-        if (drafts && await AnswersDataAsync(subjectUserId, ct)) others.Add("AssistantHelpsData");
+        if (drafts && await capabilities.HasSourcesAsync(subjectUserId, ct)) others.Add("AssistantHelpsData");
         if (drafts && WhatsAppAssistantAgentViewPolicy.Knowledge(await knowledge.ReadAsync(culture, ct)) is { Available: true, Facts.Count: > 0 })
             others.Add("AssistantHelpsBusiness");
         if (await capabilities.OffersSupportAsync(context, agent, ct)) others.Add("AssistantHelpsSupport");
@@ -49,14 +45,6 @@ internal sealed class WhatsAppAssistantCannotHelpPolicy(IWhatsAppAssistantAgentR
             [WhatsAppAssistantReplyPayload.CannotHelp] = Compose("AssistantCannotHelp", offered, others, culture),
             [WhatsAppAssistantReplyPayload.Greeting] = Compose("AssistantGreeting", offered, others, culture),
         };
-    }
-
-    // As the context of a conversation offers them (WhatsAppAssistantAccessPolicy).
-    private async Task<bool> AnswersDataAsync(Guid subjectUserId, CancellationToken ct)
-    {
-        if (capabilities.ReadPermissions is not { } required || PersonalReads is not { } owner) return false;
-        var granted = await permissions.GetPermissionsAsync(subjectUserId, ct);
-        return required.Actor.Concat(required.Subject).All(granted.Contains) && (await owner.ListSourceCodesAsync(ct)).Count != 0;
     }
 
     private static string Compose(string key, IReadOnlyList<StructuredAssistantFormRow> forms, List<string> others, string culture)

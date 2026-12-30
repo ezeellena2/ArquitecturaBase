@@ -1,11 +1,12 @@
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.TestSupport;
 
 namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 
 /// <summary>
-/// The capabilities another installed module declares through the neutral port (B5): only their ids and versions, so the access policy
+/// The capabilities another installed module declares through the neutral port (B5): with their real conversation metadata, so the channel
 /// asks for them. It never runs one.
 /// </summary>
 internal sealed class FakeInstalledAssistantCapabilities(params AssistantCapabilityReference[] installed) : IAssistantCapabilitySource
@@ -20,9 +21,19 @@ internal sealed class FakeInstalledAssistantCapabilities(params AssistantCapabil
         new("forms.documents.candidates", 1), new("forms.documents.propose-entry", 1), new("forms.documents.propose-rows", 1),
     ];
 
-    public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } = installed.Select(reference => new AssistantCapabilityDefinition(
-        reference.Id, reference.Version, AssistantCapabilityKind.Read, "Fictitious installed capability.", "{}", "{}", new([], []),
-        new(1024, 1024, 1, 5))).ToArray();
+    private static readonly Dictionary<AssistantCapabilityReference, AssistantCapabilityDefinition> Declarations =
+        ModuleApplicationRegistration.CapabilityDefinitions().ToDictionary(item => new AssistantCapabilityReference(item.Id, item.Version));
+
+    public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } = installed.Select(Definition).ToArray();
+
+    private static AssistantCapabilityDefinition Definition(AssistantCapabilityReference reference)
+    {
+        var declaration = reference == FakeSupportRequestChannel.Capability
+            ? Declarations.Values.Single(item => item.Role == AssistantCapabilityRole.SupportRequest)
+            : Declarations[reference];
+        return new(reference.Id, reference.Version, AssistantCapabilityKind.Read, "Fictitious installed capability.", "{}", "{}",
+            new([], []), new(1024, 1024, 1, 5)) { Role = declaration.Role, Conversation = declaration.Conversation };
+    }
 
     public Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken cancellationToken) =>
         throw new NotSupportedException();

@@ -54,7 +54,7 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
         Assert.Equal("Cargalo en pagos", operation.Text);
         Assert.Equal(($"whatsapp/documents/{message.Id:N}.pdf", AssistantAttachmentKind.Document, Reading),
             (operation.Attachment!.StorageKey, operation.Attachment.Kind, operation.Attachment.Document!.Reading));
-        Assert.Equal(WhatsAppAssistantAccessPolicy.DocumentCapabilities, operation.Context.AllowedCapabilities.TakeLast(2));
+        Assert.Equal(StructuredContinuation.Document, operation.Context.AllowedCapabilities.TakeLast(2));
         Assert.Contains(new AssistantCapabilityReference("forms.authoring.propose-form", 2), operation.Context.AllowedCapabilities);
         Assert.Equal((Guid?)message.Id, (await ReferenceAsync(host, operation.RequestId)).AttachmentMessageId);
 

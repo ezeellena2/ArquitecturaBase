@@ -65,14 +65,9 @@ internal static class FormLoadOfflineChecks
 
     public static void Form_load_context_copy_is_the_app_s()
     {
-        // WhatsAppAssistantAccessPolicy is internal: its source and its unit test fix what the copy says.
+        // The channel identity is fixed in the access policy. The load offer below is the literal T14 sequence.
         var policy = File.ReadAllText(Path.Combine(Root, "src", "ArquitecturaBase.Application", "Modules", "WhatsApp", "Services", "WhatsAppAssistantAccessPolicy.cs"));
-        var block = Regex.Match(policy, @"ForConversationalLoad\(AssistantChannelContext context\) => context with\s*\{(?<body>[^}]*)\};", RegexOptions.CultureInvariant);
-        Require(block.Success && Regex.Replace(block.Groups["body"].Value, @"\s+", " ").Trim()
-                == "PreloadedCapabilities = [LoadReading], AllowedCapabilities = [LoadProposal], AllowedTerminals = [new(\"assistant_proposal\", 1)],"
-            && policy.Contains("LoadReading = new(\"whatsapp.form-load\", 1);", StringComparison.Ordinal)
-            && policy.Contains("LoadProposal = new(\"whatsapp.form-load.propose\", 1);", StringComparison.Ordinal)
-            && policy.Contains("new AssistantChannelContext(automatic ? \"whatsapp-assistant\" : \"whatsapp-manual\", actorUserId, subject, recipient.Culture,", StringComparison.Ordinal)
+        Require(policy.Contains("new AssistantChannelContext(automatic ? \"whatsapp-assistant\" : \"whatsapp-manual\", actorUserId, subject, recipient.Culture,", StringComparison.Ordinal)
             && policy.Contains("new(automatic ? [] : [WhatsAppPermissions.Read, WhatsAppPermissions.Send], [])", StringComparison.Ordinal)
             && policy.Contains("InteractionMode = automatic ? AssistantInteractionMode.Assistant : AssistantInteractionMode.Manual", StringComparison.Ordinal)
             && policy.Contains("ChannelConversationId = automatic ? null : contact.Id", StringComparison.Ordinal));
@@ -87,9 +82,9 @@ internal static class FormLoadOfflineChecks
                 ChannelConversationId: null, SourceRecordId: null, FocusDefinitionId: null }
             && context.ActorUserId == person && context.SubjectUserId == person
             && context.RequiredPermissions.Actor.Count == 0 && context.RequiredPermissions.Subject.Count == 0
-            && context.PreloadedCapabilities!.SequenceEqual([new AssistantCapabilityReference("whatsapp.form-load", 1)])
-            && context.AllowedCapabilities.SequenceEqual([new AssistantCapabilityReference("whatsapp.form-load.propose", 1)])
-            && context.AllowedTerminals.SequenceEqual([new AssistantTerminalReference("assistant_proposal", 1)]));
+            && context.PreloadedCapabilities is [{ Id: "whatsapp.form-load", Version: 1 }]
+            && context.AllowedCapabilities is [{ Id: "whatsapp.form-load.propose", Version: 1 }]
+            && context.AllowedTerminals is [{ Id: "assistant_proposal", Version: 1 }]);
         // What the runner compares before the ledger: the copy exactly, nothing else.
         AssistantChannelContext[] drifted =
         [

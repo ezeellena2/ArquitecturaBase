@@ -10,6 +10,7 @@ using ArquitecturaBase.Application.UnitTests.TestDoubles;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using Microsoft.Extensions.Time.Testing;
+using Turn = ArquitecturaBase.Application.Models.Assistant.AssistantConversationTurn;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
@@ -118,8 +119,9 @@ public sealed class WhatsAppSpreadsheetLoadTests
         var context = new AssistantChannelContext("whatsapp-assistant", Guid.NewGuid(), Guid.NewGuid(), "es", "UTC", new([], []),
             [new("forms.assistant-candidates", 1), new("forms.propose-registration", 1), new("forms.clarify-registration", 1), new("whatsapp.no-reply", 1)],
             [new("assistant_proposal", 1)]);
-        var alone = Reference(WhatsAppAssistantAccessPolicy.ForSpreadsheet(context));
-        var requested = Reference(WhatsAppAssistantAccessPolicy.WithSpreadsheet(context));
+        var capabilities = new WhatsAppAssistantContextFixture().Capabilities;
+        var alone = Reference(capabilities.ForFile(context, Turn.SpreadsheetAlone));
+        var requested = Reference(capabilities.ForFile(context, Turn.SpreadsheetWithRequest));
 
         Assert.True(WhatsAppAssistantTerminalPolicy.HandlesDocumentWithoutProposal(alone, new(alone.RequestId, "completed", null, null, null)));
         Assert.False(WhatsAppAssistantTerminalPolicy.HandlesDocumentWithoutProposal(requested, new(requested.RequestId, "completed", null, null, null)));
@@ -166,14 +168,15 @@ public sealed class WhatsAppSpreadsheetLoadTests
         var context = new AssistantChannelContext("whatsapp-assistant", Guid.NewGuid(), Guid.NewGuid(), "es", "UTC", new([], []),
             [new("forms.assistant-candidates", 1), new("forms.propose-registration", 1), new("forms.clarify-registration", 1), new("whatsapp.no-reply", 1)],
             [new("assistant_proposal", 1)]);
-        var agent = WhatsAppAssistantAccessPolicy.WithAgent(context, true);
+        var capabilities = new WhatsAppAssistantContextFixture().Capabilities;
+        var agent = capabilities.ForTurn(context, Turn.Person, true);
 
         Assert.Equal([new("whatsapp.no-reply", 1), .. ExpectedRows],
-            WhatsAppAssistantAccessPolicy.WithSpreadsheet(context).AllowedCapabilities);
-        var loading = WhatsAppAssistantAccessPolicy.WithSpreadsheet(agent);
+            capabilities.ForFile(context, Turn.SpreadsheetWithRequest).AllowedCapabilities);
+        var loading = capabilities.ForFile(agent, Turn.SpreadsheetWithRequest);
         Assert.DoesNotContain(new AssistantCapabilityReference("forms.assistant-candidates", 1), loading.PreloadedCapabilities!);
         Assert.Equal(ExpectedRows, loading.AllowedCapabilities.TakeLast(2));
-        var alone = WhatsAppAssistantAccessPolicy.ForSpreadsheet(agent);
+        var alone = capabilities.ForFile(agent, Turn.SpreadsheetAlone);
         Assert.Equal(ExpectedRows, alone.AllowedCapabilities);
         Assert.Null(alone.PreloadedCapabilities);
         Assert.Equal(1, Assert.Single(alone.AllowedTerminals).Version);
@@ -189,8 +192,9 @@ public sealed class WhatsAppSpreadsheetLoadTests
         var focus = Guid.NewGuid();
         var question = Guid.NewGuid();
 
-        var spreadsheet = WhatsAppAssistantAccessPolicy.Focused(context, focus, spreadsheet: true);
-        var document = WhatsAppAssistantAccessPolicy.Focused(context, focus, spreadsheet: false);
+        var capabilities = new WhatsAppAssistantContextFixture().Capabilities;
+        var spreadsheet = capabilities.Focused(context, focus, spreadsheet: true);
+        var document = capabilities.Focused(context, focus, spreadsheet: false);
 
         Assert.Equal(ExpectedRows, spreadsheet.AllowedCapabilities);
         Assert.Equal(focus, spreadsheet.FocusDefinitionId);
@@ -300,7 +304,7 @@ public sealed class WhatsAppSpreadsheetLoadTests
     }
 
     // The continuation of the «No lo reconoce» question with «Cobranzas» chosen from its list.
-    private static AssistantChannelContext Continued() => WhatsAppAssistantAccessPolicy.Focused(new AssistantChannelContext("whatsapp-assistant", Guid.NewGuid(),
+    private static AssistantChannelContext Continued() => new WhatsAppAssistantContextFixture().Capabilities.Focused(new AssistantChannelContext("whatsapp-assistant", Guid.NewGuid(),
         Guid.NewGuid(), "es", "UTC", new([], []), [new("forms.assistant-candidates", 1), new("whatsapp.no-reply", 1)], [new("assistant_proposal", 1)]),
         Collections.DefinitionId, spreadsheet: true);
 
