@@ -16,6 +16,8 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 // VC1-A (task 29): the notice of the loads of a spreadsheet, the footer of a load, «Por qué lo propuso» and the loading turn's capabilities.
 public sealed class WhatsAppSpreadsheetLoadTests
 {
+    private static readonly AssistantCapabilityReference[] ExpectedRows =
+        [new("forms.documents.candidates", 1), new("forms.documents.propose-rows", 1)];
     private static readonly StructuredDocumentFormChoice Collections = new(Guid.NewGuid(), Guid.NewGuid(), "Cobranzas");
     private static readonly StructuredDocumentFormChoice Expenses = new(Guid.NewGuid(), Guid.NewGuid(), "Gastos");
     private static readonly DateTime Day = new(2026, 11, 10, 15, 0, 0, DateTimeKind.Utc);
@@ -166,14 +168,15 @@ public sealed class WhatsAppSpreadsheetLoadTests
             [new("assistant_proposal", 1)]);
         var agent = WhatsAppAssistantAccessPolicy.WithAgent(context, true);
 
-        Assert.Equal([new("whatsapp.no-reply", 1), .. WhatsAppAssistantAccessPolicy.SpreadsheetCapabilities],
+        Assert.Equal([new("whatsapp.no-reply", 1), .. ExpectedRows],
             WhatsAppAssistantAccessPolicy.WithSpreadsheet(context).AllowedCapabilities);
         var loading = WhatsAppAssistantAccessPolicy.WithSpreadsheet(agent);
         Assert.DoesNotContain(new AssistantCapabilityReference("forms.assistant-candidates", 1), loading.PreloadedCapabilities!);
-        Assert.Equal(WhatsAppAssistantAccessPolicy.SpreadsheetCapabilities, loading.AllowedCapabilities.TakeLast(2));
+        Assert.Equal(ExpectedRows, loading.AllowedCapabilities.TakeLast(2));
         var alone = WhatsAppAssistantAccessPolicy.ForSpreadsheet(agent);
-        Assert.Equal((WhatsAppAssistantAccessPolicy.SpreadsheetCapabilities, (IReadOnlyList<AssistantCapabilityReference>?)null, 1),
-            (alone.AllowedCapabilities, alone.PreloadedCapabilities, alone.AllowedTerminals.Single().Version));
+        Assert.Equal(ExpectedRows, alone.AllowedCapabilities);
+        Assert.Null(alone.PreloadedCapabilities);
+        Assert.Equal(1, Assert.Single(alone.AllowedTerminals).Version);
     }
 
     // A form chosen from the «No lo reconoce» list of a spreadsheet: the continuation only loads its rows with that form fixed (a document's,
@@ -189,8 +192,9 @@ public sealed class WhatsAppSpreadsheetLoadTests
         var spreadsheet = WhatsAppAssistantAccessPolicy.Focused(context, focus, spreadsheet: true);
         var document = WhatsAppAssistantAccessPolicy.Focused(context, focus, spreadsheet: false);
 
-        Assert.Equal((WhatsAppAssistantAccessPolicy.SpreadsheetCapabilities, (Guid?)focus, true),
-            (spreadsheet.AllowedCapabilities, spreadsheet.FocusDefinitionId, WhatsAppAssistantAccessPolicy.LoadsSpreadsheetOnly(spreadsheet)));
+        Assert.Equal(ExpectedRows, spreadsheet.AllowedCapabilities);
+        Assert.Equal(focus, spreadsheet.FocusDefinitionId);
+        Assert.True(WhatsAppAssistantAccessPolicy.LoadsSpreadsheetOnly(spreadsheet));
         Assert.True(WhatsAppAssistantAccessPolicy.LoadsDocumentOnly(document));
         Assert.Equal(((Guid?)question, (Guid?)null), (WhatsAppAssistantSpreadsheetPolicy.ContinuedQuestion(spreadsheet, question),
             WhatsAppAssistantSpreadsheetPolicy.ContinuedQuestion(context, question)));
