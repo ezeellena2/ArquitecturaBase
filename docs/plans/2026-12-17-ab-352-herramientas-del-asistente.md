@@ -979,10 +979,12 @@ anota acá. Lo que ya se sabe:
   en `786259824`. Se reprodujo la pérdida del motivo. Las dos consultas autorizadas reciben el error de certificado
   con una sola revisión nueva y sin ejecutar búsquedas. Se comprobó que un fallo propio no permite usar un éxito
   ajeno y que al perder el permiso no se entrega el motivo. Pasaron las 238 pruebas seleccionadas.
-- [ ] **Primera vuelta, 2 y 3. Pruebas de oferta y módulos opcionales.** En curso desde `786259824`. Al retirar del
-  código Soporte o Formularios, los dobles de WhatsApp deben poder armarse sin el módulo. Comprobar el orden de la
-  consulta y la captura con las declaraciones reales de sus dueños, además del caso sin dueño. Volver a revisar el
-  conjunto tras los arreglos.
+- [x] **Primera vuelta, 2 y 3. Pruebas de oferta y módulos opcionales.** Terminadas el 2026-12-30 desde `786259824`
+  en `4b0b90031`. Se reprodujeron los fallos al retirar Soporte o Formularios. Pasaron 1.379 pruebas unitarias en
+  cada composición de prueba, con los módulos presentes y retirando por separado Soporte, Formularios o Bases externas.
+  Las pruebas detectaron cambios de orden en las declaraciones reales de consulta y de sugerencias tras una captura.
+- [ ] **Revisión independiente de la primera vuelta** (**riesgo**). En curso sobre `4b0b90031`. Comprobar los tres
+  puntos desde `f682bf671` y revisar el conjunto de la parte 3 frente a las versiones publicadas de ambos repositorios.
 
 #### Dónde queda cada cosa
 
