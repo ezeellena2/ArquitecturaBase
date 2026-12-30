@@ -934,6 +934,15 @@ anota acá. Lo que ya se sabe:
   Las búsquedas de Documentos y Soporte pueden habilitar una opción anterior si los botones recientes son ilegibles u ocultar la vigente
   tras veinte salidas ajenas. La cuarta revisión señaló otros dos casos que quedan aparte. Dos toques seguidos
   pueden desplazar un texto pendiente. Una lectura de adjunto que ya no se puede descifrar puede provocar reintentos inútiles.
+- [x] **UA-E0. Probar la guía antes de la parte 3.** El 2026-12-30, con autorización del titular, se compararon
+  12 pedidos nuevos de WhatsApp con y sin tres casos de orientación, con el mismo modelo (`gpt-6.1-sol`) y conversaciones
+  independientes. Se usó una muestra local desidentificada, cotejada en 18 consultas contra el origen en sólo lectura.
+  Sin envíos por Meta ni cambios en producción. Los aciertos completos pasaron de 2 a 7 sobre 12, contando como acierto
+  pedir una aclaración indispensable. Con guía hubo cuatro respuestas parciales y un turno sin respuesta.
+  En los 11 pares sin fallos técnicos el promedio bajó de 9,1 a 5,2 pasos y de 27 a 16 segundos. Es una medición
+  exploratoria. Repetir con preguntas nuevas tras cambiar el motor, la guía o el modelo.
+  - **Pendiente de diagnóstico.** En un turno con guía se obtuvo `ExternalDatabases.Connection.Unavailable` antes de
+    llegar al conector SQL. La conexión estaba vigente. Sin evidencia suficiente para atribuir la causa.
 - [ ] **B10 y T14. Las listas, fijas.** Cuando cambia una función, su versión o su lugar en cualquier variante, entonces falla.
 - [ ] **T15 y T16. Declarar una vez, y que WhatsApp no nombre a Formularios** (**riesgo**: qué puede hacer cada persona). Cuando se arma cualquier
   variante, entonces es igual a la de T14. Cuando vuelve algo sellado antes, entonces se reconoce igual.
