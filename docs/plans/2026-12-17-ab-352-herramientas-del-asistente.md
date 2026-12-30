@@ -983,8 +983,14 @@ anota acá. Lo que ya se sabe:
   en `4b0b90031`. Se reprodujeron los fallos al retirar Soporte o Formularios. Pasaron 1.379 pruebas unitarias en
   cada composición de prueba, con los módulos presentes y retirando por separado Soporte, Formularios o Bases externas.
   Las pruebas detectaron cambios de orden en las declaraciones reales de consulta y de sugerencias tras una captura.
-- [ ] **Revisión independiente de la primera vuelta** (**riesgo**). En curso sobre `4b0b90031`. Comprobar los tres
-  puntos desde `f682bf671` y revisar el conjunto de la parte 3 frente a las versiones publicadas de ambos repositorios.
+- [x] **Revisión independiente de la primera vuelta** (**riesgo**). El 2026-12-30 se revisó `8bcda983f` desde
+  `f682bf671` y el conjunto frente a las versiones publicadas. Los tres arreglos cumplen. Al releer un turno
+  bloqueado, la API de Inicio todavía entrega el motivo específico del certificado. La guía de retiro de Soporte
+  omite dos referencias nuevas en las pruebas de arquitectura y el arnés.
+- [ ] **Segunda vuelta, R1. Permisos al leer el resultado en Inicio** (**riesgo**). En curso desde `8bcda983f`.
+  Si se retira el permiso de consulta después de cerrar el turno, ocultar el diagnóstico específico en el detalle
+  y el listado. Conservarlo para la lectura autorizada, sin repetir la consulta ni llamar de nuevo al proveedor.
+- [ ] **Segunda vuelta, D1. Retiro de Soporte.** Completar la guía con las dos referencias y comprobar su búsqueda final.
 
 #### Dónde queda cada cosa
 
