@@ -944,10 +944,12 @@ anota acá. Lo que ya se sabe:
   - **Pendiente de diagnóstico.** En un turno con guía se obtuvo `ExternalDatabases.Connection.Unavailable` antes de
     llegar al conector SQL. La conexión estaba vigente. Sin evidencia suficiente para atribuir la causa.
 - **Parte 3, la lista única de funciones.** El titular autorizó el inicio el 2026-12-30, después de UA-E0.
-- [ ] **B10. Qué se ofrece.** En curso desde `5d32716f5`. Ocho pruebas con 15 variantes. Cuando cambian la declaración
-  de una herramienta, el contexto o los permisos, se comprueba la lista exacta o el rechazo que corresponde hoy.
-- [ ] **T14. Las listas, fijas.** Cuando cambia una función, su versión, su lugar, una precarga o un cierre, falla la prueba
-  de la variante correspondiente. Incluir las variantes sin Formularios y los contextos guardados como texto fijo.
+- [x] **B10. Qué se ofrece.** Terminada el 2026-12-30 desde `5d32716f5` en `0f06aaa88` y `401f78ee3`. Ocho pruebas
+  comprueban la lista exacta o el rechazo según la declaración de la herramienta, el contexto y los permisos.
+  Las 15 variantes fallaron al invertir lo esperado y las dos clases pasaron completas (96 de 96) al restaurarlo.
+- [ ] **T14. Las listas, fijas.** En curso desde `401f78ee3`. Cuando cambia una función, su versión, su lugar, una precarga
+  o un cierre, falla la prueba de la variante correspondiente. Incluir las variantes sin Formularios y los contextos
+  guardados como texto fijo.
 - [ ] **T15. Declarar cada función una vez** (**riesgo por permisos**). Cada variante debe coincidir con T14. Una prueba
   detecta cualquier función sin decisión explícita sobre si se ofrece en una charla. Verificar el arnés sin IA.
 - [ ] **T16. Que WhatsApp no nombre a Formularios** (**riesgo por permisos**). La prueba de arquitectura detecta referencias
