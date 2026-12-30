@@ -1011,6 +1011,12 @@ anota acá. Lo que ya se sabe:
   Se revisaron por lectura ambos repositorios, los dos cortes y la evidencia de los seis cruces. Sin impedimentos
   para pedir autorización sólo para A (`d81c34196`, front `22450151`). En A, los turnos aún informan indisponibilidad
   ante el cambio de certificado. La prueba administrativa conserva el diagnóstico.
+- [x] **Subir la versión intermedia A de la parte 3.** El 2026-12-30 el titular autorizó subir sólo A
+  (`d81c34196`) y publicarla en ambas instalaciones si pasaba la corrida completa. GitHub terminó en verde
+  la corrida `52820569778` con el front `22450151` y el seguimiento `52825649581`. Con desarrollo apagado
+  se subió la imagen al registro. Las dos publicaciones seleccionaron el mismo paquete verificado.
+- [ ] **Publicar A y comprobar ambas instalaciones.** Las dos publicaciones requieren la aprobación del titular
+  en GitHub. Comprobar la imagen, la salud, el tráfico y el retiro de las revisiones anteriores.
 - **Antes de subir B** (`41d5c10bc`), comprobar que ambas instalaciones usan el mismo paquete de A con GitHub
   en verde y que se retiraron todas las copias sin protección, también en desarrollo. Conservar el paquete de A
   y solicitar autorización por separado. Desde que B pueda escribir, volver sólo a A.
