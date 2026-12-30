@@ -22,6 +22,19 @@ public sealed class WhatsAppAssistantAccessPolicyTests
     [InlineData(WhatsAppPermissions.Send)]
     public async Task A_partial_operator_permission_does_not_authorize_a_suggestion(string only)
     { var h=new WhatsAppAssistantContextFixture();h.Permissions.Permissions[h.Operator.Id]=[only];Assert.Equal(ErrorType.Forbidden,(await h.Policy.RequireOperatorAsync(Ct)).Error.Type); }
+
+    [Fact]
+    public async Task A_suggestion_is_not_captured_for_another_operator()
+    {
+        var h = new WhatsAppAssistantContextFixture();
+        var other = h.Users.AddUser("other-operator@example.test");
+        h.Permissions.Permissions[other.Id] = [WhatsAppPermissions.Read];
+
+        var captured = await h.Policy.CaptureAsync(h.Contact, other.Id, Ct);
+
+        Assert.Equal(WhatsAppAssistantErrors.Forbidden, captured.Error);
+    }
+
     [Fact]
     public async Task Automatic_context_uses_the_recipient_and_the_business_zone_without_inheriting_operator_permissions()
     {
@@ -112,6 +125,39 @@ public sealed class WhatsAppAssistantAccessPolicyTests
         Assert.True(WhatsAppAssistantAccessPolicy.LoadsDocumentOnly(context));
         Assert.False(WhatsAppAssistantAccessPolicy.LoadsDocumentOnly(captured));
     }
+
+    [Fact]
+    public async Task A_photo_of_a_person_who_cannot_load_offers_support_or_no_reply()
+    {
+        var h = WithAutomaticAgent();
+        h.Support.Installed = true;
+        h.Support.Requesters.Add(h.Subject.Id);
+        var captured = await h.Policy.CaptureAsync(h.Contact, null, Ct);
+
+        var context = WhatsAppAssistantAccessPolicy.ForDocument(captured.Value.Context, photo: true, canLoadDocument: false);
+
+        Assert.Equal(new AssistantCapabilityReference[] { new("whatsapp.no-reply", 1), new("support.propose-request", 1) },
+            context.AllowedCapabilities);
+        Assert.Null(context.PreloadedCapabilities);
+        Assert.Equal(new[] { new AssistantTerminalReference("assistant_proposal", 1) }, context.AllowedTerminals);
+    }
+
+    [Fact]
+    public async Task A_form_chosen_for_a_spreadsheet_offers_only_that_form()
+    {
+        var h = WithAutomaticAgent();
+        var captured = await h.Policy.CaptureAsync(h.Contact, null, Ct, spreadsheet: true);
+        var chosen = Guid.NewGuid();
+
+        var context = WhatsAppAssistantAccessPolicy.Focused(captured.Value.Context, chosen, spreadsheet: true);
+
+        Assert.Equal(chosen, context.FocusDefinitionId);
+        Assert.Equal(new AssistantCapabilityReference[] { new("forms.documents.candidates", 1), new("forms.documents.propose-rows", 1) },
+            context.AllowedCapabilities);
+        Assert.Null(context.PreloadedCapabilities);
+        Assert.Equal(new[] { new AssistantTerminalReference("assistant_proposal", 1) }, context.AllowedTerminals);
+    }
+
     // Casos del asistente: with a saved agent the engine preloads the agent, the form candidates and the history; the agent's reply
     // replaces «No responder», the offers come with the history and the automatic channel closes on up to three proposals.
     [Theory]
@@ -208,6 +254,30 @@ public sealed class WhatsAppAssistantAccessPolicyTests
     [Fact]
     public async Task An_unchanged_reference_can_be_revalidated_without_a_model_call()
     {var h=new WhatsAppAssistantContextFixture();var captured=await h.Policy.CaptureAsync(h.Contact,h.Operator.Id,Ct);Assert.True(captured.IsSuccess);Assert.Null(await h.Policy.RevalidateAsync(h.Contact,Reference(h,captured.Value.Context),Ct));}
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_configured_suggestion_ends_when_the_language_changes_or_the_window_closes(bool languageChanged)
+    {
+        var h = new WhatsAppAssistantContextFixture();
+        var captured = await h.Policy.CaptureAsync(h.Contact, h.Operator.Id, Ct);
+        var reference = Reference(h, captured.Value.Context) with
+        {
+            IsAlways = true, ActorUserId = null, ContextJson = null, CapturedCulture = "es",
+            ContentExpiresAtUtc = h.Clock.GetUtcNow().UtcDateTime.AddHours(25),
+        };
+        Assert.Null(await h.Policy.RevalidateAsync(h.Contact, reference, Ct));
+
+        if (languageChanged)
+            await h.Users.UpdateProfileAsync(h.Subject.Id, h.Subject.DisplayName, "en", h.Subject.TimeZoneId, Ct);
+        else
+            h.Clock.Advance(TimeSpan.FromHours(24));
+
+        var error = await h.Policy.RevalidateAsync(h.Contact, reference, Ct);
+        Assert.Equal(languageChanged ? WhatsAppAssistantErrors.StateConflict : WhatsAppAssistantErrors.Unavailable, error);
+    }
+
     [Fact]
     public async Task An_unlink_and_relink_to_the_same_account_invalidates_the_sealed_reference()
     {var h=new WhatsAppAssistantContextFixture();var captured=await h.Policy.CaptureAsync(h.Contact,h.Operator.Id,Ct);Assert.True(captured.IsSuccess);var row=Reference(h,captured.Value.Context);h.Contact.UnlinkUser();h.Contact.LinkUser(h.Subject.Id);Assert.NotNull(await h.Policy.RevalidateAsync(h.Contact,row,Ct));}
@@ -256,12 +326,18 @@ public sealed class WhatsAppAssistantAccessPolicyTests
         Assert.Null(await h.Policy.RevalidateAsync(h.Contact, reference, Ct));
     }
 
-    private static WhatsAppAssistantContextFixture WithBusinessRead(FakePersonalReadSource source)
+    private static WhatsAppAssistantContextFixture WithAutomaticAgent()
     {
         var h = new WhatsAppAssistantContextFixture();
         h.Agents.Agent = new(1, "es", new("Asistente", "", "", "", "", new("Te paso con una persona.", null)), [],
             WhatsAppAssistantAgentLimits.DefaultLimits);
         h.Contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);
+        return h;
+    }
+
+    private static WhatsAppAssistantContextFixture WithBusinessRead(FakePersonalReadSource source)
+    {
+        var h = WithAutomaticAgent();
         h.Permissions.Permissions[h.Subject.Id] = ["reports.read"];
         h.Sources.Add(source);
         return h;
