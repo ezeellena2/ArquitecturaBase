@@ -204,6 +204,11 @@ public sealed partial class WhatsAppAssistantOfferTests
     public async Task A_captured_record_has_its_own_suggestions(bool forms, bool agent, bool automatic)
     {
         var h = Turn(forms, agent).Context;
+        await AssertCaptureAsync(h, forms, automatic);
+    }
+
+    private static async Task AssertCaptureAsync(WhatsAppAssistantContextFixture h, bool forms, bool automatic)
+    {
         if (automatic) h.Contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);
         var captured = await h.Policy.CaptureAsync(h.Contact, automatic ? null : h.Operator.Id, Ct);
         var record = Guid.NewGuid();
@@ -212,6 +217,7 @@ public sealed partial class WhatsAppAssistantOfferTests
 
         Assert.Equal(record, suggestion.SourceRecordId);
         AssertOffer(suggestion, BasicReplies + " forms.suggestion-candidates@1 forms.propose-suggestion@1");
+        Assert.Equal(forms, h.Capabilities.HasRole(suggestion, AssistantCapabilityRole.Suggestion));
     }
 
     private static void AssertOffer(AssistantChannelContext context, string offered, string? preloaded = null, int terminal = 1)
@@ -223,15 +229,23 @@ public sealed partial class WhatsAppAssistantOfferTests
 
     private static WhatsAppAssistantSuggestionFixture Turn(bool forms, bool agent = true, bool support = true, bool read = true, bool verified = true)
     {
+        var host = Conversation(agent, support);
+        var h = host.Context;
+        if (!forms) h.Sources.Remove(FakeInstalledAssistantCapabilities.Forms);
+        if (!support) h.Sources.Remove(FakeInstalledAssistantCapabilities.Support);
+        h.Sources.Add(new FakePersonalReadSource { SourceCodes = verified ? ["test"] : [] });
+        if (read) h.Permissions.Permissions[h.Subject.Id] = ["reports.read"];
+        return host;
+    }
+
+    private static WhatsAppAssistantSuggestionFixture Conversation(bool agent, bool support)
+    {
         var host = new WhatsAppAssistantSuggestionFixture();
         var h = host.Context;
-        if (!forms) h.Sources.Clear();
         if (agent) h.Agents.Agent = new(1, "es", new("Asistente", "", "", "", "", new("Te paso con una persona.", null)), [],
             WhatsAppAssistantAgentLimits.DefaultLimits);
         h.Support.Installed = support;
         if (support) h.Support.Requesters.Add(h.Subject.Id);
-        h.Sources.Add(new FakePersonalReadSource { SourceCodes = verified ? ["test"] : [] });
-        if (read) h.Permissions.Permissions[h.Subject.Id] = ["reports.read"];
         return host;
     }
 

@@ -9,7 +9,7 @@ internal sealed class FakePersonalReadSource : IAssistantPersonalReadSource
     /// <summary>The verified databases; empty when there is none.</summary>
     public IReadOnlyList<string> SourceCodes { get; init; } = ["test"];
     public Task<IReadOnlyList<string>> ListSourceCodesAsync(CancellationToken cancellationToken) => Task.FromResult(SourceCodes);
-    public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } =
+    public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; init; } =
     [
         new(AssistantReadProposal.Reference.Id, 1, AssistantCapabilityKind.Proposal, "Count", "{}", "{}",
             new(["reports.read"], ["reports.read"]), new(512, 1024, 1, 5)) { Conversation = [new(AssistantConversationTurn.Person, 200)] }

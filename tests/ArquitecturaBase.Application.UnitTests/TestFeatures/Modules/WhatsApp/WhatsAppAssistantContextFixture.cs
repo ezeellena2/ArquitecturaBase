@@ -55,12 +55,11 @@ internal sealed class WhatsAppAssistantContextFixture
         Permissions.Permissions[Operator.Id] = [WhatsAppPermissions.Read,WhatsAppPermissions.Send];
         Settings.Presentation = Settings.Presentation with { DefaultTimeZoneId = "America/New_York" };
         Recipients = new Recipient(this);
-        if (withForms) Sources.Add(new FakeInstalledAssistantCapabilities(FakeInstalledAssistantCapabilities.Forms));
-        // Removing an optional owner from Sources leaves the channel and its independent support double in place.
-        var declared = Sources.Append(new WhatsAppAssistantCapabilitySource(null!))
-            .Append(new WhatsAppAssistantAgentCapabilitySource(Agents, Knowledge, null!, null!, Clock))
-            .Append(new FakeInstalledAssistantCapabilities(FakeSupportRequestChannel.Capability));
-        Capabilities = new(Agents, declared, support ?? Support, Permissions);
+        if (withForms) Sources.Add(FakeInstalledAssistantCapabilities.Forms);
+        Sources.Add(FakeInstalledAssistantCapabilities.Support);
+        Sources.Add(new WhatsAppAssistantCapabilitySource(null!));
+        Sources.Add(new WhatsAppAssistantAgentCapabilitySource(Agents, Knowledge, null!, null!, Clock));
+        Capabilities = new(Agents, Sources, support ?? Support, Permissions);
         Policy = new(Users,Permissions,Current,Recipients,
             new WhatsAppFormActionPolicy(Users,new FakePhoneNumberParser(),new FakeWhatsAppAvailability(true,true),Clock),Settings,Clock,Capabilities);
     }

@@ -1,43 +1,52 @@
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Domain.Results;
-using ArquitecturaBase.TestSupport;
+using Role = ArquitecturaBase.Application.Models.Assistant.AssistantCapabilityRole;
+using Turn = ArquitecturaBase.Application.Models.Assistant.AssistantConversationTurn;
 
 namespace ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
 
-/// <summary>
-/// The capabilities another installed module declares through the neutral port (B5): with their real conversation metadata, so the channel
-/// asks for them. It never runs one.
-/// </summary>
-internal sealed class FakeInstalledAssistantCapabilities(params AssistantCapabilityReference[] installed) : IAssistantCapabilitySource
+/// <summary>Declarations only. The channel can simulate either owner even in builds that omit its code.</summary>
+internal sealed class FakeInstalledAssistantCapabilities(params AssistantCapabilityDefinition[] definitions) : IAssistantCapabilitySource
 {
-    /// <summary>What Formularios declares that WhatsApp's contexts ask for: the conversation, the agent, Probar, documents and building forms.</summary>
-    public static readonly AssistantCapabilityReference[] Forms =
-    [
-        new("forms.assistant-candidates", 1), new("forms.propose-registration", 1), new("forms.clarify-registration", 1),
-        new("forms.missing-request.propose", 1), new("forms.catalog-filters.metadata", 1), new("forms.catalog-filters.propose", 1),
-        new("forms.authoring.forms", 1), new("forms.authoring.catalogs", 1), new("forms.authoring.propose-form", 2),
-        new("forms.authoring.propose-catalog", 2), new("forms.authoring.propose-import", 1), new("forms.authoring.decline", 1),
-        new("forms.documents.candidates", 1), new("forms.documents.propose-entry", 1), new("forms.documents.propose-rows", 1),
-    ];
+    public static readonly FakeInstalledAssistantCapabilities Forms = new(
+        Define("forms.assistant-candidates", 1, Role.RecordCandidates, new(Turn.Person, 10), new(Turn.Operator, 10), new(Turn.DocumentWithRequest, 10)),
+        Define("forms.propose-registration", 1, Role.Registration, new(Turn.Person, 20), new(Turn.Operator, 20), new(Turn.DocumentWithRequest, 20), new(Turn.Test, 20)),
+        Define("forms.clarify-registration", 1, Role.Clarification, new(Turn.Person, 30), new(Turn.Operator, 30), new(Turn.DocumentWithRequest, 30), new(Turn.Test, 30)),
+        Define("forms.missing-request.propose", 1, Role.MissingRequest, new(Turn.Person, 70), new(Turn.Operator, 70), new(Turn.DocumentWithRequest, 70), new(Turn.SpreadsheetWithRequest, 70)),
+        Define("forms.catalog-filters.metadata", 1, Role.None, Authoring(80)),
+        Define("forms.catalog-filters.propose", 1, Role.Authoring, Authoring(90)),
+        Define("forms.authoring.forms", 1, Role.None, Authoring(100)),
+        Define("forms.authoring.catalogs", 1, Role.None, Authoring(110)),
+        Define("forms.authoring.propose-form", 1, Role.Authoring),
+        Define("forms.authoring.propose-form", 2, Role.Authoring, Authoring(120)),
+        Define("forms.authoring.propose-catalog", 1, Role.Authoring),
+        Define("forms.authoring.propose-catalog", 2, Role.Authoring, Authoring(130)),
+        Define("forms.authoring.propose-import", 1, Role.Authoring, Authoring(140)),
+        Define("forms.authoring.decline", 1, Role.Authoring, Authoring(150)),
+        Define("forms.documents.candidates", 1, Role.DocumentCandidates, new(Turn.DocumentAlone, 10), new(Turn.PhotoAlone, 10),
+            new(Turn.DocumentWithRequest, 200), new(Turn.SpreadsheetAlone, 10), new(Turn.SpreadsheetWithRequest, 200)),
+        Define("forms.documents.propose-entry", 1, Role.DocumentEntry, new(Turn.DocumentAlone, 20), new(Turn.PhotoAlone, 20), new(Turn.DocumentWithRequest, 210)),
+        Define("forms.documents.propose-rows", 1, Role.SpreadsheetRows, new(Turn.SpreadsheetAlone, 20), new(Turn.SpreadsheetWithRequest, 210)),
+        Define("forms.suggestion-candidates", 1, Role.None, [new(Turn.AfterCapture, 40)]),
+        Define("forms.propose-suggestion", 1, Role.Suggestion, [new(Turn.AfterCapture, 50)]));
 
-    private static readonly Dictionary<AssistantCapabilityReference, AssistantCapabilityDefinition> Declarations =
-        ModuleApplicationRegistration.CapabilityDefinitions().ToDictionary(item => new AssistantCapabilityReference(item.Id, item.Version));
+    public static readonly FakeInstalledAssistantCapabilities Support = new(
+        Define(FakeSupportRequestChannel.Capability.Id, FakeSupportRequestChannel.Capability.Version, Role.SupportRequest,
+            new(Turn.Person, 190), new(Turn.PhotoAlone, 30), new(Turn.DocumentWithRequest, 190), new(Turn.Test, 60)));
 
-    public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } = installed.Select(Definition).ToArray();
+    public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } = definitions;
 
-    public static AssistantCapabilityRole RoleOf(AssistantCapabilityReference reference) =>
-        reference == FakeSupportRequestChannel.Capability ? AssistantCapabilityRole.SupportRequest
-            : Declarations.GetValueOrDefault(reference)?.Role ?? AssistantCapabilityRole.None;
+    public static Role RoleOf(AssistantCapabilityReference reference) =>
+        Forms.Definitions.Concat(Support.Definitions).SingleOrDefault(item => item.Id == reference.Id && item.Version == reference.Version)?.Role
+            ?? Role.None;
 
-    private static AssistantCapabilityDefinition Definition(AssistantCapabilityReference reference)
-    {
-        var declaration = reference == FakeSupportRequestChannel.Capability
-            ? Declarations.Values.Single(item => item.Role == AssistantCapabilityRole.SupportRequest)
-            : Declarations[reference];
-        return new(reference.Id, reference.Version, AssistantCapabilityKind.Read, "Fictitious installed capability.", "{}", "{}",
-            new([], []), new(1024, 1024, 1, 5)) { Role = declaration.Role, Conversation = declaration.Conversation };
-    }
+    private static AssistantConversationOffer[] Authoring(int place) =>
+        [new(Turn.Person, place), new(Turn.DocumentWithRequest, place), new(Turn.SpreadsheetWithRequest, place)];
+
+    private static AssistantCapabilityDefinition Define(string id, int version, Role role, params AssistantConversationOffer[] conversation) =>
+        new(id, version, AssistantCapabilityKind.Read, "Fictitious installed capability.", "{}", "{}",
+            new([], []), new(1024, 1024, 1, 5)) { Role = role, Conversation = conversation };
 
     public Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
