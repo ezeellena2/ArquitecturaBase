@@ -972,9 +972,15 @@ anota acá. Lo que ya se sabe:
   el motivo sigue oculto. Pasaron 285 pruebas locales y se retiró la excepción de complejidad de `ExternalQueryCapabilitySource`.
 - [x] **Documentación del certificado.** Terminada el 2026-12-30 desde `1560da9c4` en `6c3f7f54b`. Se precisó
   cuándo se conserva el motivo al consultar y se quitó de la guía de retiro la referencia a la excepción eliminada.
-- [ ] **Revisión independiente de la parte 3** (**riesgo**). En curso sobre `6c3f7f54b`. Comparar desde `5d32716f5`
-  y con la versión publicada (`1a6e8c316`, front `22450151`). Comprobar permisos, oferta por turno, compatibilidad
-  de propuestas y contextos, manejo del certificado y contratos de ambos canales antes de pedir aprobación.
+- [x] **Revisión independiente de la parte 3** (**riesgo**). El 2026-12-30 se comparó `f682bf671` desde `5d32716f5`
+  y con la versión publicada (`1a6e8c316`, front `22450151`). Por lectura se detectaron tres puntos para la primera
+  vuelta. El orden actual de las funciones coincide con el publicado.
+- [ ] **Primera vuelta, 1. Renovación de la conexión** (**riesgo**). En curso desde `f682bf671`. Si dos consultas
+  autorizadas renuevan la misma revisión vencida y ambas comprueban el cambio de certificado, las dos deben recibir
+  el motivo, con una sola revisión nueva y sin ejecutar la consulta. Un fallo propio no permite usar un éxito ajeno.
+- [ ] **Primera vuelta, 2 y 3. Pruebas de oferta y módulos opcionales.** Al retirar del código Soporte o Formularios,
+  los dobles de WhatsApp deben poder armarse sin el módulo. Comprobar el orden de la consulta y la captura con las
+  declaraciones reales de sus dueños, además del caso sin dueño. Volver a revisar el conjunto tras los arreglos.
 
 #### Dónde queda cada cosa
 
