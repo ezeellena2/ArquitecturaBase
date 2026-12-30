@@ -63,8 +63,8 @@ internal sealed partial class AiAssistantResponsePolicy(IAiConversationProtector
             if (!decryption.Failed) return mapped.Error;
             first ??= row;
             unreadable++;
-            // Without access nothing is decrypted, so this mapping cannot fail.
-            items.Add(Map(row, false, pollingAfterSeconds).Value with { ContentAccess = UnavailableAccess });
+            // Keep authorization for the failure, but skip the content that could not be decrypted.
+            items.Add(Map(row, canRead, pollingAfterSeconds, decryption).Value);
         }
         if (first is not null) UnreadableTurns(unreadable, first.Id, first.ConversationId);
         return items;
@@ -123,7 +123,8 @@ internal sealed partial class AiAssistantResponsePolicy(IAiConversationProtector
     private Result<AiAssistantTurnResponse> Map(AiAssistantTurnRow row, bool canRead, int pollingAfterSeconds, Decryption decryption)
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var access = !canRead ? "blocked" : row.ContentExpiresAtUtc <= now || row.ProtectedQuestion is null ? "expired" : "allowed";
+        var access = !canRead ? "blocked" : decryption.Failed ? UnavailableAccess :
+            row.ContentExpiresAtUtc <= now || row.ProtectedQuestion is null ? "expired" : "allowed";
         string? question = null;
         var content = new StoredContent();
         AiAssistantTurnAudioResponse? audio = null;
@@ -168,7 +169,7 @@ internal sealed partial class AiAssistantResponsePolicy(IAiConversationProtector
             }
         }
         return new AiAssistantTurnResponse(row.Id, row.ConversationId, row.RequestId, row.Ordinal, row.ConversationRevision,
-            row.Revision, State(row.State), row.Stage, access, question, content.Answer, evidences, Failure(row), Usage(row),
+            row.Revision, State(row.State), row.Stage, access, question, content.Answer, evidences, Failure(row, canRead), Usage(row),
             row.Culture, row.TimeZoneId, row.SubmittedAtUtc, now, pollingAfterSeconds)
         {
             CancelRequestedAtUtc = row.CancelRequestedAtUtc, ObservedProposal = content.Proposal, ObservedProposals = content.Proposals,
@@ -250,9 +251,13 @@ internal sealed partial class AiAssistantResponsePolicy(IAiConversationProtector
         public AssistantDocumentInput? ReadDocument { get; init; }
     }
 
-    private static AiAssistantFailure? Failure(AiAssistantTurnRow row) =>
-        row.FailureCode is { } code ? new AiAssistantFailure(code, ErrorMessages.Find(code) ?? AssistantTexts.Get(code),
-            row.State == AiAssistantTurnState.Uncertain ? "reviewUncertainty" : "newAttempt") : null;
+    private static AiAssistantFailure? Failure(AiAssistantTurnRow row, bool canRead)
+    {
+        if (row.FailureCode is null) return null;
+        var code = canRead ? row.FailureCode : AiAssistantErrors.ContentBlocked.Code;
+        return new AiAssistantFailure(code, ErrorMessages.Find(code) ?? AssistantTexts.Get(code),
+            row.State == AiAssistantTurnState.Uncertain ? "reviewUncertainty" : "newAttempt");
+    }
 
     private static LlmConversationUsage? Usage(AiAssistantTurnRow row) =>
         row.AudioSeconds is not null

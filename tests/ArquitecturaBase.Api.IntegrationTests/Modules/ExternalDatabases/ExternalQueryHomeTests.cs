@@ -8,6 +8,7 @@ using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Assistant;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
+using ArquitecturaBase.Domain.Authorization;
 using ArquitecturaBase.Domain.ValueObjects;
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Services;
@@ -35,25 +36,13 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
     private const string Turns = "/api/ai/assistant/turns";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Theory]
-    [InlineData(false, Wording)]
-    [InlineData(true, Wording)]
-    [InlineData(false, Offline)]
-    [InlineData(true, Offline)]
-    [InlineData(false, Empty)]
-    [InlineData(true, Empty)]
-    [InlineData(false, Clarification)]
-    [InlineData(true, Clarification)]
-    public async Task Both_channels_answer_from_the_verified_connection_using_the_providers_own_words(bool personal, string expected)
+    private async Task<WebApplicationFactory<Program>> QueryHostAsync(QueryProvider provider, QueryReader counter)
     {
         var assistant = ApiTestModules.All.SingleOrDefault(m => m.Routes.Contains($"POST {Turns}", StringComparer.Ordinal));
         Assert.SkipUnless(assistant is not null, "This composition test requires the optional assistant.");
         var database = factory.NewDatabaseConnectionString("count_home");
         await ApiFactory.CreateSchemaAsync(database, Ct);
-        using var provider = new QueryProvider(expected);
-        var counter = new QueryReader(expected);
-        var source = Guid.Empty;
-        await using var host = factory.WithWebHostBuilder(builder =>
+        return factory.WithWebHostBuilder(builder =>
         {
             builder.UseSetting($"ConnectionStrings:{InfrastructureSetup.DatabaseConnectionName}", database);
             assistant!.EnableBackgroundProcessing(builder);
@@ -64,8 +53,10 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
                 services.Replace(ServiceDescriptor.Singleton<IExternalDatabaseTester>(counter));
             });
         });
-        await host.Services.SeedDatabaseAsync(Ct);
-        using var client = host.CreateClient();
+    }
+
+    private async Task<long> ConfigureAsync(HttpClient client, bool secondSource)
+    {
         var tokens = await client.LoginAsync(factory, ApiFactory.AdminEmail);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
         using var current = await client.GetAsync("/api/ai/connection", Ct);
@@ -86,11 +77,11 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
             serverCertificate = Convert.ToBase64String(TestServerCertificates.File(cert))
         }, Ct);
         created.EnsureSuccessStatusCode();
-        source = (await created.ReadJsonAsync()).GetProperty("id").GetGuid();
+        var source = (await created.ReadJsonAsync()).GetProperty("id").GetGuid();
         var path = "/api/external-databases/" + source;
         using var verified = await client.PostAsync(path + "/test", null, Ct);
         verified.EnsureSuccessStatusCode();
-        if (personal || expected == Clarification)
+        if (secondSource)
         {
             using var other = await client.PostAsJsonAsync("/api/external-databases", new
             {
@@ -103,6 +94,40 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
             using var tested = await client.PostAsync("/api/external-databases/" + otherId + "/test", null, Ct);
             tested.EnsureSuccessStatusCode();
         }
+        return revision;
+    }
+
+    private static async Task<JsonElement> WaitForTurnAsync(HttpClient client, Guid requestId)
+    {
+        var wait = Stopwatch.StartNew();
+        JsonElement turn;
+        do
+        {
+            await Task.Delay(150, Ct);
+            using var response = await client.GetAsync(Turns + "/" + requestId, Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            turn = await response.ReadJsonAsync();
+        } while (turn.GetProperty("state").GetString() is "pending" or "running" && wait.Elapsed.TotalSeconds < 45);
+        return turn;
+    }
+
+    [Theory]
+    [InlineData(false, Wording)]
+    [InlineData(true, Wording)]
+    [InlineData(false, Offline)]
+    [InlineData(true, Offline)]
+    [InlineData(false, Empty)]
+    [InlineData(true, Empty)]
+    [InlineData(false, Clarification)]
+    [InlineData(true, Clarification)]
+    public async Task Both_channels_answer_from_the_verified_connection_using_the_providers_own_words(bool personal, string expected)
+    {
+        using var provider = new QueryProvider(expected);
+        var counter = new QueryReader(expected);
+        await using var host = await QueryHostAsync(provider, counter);
+        await host.Services.SeedDatabaseAsync(Ct);
+        using var client = host.CreateClient();
+        var revision = await ConfigureAsync(client, personal || expected == Clarification);
         if (personal)
         {
             await CheckPersonalAsync(host.Services, provider, expected);
@@ -125,14 +150,7 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
                 question = index == 0 ? "How many people in area 3?" : expected == Clarification ? "local2" : "And now?",
                 expectedConnectionRevision = revision }, Ct);
             Assert.Equal(HttpStatusCode.Accepted, submitted.StatusCode);
-            var wait = Stopwatch.StartNew();
-            JsonElement turn;
-            do
-            {
-                await Task.Delay(150, Ct);
-                using var response = await client.GetAsync(Turns + "/" + requestId, Ct);
-                turn = await response.ReadJsonAsync();
-            } while (turn.GetProperty("state").GetString() is "pending" or "running" && wait.Elapsed.TotalSeconds < 45);
+            var turn = await WaitForTurnAsync(client, requestId);
             Assert.True(turn.GetProperty("state").GetString() == "completed", $"Observed {counter.Calls} reads. {provider.Trace}");
             Assert.Equal(expected switch { Clarification => index * 3, Wording => (index + 1) * 3, _ => 1 }, counter.Calls);
             if (expected == Clarification && index == 0) Assert.Equal(0, counter.Searches);
@@ -141,6 +159,88 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
             Assert.Equal(index == 0 ? expected : Wording, turn.GetProperty("answer").GetProperty("text").GetString());
             Assert.DoesNotContain("SELECT", turn.GetRawText(), StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    [Fact]
+    public async Task Turn_and_history_only_reveal_a_certificate_failure_while_the_owner_can_query()
+    {
+        using var provider = new QueryProvider(Offline);
+        var counter = new QueryReader(Offline) { ChangedCertificate = true };
+        await using var host = await QueryHostAsync(provider, counter);
+        await host.Services.SeedDatabaseAsync(Ct);
+        using var client = host.CreateClient();
+        var revision = await ConfigureAsync(client, secondSource: false);
+        var requestId = Guid.NewGuid();
+        using var submitted = await client.PostAsJsonAsync(Turns, new
+        {
+            requestId, question = "How many people in area 3?", expectedConnectionRevision = revision
+        }, Ct);
+        Assert.Equal(HttpStatusCode.Accepted, submitted.StatusCode);
+        var original = await WaitForTurnAsync(client, requestId);
+        Assert.Equal("failed", original.GetProperty("state").GetString());
+        var conversationId = original.GetProperty("conversationId").GetGuid();
+        var code = ExternalDatabaseErrors.ServerCertificateMismatch.Code;
+        const string detail = "El servidor SQL presentó otro certificado.";
+        Assert.Equal(code, original.GetProperty("failure").GetProperty("code").GetString());
+        Assert.Equal(detail, original.GetProperty("failure").GetProperty("detail").GetString());
+        var calls = (provider.Calls, counter.Tests, counter.Searches, counter.Descriptions, Queries: counter.Calls);
+        Assert.Equal((3, 1, 1, 1, 1), calls);
+
+        await CheckReadsAsync(true);
+        await SetQueryPermissionAsync(host.Services, false);
+        await CheckReadsAsync(false);
+        await SetQueryPermissionAsync(host.Services, true);
+        await CheckReadsAsync(true);
+        Assert.Equal(calls, (provider.Calls, counter.Tests, counter.Searches, counter.Descriptions, counter.Calls));
+
+        async Task CheckReadsAsync(bool allowed)
+        {
+            using var response = await client.GetAsync(Turns + "/" + requestId, Ct);
+            using var history = await client.GetAsync($"/api/ai/assistant/conversations/{conversationId}/turns", Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, history.StatusCode);
+            var result = await response.ReadJsonAsync();
+            var page = await history.ReadJsonAsync();
+            var item = Assert.Single(page.GetProperty("items").EnumerateArray());
+            Assert.All(new[] { (result, result), (page, item) }, pair =>
+            {
+                var (body, turn) = pair;
+                Assert.Equal(requestId, turn.GetProperty("requestId").GetGuid());
+                Assert.Equal("failed", turn.GetProperty("state").GetString());
+                Assert.Equal(allowed ? "allowed" : "blocked", turn.GetProperty("contentAccess").GetString());
+                Assert.Equal(original.GetProperty("usage").GetRawText(), turn.GetProperty("usage").GetRawText());
+                var failure = turn.GetProperty("failure");
+                Assert.Equal("newAttempt", failure.GetProperty("recovery").GetString());
+                if (allowed)
+                {
+                    Assert.Equal(original.GetProperty("question").GetString(), turn.GetProperty("question").GetString());
+                    Assert.Equal(code, failure.GetProperty("code").GetString());
+                    Assert.Equal(detail, failure.GetProperty("detail").GetString());
+                    return;
+                }
+                Assert.Equal(JsonValueKind.Null, turn.GetProperty("question").ValueKind);
+                Assert.DoesNotContain(code, body.GetRawText(), StringComparison.Ordinal);
+                Assert.DoesNotContain("otro certificado", body.GetRawText(), StringComparison.Ordinal);
+                Assert.Equal("Ai.Assistant.ContentBlocked", failure.GetProperty("code").GetString());
+                Assert.NotEqual(detail, failure.GetProperty("detail").GetString());
+            });
+        }
+    }
+
+    private static async Task SetQueryPermissionAsync(IServiceProvider services, bool allowed)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var provider = scope.ServiceProvider;
+        var result = await provider.GetRequiredService<IUnitOfWork>().ExecuteInTransactionAsync(async ct =>
+        {
+            var role = await provider.GetRequiredService<IRoleReader>().FindByNameAsync(SystemRoles.Admin, ct);
+            Assert.NotNull(role);
+            var permissions = role.Permissions.ToHashSet(StringComparer.Ordinal);
+            Assert.True(allowed ? permissions.Add(ExternalDatabasesPermissions.Query) : permissions.Remove(ExternalDatabasesPermissions.Query));
+            await provider.GetRequiredService<IRoleRepository>().UpdateAsync(role.Id, role.Name, role.Description, permissions, ct);
+            return Result.Success();
+        }, CommitPolicy.OnSuccess, Ct);
+        Assert.True(result.IsSuccess);
     }
 
     private static async Task CheckPersonalAsync(IServiceProvider services, QueryProvider provider, string expected, string? followUp = null)
@@ -470,9 +570,16 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
     private sealed class QueryReader(string expected) : IExternalQuerySession, IExternalDatabaseTester
     {
         private ExternalQueryState? captured;
+        public bool ChangedCertificate { get; init; }
+        public int Tests { get; private set; }
+        public int Descriptions { get; private set; }
         public int Calls { get; private set; }
         public int Searches { get; private set; }
-        public Task<Result> TestAsync(ExternalDatabaseTestRow connection, CancellationToken cancellationToken) => Task.FromResult(Result.Success());
+        public Task<Result> TestAsync(ExternalDatabaseTestRow connection, CancellationToken cancellationToken)
+        {
+            Tests++;
+            return Task.FromResult(Result.Success());
+        }
 
         public Task<Result<IReadOnlyList<string>>> SearchAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
             IReadOnlyList<string> terms, CancellationToken cancellationToken)
@@ -487,6 +594,7 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
         public Task<Result<IReadOnlyList<string>>> DescribeAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
             IReadOnlyList<string> names, CancellationToken cancellationToken)
         {
+            Descriptions++;
             Assert.Same(captured, state);
             Assert.Equal(expected == Clarification ? "other" : "fixture", connection.Target.DatabaseName);
             Assert.Contains("dbo.People", names);
@@ -501,6 +609,7 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
             Assert.Equal(expected == Clarification ? "other" : "fixture", connection.Target.DatabaseName);
             Calls++;
             state.RetryHint = null;
+            if (ChangedCertificate) return Task.FromResult(Result.Failure<ExternalQueryResult>(ExternalDatabaseErrors.ServerCertificateMismatch));
             if (expected == Offline) return Task.FromResult(Result.Failure<ExternalQueryResult>(ExternalDatabaseErrors.Unavailable));
             if (expected == Empty) return Task.FromResult(Result.Success(new ExternalQueryResult(["Area"], [], false)));
             if (Calls % 3 == 1)
@@ -516,11 +625,13 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
 
     private sealed class QueryProvider(string expected) : HttpMessageHandler
     {
+        public int Calls { get; private set; }
         public string Trace { get; private set; } = "";
         private int step;
         private bool clarified;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage message, CancellationToken cancellationToken)
         {
+            Calls++;
             using var json = JsonDocument.Parse(await message.Content!.ReadAsStringAsync(cancellationToken));
             var root = json.RootElement;
             var names = root.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToArray();

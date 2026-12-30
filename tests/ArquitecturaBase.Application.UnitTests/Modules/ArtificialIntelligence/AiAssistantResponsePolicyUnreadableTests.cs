@@ -36,6 +36,28 @@ public sealed class AiAssistantResponsePolicyUnreadableTests
     }
 
     [Fact]
+    public void Only_a_permission_block_hides_the_failure_and_both_reads_preserve_uncertainty()
+    {
+        var row = Turn("unreadable") with
+        {
+            State = AiAssistantTurnState.Uncertain, Stage = "finished", FailureCode = AiAssistantErrors.ProviderUncertain.Code
+        };
+
+        var blocked = policy.MapReadable(row, false, 2).Value;
+        Assert.Equal("blocked", blocked.ContentAccess);
+        Assert.Equal(AiAssistantErrors.ContentBlocked.Code, blocked.Failure?.Code);
+        Assert.Equal("uncertain", blocked.State);
+        Assert.Equal("reviewUncertainty", blocked.Failure?.Recovery);
+        Assert.Empty(log.Collector.GetSnapshot());
+
+        var unreadable = policy.MapReadable(row, true, 2).Value;
+        Assert.Equal("unavailable", unreadable.ContentAccess);
+        Assert.Equal(row.FailureCode, unreadable.Failure?.Code);
+        Assert.Equal("uncertain", unreadable.State);
+        Assert.Equal("reviewUncertainty", unreadable.Failure?.Recovery);
+    }
+
+    [Fact]
     public void A_page_of_unreadable_titles_leaves_one_warning_with_their_count_and_the_first_id()
     {
         var first = Conversation("unreadable");
