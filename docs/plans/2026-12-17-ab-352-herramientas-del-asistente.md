@@ -1007,8 +1007,13 @@ anota acá. Lo que ya se sabe:
   entre procesos de integración con PostgreSQL local, sólo el lector publicado (`1a6e8c316`) reveló el motivo
   específico de B al retirar el permiso. A y B lo ocultaron y volvieron a mostrarlo al restituir el acceso,
   sin repetir consultas ni llamadas al proveedor. No se desplegaron imágenes.
-- [ ] **Última revisión independiente de la transición** (**riesgo**). En curso desde `41d5c10bc`. Verificar las dos
-  versiones, los cruces y el regreso a A. Antes de B, retirar todas las copias sin protección. Desde B, volver sólo a A.
+- [x] **Última revisión independiente de la transición** (**riesgo**). Terminada el 2026-12-30 sobre `41d5c10bc`.
+  Se revisaron por lectura ambos repositorios, los dos cortes y la evidencia de los seis cruces. Sin impedimentos
+  para pedir autorización sólo para A (`d81c34196`, front `22450151`). En A, los turnos aún informan indisponibilidad
+  ante el cambio de certificado. La prueba administrativa conserva el diagnóstico.
+- **Antes de subir B** (`41d5c10bc`), comprobar que ambas instalaciones usan el mismo paquete de A con GitHub
+  en verde y que se retiraron todas las copias sin protección, también en desarrollo. Conservar el paquete de A
+  y solicitar autorización por separado. Desde que B pueda escribir, volver sólo a A.
 
 #### Dónde queda cada cosa
 
