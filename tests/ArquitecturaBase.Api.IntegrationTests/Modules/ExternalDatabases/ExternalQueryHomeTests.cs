@@ -162,7 +162,7 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Turn_and_history_keep_a_changed_certificate_neutral_during_the_transition()
+    public async Task Turn_and_history_only_reveal_a_certificate_failure_while_the_owner_can_query()
     {
         using var provider = new QueryProvider(Offline);
         var counter = new QueryReader(Offline) { ChangedCertificate = true };
@@ -179,8 +179,8 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
         var original = await WaitForTurnAsync(client, requestId);
         Assert.Equal("failed", original.GetProperty("state").GetString());
         var conversationId = original.GetProperty("conversationId").GetGuid();
-        var code = ExternalDatabaseErrors.Unavailable.Code;
-        const string detail = "El servidor SQL no responde.";
+        var code = ExternalDatabaseErrors.ServerCertificateMismatch.Code;
+        const string detail = "El servidor SQL presentó otro certificado.";
         Assert.Equal(code, original.GetProperty("failure").GetProperty("code").GetString());
         Assert.Equal(detail, original.GetProperty("failure").GetProperty("detail").GetString());
         var calls = (provider.Calls, counter.Tests, counter.Searches, counter.Descriptions, Queries: counter.Calls);
@@ -205,8 +205,6 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
             Assert.All(new[] { (result, result), (page, item) }, pair =>
             {
                 var (body, turn) = pair;
-                Assert.DoesNotContain(ExternalDatabaseErrors.ServerCertificateMismatch.Code, body.GetRawText(), StringComparison.Ordinal);
-                Assert.DoesNotContain("otro certificado", body.GetRawText(), StringComparison.Ordinal);
                 Assert.Equal(requestId, turn.GetProperty("requestId").GetGuid());
                 Assert.Equal("failed", turn.GetProperty("state").GetString());
                 Assert.Equal(allowed ? "allowed" : "blocked", turn.GetProperty("contentAccess").GetString());
@@ -222,7 +220,7 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
                 }
                 Assert.Equal(JsonValueKind.Null, turn.GetProperty("question").ValueKind);
                 Assert.DoesNotContain(code, body.GetRawText(), StringComparison.Ordinal);
-                Assert.DoesNotContain(detail, body.GetRawText(), StringComparison.Ordinal);
+                Assert.DoesNotContain("otro certificado", body.GetRawText(), StringComparison.Ordinal);
                 Assert.Equal("Ai.Assistant.ContentBlocked", failure.GetProperty("code").GetString());
                 Assert.NotEqual(detail, failure.GetProperty("detail").GetString());
             });
@@ -298,7 +296,7 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
     [InlineData(false, "query", true)]
     [InlineData(true, "search", false)]
     [InlineData(false, "query", false)]
-    public async Task A_changed_pin_stops_the_executor_as_unavailable_during_the_transition(bool expired, string action, bool pinned)
+    public async Task Only_a_changed_pin_reaches_the_executor_as_a_certificate_mismatch(bool expired, string action, bool pinned)
     {
         await using var server = new FakeTdsServer(new());
         var clock = new FakeTimeProvider(factory.Clock.GetUtcNow());
@@ -362,7 +360,8 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
         }
         else Assert.Equal(ExternalDatabaseTestStatus.Succeeded, current.LastTestStatus);
 
-        if (pinned || expired) Assert.Equal(ExternalDatabaseErrors.Unavailable, result.Error);
+        if (pinned) Assert.Equal(ExternalDatabaseErrors.ServerCertificateMismatch, result.Error);
+        else if (expired) Assert.Equal(ExternalDatabaseErrors.Unavailable, result.Error);
         else Assert.Equal("unavailable", result.Value.State);
     }
 
@@ -386,7 +385,7 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
     [InlineData("winner-down")]
     [InlineData("pending-down")]
     [InlineData("winner-succeeded")]
-    public async Task Overlapping_failed_renewals_stay_unavailable_to_the_assistant_during_the_transition(string scenario)
+    public async Task Overlapping_failed_renewals_report_only_a_confirmed_current_certificate_mismatch(string scenario)
     {
         var mismatch = ExternalDatabaseErrors.ServerCertificateMismatch;
         var unavailable = ExternalDatabaseErrors.Unavailable;
@@ -424,7 +423,7 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
             if (edited || scenario == "winner-succeeded")
                 Assert.True((await service.TestAsync(id, Ct)).IsSuccess);
             else
-                Assert.Equal(unavailable, (await SearchAsync()).Error);
+                Assert.Equal(winningError, (await SearchAsync()).Error);
 
             if (scenario == "revoked")
                 await factory.InTransactionAsync(services => services.GetRequiredService<IUserRepository>().SetRolesAsync(actor, [], Ct));
@@ -446,7 +445,7 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
         Assert.Equal(scenario == "winner-succeeded" ? null : winningError.Code, current.LastTestErrorCode);
         Assert.Equal(2, probe.Renewals);
         Assert.Equal(0, queries.Searches);
-        Assert.Equal(unavailable, first.Error);
+        Assert.Equal(scenario == "matching" ? mismatch : unavailable, first.Error);
     }
 
     [Theory]
