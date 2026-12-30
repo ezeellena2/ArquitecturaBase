@@ -109,13 +109,9 @@ internal sealed class ExternalQueryCapabilitySource(IExternalDatabaseReader read
         if (request.Capability != Reference || request.Attachment is not null || request.Document is not null ||
             request.ExternalTool is not null || request.ExecutionState is not { } state || !await AuthorizedAsync(request.Context, ct))
             return ExternalDatabaseErrors.Unavailable;
-        Arguments? args;
-        try { args = JsonSerializer.Deserialize<Arguments>(request.ArgumentsJson, Json); }
-        catch (JsonException) { return ExternalDatabaseErrors.Unavailable; }
+        var args = ParseArguments(request.ArgumentsJson);
+        if (args is null) return ExternalDatabaseErrors.Unavailable;
         var selection = state.Find<Selection>(Reference.Id);
-        if (args is not { Names: not null, Sql: not null } || args.Names.Any(string.IsNullOrWhiteSpace) ||
-            args.Action == "clarify" && (args.Names.Length != 0 || args.Sql.Length != 0)) return ExternalDatabaseErrors.Unavailable;
-
         ExternalDatabaseConnectionResponse? row;
         if (selection is null)
         {
@@ -130,15 +126,11 @@ internal sealed class ExternalQueryCapabilitySource(IExternalDatabaseReader read
             if (row is null) return ExternalDatabaseErrors.Unavailable;
             if (!Current(row))
             {
-                var check = await connections.TestAsync(row.Id, ct, row.Revision);
-                if (check.IsFailure && check.Error != ExternalDatabaseErrors.RevisionConflict)
-                    return ExternalDatabaseErrors.Unavailable;
-
-                // Only RecordTest can advance the test date. A configuration edit plus a test takes at least two revisions.
-                var verified = check.IsSuccess ? check.Value : await reader.FindAsync(row.Id, ct);
-                if (verified is null || !Verified(verified) || verified.Revision != row.Revision + 1 ||
-                    verified.LastTestedAtUtc <= row.LastTestedAtUtc) return ExternalDatabaseErrors.Unavailable;
-                row = verified;
+                var renewed = await RenewAsync(row, ct);
+                if (renewed.IsFailure)
+                    return renewed.Error == ExternalDatabaseErrors.ServerCertificateMismatch && await AuthorizedAsync(request.Context, ct)
+                        ? renewed.Error : ExternalDatabaseErrors.Unavailable;
+                row = renewed.Value;
             }
             selection = new(row.Id, row.Revision, new());
             state.Set(Reference.Id, selection);
@@ -149,38 +141,81 @@ internal sealed class ExternalQueryCapabilitySource(IExternalDatabaseReader read
             if (row is null || !Verified(row) || !string.IsNullOrWhiteSpace(args.Source) &&
                 !row.Code.Equals(args.Source, StringComparison.OrdinalIgnoreCase)) return ExternalDatabaseErrors.Unavailable;
         }
-        if (selection.Id != row.Id || selection.Revision != row.Revision || !Current(row) ||
-            await reader.FindTestRowAsync(row.Id, ct) is not { } snapshot || snapshot.Revision != row.Revision)
-            return ExternalDatabaseErrors.Unavailable;
+        var snapshot = await FindSnapshotAsync(selection, row, ct);
+        if (snapshot is null) return ExternalDatabaseErrors.Unavailable;
 
-        IReadOnlyList<string>? metadata = [];
-        ExternalQueryResult? result = null;
+        return await ReadAsync(request.Context, args, snapshot, selection.State, ct);
+    }
+
+    private static Arguments? ParseArguments(string json)
+    {
+        Arguments? args;
+        try { args = JsonSerializer.Deserialize<Arguments>(json, Json); }
+        catch (JsonException) { return null; }
+        if (args is not { Names: not null, Sql: not null } || args.Names.Any(string.IsNullOrWhiteSpace) ||
+            args.Action == "clarify" && (args.Names.Length != 0 || args.Sql.Length != 0)) return null;
+        return args;
+    }
+
+    private async Task<Result<ExternalDatabaseConnectionResponse>> RenewAsync(ExternalDatabaseConnectionResponse row, CancellationToken ct)
+    {
+        var check = await connections.TestAsync(row.Id, ct, row.Revision);
+        if (check.IsFailure && check.Error != ExternalDatabaseErrors.RevisionConflict) return check.Error;
+
+        // Only RecordTest can advance the test date. A configuration edit plus a test takes at least two revisions.
+        var tested = check.IsSuccess ? check.Value : await reader.FindAsync(row.Id, ct);
+        if (tested is not { IsEnabled: true, LastTestedAtUtc: not null } || tested.Revision != row.Revision + 1 ||
+            tested.LastTestedAtUtc <= row.LastTestedAtUtc)
+            return ExternalDatabaseErrors.Unavailable;
+        // A completed test returns the saved row even when the SQL server rejected the connection.
+        if (tested.LastTestStatus == ExternalDatabaseTestStatus.Failed &&
+            tested.LastTestErrorCode == ExternalDatabaseErrors.ServerCertificateMismatch.Code)
+            return ExternalDatabaseErrors.ServerCertificateMismatch;
+        return tested.LastTestStatus == ExternalDatabaseTestStatus.Succeeded ? tested : ExternalDatabaseErrors.Unavailable;
+    }
+
+    private async Task<ExternalDatabaseTestRow?> FindSnapshotAsync(Selection selection, ExternalDatabaseConnectionResponse row, CancellationToken ct)
+    {
+        if (selection.Id != row.Id || selection.Revision != row.Revision || !Current(row)) return null;
+        var snapshot = await reader.FindTestRowAsync(row.Id, ct);
+        return snapshot?.Revision == row.Revision ? snapshot : null;
+    }
+
+    private async Task<Result<AssistantCapabilityResponse>> ReadAsync(AssistantChannelContext context, Arguments args,
+        ExternalDatabaseTestRow snapshot, ExternalQueryState state, CancellationToken ct)
+    {
+        Result<IReadOnlyList<string>>? discovery = null;
+        Result<ExternalQueryResult>? query = null;
         switch (args.Action)
         {
             case "search" when args.Names.Length > 0 && args.Sql.Length == 0:
-                metadata = await database.SearchAsync(snapshot, selection.State, args.Names, ct);
+                discovery = await database.SearchAsync(snapshot, state, args.Names, ct);
                 break;
             case "describe" when args.Names.Length > 0 && args.Sql.Length == 0:
-                metadata = await database.DescribeAsync(snapshot, selection.State, args.Names, ct);
+                discovery = await database.DescribeAsync(snapshot, state, args.Names, ct);
                 break;
             case "query" when !string.IsNullOrWhiteSpace(args.Sql):
-                result = await database.QueryAsync(snapshot, selection.State, args.Sql, ct);
+                query = await database.QueryAsync(snapshot, state, args.Sql, ct);
                 break;
             case "clarify":
                 break;
             default:
                 return ExternalDatabaseErrors.Unavailable;
         }
-        if (args.Action == "query" && result is null)
-            metadata = selection.State.RetryHint is { Length: > 0 } hint ? [hint] : null;
-        var receipt = new AssistantReadProposal(row.Id, row.Revision, metadata ?? []);
-        if (!await CanDeliverAsync(request.Context, receipt, ct)) return ExternalDatabaseErrors.Unavailable;
-        if (args.Action != "clarify" && metadata is not null && result is null)
-            return new AssistantCapabilityResponse(args.Action == "query" ? "retry" : "metadata", receipt, [], metadata.Count);
 
-        var (complete, rows) = ExternalQueryEvidence.Read(result, request.Context.Culture);
+        var metadata = discovery is { IsSuccess: true } ? discovery.Value : Array.Empty<string>();
+        if (query is { IsFailure: true } && state.RetryHint is { Length: > 0 } hint) metadata = [hint];
+        var receipt = new AssistantReadProposal(snapshot.Id, snapshot.Revision, metadata);
+        if (!await CanDeliverAsync(context, receipt, ct)) return ExternalDatabaseErrors.Unavailable;
+        if ((discovery?.Error ?? query?.Error) == ExternalDatabaseErrors.ServerCertificateMismatch)
+            return ExternalDatabaseErrors.ServerCertificateMismatch;
+        if (discovery is { IsSuccess: true }) return new AssistantCapabilityResponse("metadata", receipt, [], metadata.Count);
+        if (query is { IsFailure: true } && metadata.Count > 0) return new AssistantCapabilityResponse("retry", receipt, [], metadata.Count);
+
+        var result = query is { IsSuccess: true } ? query.Value : null;
+        var (complete, rows) = ExternalQueryEvidence.Read(result, context.Culture);
         var evidence = new SystemQueryEvidence(Guid.CreateVersion7(), Reference.Id, Reference.Version,
-            clock.GetUtcNow().UtcDateTime, row.Revision, null, [Permission],
+            clock.GetUtcNow().UtcDateTime, snapshot.Revision, null, [Permission],
             rows, complete);
         var status = args.Action == "clarify" ? "clarification" : result is null ? "unavailable" : complete ? "complete" : "partial";
         return new AssistantCapabilityResponse(status, receipt, [evidence], rows.Count);

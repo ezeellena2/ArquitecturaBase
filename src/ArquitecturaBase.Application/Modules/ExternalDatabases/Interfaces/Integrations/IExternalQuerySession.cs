@@ -1,15 +1,16 @@
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Models;
+using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Integrations;
 
 public interface IExternalQuerySession
 {
-    Task<IReadOnlyList<string>?> SearchAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
+    Task<Result<IReadOnlyList<string>>> SearchAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
         IReadOnlyList<string> terms, CancellationToken cancellationToken);
-    Task<IReadOnlyList<string>?> DescribeAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
+    Task<Result<IReadOnlyList<string>>> DescribeAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
         IReadOnlyList<string> names, CancellationToken cancellationToken);
-    /// <summary>Returns rows (possibly empty), or null on failure. Only a correctable failure sets RetryHint for this call.</summary>
-    Task<ExternalQueryResult?> QueryAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
+    /// <summary>A successful read may have no rows. Only a correctable failure sets RetryHint for this call.</summary>
+    Task<Result<ExternalQueryResult>> QueryAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
         string sql, CancellationToken cancellationToken);
 }
 

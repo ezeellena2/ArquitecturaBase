@@ -227,39 +227,45 @@ public sealed class ExternalDatabaseSqlServerTests
         var state = new ExternalQueryState();
         const string sql = "SELECT Id, Value, Label FROM dbo.ProbeTable ORDER BY Id";
         var session = probe.CreateSession();
-        Assert.Null(await session.SearchAsync(snapshot with { ServerCertificate = TestServerCertificates.Other() },
-            new(), ["Probe"], cancellationToken));
-        Assert.Null(await session.SearchAsync(snapshot with { Id = Guid.CreateVersion7() }, new(), ["Probe"], cancellationToken));
-        Assert.Empty((await session.DescribeAsync(snapshot, state, ["dbo.ProbeTable"], cancellationToken))!);
-        var names = await session.SearchAsync(snapshot, state, ["absent", "another", "notfound", "nothing", "x' OR 1=1", "Probe"], cancellationToken);
-        Assert.Equal("dbo.ProbeTable", Assert.Single(names!));
-        Assert.Null(await session.QueryAsync(snapshot, state, sql, cancellationToken));
+        var changed = snapshot with { ServerCertificate = TestServerCertificates.Other() };
+        var unavailable = snapshot with { Id = Guid.CreateVersion7() };
+        Assert.Equal(ExternalDatabaseErrors.ServerCertificateMismatch,
+            (await session.SearchAsync(changed, state, ["Probe"], cancellationToken)).Error);
+        Assert.Equal(ExternalDatabaseErrors.AuthenticationFailed,
+            (await session.SearchAsync(unavailable, state, ["Probe"], cancellationToken)).Error);
+        Assert.Empty((await session.DescribeAsync(snapshot, state, ["dbo.ProbeTable"], cancellationToken)).Value);
+        var names = (await session.SearchAsync(snapshot, state, ["absent", "another", "notfound", "nothing", "x' OR 1=1", "Probe"], cancellationToken)).Value;
+        Assert.Equal("dbo.ProbeTable", Assert.Single(names));
+        Assert.True((await session.QueryAsync(snapshot, state, sql, cancellationToken)).IsFailure);
 
-        var fields = await probe.CreateSession().DescribeAsync(snapshot, state, names!, cancellationToken);
-        Assert.Equal("dbo.ProbeTable (Id int, Value int, Label nvarchar)", Assert.Single(fields!));
-        Assert.Null(await session.QueryAsync(snapshot, state, "SELECT Missing FROM dbo.ProbeTable", cancellationToken));
+        Assert.Equal(ExternalDatabaseErrors.ServerCertificateMismatch,
+            (await session.DescribeAsync(changed, state, names, cancellationToken)).Error);
+        var fields = (await probe.CreateSession().DescribeAsync(snapshot, state, names, cancellationToken)).Value;
+        Assert.Equal("dbo.ProbeTable (Id int, Value int, Label nvarchar)", Assert.Single(fields));
+        Assert.True((await session.QueryAsync(snapshot, state, "SELECT Missing FROM dbo.ProbeTable", cancellationToken)).IsFailure);
         Assert.Contains("column", state.RetryHint, StringComparison.Ordinal);
-        Assert.Null(await session.QueryAsync(snapshot with { Id = Guid.CreateVersion7() }, state, sql, cancellationToken));
+        Assert.Equal(ExternalDatabaseErrors.ServerCertificateMismatch,
+            (await session.QueryAsync(changed, state, sql, cancellationToken)).Error);
         Assert.Null(state.RetryHint);
-        var empty = await session.QueryAsync(snapshot, state, "SELECT Id FROM dbo.ProbeTable WHERE 1 = 0", cancellationToken);
-        Assert.NotNull(empty);
+        Assert.Equal(ExternalDatabaseErrors.AuthenticationFailed,
+            (await session.QueryAsync(unavailable, state, sql, cancellationToken)).Error);
+        Assert.Null(state.RetryHint);
+        var empty = (await session.QueryAsync(snapshot, state, "SELECT Id FROM dbo.ProbeTable WHERE 1 = 0", cancellationToken)).Value;
         Assert.Empty(empty.Rows);
         Assert.False(empty.HasMore);
-        var result = await probe.CreateSession().QueryAsync(snapshot, state, sql, cancellationToken);
-        Assert.NotNull(result);
+        var result = (await probe.CreateSession().QueryAsync(snapshot, state, sql, cancellationToken)).Value;
         Assert.Equal(["Id", "Value", "Label"], result.Columns);
         Assert.True(result.HasMore);
         Assert.InRange(result.Rows.Count, 1, 100);
         Assert.Equal(result.Rows.Count, result.Rows[^1][0]);
         Assert.Equal(42, result.Rows[0][1]);
         Assert.Equal(new string('x', 1500), result.Rows[0][2]);
-        var one = await session.QueryAsync(snapshot, state, "SELECT TOP (1) Label FROM dbo.ProbeTable", cancellationToken);
-        Assert.False(one?.HasMore);
-        var narrow = await session.QueryAsync(snapshot, state, "SELECT Id FROM dbo.ProbeTable ORDER BY Id", cancellationToken);
-        Assert.NotNull(narrow);
+        var one = (await session.QueryAsync(snapshot, state, "SELECT TOP (1) Label FROM dbo.ProbeTable", cancellationToken)).Value;
+        Assert.False(one.HasMore);
+        var narrow = (await session.QueryAsync(snapshot, state, "SELECT Id FROM dbo.ProbeTable ORDER BY Id", cancellationToken)).Value;
         Assert.Equal(101, narrow.Rows.Count);
         Assert.False(narrow.HasMore);
-        Assert.Null(await session.QueryAsync(snapshot, state, "SELECT TOP (1) CAST(Id AS varbinary(8)) FROM dbo.ProbeTable", cancellationToken));
+        Assert.True((await session.QueryAsync(snapshot, state, "SELECT TOP (1) CAST(Id AS varbinary(8)) FROM dbo.ProbeTable", cancellationToken)).IsFailure);
     }
 
     // The query of a module (AB-442): with its values as parameters, whole or not at all, and quiet in the logs.

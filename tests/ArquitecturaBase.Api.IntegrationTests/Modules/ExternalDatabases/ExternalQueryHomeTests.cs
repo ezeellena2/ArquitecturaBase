@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Interfaces.Integrations.Assistant;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Domain.ValueObjects;
@@ -13,6 +14,7 @@ using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Services
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Models;
 using ArquitecturaBase.Domain.Modules.ExternalDatabases;
 using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.Infrastructure.Modules.ExternalDatabases.Sql;
 using ArquitecturaBase.Infrastructure.Persistence.Seed;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -187,6 +189,92 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
     }
 
     [Theory]
+    [InlineData(true, "search", true)]
+    [InlineData(false, "search", true)]
+    [InlineData(false, "describe", true)]
+    [InlineData(false, "query", true)]
+    [InlineData(true, "search", false)]
+    [InlineData(false, "query", false)]
+    public async Task Only_a_changed_pin_reaches_the_executor_as_a_certificate_mismatch(bool expired, string action, bool pinned)
+    {
+        await using var server = new FakeTdsServer(new());
+        var clock = new FakeTimeProvider(factory.Clock.GetUtcNow());
+        var fixture = new QueryReader(Wording);
+        // Only the original successful check and preceding metadata are simulated. The failing step uses SqlClient.
+        var preparing = true;
+        await using var host = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("ExternalDatabases:AllowedLocalTunnelPortRange", $"{server.Port}-{server.Port}")
+            .ConfigureTestServices(services =>
+            {
+                services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
+                services.Replace(ServiceDescriptor.Scoped<IExternalDatabaseTester>(provider =>
+                    preparing ? fixture : provider.GetRequiredService<SqlClientExternalDatabaseConnector>()));
+                services.Replace(ServiceDescriptor.Scoped<IExternalQuerySession>(provider =>
+                    preparing || expired ? fixture : ActivatorUtilities.CreateInstance<SqlClientExternalQuerySession>(provider)));
+            }));
+        await using var setup = host.Services.CreateAsyncScope();
+        var code = "tls-" + Guid.NewGuid().ToString("N");
+        var actor = await CreateReaderAsync(code);
+        var (certificate, key) = TestServerCertificates.Create();
+        using var cert = certificate;
+        using var signingKey = key;
+        var service = setup.ServiceProvider.GetRequiredService<IExternalDatabaseService>();
+        var input = new SaveExternalDatabaseRequest(null, null, code, "Test source", "127.0.0.1", server.Port, "fixture",
+            "reader", "fictional", pinned ? ExternalDatabaseTlsMode.PinnedServerCertificate : ExternalDatabaseTlsMode.Mandatory,
+            null, 10, true, pinned ? Convert.ToBase64String(TestServerCertificates.File(cert)) : null);
+        var id = (await service.SaveAsync(input, Ct)).Value.Id;
+        var original = (await service.TestAsync(id, Ct)).Value;
+        if (expired) clock.Advance(ExternalDatabaseConnection.ReadOnlyVerificationLifetime);
+
+        var executor = host.Services.GetRequiredService<IAssistantCapabilityExecutor>();
+        var state = new AssistantCapabilityExecutionState();
+        var turn = Guid.NewGuid();
+        var context = new AssistantChannelContext("home", actor, null, "es", "UTC", new([], []), [AssistantReadProposal.Reference], []);
+        Task<Result<AssistantCapabilityResponse>> ExecuteAsync(string step, Guid user)
+        {
+            string[] names = step switch { "search" => ["People"], "describe" => ["dbo.People"], _ => [] };
+            var sql = step == "query" ? "SELECT Area FROM dbo.People" : "";
+            var json = JsonSerializer.Serialize(new { action = step, source = code, names, sql });
+            return executor.ExecuteAsync(new(turn, context with { ActorUserId = user }, AssistantReadProposal.Reference, json, [])
+                { ExecutionState = state }, Ct);
+        }
+
+        if (action != "search") Assert.Equal("metadata", (await ExecuteAsync("search", actor)).Value.State);
+        if (action == "query") Assert.Equal("metadata", (await ExecuteAsync("describe", actor)).Value.State);
+        preparing = false;
+        Assert.Equal(ExternalDatabaseErrors.Unavailable, (await ExecuteAsync(action, Guid.NewGuid())).Error);
+        var result = await ExecuteAsync(action, actor);
+        await using var cleanup = host.Services.CreateAsyncScope();
+        var latest = cleanup.ServiceProvider.GetRequiredService<IExternalDatabaseService>();
+        var current = (await latest.GetAsync(id, Ct)).Value;
+        Assert.True((await latest.DeleteAsync(id, current.Revision, Ct)).IsSuccess);
+        Assert.Equal(0, server.Logins);
+        Assert.Equal(original.Revision + (expired ? 1 : 0), current.Revision);
+        if (expired)
+        {
+            Assert.Equal(0, fixture.Searches);
+            Assert.Equal(ExternalDatabaseTestStatus.Failed, current.LastTestStatus);
+            Assert.Equal((pinned ? ExternalDatabaseErrors.ServerCertificateMismatch : ExternalDatabaseErrors.Unavailable).Code,
+                current.LastTestErrorCode);
+        }
+        else Assert.Equal(ExternalDatabaseTestStatus.Succeeded, current.LastTestStatus);
+
+        if (pinned) Assert.Equal(ExternalDatabaseErrors.ServerCertificateMismatch, result.Error);
+        else if (expired) Assert.Equal(ExternalDatabaseErrors.Unavailable, result.Error);
+        else Assert.Equal("unavailable", result.Value.State);
+    }
+
+    private Task<Guid> CreateReaderAsync(string code) =>
+        factory.InTransactionAsync(async services =>
+        {
+            await services.GetRequiredService<IRoleRepository>().CreateAsync(code, null, [ExternalDatabasesPermissions.Query], Ct);
+            var users = services.GetRequiredService<IUserRepository>();
+            var user = await users.CreateAsync(Email.Create(TestEmails.Unique("race")).Value, null, false, null, "es", Ct);
+            await users.SetRolesAsync(user.Id, [code], Ct);
+            return user.Id;
+        });
+
+    [Theory]
     [InlineData("question")]
     [InlineData("manual")]
     [InlineData("failed")]
@@ -206,14 +294,7 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
         }));
         await using var setup = host.Services.CreateAsyncScope();
         var code = "race-" + Guid.NewGuid().ToString("N");
-        var actor = await factory.InTransactionAsync(async services =>
-        {
-            await services.GetRequiredService<IRoleRepository>().CreateAsync(code, null, [ExternalDatabasesPermissions.Query], Ct);
-            var users = services.GetRequiredService<IUserRepository>();
-            var user = await users.CreateAsync(Email.Create(TestEmails.Unique("race")).Value, null, false, null, "es", Ct);
-            await users.SetRolesAsync(user.Id, [code], Ct);
-            return user.Id;
-        });
+        var actor = await CreateReaderAsync(code);
         var (certificate, key) = TestServerCertificates.Create();
         using var cert = certificate;
         using var signingKey = key;
@@ -311,42 +392,43 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
         public int Searches { get; private set; }
         public Task<Result> TestAsync(ExternalDatabaseTestRow connection, CancellationToken cancellationToken) => Task.FromResult(Result.Success());
 
-        public Task<IReadOnlyList<string>?> SearchAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
+        public Task<Result<IReadOnlyList<string>>> SearchAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
             IReadOnlyList<string> terms, CancellationToken cancellationToken)
         {
             Searches++;
             Assert.Contains("People", terms);
             Assert.Equal(expected == Clarification ? "other" : "fixture", connection.Target.DatabaseName);
             captured = state;
-            return Task.FromResult<IReadOnlyList<string>?>(["dbo.People"]);
+            return Task.FromResult(Result.Success<IReadOnlyList<string>>(["dbo.People"]));
         }
 
-        public Task<IReadOnlyList<string>?> DescribeAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
+        public Task<Result<IReadOnlyList<string>>> DescribeAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
             IReadOnlyList<string> names, CancellationToken cancellationToken)
         {
             Assert.Same(captured, state);
             Assert.Equal(expected == Clarification ? "other" : "fixture", connection.Target.DatabaseName);
             Assert.Contains("dbo.People", names);
-            return Task.FromResult<IReadOnlyList<string>?>(["dbo.People (Area int)"]);
+            state.Described.Add("dbo.People");
+            return Task.FromResult(Result.Success<IReadOnlyList<string>>(["dbo.People (Area int)"]));
         }
 
-        public Task<ExternalQueryResult?> QueryAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
+        public Task<Result<ExternalQueryResult>> QueryAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
             string sql, CancellationToken cancellationToken)
         {
             Assert.Same(captured, state);
             Assert.Equal(expected == Clarification ? "other" : "fixture", connection.Target.DatabaseName);
             Calls++;
             state.RetryHint = null;
-            if (expected == Offline) return Task.FromResult<ExternalQueryResult?>(null);
-            if (expected == Empty) return Task.FromResult<ExternalQueryResult?>(new(["Area"], [], false));
+            if (expected == Offline) return Task.FromResult(Result.Failure<ExternalQueryResult>(ExternalDatabaseErrors.Unavailable));
+            if (expected == Empty) return Task.FromResult(Result.Success(new ExternalQueryResult(["Area"], [], false)));
             if (Calls % 3 == 1)
             {
                 state.RetryHint = "Retry after checking the described table, column names and aliases.";
-                return Task.FromResult<ExternalQueryResult?>(null);
+                return Task.FromResult(Result.Failure<ExternalQueryResult>(ExternalDatabaseErrors.Unavailable));
             }
-            if (Calls % 3 == 2) return Task.FromResult<ExternalQueryResult?>(new(["Area"], [[3]], true));
+            if (Calls % 3 == 2) return Task.FromResult(Result.Success(new ExternalQueryResult(["Area"], [[3]], true)));
             Assert.Contains("Area = 3", sql, StringComparison.Ordinal);
-            return Task.FromResult<ExternalQueryResult?>(new(["People"], [[42]], false));
+            return Task.FromResult(Result.Success(new ExternalQueryResult(["People"], [[42]], false)));
         }
     }
 

@@ -4,6 +4,8 @@ using System.Text.Json;
 using System.Xml.Linq;
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Models;
+using ArquitecturaBase.Domain.Modules.ExternalDatabases;
+using ArquitecturaBase.Domain.Results;
 using Microsoft.Data.SqlClient;
 
 namespace ArquitecturaBase.Infrastructure.Modules.ExternalDatabases.Sql;
@@ -89,7 +91,7 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
         ORDER BY s.name, o.name, fields.column_id;
         """;
 
-    public Task<IReadOnlyList<string>?> SearchAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
+    public Task<Result<IReadOnlyList<string>>> SearchAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
         IReadOnlyList<string> terms, CancellationToken cancellationToken) =>
         RunAsync<IReadOnlyList<string>>(connection, async (command, token) =>
         {
@@ -117,7 +119,7 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
             return results;
         }, cancellationToken);
 
-    public Task<IReadOnlyList<string>?> DescribeAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
+    public Task<Result<IReadOnlyList<string>>> DescribeAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
         IReadOnlyList<string> names, CancellationToken cancellationToken) =>
         RunAsync<IReadOnlyList<string>>(connection, async (command, token) =>
         {
@@ -154,14 +156,14 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
         return xml;
     }
 
-    public Task<ExternalQueryResult?> QueryAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
+    public Task<Result<ExternalQueryResult>> QueryAsync(ExternalDatabaseTestRow connection, ExternalQueryState state,
         string sql, CancellationToken cancellationToken)
     {
         state.RetryHint = null;
         if (!ExternalSqlGuard.Allows(sql, state.Described))
         {
             state.RetryHint = "Retry one read-only SELECT. Use exact described schema.table names, no hints or external sources.";
-            return Task.FromResult<ExternalQueryResult?>(null);
+            return Task.FromResult(Result.Failure<ExternalQueryResult>(ExternalDatabaseErrors.Unavailable));
         }
 
         return RunAsync<ExternalQueryResult>(connection, async (command, token) =>
@@ -223,7 +225,7 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
         }, cancellationToken, state);
     }
 
-    private async Task<T?> RunAsync<T>(ExternalDatabaseTestRow connection, Func<SqlCommand, CancellationToken, Task<T?>> read,
+    private async Task<Result<T>> RunAsync<T>(ExternalDatabaseTestRow connection, Func<SqlCommand, CancellationToken, Task<T?>> read,
         CancellationToken cancellationToken, ExternalQueryState? state = null) where T : class
     {
         try
@@ -231,7 +233,7 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
             var opened = await connector.OpenAsync(connection, cancellationToken);
             if (opened.IsFailure)
             {
-                return null;
+                return opened.Error;
             }
 
             await using var database = opened.Value;
@@ -239,12 +241,13 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
             command.CommandTimeout = connection.Target.CommandTimeoutSeconds;
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(TimeSpan.FromSeconds(command.CommandTimeout));
-            return await read(command, deadline.Token);
+            var value = await read(command, deadline.Token);
+            return value is null ? ExternalDatabaseErrors.Unavailable : value;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             if (state is not null) state.RetryHint = "Retry with a narrower date range or simpler query. The previous one timed out.";
-            return null;
+            return ExternalDatabaseErrors.Unavailable;
         }
         catch (SqlException ex) when (state is not null && !cancellationToken.IsCancellationRequested)
         {
@@ -258,14 +261,14 @@ internal sealed class SqlClientExternalQuerySession(SqlClientExternalDatabaseCon
                     $"Retry with corrected SQL. SQL Server error number {ex.Number}.",
                 _ => null
             };
-            return null;
+            return ExternalDatabaseErrors.Unavailable;
         }
         catch (Exception exception) when (exception is SqlException or SqlTypeException or InvalidOperationException
             or IOException or UnauthorizedAccessException or OverflowException or InvalidCastException or ArgumentException)
         {
             // SqlClient diagnostics may contain data, query text or server details.
             cancellationToken.ThrowIfCancellationRequested();
-            return null;
+            return ExternalDatabaseErrors.Unavailable;
         }
     }
 }

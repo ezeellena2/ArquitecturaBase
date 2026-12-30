@@ -137,10 +137,6 @@ dotnet_diagnostic.CA1502.severity = none
 # CA1502: BusinessForms (Infrastructure), ya pasaba el límite; se parte al ordenar cada archivo.
 dotnet_diagnostic.CA1502.severity = none
 
-[src/ArquitecturaBase.Application/Modules/ExternalDatabases/Channels/ExternalQueryCapabilitySource.cs]
-# CA1502: ExternalDatabases (Application), ya pasaba el límite; se parte al ordenar cada archivo.
-dotnet_diagnostic.CA1502.severity = none
-
 [src/ArquitecturaBase.Api/Modules/Mcp/Controllers/McpServerController.cs]
 # CA1502: Mcp (Api), ya pasaba el límite; se parte al ordenar cada archivo.
 dotnet_diagnostic.CA1502.severity = none

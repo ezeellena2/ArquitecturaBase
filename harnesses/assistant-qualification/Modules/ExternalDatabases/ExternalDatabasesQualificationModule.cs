@@ -73,30 +73,32 @@ internal sealed class QualificationDataSource : IExternalDatabaseTester, IExtern
 
     public Task<Result> TestAsync(ExternalDatabaseTestRow connection, CancellationToken cancellationToken) => Task.FromResult(Result.Success());
 
-    public Task<IReadOnlyList<string>?> SearchAsync(ExternalDatabaseTestRow connection, ExternalQueryState state, IReadOnlyList<string> terms,
+    public Task<Result<IReadOnlyList<string>>> SearchAsync(ExternalDatabaseTestRow connection, ExternalQueryState state, IReadOnlyList<string> terms,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(state);
         state.Discovered.Add(Table);
-        return Task.FromResult<IReadOnlyList<string>?>([Table]);
+        return Task.FromResult(Result.Success<IReadOnlyList<string>>([Table]));
     }
 
-    public Task<IReadOnlyList<string>?> DescribeAsync(ExternalDatabaseTestRow connection, ExternalQueryState state, IReadOnlyList<string> names,
+    public Task<Result<IReadOnlyList<string>>> DescribeAsync(ExternalDatabaseTestRow connection, ExternalQueryState state, IReadOnlyList<string> names,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (!names.Any(state.Discovered.Contains)) return Task.FromResult<IReadOnlyList<string>?>([]);
+        if (!names.Any(state.Discovered.Contains)) return Task.FromResult(Result.Success<IReadOnlyList<string>>([]));
         state.Described.Add(Table);
-        return Task.FromResult<IReadOnlyList<string>?>([Table + " (Fecha date, Total int)"]);
+        return Task.FromResult(Result.Success<IReadOnlyList<string>>([Table + " (Fecha date, Total int)"]));
     }
 
-    public Task<ExternalQueryResult?> QueryAsync(ExternalDatabaseTestRow connection, ExternalQueryState state, string sql, CancellationToken cancellationToken)
+    public Task<Result<ExternalQueryResult>> QueryAsync(ExternalDatabaseTestRow connection, ExternalQueryState state, string sql, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(sql);
         // As the app's session: it only takes a table already described, and says how to go on.
         var known = state.Described.Contains(Table) && sql.Contains("Ventas", StringComparison.OrdinalIgnoreCase);
         state.RetryHint = known ? null : "Retry one read-only SELECT. Use exact described schema.table names, no hints or external sources.";
-        return Task.FromResult(known ? new ExternalQueryResult(["Total"], [[QualificationAgentData.Figure]], false) : null);
+        return Task.FromResult<Result<ExternalQueryResult>>(known
+            ? new ExternalQueryResult(["Total"], [[QualificationAgentData.Figure]], false)
+            : ExternalDatabaseErrors.Unavailable);
     }
 }
