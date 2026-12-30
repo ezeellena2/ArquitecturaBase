@@ -13,7 +13,7 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 /// I4 (AB-352): each channel offers whatsapp.agent@2, whatsapp.reply@2 and whatsapp.draft-reply@2 in the place of the first ones, which stay
 /// registered as they were while a turn sealed with them may be read. Every word the model reads changes only on purpose.
 /// </summary>
-public sealed class WhatsAppAssistantOfferTests
+public sealed partial class WhatsAppAssistantOfferTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
