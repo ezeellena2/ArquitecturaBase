@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using ArquitecturaBase.Application.Channels;
 using ArquitecturaBase.Application.Modules.WhatsApp.Channels;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Modules.WhatsApp;
@@ -73,6 +72,6 @@ public sealed partial class WhatsAppAssistantOfferTests
     }
 
     private static WhatsAppAssistantAgentTestPolicy TestPolicy(WhatsAppAssistantContextFixture fixture) => new(fixture.Recipients, fixture.Settings,
-        new FakeAssistantForms(), new WhatsAppAssistantPresentationFixture.RecordSource(), fixture.Capabilities, new UnavailableSupportRequestChannel(),
+        new FakeAssistantForms(), new WhatsAppAssistantPresentationFixture.RecordSource(), fixture.Capabilities, fixture.Support,
         fixture.CannotHelp());
 }
