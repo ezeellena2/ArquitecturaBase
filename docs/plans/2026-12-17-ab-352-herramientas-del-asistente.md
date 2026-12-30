@@ -1001,13 +1001,14 @@ anota acá. Lo que ya se sabe:
 - **Transición de la parte 3, autorizada el 2026-12-30.** El titular pidió preparar las dos versiones en local,
   probar su compatibilidad y hacer una última revisión independiente. Cada subida y publicación queda pendiente
   de su autorización. Sólo publicar con la corrida completa de GitHub en verde.
-- [ ] **Preparar y probar A y B** (**riesgo por permisos**). En curso desde `d1172c3b6`. A protege el detalle y el
-  historial sin guardar todavía el nuevo diagnóstico del certificado. B conserva el comportamiento final revisado.
-  Reproducir el fallo con el lector publicado (`1a6e8c316`). Leer el mismo turno de B con A y B antes de retirar
-  el permiso, sin él y al restituirlo. Verificar que no se repitan las consultas ni las llamadas al proveedor.
-  Comprobar también que la versión publicada y A puedan convivir y que B pueda leer los turnos de A.
-- [ ] **Última revisión independiente de la transición** (**riesgo**). Verificar las dos versiones, las pruebas
-  cruzadas y el regreso a A. Antes de B, retirar todas las copias sin protección. Desde B, volver sólo a A.
+- [x] **Preparar y probar A y B** (**riesgo por permisos**). Terminada el 2026-12-30 desde `d1172c3b6`.
+  A (`d81c34196`) protege el detalle y el historial sin guardar el nuevo motivo en el turno. B (`41d5c10bc`)
+  recupera el árbol completo de `a126d375d`. Pasaron 474 pruebas seleccionadas por versión. En 36 lecturas
+  entre procesos de integración con PostgreSQL local, sólo el lector publicado (`1a6e8c316`) reveló el motivo
+  específico de B al retirar el permiso. A y B lo ocultaron y volvieron a mostrarlo al restituir el acceso,
+  sin repetir consultas ni llamadas al proveedor. No se desplegaron imágenes.
+- [ ] **Última revisión independiente de la transición** (**riesgo**). En curso desde `41d5c10bc`. Verificar las dos
+  versiones, los cruces y el regreso a A. Antes de B, retirar todas las copias sin protección. Desde B, volver sólo a A.
 
 #### Dónde queda cada cosa
 
