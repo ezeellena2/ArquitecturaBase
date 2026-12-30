@@ -947,11 +947,14 @@ anota acá. Lo que ya se sabe:
 - [x] **B10. Qué se ofrece.** Terminada el 2026-12-30 desde `5d32716f5` en `0f06aaa88` y `401f78ee3`. Ocho pruebas
   comprueban la lista exacta o el rechazo según la declaración de la herramienta, el contexto y los permisos.
   Las 15 variantes fallaron al invertir lo esperado y las dos clases pasaron completas (96 de 96) al restaurarlo.
-- [ ] **T14. Las listas, fijas.** En curso desde `401f78ee3`. Cuando cambia una función, su versión, su lugar, una precarga
-  o un cierre, falla la prueba de la variante correspondiente. Incluir las variantes sin Formularios y los contextos
-  guardados como texto fijo.
-- [ ] **T15. Declarar cada función una vez** (**riesgo por permisos**). Cada variante debe coincidir con T14. Una prueba
-  detecta cualquier función sin decisión explícita sobre si se ofrece en una charla. Verificar el arnés sin IA.
+- [x] **T14. Las listas, fijas.** Terminada el 2026-12-30 desde `401f78ee3` en `575db461a` y `ad8c11344`. Se fijaron
+  78 variantes con y sin Formularios (funciones, versiones, orden, precargas y cierre) y cuatro contextos anteriores.
+  Pasaron los controles negativos, 93 de 93 pruebas y 371 controles del arnés.
+  Sin Formularios, el cálculo conserva referencias del módulo en planillas ya preparadas, capturas y elecciones.
+  Las pruebas distinguen ese cálculo de la posibilidad de iniciar esas operaciones con el módulo apagado.
+- [ ] **T15. Declarar cada función una vez** (**riesgo por permisos**). En curso desde `ad8c11344`. Cada variante debe
+  coincidir con T14. Una prueba detecta cualquier función sin decisión explícita sobre si se ofrece en una charla.
+  Retirar `PersonalReads` y su excepción de arquitectura. Verificar el arnés sin IA.
 - [ ] **T16. Que WhatsApp no nombre a Formularios** (**riesgo por permisos**). La prueba de arquitectura detecta referencias
   a `forms.` en WhatsApp. Al leer propuestas selladas y contextos anteriores se reconocen las mismas operaciones.
 - [ ] **Cierre corto.** Documentación, mapa de instrucciones y que ninguna función movida pase de 25 caminos.
