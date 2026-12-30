@@ -943,9 +943,15 @@ anota acá. Lo que ya se sabe:
   exploratoria. Repetir con preguntas nuevas tras cambiar el motor, la guía o el modelo.
   - **Pendiente de diagnóstico.** En un turno con guía se obtuvo `ExternalDatabases.Connection.Unavailable` antes de
     llegar al conector SQL. La conexión estaba vigente. Sin evidencia suficiente para atribuir la causa.
-- [ ] **B10 y T14. Las listas, fijas.** Cuando cambia una función, su versión o su lugar en cualquier variante, entonces falla.
-- [ ] **T15 y T16. Declarar una vez, y que WhatsApp no nombre a Formularios** (**riesgo**: qué puede hacer cada persona). Cuando se arma cualquier
-  variante, entonces es igual a la de T14. Cuando vuelve algo sellado antes, entonces se reconoce igual.
+- **Parte 3, la lista única de funciones.** El titular autorizó el inicio el 2026-12-30, después de UA-E0.
+- [ ] **B10. Qué se ofrece.** En curso desde `5d32716f5`. Ocho pruebas con 15 variantes. Cuando cambian la declaración
+  de una herramienta, el contexto o los permisos, se comprueba la lista exacta o el rechazo que corresponde hoy.
+- [ ] **T14. Las listas, fijas.** Cuando cambia una función, su versión, su lugar, una precarga o un cierre, falla la prueba
+  de la variante correspondiente. Incluir las variantes sin Formularios y los contextos guardados como texto fijo.
+- [ ] **T15. Declarar cada función una vez** (**riesgo por permisos**). Cada variante debe coincidir con T14. Una prueba
+  detecta cualquier función sin decisión explícita sobre si se ofrece en una charla. Verificar el arnés sin IA.
+- [ ] **T16. Que WhatsApp no nombre a Formularios** (**riesgo por permisos**). La prueba de arquitectura detecta referencias
+  a `forms.` en WhatsApp. Al leer propuestas selladas y contextos anteriores se reconocen las mismas operaciones.
 - [ ] **Cierre corto.** Documentación, mapa de instrucciones y que ninguna función movida pase de 25 caminos.
 - [ ] **Arreglo aparte al final de la parte 3, antes de la revisión (antes AB-421).** Si el servidor cambió el certificado, conservar `ServerCertificateMismatch` al volver a probar la conexión en `ExternalQueryCapabilitySource` y al abrirla en `SqlClientExternalQuerySession.RunAsync` con una prueba vigente. Probar primero el fallo en los dos caminos.
 
