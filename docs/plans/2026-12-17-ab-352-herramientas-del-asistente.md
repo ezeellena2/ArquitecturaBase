@@ -987,10 +987,12 @@ anota acá. Lo que ya se sabe:
   `f682bf671` y el conjunto frente a las versiones publicadas. Los tres arreglos cumplen. Al releer un turno
   bloqueado, la API de Inicio todavía entrega el motivo específico del certificado. La guía de retiro de Soporte
   omite dos referencias nuevas en las pruebas de arquitectura y el arnés.
-- [ ] **Segunda vuelta, R1. Permisos al leer el resultado en Inicio** (**riesgo**). En curso desde `8bcda983f`.
-  Si se retira el permiso de consulta después de cerrar el turno, ocultar el diagnóstico específico en el detalle
-  y el listado. Conservarlo para la lectura autorizada, sin repetir la consulta ni llamar de nuevo al proveedor.
-- [ ] **Segunda vuelta, D1. Retiro de Soporte.** Completar la guía con las dos referencias y comprobar su búsqueda final.
+- [x] **Segunda vuelta, R1. Permisos al leer el resultado en Inicio** (**riesgo**). Terminada el 2026-12-30 desde
+  `8bcda983f` en `58ee3cbdc`. Se reprodujo la entrega del diagnóstico al perder el permiso. El detalle y el listado
+  muestran `Ai.Assistant.ContentBlocked` para cualquier fallo de un turno bloqueado por permisos. Se conserva el motivo
+  original al restituir el acceso, sin repetir la consulta ni llamar al proveedor. Pasaron las 323 pruebas seleccionadas.
+- [ ] **Segunda vuelta, D1. Retiro de Soporte.** En curso desde `58ee3cbdc`. Completar la guía con las referencias
+  nuevas en el arnés y las pruebas de arquitectura y comprobar la búsqueda final sin ampliar las excepciones.
 
 #### Dónde queda cada cosa
 
