@@ -53,6 +53,10 @@ El núcleo no nombra el módulo: WhatsApp, formularios, IA y ARCA siguen igual.
      `harnesses/assistant-qualification/README.md`, y en `harnesses/assistant-qualification/AGENTS.md` lo que nombra a
      `Modules/Helpdesk` y a `helpdesk-classification`. Si el set queda en `run.ps1`, el `--self-test` del arnés falla en
      `Channel_dictation_case_set_runs_only_the_dictated_cases`, que compara lo que ofrece con los sets que conoce;
+   - en `harnesses/assistant-qualification/Program.cs`, sacá de `DiagnosticSourceFiles` sólo
+     `"HelpdeskAssistantCapabilitySource.cs"` con la coma que le sigue;
+   - en `tests/ArquitecturaBase.ArchitectureTests/AssistantConversationOfferTests.cs`, sacá de `NotOffered` sólo
+     `"helpdesk.classify@1"` con la coma que le sigue;
    - los casos de `harnesses/assistant-qualification/fixtures/agent-cases.json` que piden Soporte, cada uno en `es` y en `en`:
      `agent-silence-support`, `agent-support-listed` y `agent-no-handoff-support-and-data`. Sin el módulo, `channel-agent`
      corta antes del primer caso. Ajustá en `AgentOfflineChecks.cs` los controles que los nombran o los cuentan.
