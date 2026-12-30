@@ -513,7 +513,7 @@ internal static class ChannelDocumentOfflineChecks
         }).ToArray();
         var outcome = loading.Decision is "sure" or "doubt" ? loading.Decision : FormDocumentEntryProposal.Unknown;
         return new(turn, Guid.NewGuid(), new(QualificationChannelDocuments.ProposeEntry, 1),
-            new FormDocumentEntryProposal("proposed", 1, outcome, candidates, "comprobante de transferencia")) { ObservedReads = [read] };
+            new FormDocumentEntryProposal("proposed", 1, outcome, candidates, "comprobante de transferencia"), AssistantCapabilityRole.DocumentEntry) { ObservedReads = [read] };
     }
 
     private static AssistantObservedProposal? IdealRows(ChannelCase testCase, StructuredSpreadsheet sheet)
@@ -534,7 +534,7 @@ internal static class ChannelDocumentOfflineChecks
         }).ToArray();
         FormDocumentRowSet[] unmatched = loading.Decision == "unknown" ? [new(name, data)] : [];
         return new(turn, Guid.NewGuid(), new(QualificationChannelDocuments.ProposeRows, 1),
-            new FormDocumentRowsProposal("proposed", 1, forms, unmatched, [new(name, data)], "planilla de cobros")) { ObservedReads = [read] };
+            new FormDocumentRowsProposal("proposed", 1, forms, unmatched, [new(name, data)], "planilla de cobros"), AssistantCapabilityRole.SpreadsheetRows) { ObservedReads = [read] };
     }
 
     private static bool Throws(Action action)

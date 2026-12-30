@@ -42,6 +42,7 @@ internal sealed class FormAssistantClarificationFixture
     public AssistantObservedProposal Proposal()
     {
         var turn = Guid.CreateVersion7();
-        return new(turn, Guid.CreateVersion7(), new(BusinessFormAssistantCapabilitySource.ClarificationId, 1), Payload()) { ObservedReads = [Read(turn)] };
+        return new(turn, Guid.CreateVersion7(), new(BusinessFormAssistantCapabilitySource.ClarificationId, 1), Payload(),
+            AssistantCapabilityRole.Clarification) { ObservedReads = [Read(turn)] };
     }
 }

@@ -91,14 +91,14 @@ internal sealed class WhatsAppAssistantFormSource : IStructuredFormSource
             .. FileQuestion && form.DefinitionId == Form.DefinitionId
                 ? [new StructuredFormQuestion(PhotoFieldId, "field_" + PhotoFieldId.ToString("N"), "photo", new Dictionary<string,string> { ["es"] = "Foto del lugar", ["en"] = "Photo of the place" }, null, false, null, null, Files: new(0, 1, "cameraOrGallery"))]
                 : Array.Empty<StructuredFormQuestion>()], ["es", "en"]);
-    public AssistantObservedProposal Proposal(Guid recipient) => ObservedProposal(recipient, "forms.propose-registration");
-    public AssistantObservedProposal ClarificationProposal(Guid recipient) => ObservedProposal(recipient, "forms.clarify-registration");
-    public AssistantObservedProposal SuggestionProposal(Guid recipient) => ObservedProposal(recipient, "forms.propose-suggestion");
-    private AssistantObservedProposal ObservedProposal(Guid recipient, string capability)
+    public AssistantObservedProposal Proposal(Guid recipient) => ObservedProposal(recipient, "forms.propose-registration", AssistantCapabilityRole.Registration);
+    public AssistantObservedProposal ClarificationProposal(Guid recipient) => ObservedProposal(recipient, "forms.clarify-registration", AssistantCapabilityRole.Clarification);
+    public AssistantObservedProposal SuggestionProposal(Guid recipient) => ObservedProposal(recipient, "forms.propose-suggestion", AssistantCapabilityRole.Suggestion);
+    private AssistantObservedProposal ObservedProposal(Guid recipient, string capability, AssistantCapabilityRole role)
     {
         var turn = Guid.NewGuid();
         var read = new AssistantObservedRead(turn, 1, new(capability == "forms.propose-suggestion" ? "forms.suggestion-candidates" : "forms.assistant-candidates", 1), new WhatsAppAssistantTestPayload());
-        var proposal = new AssistantObservedProposal(turn, Guid.NewGuid(), new(capability, 1), new WhatsAppAssistantTestPayload()) { ObservedReads = [read] };
+        var proposal = new AssistantObservedProposal(turn, Guid.NewGuid(), new(capability, 1), new WhatsAppAssistantTestPayload(), role) { ObservedReads = [read] };
         _proposals.Add(proposal.Id, (recipient, proposal)); return proposal;
     }
     public async Task<Result<StructuredFormPrefillResponse>> ValidatePrefillAsync(StructuredFormPrefillRequest request, CancellationToken ct)

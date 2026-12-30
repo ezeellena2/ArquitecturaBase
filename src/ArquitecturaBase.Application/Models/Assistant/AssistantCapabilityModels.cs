@@ -153,7 +153,8 @@ public sealed record AssistantCapabilityResponse(
     public override string ToString() => "AssistantCapabilityResponse { Content = [REDACTED] }";
 }
 
-public sealed record AssistantObservedProposal(Guid TurnId, Guid Id, AssistantCapabilityReference Capability, AssistantCapabilityPayload Payload)
+public sealed record AssistantObservedProposal(Guid TurnId, Guid Id, AssistantCapabilityReference Capability,
+    AssistantCapabilityPayload Payload, [property: JsonIgnore] AssistantCapabilityRole Role)
 {
     public IReadOnlyList<AssistantObservedRead> ObservedReads { get; init; } = [];
     public override string ToString() => "AssistantObservedProposal { Content = [REDACTED] }";

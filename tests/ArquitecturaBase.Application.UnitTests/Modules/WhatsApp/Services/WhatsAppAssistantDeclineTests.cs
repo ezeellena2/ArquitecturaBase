@@ -26,7 +26,8 @@ public sealed class WhatsAppAssistantDeclineTests
             Assert.True(prepared.IsSuccess);Assert.NotNull(prepared.Value);id=prepared.Value.RequestId;
         }
         var turnId=Guid.NewGuid();var reference=host.Reader.Reference!;
-        var proposal=new AssistantObservedProposal(turnId,Guid.NewGuid(),new("whatsapp.decline-form",1),new WhatsAppAssistantDeclinePayload(1,offer.RequestId,offer.DefinitionId))
+        var proposal=new AssistantObservedProposal(turnId,Guid.NewGuid(),new("whatsapp.decline-form",1),new WhatsAppAssistantDeclinePayload(1,offer.RequestId,offer.DefinitionId),
+            AssistantCapabilityRole.None)
             {ObservedReads=[new(turnId,1,new("whatsapp.offered-forms",1),new StructuredFormOffersPayload(reference.SubjectUserId,"es",[offer],[]))]};
         host.Assistant.Outcome=host.Assistant.Outcome.Value with {RequestId=id,Proposal=proposal,
             Provenance=host.Assistant.Outcome.Value.Provenance! with {ChannelId=automatic?"whatsapp-assistant":"whatsapp-manual"}};

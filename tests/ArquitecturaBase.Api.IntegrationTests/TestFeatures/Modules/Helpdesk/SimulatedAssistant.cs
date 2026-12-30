@@ -88,7 +88,7 @@ internal sealed class SimulatedAssistant(TimeProvider clock) : IAssistantOperati
     public void Complete(Guid requestId, HelpdeskClassificationChoice? component, HelpdeskClassificationChoice? priority, string reason)
     {
         var proposal = new AssistantObservedProposal(Guid.CreateVersion7(), Guid.CreateVersion7(), HelpdeskClassificationAssistantCapabilitySource.Reference,
-            new HelpdeskClassificationProposalPayload(component, priority, reason));
+            new HelpdeskClassificationProposalPayload(component, priority, reason), AssistantCapabilityRole.None);
         lock (gate) finished[requestId] = new AssistantOperationResponse(requestId, "completed", proposal, null, null) { Proposals = [proposal] };
     }
 

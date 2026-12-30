@@ -19,7 +19,8 @@ public sealed class AiAssistantProposalsTerminalTests
         [new("assistant_proposal", terminal)]);
 
     private static AssistantObservedProposal Observed(Guid turn, string capability = "fictional.proposal") =>
-        new(turn, Guid.NewGuid(), new(capability, 1), new FictionalAssistantProposalPayload(Guid.NewGuid(), "fictitious-private-value"));
+        new(turn, Guid.NewGuid(), new(capability, 1), new FictionalAssistantProposalPayload(Guid.NewGuid(), "fictitious-private-value"),
+            AssistantCapabilityRole.None);
 
     private static string Selection(params Guid[] ids) => JsonSerializer.Serialize(new { proposalIds = ids });
 

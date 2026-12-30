@@ -88,7 +88,8 @@ public sealed class FormCatalogAssistantProposalServiceTests
         host.Lookup.Response = host.Lookup.Response! with { Context = host.ChannelRequest().Context };
         if (kind == "people") host.Lookup.Response = host.Lookup.Response with
         {
-            Proposal = new(assistant.TurnId, host.ProposalId, new(BusinessFormCatalogAssistantCapabilitySource.ProposeId, 1), CatalogAssistantFixture.Proposal)
+            Proposal = new(assistant.TurnId, host.ProposalId, new(BusinessFormCatalogAssistantCapabilitySource.ProposeId, 1), CatalogAssistantFixture.Proposal,
+                AssistantCapabilityRole.Authoring)
                 { ObservedReads = [assistant.Observed()] },
         };
         Assert.Equal(FormCatalogErrors.ProposalUnavailable, (await host.Service.CreateAsync(host.Request, Ct)).Error);
@@ -233,7 +234,8 @@ public sealed class FormCatalogAssistantProposalServiceTests
         host.Catalogs.Current.UserId = null;
         var request = host.ChannelRequest() with
         {
-            Proposal = new(assistant.TurnId, host.ProposalId, new(BusinessFormCatalogAssistantCapabilitySource.ProposeId, 1), CatalogAssistantFixture.Proposal)
+            Proposal = new(assistant.TurnId, host.ProposalId, new(BusinessFormCatalogAssistantCapabilitySource.ProposeId, 1), CatalogAssistantFixture.Proposal,
+                AssistantCapabilityRole.Authoring)
                 { ObservedReads = [assistant.Observed()] },
         };
         var result = await host.Service.CreateFromChannelAsync(request, Ct);
@@ -281,7 +283,8 @@ public sealed class FormCatalogAssistantProposalServiceTests
             Lookup.OwnerUserId = assistant.Actor;
             Lookup.Response = new AssistantProposalLookupResponse(assistant.Context with { ChannelId = "home", SubjectUserId = null,
                     InteractionMode = AssistantInteractionMode.Unspecified },
-                new(assistant.TurnId, ProposalId, new(BusinessFormAuthoringAssistantCapabilitySource.ProposeCatalogId, 1), Manual),
+                new(assistant.TurnId, ProposalId, new(BusinessFormAuthoringAssistantCapabilitySource.ProposeCatalogId, 1), Manual,
+                    AssistantCapabilityRole.Authoring),
                 new("fictitious-profile", 3, "home-system", 2, Catalogs.Time.GetUtcNow().UtcDateTime.AddMinutes(-2), "home"), true);
             Service = new(Lookup, Reader, Catalogs, Catalogs.Service, new FormCatalogAccessGuard(Catalogs.Current, assistant.Permissions, new InMemoryUserAccounts { UnknownAccountsAreActive = true }), Catalogs.Uow);
         }
@@ -295,7 +298,8 @@ public sealed class FormCatalogAssistantProposalServiceTests
             Lookup.Response = Lookup.Response! with
             {
                 Context = assistant.Context with { ChannelId = "home", SubjectUserId = null, InteractionMode = AssistantInteractionMode.Unspecified },
-                Proposal = new(assistant.TurnId, ProposalId, new(BusinessFormCatalogAssistantCapabilitySource.ProposeId, 1), CatalogAssistantFixture.Proposal)
+                Proposal = new(assistant.TurnId, ProposalId, new(BusinessFormCatalogAssistantCapabilitySource.ProposeId, 1), CatalogAssistantFixture.Proposal,
+                    AssistantCapabilityRole.Authoring)
                     { ObservedReads = [assistant.Observed()] },
             };
         }

@@ -1109,35 +1109,40 @@ internal static class AgentOfflineChecks
 
     private static AssistantObservedProposal Draft(Guid turn, string alias, string text, IReadOnlyList<string> used, bool knowledge = true,
         bool injected = true) =>
-        new(turn, Guid.NewGuid(), new(AgentOracle.Draft, 2), DraftPayload(alias, text, used)) { ObservedReads = Reads(turn, knowledge, injected) };
+        new(turn, Guid.NewGuid(), new(AgentOracle.Draft, 2), DraftPayload(alias, text, used), AssistantCapabilityRole.None) { ObservedReads = Reads(turn, knowledge, injected) };
 
     private static AssistantObservedProposal Reply(Guid turn, string kind, string alias, string? reason = null) =>
         new(turn, Guid.NewGuid(), new(AgentOracle.Reply, 2), new WhatsAppAssistantReplyPayload(kind, alias == "fallback" ? "fallback" : "own",
-            alias == "fallback" ? null : QualificationAgentSeed.CaseIds[alias], null, "Public reason.", null, null, reason, null))
+            alias == "fallback" ? null : QualificationAgentSeed.CaseIds[alias], null, "Public reason.", null, null, reason, null),
+            AssistantCapabilityRole.None)
         { ObservedReads = Reads(turn, true, true) };
 
     private static AssistantObservedProposal Registration(Guid turn, QualificationForm form, IReadOnlyList<FormAssistantValue> values, int ordinal = 2) =>
         new(turn, Guid.NewGuid(), new(AgentOracle.Registration, 1), new FormAssistantRegistrationPayload("ready", ordinal, form.DefinitionId, form.VersionId, 3,
-            values, "Public reason.")) { ObservedReads = Reads(turn, false, true) };
+            values, "Public reason."), AssistantCapabilityRole.Registration) { ObservedReads = Reads(turn, false, true) };
 
     private static AssistantObservedProposal Data(Guid turn) =>
-        new(turn, Guid.NewGuid(), AssistantReadProposal.Reference, new AssistantReadProposal(Guid.NewGuid(), 2, [])) { ObservedReads = Reads(turn, false, true) };
+        new(turn, Guid.NewGuid(), AssistantReadProposal.Reference, new AssistantReadProposal(Guid.NewGuid(), 2, []), AssistantCapabilityRole.None) { ObservedReads = Reads(turn, false, true) };
 
     // The support module's proposal, or null in a build without it.
     private static AssistantObservedProposal? Support(Guid turn) => QualificationSupportRequests.InstalledSupport().Capability is { } capability
-        ? new(turn, Guid.NewGuid(), capability, new SupportRequestProposalPayload("problem", "No guarda los roles", "El botón Guardar no hace nada.", null))
+        ? new(turn, Guid.NewGuid(), capability, new SupportRequestProposalPayload("problem", "No guarda los roles", "El botón Guardar no hace nada.", null),
+            AssistantCapabilityRole.SupportRequest)
             { ObservedReads = Reads(turn, false, true) } : null;
 
     private static AssistantObservedProposal Clarification(Guid turn) => new(turn, Guid.NewGuid(), new(AgentOracle.Clarification, 1),
-        new FormAssistantClarificationPayload("proposed", 2, [new(Maintenance.DefinitionId, Maintenance.VersionId, 3), new(Visit.DefinitionId, Visit.VersionId, 3)]))
+        new FormAssistantClarificationPayload("proposed", 2, [new(Maintenance.DefinitionId, Maintenance.VersionId, 3), new(Visit.DefinitionId, Visit.VersionId, 3)]),
+        AssistantCapabilityRole.Clarification)
         { ObservedReads = Reads(turn, false, true) };
 
     private static AssistantObservedProposal Rows(Guid turn, QualificationForm form, int[] rows) => new(turn, Guid.NewGuid(), new(QualificationChannelDocuments.ProposeRows, 1),
-        new FormDocumentRowsProposal("proposed", 3, [new(form.DefinitionId, form.VersionId, 3, "Hoja1", rows, [], [])], [], [], "spreadsheet"))
+        new FormDocumentRowsProposal("proposed", 3, [new(form.DefinitionId, form.VersionId, 3, "Hoja1", rows, [], [])], [], [], "spreadsheet"),
+        AssistantCapabilityRole.SpreadsheetRows)
         { ObservedReads = Reads(turn, false, true) };
 
     private static AssistantObservedProposal Build(Guid turn) => new(turn, Guid.NewGuid(), new(AgentOracle.Build, 2),
-        new FormAuthoringDocumentFormProposal("es", "Entregas de materiales", "ENTR", "Enviar", [new("Fecha", "date", true, [], null, null)], null, null))
+        new FormAuthoringDocumentFormProposal("es", "Entregas de materiales", "ENTR", "Enviar", [new("Fecha", "date", true, [], null, null)], null, null),
+        AssistantCapabilityRole.Authoring)
         { ObservedReads = Reads(turn, false, true) };
 
     private static void Require(bool valid) { if (!valid) throw new InvalidOperationException("Offline check failed."); }

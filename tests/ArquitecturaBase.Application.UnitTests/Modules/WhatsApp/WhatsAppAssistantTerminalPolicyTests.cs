@@ -224,7 +224,8 @@ public sealed class WhatsAppAssistantTerminalPolicyTests
     public async Task Other_or_incomplete_operations_are_not_terminal_effects(string capability, int version, string state, bool hasProposal, bool hasProvenance)
     {
         var host = new WhatsAppAssistantTerminalFixture(); var original = host.Operation;
-        var operation = original with { State = state, Proposal = hasProposal ? original.Proposal! with { Capability = new(capability, version) } : null,
+        var operation = original with { State = state, Proposal = hasProposal ? original.Proposal! with
+            { Capability = new(capability, version), Role = FakeInstalledAssistantCapabilities.RoleOf(new(capability, version)) } : null,
             Provenance = hasProvenance ? original.Provenance : null };
         var result = await host.Policy.ApplyAsync(host.Reference, host.Source, operation, Ct);
         Assert.True(result.IsSuccess); Assert.Null(result.Value); Assert.Equal(0, host.SummaryCalls + host.MissingCalls);

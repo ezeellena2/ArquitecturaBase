@@ -220,7 +220,8 @@ public sealed class FormDocumentRowCapabilityTests
         var read = await f.ReadAsync();
         var proposal = Assert.IsType<FormDocumentRowsProposal>((await f.Source.ExecuteAsync(
             f.Propose(read, [Fixture.Group(f.Payments, "Enero", [2], ("Monto", "B"))]), Ct)).Value.Payload);
-        var observed = new AssistantObservedProposal(f.TurnId, Guid.NewGuid(), new(BusinessFormDocumentAssistantCapabilitySource.ProposeRowsId, 1), proposal)
+        var observed = new AssistantObservedProposal(f.TurnId, Guid.NewGuid(), new(BusinessFormDocumentAssistantCapabilitySource.ProposeRowsId, 1), proposal,
+            AssistantCapabilityRole.SpreadsheetRows)
         {
             ObservedReads = [read],
         };
@@ -237,7 +238,7 @@ public sealed class FormDocumentRowCapabilityTests
         Assert.False(FormDocumentRowCodec.Authentic(observed with { Capability = new(BusinessFormDocumentAssistantCapabilitySource.ProposeEntryId, 1) }, out _));
         // With no form, nothing fits: no read is needed.
         Assert.True(FormDocumentRowCodec.Authentic(new AssistantObservedProposal(f.TurnId, Guid.NewGuid(),
-            new(BusinessFormDocumentAssistantCapabilitySource.ProposeRowsId, 1), none), out _, out var noRead));
+            new(BusinessFormDocumentAssistantCapabilitySource.ProposeRowsId, 1), none, AssistantCapabilityRole.SpreadsheetRows), out _, out var noRead));
         Assert.Null(noRead);
     }
 

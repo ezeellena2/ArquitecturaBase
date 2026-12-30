@@ -55,7 +55,8 @@ internal sealed class WhatsAppAssistantTerminalFixture : IStructuredAuthoringPro
     public WhatsAppAssistantReferenceRow Reference => new(RequestId, ContactId, SourceId, Context.ActorUserId, SubjectId, Kind, 0, 1,
         JsonSerializer.Serialize(Context, JsonSerializerOptions.Web), OccurredAtUtc.AddDays(90), WhatsAppAssistantRequestState.Pending, null, null, null);
     public WhatsAppAssistantSourceRow Source => new(SourceId, ContactId, "Never echo the original message", OccurredAtUtc, OccurredAtUtc.AddDays(90));
-    public AssistantOperationResponse Operation => new(RequestId, "completed", new(Guid.NewGuid(), ProposalId, new(CapabilityId, CapabilityVersion), new TerminalPayload()),
+    public AssistantOperationResponse Operation => new(RequestId, "completed", new(Guid.NewGuid(), ProposalId, new(CapabilityId, CapabilityVersion), new TerminalPayload(),
+        FakeInstalledAssistantCapabilities.RoleOf(new(CapabilityId, CapabilityVersion))),
         new("qualified-model", 3, "qualified-instructions", 7, OccurredAtUtc, Context.ChannelId), null);
     public StructuredAuthoringSummary? Summarize(Guid requestId, AssistantObservedProposal proposal, string culture) { SummaryCalls++; return Summary; }
     public Task<Result<StructuredAuthoringCreatedResponse>> CreateAsync(StructuredAuthoringProposalRequest request, CancellationToken cancellationToken) =>

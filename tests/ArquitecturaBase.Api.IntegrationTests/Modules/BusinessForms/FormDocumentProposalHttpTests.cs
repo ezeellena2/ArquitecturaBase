@@ -717,7 +717,7 @@ public sealed class FormDocumentProposalHttpTests(ApiFactory factory)
         new FormAuthoringDocumentFormProposal("es", "Tickets de combustible", "TCB", "Cargar ticket",
             [new("Monto", "number", true, [], null, "150000"), new("Operación", "shortText", false, [], null, "778899"),
                 new("Comprobante", "document", false, [], null, null)],
-            new("Un comprobante de pago."), null));
+            new("Un comprobante de pago."), null), AssistantCapabilityRole.Authoring);
 
     private AssistantOperationProvenance Provenance() =>
         new("fictitious-profile", 1, "capabilities-v1", 1, factory.Clock.GetUtcNow().UtcDateTime, "forms-documents");

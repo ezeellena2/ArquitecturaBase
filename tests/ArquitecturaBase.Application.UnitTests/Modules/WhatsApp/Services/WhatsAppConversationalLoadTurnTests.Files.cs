@@ -516,7 +516,8 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
         {
             RequestId = arranged.RequestId,
             Proposal = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantAccessPolicy.LoadProposal,
-                new WhatsAppConversationalLoadProposalPayload(arranged.Load.Id, arranged.Load.Revision, WhatsAppConversationalLoadIntents.RemoveFile, []) { File = file }),
+                new WhatsAppConversationalLoadProposalPayload(arranged.Load.Id, arranged.Load.Revision, WhatsAppConversationalLoadIntents.RemoveFile, []) { File = file },
+                AssistantCapabilityRole.None),
             Proposals = [],
             Provenance = outcome.Provenance! with { ChannelId = "whatsapp-assistant" },
         };

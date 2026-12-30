@@ -23,7 +23,8 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
     private static AssistantOperationResponse Operation(params (string Capability, AssistantCapabilityPayload Payload)[] selected)
     {
         var turn = Guid.NewGuid();
-        AssistantObservedProposal[] proposals = [.. selected.Select(item => new AssistantObservedProposal(turn, Guid.NewGuid(), new(item.Capability, 1), item.Payload))];
+        AssistantObservedProposal[] proposals = [.. selected.Select(item => new AssistantObservedProposal(turn, Guid.NewGuid(), new(item.Capability, 1), item.Payload,
+            FakeInstalledAssistantCapabilities.RoleOf(new(item.Capability, 1))))];
         return new(Guid.NewGuid(), "completed", proposals[0], null, null) { Proposals = proposals };
     }
 
@@ -75,9 +76,10 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
         if (!allowed) agent = agent with { Limits = agent.Limits with { AllowedActions = [WhatsAppAssistantActionKind.ExactText] } };
         AssistantObservedProposal[] proposals =
         [
-            new(Guid.NewGuid(), Guid.NewGuid(), new("forms.propose-registration", 1), new WhatsAppAssistantNoReplyPayload("not_form")),
+            new(Guid.NewGuid(), Guid.NewGuid(), new("forms.propose-registration", 1), new WhatsAppAssistantNoReplyPayload("not_form"),
+                AssistantCapabilityRole.Registration),
             new(Guid.NewGuid(), Guid.NewGuid(), new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 2),
-                new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Motivo.", null, null, code, null)),
+                new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Motivo.", null, null, code, null), AssistantCapabilityRole.None),
         ];
 
         var action = Assert.Single(await policy.ActionsAsync(new(Guid.NewGuid(), "completed", proposals[0], null, null) { Proposals = proposals }, agent, context, Ct));
@@ -100,7 +102,7 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
         var context = (await policy.ContextAsync(fixture.Operator.Id, fixture.Contact.Id, Ct)).Value;
         async Task<(WhatsAppAssistantActionKind, WhatsAppAssistantCaseSource, string?)> ShownAsync(string id, AssistantCapabilityPayload payload)
         {
-            AssistantObservedProposal proposal = new(Guid.NewGuid(), Guid.NewGuid(), new(id, 2), payload);
+            AssistantObservedProposal proposal = new(Guid.NewGuid(), Guid.NewGuid(), new(id, 2), payload, AssistantCapabilityRole.None);
             var action = Assert.Single(await policy.ActionsAsync(new(Guid.NewGuid(), "completed", proposal, null, null) { Proposals = [proposal] }, Agent(), context, Ct));
             return (action.Kind, action.CaseSource, action.Text);
         }
@@ -158,7 +160,7 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
         Assert.Equal(can, context.AllowedCapabilities.Contains(FakeSupportRequestChannel.Capability));
 
         var action = Assert.Single(await policy.ActionsAsync(Completed(new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 2),
-            new WhatsAppAssistantReplyPayload(kind, "fallback", null, null, "Motivo.", null, null, null, null))), Agent(), context, Ct));
+            new WhatsAppAssistantReplyPayload(kind, "fallback", null, null, "Motivo.", null, null, null, null), AssistantCapabilityRole.None)), Agent(), context, Ct));
 
         Assert.Equal((kind == "greeting" ? "¡Hola!" : "No sé contestarte sobre eso.") + " Te puedo ayudar con:"
             + (can ? "\n• Contar un problema con la app o pedir una mejora" : "") + "\n• Hablar con una persona", action.Text);
@@ -179,7 +181,7 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
         var context = (await policy.ContextAsync(fixture.Operator.Id, fixture.Contact.Id, Ct)).Value;
 
         var action = Assert.Single(await policy.ActionsAsync(Completed(new(Guid.NewGuid(), Guid.NewGuid(), new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 2),
-            new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Motivo.", null, null, "requested", null)), Support()), agent, context, Ct));
+            new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Motivo.", null, null, "requested", null), AssistantCapabilityRole.None), Support()), agent, context, Ct));
 
         Assert.Equal(expected, action.Kind);
     }
@@ -229,9 +231,11 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
             var asked = what switch
             {
                 "question" => new(Guid.NewGuid(), Guid.NewGuid(), new(WhatsAppAssistantAgentCapabilitySource.DraftId, 2),
-                    new WhatsAppAssistantDraftPayload("fallback", null, null, "Sí, tenemos estacionamiento.", "No encaja en ningún caso.", [], [])),
+                    new WhatsAppAssistantDraftPayload("fallback", null, null, "Sí, tenemos estacionamiento.", "No encaja en ningún caso.", [], []),
+                    AssistantCapabilityRole.None),
                 "case" => Reply(ExactHours),
-                "form" => new(Guid.NewGuid(), Guid.NewGuid(), new("forms.propose-registration", 1), new WhatsAppAssistantNoReplyPayload("not_form")),
+                "form" => new(Guid.NewGuid(), Guid.NewGuid(), new("forms.propose-registration", 1), new WhatsAppAssistantNoReplyPayload("not_form"),
+                    AssistantCapabilityRole.Registration),
                 "support" => Support(),
                 "person" => Reply(new("handoff", "fallback", null, null, "Motivo.", null, null, "requested", null)),
                 _ => Reply(new(what, "fallback", null, null, "Motivo.", null, null, null, null)),
@@ -255,13 +259,13 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
     }
 
     private static AssistantObservedProposal Reply(WhatsAppAssistantReplyPayload payload) =>
-        new(Guid.NewGuid(), Guid.NewGuid(), new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 2), payload);
+        new(Guid.NewGuid(), Guid.NewGuid(), new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 2), payload, AssistantCapabilityRole.None);
 
     private static WhatsAppAssistantAgentTestPolicy SupportPolicy(WhatsAppAssistantContextFixture fixture, FakeAssistantForms? forms = null) => new(fixture.Recipients, fixture.Settings,
         forms ?? new FakeAssistantForms(), new WhatsAppAssistantPresentationFixture.RecordSource(), fixture.Capabilities, fixture.Support, fixture.CannotHelp());
 
     private static AssistantObservedProposal Support() => new(Guid.NewGuid(), Guid.NewGuid(), FakeSupportRequestChannel.Capability,
-        new SupportRequestProposalPayload("problem", "No abre", "La app no abre.", null));
+        new SupportRequestProposalPayload("problem", "No abre", "La app no abre.", null), AssistantCapabilityRole.SupportRequest);
 
     private static AssistantOperationResponse Completed(params AssistantObservedProposal[] proposals) =>
         new(Guid.NewGuid(), "completed", proposals[0], null, null) { Proposals = proposals };

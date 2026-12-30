@@ -348,7 +348,7 @@ internal sealed partial class AiAssistantResponsePolicy(IAiConversationProtector
             if (result is null || result.ProtectedResult is null) return AiAssistantErrors.ContentUnavailable;
             var reference = new AssistantCapabilityReference(result.ToolId, result.Version);
             // An uninstalled owner leaves Home's explanation readable without its card; a channel needs the proposal itself.
-            if (catalog.Find(reference)?.Kind != AssistantCapabilityKind.Proposal)
+            if (catalog.Find(reference) is not { Kind: AssistantCapabilityKind.Proposal } definition)
                 return answer is not null ? (null, answer) : AiAssistantErrors.ContentUnavailable;
             var stored = Reveal(row, "tool:" + ordinal, result.ProtectedResult, decryption);
             if (stored is null) return AiAssistantErrors.ContentUnavailable;
@@ -376,7 +376,7 @@ internal sealed partial class AiAssistantResponsePolicy(IAiConversationProtector
                 if (decoded.IsFailure) return AiAssistantErrors.ContentUnavailable;
                 reads.Add(new(row.Id, readOrdinal, readReference, decoded.Value));
             }
-            return (new AssistantObservedProposal(row.Id, proposalId, reference, payload.Value) { ObservedReads = reads }, answer);
+            return (new AssistantObservedProposal(row.Id, proposalId, reference, payload.Value, definition.Role) { ObservedReads = reads }, answer);
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException)
         { return AiAssistantErrors.ContentUnavailable; }

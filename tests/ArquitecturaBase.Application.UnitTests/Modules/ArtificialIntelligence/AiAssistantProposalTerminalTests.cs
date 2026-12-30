@@ -16,7 +16,7 @@ public sealed class AiAssistantProposalTerminalTests
     {
         var actor = Guid.NewGuid(); var turn = Guid.NewGuid();
         var proposal = new AssistantObservedProposal(turn, Guid.NewGuid(), new("fictional.proposal", 1),
-            new FictionalAssistantProposalPayload(Guid.NewGuid(), "fictitious-private-value"));
+            new FictionalAssistantProposalPayload(Guid.NewGuid(), "fictitious-private-value"), AssistantCapabilityRole.None);
         var json = "{\"proposalId\":\"" + proposal.Id + "\"}";
         var selected = AiAssistantTerminalPolicy.ValidateProposal(Context(actor, true), turn, "assistant_proposal", json, [proposal]);
         Assert.True(selected.IsSuccess);
@@ -43,7 +43,8 @@ public sealed class AiAssistantProposalTerminalTests
     {
         var actor = Guid.NewGuid(); var turn = Guid.NewGuid();
         var observed = new AssistantObservedProposal(variant == "foreign" ? Guid.NewGuid() : turn, Guid.NewGuid(),
-            new("fictional.proposal", variant == "wrong-version" ? 2 : 1), new FictionalAssistantProposalPayload(Guid.NewGuid(), "private"));
+            new("fictional.proposal", variant == "wrong-version" ? 2 : 1), new FictionalAssistantProposalPayload(Guid.NewGuid(), "private"),
+            AssistantCapabilityRole.None);
         var extra = variant == "extra-values" ? ",\"values\":{\"value\":\"replacement\"}"
             : variant == "duplicate-property" ? ",\"proposalId\":\"" + observed.Id + "\"" : "";
         var json = "{\"proposalId\":\"" + observed.Id + "\"" + extra + "}";

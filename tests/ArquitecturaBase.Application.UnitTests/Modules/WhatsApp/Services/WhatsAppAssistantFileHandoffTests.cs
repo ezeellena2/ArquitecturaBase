@@ -239,7 +239,8 @@ public sealed class WhatsAppAssistantFileHandoffTests
     {
         var requestId = pending ?? (await a.Dispatch.PrepareAsync(a.Host.Context.Contact.Id, Ct)).Value!.RequestId;
         var turn = Guid.NewGuid();
-        AssistantObservedProposal[] proposals = [.. selected.Select(item => new AssistantObservedProposal(turn, Guid.NewGuid(), item.Capability, item.Payload))];
+        AssistantObservedProposal[] proposals = [.. selected.Select(item => new AssistantObservedProposal(turn, Guid.NewGuid(), item.Capability, item.Payload,
+            FakeInstalledAssistantCapabilities.RoleOf(item.Capability)))];
         var outcome = new AssistantOperationResponse(requestId, "completed", proposals[0],
             new("qualified-text", 1, "capabilities-v1", 1, a.Host.Context.Clock.GetUtcNow().UtcDateTime, "whatsapp-assistant"), null) { Proposals = proposals };
         a.Host.Assistant.Outcome = outcome;

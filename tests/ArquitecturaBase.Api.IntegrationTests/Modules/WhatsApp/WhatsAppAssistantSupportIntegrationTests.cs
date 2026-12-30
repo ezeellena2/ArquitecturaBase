@@ -189,7 +189,8 @@ public sealed partial class WhatsAppAssistantSupportIntegrationTests(ApiFactory 
         var decline = new AssistantOperationResponse(
             spreadsheetWork.RequestId,
             "completed",
-            new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new(WhatsAppAuthoringChannelDouble.DeclineId, 1), new EmptyPayload()),
+            new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new(WhatsAppAuthoringChannelDouble.DeclineId, 1), new EmptyPayload(),
+                AssistantCapabilityRole.Authoring),
             new("http-fixture", 1, "http-fixture", 1, spreadsheetWork.Operation.OccurredAtUtc, spreadsheetWork.Operation.Context.ChannelId),
             null);
         host.Operations.Complete(decline);
@@ -213,12 +214,13 @@ public sealed partial class WhatsAppAssistantSupportIntegrationTests(ApiFactory 
             Guid.NewGuid(),
             Guid.NewGuid(),
             SupportCapability,
-            new SupportRequestProposalPayload("problem", "No anda", "Error en pantalla.", null));
+            new SupportRequestProposalPayload("problem", "No anda", "Error en pantalla.", null), AssistantCapabilityRole.SupportRequest);
         var extraReply = new AssistantObservedProposal(
             Guid.NewGuid(),
             Guid.NewGuid(),
             new("whatsapp.reply", 1),
-            new WhatsAppAssistantReplyPayload("exactText", "own", Guid.Parse("018f0000-0000-7000-8000-00000000a001"), "Pregunta por el horario", "Horario.", "Abrimos de 9 a 18.", null, null, null));
+            new WhatsAppAssistantReplyPayload("exactText", "own", Guid.Parse("018f0000-0000-7000-8000-00000000a001"), "Pregunta por el horario", "Horario.", "Abrimos de 9 a 18.", null, null, null),
+            AssistantCapabilityRole.None);
         var mixedOutcome = new AssistantOperationResponse(
             mixedWork!.RequestId,
             "completed",
@@ -482,13 +484,13 @@ public sealed partial class WhatsAppAssistantSupportIntegrationTests(ApiFactory 
         var outcome = new AssistantOperationResponse(
             work.RequestId,
             "completed",
-            new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), SupportCapability, payload),
+            new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), SupportCapability, payload, AssistantCapabilityRole.SupportRequest),
             new("http-fixture", 1, "http-fixture", 1, operation.OccurredAtUtc, operation.Context.ChannelId),
             null);
         if (afterNoReply)
         {
             var quiet = new AssistantObservedProposal(outcome.Proposal!.TurnId, Guid.NewGuid(), new("whatsapp.reply", 2),
-                new WhatsAppAssistantReplyPayload("noReply", "fallback", null, null, "Es un saludo.", null, null, null, null));
+                new WhatsAppAssistantReplyPayload("noReply", "fallback", null, null, "Es un saludo.", null, null, null, null), AssistantCapabilityRole.None);
             outcome = outcome with { Proposal = quiet, Proposals = [quiet, outcome.Proposal] };
         }
 
@@ -687,7 +689,7 @@ public sealed partial class WhatsAppAssistantSupportIntegrationTests(ApiFactory 
         var outcome = new AssistantOperationResponse(
             submitted.RequestId,
             "completed",
-            new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), SupportCapability, payload),
+            new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), SupportCapability, payload, AssistantCapabilityRole.SupportRequest),
             new("http-fixture", 1, "http-fixture", 1, submitted.OccurredAtUtc, submitted.Context.ChannelId),
             null);
         host.Operations.Complete(outcome);

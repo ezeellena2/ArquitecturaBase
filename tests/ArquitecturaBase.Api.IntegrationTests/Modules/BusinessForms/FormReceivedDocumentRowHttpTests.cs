@@ -454,7 +454,7 @@ public sealed class FormReceivedDocumentRowHttpTests(ApiFactory factory)
             "planilla de transferencias");
         var turn = Guid.CreateVersion7();
         var proposal = new AssistantObservedProposal(turn, Guid.CreateVersion7(), new(BusinessFormDocumentAssistantCapabilitySource.ProposeRowsId,
-            BusinessFormDocumentAssistantCapabilitySource.Version), mapping)
+            BusinessFormDocumentAssistantCapabilitySource.Version), mapping, AssistantCapabilityRole.SpreadsheetRows)
         {
             ObservedReads = [new(turn, 1, new(BusinessFormDocumentAssistantCapabilitySource.CandidatesId, BusinessFormDocumentAssistantCapabilitySource.Version), read)],
         };

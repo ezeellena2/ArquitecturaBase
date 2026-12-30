@@ -2,6 +2,7 @@ using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Interfaces.Integrations.Files;
+using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
@@ -161,7 +162,7 @@ public sealed partial class WhatsAppConversationalLoadIntegrationTests
         var outcome = new ArquitecturaBase.Application.Models.Assistant.AssistantOperationResponse(submitted.RequestId, "completed",
             new(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantAccessPolicy.LoadProposal,
                 new WhatsAppConversationalLoadProposalPayload(current.Id, current.Revision, WhatsAppConversationalLoadIntents.Change,
-                    [new(ReasonField, "Se rompió el portón", null)])),
+                    [new(ReasonField, "Se rompió el portón", null)]), AssistantCapabilityRole.None),
             new("http-fixture", 1, "http-fixture", 1, submitted.OccurredAtUtc, submitted.Context.ChannelId), null);
         host.Operations.Complete(outcome);
         host.Clock.Advance(TimeSpan.FromSeconds(1));
@@ -194,7 +195,7 @@ public sealed partial class WhatsAppConversationalLoadIntegrationTests
 
         var outcome = new ArquitecturaBase.Application.Models.Assistant.AssistantOperationResponse(submitted.RequestId, "completed",
             new(Guid.NewGuid(), Guid.NewGuid(), new("forms.propose-registration", 1),
-                new ArquitecturaBase.Application.Modules.WhatsApp.Models.WhatsAppAssistantNoReplyPayload("not_form")),
+                new ArquitecturaBase.Application.Modules.WhatsApp.Models.WhatsAppAssistantNoReplyPayload("not_form"), AssistantCapabilityRole.Registration),
             new("http-fixture", 1, "http-fixture", 1, submitted.OccurredAtUtc, submitted.Context.ChannelId), null);
         host.Operations.Complete(outcome);
         await host.Host.Services.GetRequiredService<WhatsAppInboundProcessor>().ProcessPendingAsync(Ct);
@@ -227,7 +228,7 @@ public sealed partial class WhatsAppConversationalLoadIntegrationTests
         var clarifyProposalId = Guid.NewGuid();
         var outcome = new ArquitecturaBase.Application.Models.Assistant.AssistantOperationResponse(submitted.RequestId, "completed",
             new(Guid.NewGuid(), clarifyProposalId, new("forms.clarify-registration", 1),
-                new ArquitecturaBase.Application.Modules.WhatsApp.Models.WhatsAppAssistantNoReplyPayload("not_form")),
+                new ArquitecturaBase.Application.Modules.WhatsApp.Models.WhatsAppAssistantNoReplyPayload("not_form"), AssistantCapabilityRole.Clarification),
             new("http-fixture", 1, "http-fixture", 1, submitted.OccurredAtUtc, submitted.Context.ChannelId), null);
         host.Operations.Complete(outcome);
         await host.Host.Services.GetRequiredService<WhatsAppInboundProcessor>().ProcessPendingAsync(Ct);

@@ -151,9 +151,9 @@ public sealed class FormDocumentAuthoringPolicyTests
         var turn = Guid.NewGuid();
         var form = new FormAuthoringDocumentFormProposal("es", "Tickets", "TCB", "Cargar", [new("Total", "number", true, [], null, "52.360,00")],
             new("Un ticket de combustible."), null);
-        var proposal = new AssistantObservedProposal(turn, Guid.NewGuid(), FormDocumentAuthoringPolicy.ProposeForm, form);
+        var proposal = new AssistantObservedProposal(turn, Guid.NewGuid(), FormDocumentAuthoringPolicy.ProposeForm, form, AssistantCapabilityRole.Authoring);
         var other = new AssistantObservedProposal(turn, Guid.NewGuid(), new(BusinessFormAuthoringAssistantCapabilitySource.ProposeFormId, 1),
-            form.ToForm());
+            form.ToForm(), AssistantCapabilityRole.Authoring);
 
         Assert.Same(proposal, FormDocumentAuthoringPolicy.Proposal(new(Guid.NewGuid(), "completed", proposal, null, null) { Proposals = [proposal] }));
         Assert.Same(proposal, FormDocumentAuthoringPolicy.Proposal(new(Guid.NewGuid(), "completed", proposal, null, null)));

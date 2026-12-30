@@ -40,7 +40,8 @@ internal sealed record FormCatalogProposalScenario(ApiFactory Factory, Guid Requ
             culture == "en" ? "Fictitious active people" : "Personas activas ficticias",
             new("name", "active", [new("name", "equals", requesterName), new("active", "equals", "true")], false, "name", false),
             [new("UnsupportedColumn", culture == "en" ? "north zone" : "zona norte")]);
-        var proposal = new AssistantObservedProposal(turn, Guid.NewGuid(), new("forms.catalog-filters.propose", 1), payload)
+        var proposal = new AssistantObservedProposal(turn, Guid.NewGuid(), new("forms.catalog-filters.propose", 1), payload,
+            AssistantCapabilityRole.Authoring)
         { ObservedReads = [new(turn, 1, new("forms.catalog-filters.metadata", 1), metadata)] };
         return new(factory, actors.Id, actors.ReviewerId, actors.RoleId, suffix, requesterName,
             new(context, proposal, new("fictitious-profile", 3, "fictitious-instructions", 7, occurred, context.ChannelId)));

@@ -503,7 +503,7 @@ internal sealed class FormReceivedDocumentScenario : IAsyncDisposable
     {
         var turn = Guid.CreateVersion7();
         return new(turn, Guid.CreateVersion7(), new(BusinessFormDocumentAssistantCapabilitySource.ProposeEntryId, BusinessFormDocumentAssistantCapabilitySource.Version),
-            proposal) { ObservedReads = [new(turn, 1, new(capability, BusinessFormDocumentAssistantCapabilitySource.Version), read)] };
+            proposal, AssistantCapabilityRole.DocumentEntry) { ObservedReads = [new(turn, 1, new(capability, BusinessFormDocumentAssistantCapabilitySource.Version), read)] };
     }
 
     // A form like «Pagos»: with its reading on (true), off (false) or without one (null).

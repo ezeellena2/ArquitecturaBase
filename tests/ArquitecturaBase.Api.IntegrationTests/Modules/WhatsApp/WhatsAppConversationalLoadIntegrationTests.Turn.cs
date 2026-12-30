@@ -155,7 +155,7 @@ public sealed partial class WhatsAppConversationalLoadIntegrationTests
         var payload = new WhatsAppConversationalLoadProposalPayload(current.Id, current.Revision, intent,
             reason is null ? [] : [new WhatsAppConversationalLoadProposedChange(ReasonField, reason, null)]);
         var outcome = new AssistantOperationResponse(work.RequestId, "completed",
-            new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantAccessPolicy.LoadProposal, payload),
+            new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantAccessPolicy.LoadProposal, payload, AssistantCapabilityRole.None),
             new("http-fixture", 1, "http-fixture", 1, operation.OccurredAtUtc, operation.Context.ChannelId), null);
         host.Operations.Complete(outcome);
         await host.CompleteOutcomeAsync(contact.ContactId, outcome, Ct);

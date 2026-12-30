@@ -257,7 +257,7 @@ public sealed class WhatsAppSpreadsheetLoadTests
         var reference = Reference(context) with { AttachmentMessageId = Sheet };
         var completed = Operation(reference.RequestId, proposal: true);
         var proposal = completed.Proposal!;
-        var other = proposal with { Id = Guid.NewGuid(), Capability = new("whatsapp.reply", 2),
+        var other = proposal with { Id = Guid.NewGuid(), Capability = new("whatsapp.reply", 2), Role = AssistantCapabilityRole.None,
             Payload = new WhatsAppAssistantReplyPayload("noReply", "fallback", null, null, "Saludo", null, null, null, null) };
         engine.Outcome = second ? completed with { Proposal = other, Proposals = [other, proposal] } : completed;
         reader.Source = Source();
@@ -319,7 +319,8 @@ public sealed class WhatsAppSpreadsheetLoadTests
     };
 
     private static AssistantOperationResponse Operation(Guid requestId, bool proposal) => new(requestId, "completed",
-        proposal ? new(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantSpreadsheetPolicy.ProposeRows, new RowsPayload()) : null,
+        proposal ? new(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantSpreadsheetPolicy.ProposeRows, new RowsPayload(),
+            AssistantCapabilityRole.SpreadsheetRows) : null,
         proposal ? new("qualified-model", 3, "qualified-instructions", 7, Day, "whatsapp-assistant") : null, null);
 
     private sealed record RowsPayload : AssistantCapabilityPayload;

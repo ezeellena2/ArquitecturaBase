@@ -281,7 +281,8 @@ public sealed class WhatsAppAssistantSupportTests
             turn,
             Guid.CreateVersion7(),
             SupportCapability,
-            new SupportRequestProposalPayload("problem", "No abre el listado", "Al entrar a envíos queda cargando.", null));
+            new SupportRequestProposalPayload("problem", "No abre el listado", "Al entrar a envíos queda cargando.", null),
+            AssistantCapabilityRole.SupportRequest);
         var singleOp = new AssistantOperationResponse(Guid.CreateVersion7(), "completed", proposal, null, null) { Proposals = [proposal] };
 
         var actions = await policy.ActionsAsync(singleOp, agent, context, Ct);
@@ -296,7 +297,8 @@ public sealed class WhatsAppAssistantSupportTests
             turn,
             Guid.CreateVersion7(),
             new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 2),
-            new WhatsAppAssistantReplyPayload("cannotHelp", "fallback", null, null, "También pregunta otra cosa", null, null, null, null));
+            new WhatsAppAssistantReplyPayload("cannotHelp", "fallback", null, null, "También pregunta otra cosa", null, null, null, null),
+            AssistantCapabilityRole.None);
         var mixedOp = new AssistantOperationResponse(Guid.CreateVersion7(), "completed", proposal, null, null) { Proposals = [proposal, replyProposal] };
         var mixed = Assert.Single(await policy.ActionsAsync(mixedOp, agent, context, Ct));
         Assert.Equal((WhatsAppAssistantActionKind.Handoff, "replyNotAllowed"), (mixed.Kind, mixed.HandoffReasonCode));
@@ -326,7 +328,8 @@ public sealed class WhatsAppAssistantSupportTests
         // Manual mode never sends a support proposal.
         var manualRef = reference with { Kind = WhatsAppAssistantRequestKind.Manual };
         var proposal = new AssistantObservedProposal(
-            Guid.CreateVersion7(), proposalId, SupportCapability, new SupportRequestProposalPayload("problem", "Falla", "No anda.", null));
+            Guid.CreateVersion7(), proposalId, SupportCapability, new SupportRequestProposalPayload("problem", "Falla", "No anda.", null),
+            AssistantCapabilityRole.SupportRequest);
         var op = new AssistantOperationResponse(requestId, "completed", proposal, new("m", 1, "i", 1, NowUtc, "whatsapp-assistant"), null);
         var manualReply = await policy.PrepareProposalAsync(manualRef, op, context, Ct);
         Assert.Null(manualReply.Value!.Body);
@@ -404,7 +407,7 @@ public sealed class WhatsAppAssistantSupportTests
             Guid.CreateVersion7(),
             proposalId,
             SupportCapability,
-            new SupportRequestProposalPayload("problem", "No carga el tablero", "Queda en blanco al entrar.", null));
+            new SupportRequestProposalPayload("problem", "No carga el tablero", "Queda en blanco al entrar.", null), AssistantCapabilityRole.SupportRequest);
         operations.Completed[requestId] = new(requestId, "completed", proposal, new("m", 1, "i", 1, NowUtc, "whatsapp-assistant"), null);
 
         // Proposal preview counts only the 2 valid unique photos <= 5 MiB.
@@ -414,7 +417,7 @@ public sealed class WhatsAppAssistantSupportTests
         if (second)
         {
             var other = new AssistantObservedProposal(proposal.TurnId, Guid.CreateVersion7(), new("whatsapp.reply", 2),
-                new WhatsAppAssistantReplyPayload("noReply", "fallback", null, null, "Saludo", null, null, null, null));
+                new WhatsAppAssistantReplyPayload("noReply", "fallback", null, null, "Saludo", null, null, null, null), AssistantCapabilityRole.None);
             operations.Completed[requestId] = operations.Completed[requestId] with { Proposal = other, Proposals = [other, proposal] };
         }
 
@@ -479,7 +482,8 @@ public sealed class WhatsAppAssistantSupportTests
         reader.LatestSupportRequest = requestId;
         operations.Completed[requestId] = new(requestId, "completed",
             new AssistantObservedProposal(Guid.CreateVersion7(), proposalId, SupportCapability,
-                new SupportRequestProposalPayload("problem", "No carga el tablero", "Queda en blanco al entrar.", null)),
+                new SupportRequestProposalPayload("problem", "No carga el tablero", "Queda en blanco al entrar.", null),
+                AssistantCapabilityRole.SupportRequest),
             new("m", 1, "i", 1, NowUtc, "whatsapp-assistant"), null);
         var createTap = new WhatsAppAssistantChoiceRow(
             Guid.CreateVersion7(), "wamid.create", WhatsAppAssistantSupportReplyCodec.Encode(requestId, proposalId, WhatsAppAssistantSupportReplyCodec.Create), NowUtc);

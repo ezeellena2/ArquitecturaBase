@@ -45,7 +45,8 @@ public sealed partial class FormResponseEndpointsTests
         var result = await capability.ExecuteAsync(new(turn, context, new("forms.clarify-registration", 1), arguments, [observed]), Ct);
         Assert.True(result.IsSuccess);
         Assert.IsType<FormAssistantClarificationPayload>(result.Value.Payload);
-        var proposal = new AssistantObservedProposal(turn, Guid.CreateVersion7(), new("forms.clarify-registration", 1), result.Value.Payload) { ObservedReads = [observed] };
+        var proposal = new AssistantObservedProposal(turn, Guid.CreateVersion7(), new("forms.clarify-registration", 1), result.Value.Payload,
+            AssistantCapabilityRole.Clarification) { ObservedReads = [observed] };
         var source = scope.ServiceProvider.GetRequiredService<IStructuredFormSource>();
         var clarification = await source.ValidateClarificationAsync(new(employeeId, "es", proposal), Ct);
         Assert.True(clarification.IsSuccess);

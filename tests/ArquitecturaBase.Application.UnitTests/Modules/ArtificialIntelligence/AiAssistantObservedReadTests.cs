@@ -82,6 +82,28 @@ public sealed partial class AiAssistantObservedReadTests
     }
 
     [Fact]
+    public async Task A_channel_proposal_gets_its_role_from_the_owner_at_observation_and_recovery_only()
+    {
+        var scenario = Scenario();
+        var observed = await CompleteObservedFlowAsync(scenario);
+        Assert.Equal(AssistantCapabilityRole.Authoring, observed.Role);
+
+        var row = scenario.Row();
+        var tool = Assert.Single(row.ToolResults, result => result.Ordinal == 2);
+        var stored = scenario.Protector.Unprotect(row.OwnerUserId, row.ConversationId, row.Id, "tool:2", row.PayloadRevision, tool.ProtectedResult!);
+        using var envelope = JsonDocument.Parse(stored!);
+        Assert.Equal(["output", "readOrdinals"], envelope.RootElement.EnumerateObject().Select(property => property.Name));
+        var output = envelope.RootElement.GetProperty("output");
+        Assert.Equal(["state", "proposalId", "payload"], output.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(observed.Id, output.GetProperty("proposalId").GetGuid());
+
+        var recovered = scenario.ReloadedPolicy(new ObservedReadAssistantSource()).Map(row, true, 1);
+        Assert.True(recovered.IsSuccess);
+        Assert.Equal(AssistantCapabilityRole.Authoring, recovered.Value.ObservedProposal?.Role);
+        Assert.Equal(AiAssistantErrors.ContentUnavailable, scenario.ReloadedPolicy().Map(row, true, 1).Error);
+    }
+
+    [Fact]
     public async Task Observed_read_recovery_requires_the_exact_registered_codec_version()
     {
         var scenario = Scenario();

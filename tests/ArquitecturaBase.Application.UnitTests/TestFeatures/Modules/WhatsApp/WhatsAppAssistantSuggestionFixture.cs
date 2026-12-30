@@ -61,7 +61,8 @@ internal sealed class WhatsAppAssistantSuggestionFixture
             new Dictionary<string,string>{{"es","Guardar"}}),4,
             [new(first,"field_"+first.ToString("N"),"shortText","Detalle","valor privado","valor privado"),
              new(second,"field_"+second.ToString("N"),"boolean","Confirmado","false","No")],[],"Contó una visita.","es");
-        var proposal=new AssistantObservedProposal(Guid.NewGuid(),Guid.NewGuid(),new("forms.propose-registration",1),new WhatsAppAssistantNoReplyPayload("not_form"));
+        var proposal=new AssistantObservedProposal(Guid.NewGuid(),Guid.NewGuid(),new("forms.propose-registration",1),new WhatsAppAssistantNoReplyPayload("not_form"),
+            AssistantCapabilityRole.Registration);
         host.Assistant.Outcome=new AssistantOperationResponse(host.Request.RequestId,"completed",proposal,
             new("qualified-text",1,"neutral",1,host.Context.Clock.GetUtcNow().UtcDateTime,"whatsapp-manual"),null);
         return host;

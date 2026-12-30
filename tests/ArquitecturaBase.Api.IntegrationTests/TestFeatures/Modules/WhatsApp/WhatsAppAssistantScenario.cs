@@ -145,7 +145,8 @@ internal sealed class WhatsAppAssistantScenario : IAsyncDisposable
             "ready" => Forms.Proposal(contact.RecipientId),
             "clarification" => Forms.ClarificationProposal(contact.RecipientId),
             "suggestion" => Forms.SuggestionProposal(contact.RecipientId),
-            "no-reply" => new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.no-reply", 1), new WhatsAppAssistantNoReplyPayload("not_form")),
+            "no-reply" => new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.no-reply", 1), new WhatsAppAssistantNoReplyPayload("not_form"),
+                AssistantCapabilityRole.None),
             _ => null
         };
         var outcome = new AssistantOperationResponse(work.RequestId, state == "blocked" ? "failed" : "completed", proposal,

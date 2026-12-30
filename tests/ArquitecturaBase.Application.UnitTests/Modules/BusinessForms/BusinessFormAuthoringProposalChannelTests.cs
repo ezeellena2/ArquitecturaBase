@@ -17,7 +17,7 @@ public sealed class BusinessFormAuthoringProposalChannelTests
     private static readonly FormAuthoringCatalogProposal Manual = new("es", "Contratistas", "Empresas.", "text", "el CUIT", "la razón social", []);
 
     private static AssistantObservedProposal Observed(string capability, AssistantCapabilityPayload payload) =>
-        new(Guid.NewGuid(), Guid.NewGuid(), new(capability, 1), payload);
+        new(Guid.NewGuid(), Guid.NewGuid(), new(capability, 1), payload, AssistantCapabilityRole.Authoring);
 
     private static StructuredAuthoringProposalRequest Request(AssistantObservedProposal proposal) => new(Guid.NewGuid(), new CatalogAssistantFixture().Context, proposal,
         new("fictitious-profile", 3, "capabilities-v1", 1, new DateTime(2026, 11, 4, 15, 0, 0, DateTimeKind.Utc), "whatsapp-assistant"));
@@ -111,7 +111,8 @@ public sealed class BusinessFormAuthoringProposalChannelTests
         [new("Lectura", "number", true, [], null, reading is null ? null : "12,5")], reading, reading is null ? null : new("forms.meter", "Lecturas"));
 
     private static AssistantObservedProposal Version2(AssistantCapabilityPayload payload) =>
-        new(Guid.NewGuid(), Guid.NewGuid(), new(BusinessFormAuthoringAssistantCapabilitySource.ProposeFormId, BusinessFormAuthoringAssistantCapabilitySource.DocumentFormVersion), payload);
+        new(Guid.NewGuid(), Guid.NewGuid(), new(BusinessFormAuthoringAssistantCapabilitySource.ProposeFormId, BusinessFormAuthoringAssistantCapabilitySource.DocumentFormVersion), payload,
+            AssistantCapabilityRole.Authoring);
 
     [Theory]
     [InlineData("es")]

@@ -26,6 +26,10 @@ internal sealed class FakeInstalledAssistantCapabilities(params AssistantCapabil
 
     public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } = installed.Select(Definition).ToArray();
 
+    public static AssistantCapabilityRole RoleOf(AssistantCapabilityReference reference) =>
+        reference == FakeSupportRequestChannel.Capability ? AssistantCapabilityRole.SupportRequest
+            : Declarations.GetValueOrDefault(reference)?.Role ?? AssistantCapabilityRole.None;
+
     private static AssistantCapabilityDefinition Definition(AssistantCapabilityReference reference)
     {
         var declaration = reference == FakeSupportRequestChannel.Capability

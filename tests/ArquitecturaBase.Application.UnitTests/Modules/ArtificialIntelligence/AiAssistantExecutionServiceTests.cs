@@ -243,7 +243,7 @@ public sealed partial class AiAssistantExecutionServiceTests
 
         var proposalId = Guid.NewGuid();
         var proposal = new AssistantObservedProposal(read.Claim.TurnId, proposalId, new("draft.note", 1),
-            new FictionalAssistantProposalPayload(Guid.NewGuid(), "Draft to review"));
+            new FictionalAssistantProposalPayload(Guid.NewGuid(), "Draft to review"), AssistantCapabilityRole.None);
         var forbiddenArgs = $$"""{"kind":"proposal","text":"Review the draft.","evidenceIds":[],"proposalId":"{{proposalId}}"}""";
         var forbidden = await host.Service.AdvanceAsync(read with { Proposals = [proposal] },
             new("tools", [new("select", "assistant_answer", forbiddenArgs)], null, null), Ct);

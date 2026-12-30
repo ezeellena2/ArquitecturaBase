@@ -103,7 +103,7 @@ internal sealed class FormCatalogImportFixture : IFormCatalogRepository, IFormCa
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Copy.LongLength, Sha256(Copy));
         Lookup.OwnerUserId = Actor;
         Lookup.Response = new AssistantProposalLookupResponse(new("home", Actor, null, "es", "America/Argentina/Buenos_Aires", new([], []), [], []),
-            new(Guid.NewGuid(), ProposalId, new(capability, version), payload), Provenance("home"), current) { Attachment = copy };
+            new(Guid.NewGuid(), ProposalId, new(capability, version), payload, AssistantCapabilityRole.Authoring), Provenance("home"), current) { Attachment = copy };
         using var content = new MemoryStream(Copy, false);
         if (store) await Files.WriteAsync(copy.StorageKey, content, copy.ContentType, CancellationToken.None);
         return copy;

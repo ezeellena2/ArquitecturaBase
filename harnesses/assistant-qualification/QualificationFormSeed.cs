@@ -256,7 +256,7 @@ internal sealed class QualificationFormSeed(ApplicationDbContext db,IUnitOfWork 
         var proposal = Require(await proposalSource.ExecuteAsync(new(turn,context,new("forms.missing-request.propose",1),arguments,[observed]),ct),"topic proposal");
         var now = Now();
         Require(await missing.CaptureAsync(new(Guid.CreateVersion7(),now.AddMinutes(-5),context,
-            new(turn,Guid.CreateVersion7(),new("forms.missing-request.propose",1),proposal.Payload) { ObservedReads = [observed] },
+            new(turn,Guid.CreateVersion7(),new("forms.missing-request.propose",1),proposal.Payload, AssistantCapabilityRole.MissingRequest) { ObservedReads = [observed] },
             new("qualification-fixture",1,"qualification-fixture",1,now,context.ChannelId)),ct),"topic capture");
     }
 

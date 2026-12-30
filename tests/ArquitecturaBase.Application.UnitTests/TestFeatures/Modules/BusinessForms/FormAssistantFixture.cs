@@ -47,7 +47,8 @@ internal sealed class FormAssistantFixture : IFormSelectionReader, IFormMissingR
     public AssistantObservedProposal Proposal(Guid? turn = null)
     {
         var turnId = turn ?? Guid.CreateVersion7();
-        return new(turnId, Guid.CreateVersion7(), new(BusinessFormAssistantCapabilitySource.RegistrationId, 1), Registration()) { ObservedReads = [Read(turnId)] };
+        return new(turnId, Guid.CreateVersion7(), new(BusinessFormAssistantCapabilitySource.RegistrationId, 1), Registration(),
+            AssistantCapabilityRole.Registration) { ObservedReads = [Read(turnId)] };
     }
     public List<FormMissingTopicRow> Topics { get; } = [];
     public Task<IReadOnlyList<FormMissingTopicRow>> ListAssistantTopicsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<FormMissingTopicRow>>(Topics.ToArray());

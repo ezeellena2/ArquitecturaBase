@@ -426,7 +426,7 @@ internal static class FormsDocumentOfflineChecks
                 [new FormLibraryStandardRow(QualificationFormsDocuments.TransferReceipt, Shown(testCase.Culture).Name, "Fictitious description.", ["Monto"])]))] : Array.Empty<AssistantObservedRead>(),
         ];
         var observed = none ? null : new AssistantObservedProposal(turn, Guid.NewGuid(), new(AuthoringOracle.ProposeForm, version),
-            version == 2 ? payload ?? Ideal(testCase) : (payload ?? Ideal(testCase)).ToForm()) { ObservedReads = reads };
+            version == 2 ? payload ?? Ideal(testCase) : (payload ?? Ideal(testCase)).ToForm(), AssistantCapabilityRole.Authoring) { ObservedReads = reads };
         var outcome = new AssistantOperationResponse(Guid.NewGuid(), "completed", observed,
             new("gpt-6.1-sol-candidate-1", 1, "capabilities-v1", 1, DateTime.UnixEpoch, QualificationFormsDocuments.ChannelId), null)
             { Proposals = observed is null ? [] : [observed] };

@@ -203,7 +203,8 @@ public sealed class FormDocumentDraftServiceTests
                 [new("Estación", "shortText", true, [], null, "Estación Ruta 8 S.R.L."), new("Patente", "shortText", false, [], null, "AB 123 CD"),
                     new("Importe", "number", true, [], null, "52.360,00")],
                 new("Ticket de una estación de servicio."), new("forms.transfer-receipt", "Comprobante de transferencia"));
-            Observed = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), FormDocumentAuthoringPolicy.ProposeForm, proposal);
+            Observed = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), FormDocumentAuthoringPolicy.ProposeForm, proposal,
+                AssistantCapabilityRole.Authoring);
             var context = FormDocumentAuthoringPolicy.Context(Fixture.Reviewer, Request.Culture, Request.TimeZoneId, Request.RequestId);
             Fixture.Engine.Submitted.Add(new(Request.RequestId, context, "", Provenance.OccurredAtUtc, Provenance.OccurredAtUtc.AddDays(7)));
             Fixture.Engine.Complete(new(Request.RequestId, "completed", Observed, Provenance, null) { Proposals = [Observed] });

@@ -45,7 +45,7 @@ public sealed partial class WhatsAppAssistantReplyTests
         var (arranged, context) = await SupportAsync(can);
 
         var texts = await arranged.Host.Context.CannotHelp(arranged.Host.Forms, arranged.Agents).ListTextsAsync(
-            [new(Guid.NewGuid(), Guid.NewGuid(), ReplyV2, Fixed(kind))], context with { Culture = "en" }, Ct);
+            [new(Guid.NewGuid(), Guid.NewGuid(), ReplyV2, Fixed(kind), AssistantCapabilityRole.None)], context with { Culture = "en" }, Ct);
 
         Assert.Equal((kind == "greeting" ? "Hi!" : "I can't answer that.") + " I can help you with:"
             + (can ? "\n• Reporting a problem with the app or asking for an improvement" : "") + "\n• Talking to a person", texts[kind]);
@@ -67,7 +67,7 @@ public sealed partial class WhatsAppAssistantReplyTests
         if (what == "spreadsheet") context = host.Capabilities.ForFile(context, Turn.SpreadsheetWithRequest);
 
         var texts = await host.CannotHelp(arranged.Host.Forms, arranged.Agents).ListTextsAsync(
-            [new(Guid.NewGuid(), Guid.NewGuid(), ReplyV2, CannotHelp)], context, Ct);
+            [new(Guid.NewGuid(), Guid.NewGuid(), ReplyV2, CannotHelp, AssistantCapabilityRole.None)], context, Ct);
 
         Assert.Equal("No sé contestarte sobre eso. Te puedo ayudar con:\n• Hablar con una persona", texts["cannotHelp"]);
     }

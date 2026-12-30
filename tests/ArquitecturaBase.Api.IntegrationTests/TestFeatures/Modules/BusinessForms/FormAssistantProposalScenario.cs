@@ -104,7 +104,7 @@ internal sealed class FormAssistantProposalScenario(ApiFactory factory, WebAppli
         var requestId = Guid.NewGuid();
         var context = new AssistantChannelContext("home", authorId, null, "es", "America/Argentina/Buenos_Aires", new([], []), [capability],
             [new("assistant_answer", 2)]);
-        var proposal = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), capability, payload);
+        var proposal = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), capability, payload, AssistantCapabilityRole.Authoring);
         lookup.Add(authorId, requestId, new(context, proposal, new("fictitious-profile", 3, "home-system", 2, occurredAtUtc, "home"), current));
         return new(requestId, proposal.Id);
     }

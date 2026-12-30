@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ArquitecturaBase.Application.Common.Pagination;
+using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.BusinessForms.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.BusinessForms.Models;
@@ -32,7 +33,7 @@ internal sealed class FormCatalogProposalFixture : IFormCatalogRepository, IForm
     }
     public StructuredCatalogProposalAcceptanceRequest Request(string culture = "es") => new(
         Assistant.Context with { ChannelId = "whatsapp-assistant", SubjectUserId = Assistant.Actor, Culture = culture },
-        new(Assistant.TurnId, Guid.NewGuid(), new("forms.catalog-filters.propose", 1), CatalogAssistantFixture.Proposal)
+        new(Assistant.TurnId, Guid.NewGuid(), new("forms.catalog-filters.propose", 1), CatalogAssistantFixture.Proposal, AssistantCapabilityRole.Authoring)
         { ObservedReads = [Assistant.Observed()] },
         new("fictitious-profile", 3, "fictitious-instructions", 7, Time.GetUtcNow().UtcDateTime.AddMinutes(-2), "whatsapp-assistant"));
     public BusinessFormCatalog Pending(string culture = "es")

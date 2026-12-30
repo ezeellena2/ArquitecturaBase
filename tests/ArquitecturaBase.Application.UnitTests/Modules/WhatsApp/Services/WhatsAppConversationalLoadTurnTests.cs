@@ -847,7 +847,8 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
         host.Assistant.Outcome = host.Assistant.Outcome.Value with
         {
             RequestId = arranged.RequestId,
-            Proposal = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("forms.propose-registration", 1), new WhatsAppAssistantNoReplyPayload("not_form")),
+            Proposal = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("forms.propose-registration", 1), new WhatsAppAssistantNoReplyPayload("not_form"),
+                AssistantCapabilityRole.Registration),
             Proposals = [],
             Provenance = host.Assistant.Outcome.Value.Provenance! with { ChannelId = "whatsapp-assistant" },
         };
@@ -862,7 +863,8 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
         host.Assistant.Outcome = host.Assistant.Outcome.Value with
         {
             RequestId = arranged.RequestId,
-            Proposal = new AssistantObservedProposal(turn, Guid.NewGuid(), new(capability, 1), payload)
+            Proposal = new AssistantObservedProposal(turn, Guid.NewGuid(), new(capability, 1), payload,
+                FakeInstalledAssistantCapabilities.RoleOf(new(capability, 1)))
                 { ObservedReads = [.. reads.Select(read => read with { TurnId = turn })] },
             Proposals = [],
             Provenance = host.Assistant.Outcome.Value.Provenance! with { ChannelId = "whatsapp-assistant" },
@@ -888,7 +890,8 @@ public sealed partial class WhatsAppConversationalLoadTurnTests
         host.Assistant.Outcome = outcome with
         {
             RequestId = arranged.RequestId,
-            Proposal = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantAccessPolicy.LoadProposal, payload),
+            Proposal = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantAccessPolicy.LoadProposal, payload,
+                AssistantCapabilityRole.None),
             Proposals = [],
             Provenance = outcome.Provenance! with { ChannelId = "whatsapp-assistant" },
         };

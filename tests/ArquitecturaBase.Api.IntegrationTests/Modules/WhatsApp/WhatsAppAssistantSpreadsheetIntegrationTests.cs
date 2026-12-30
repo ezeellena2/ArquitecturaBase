@@ -396,7 +396,7 @@ public sealed class WhatsAppAssistantSpreadsheetIntegrationTests(ApiFactory fact
         var executed = await source.ExecuteAsync(new AssistantCapabilityRequest(Guid.NewGuid(), operation.Context, capability, arguments, []) { Attachment = sheet }, Ct);
         Assert.True(executed.IsSuccess);
         Assert.Equal("proposed", executed.Value.State);
-        return new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), capability, executed.Value.Payload);
+        return new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), capability, executed.Value.Payload, AssistantCapabilityRole.Authoring);
     });
 
     private static async Task CompleteAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact person, AssistantOperationRequest operation,

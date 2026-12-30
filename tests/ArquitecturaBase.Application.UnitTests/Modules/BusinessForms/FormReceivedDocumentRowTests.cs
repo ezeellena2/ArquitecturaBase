@@ -335,7 +335,7 @@ public sealed class FormReceivedDocumentRowTests
         SenderUserId = sender, FocusDefinitionId = Guid.CreateVersion7(), SampleSha256 = Sha,
         Proposal = new(Guid.CreateVersion7(), Guid.CreateVersion7(),
             new(BusinessFormDocumentAssistantCapabilitySource.ProposeRowsId, BusinessFormDocumentAssistantCapabilitySource.Version),
-            new FormDocumentRowsProposal("proposed", 0, [], [], [], "planilla de cobranzas")),
+            new FormDocumentRowsProposal("proposed", 0, [], [], [], "planilla de cobranzas"), AssistantCapabilityRole.SpreadsheetRows),
     };
 
     // The single entry a spreadsheet left at the request's source (none of its rows fit, «Otro», the quota), from its sender or another.

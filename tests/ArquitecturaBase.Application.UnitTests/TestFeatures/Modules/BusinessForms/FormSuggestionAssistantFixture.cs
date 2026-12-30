@@ -31,6 +31,7 @@ internal sealed class FormSuggestionAssistantFixture
     public FormSuggestionAssistantRegistrationPayload Registration() => new("proposed", 2, Runtime.SourceId, Runtime.Set.Id, Runtime.Set.Revision,
         Runtime.Suggestion.Id, Runtime.Assistant.Rows[0].DefinitionId, Runtime.Assistant.Rows[0].VersionId, Runtime.Assistant.Rows[0].DefinitionRevision,
         [new(Runtime.Assistant.Catalog.FieldId, "choice", Runtime.Assistant.Catalog.Items[0].Id.ToString("D"))], "Pidió seguimiento.");
-    public AssistantObservedProposal Proposal() => new(TurnId, Guid.NewGuid(), new(BusinessFormSuggestionAssistantCapabilitySource.RegistrationId, 1), Registration())
+    public AssistantObservedProposal Proposal() => new(TurnId, Guid.NewGuid(), new(BusinessFormSuggestionAssistantCapabilitySource.RegistrationId, 1), Registration(),
+        AssistantCapabilityRole.Suggestion)
         { ObservedReads = [Offers(), Read()] };
 }

@@ -423,7 +423,8 @@ public sealed partial class WhatsAppAssistantAuthoringIntegrationTests(ApiFactor
         Assert.NotNull(work);
         var operation = Assert.IsType<AssistantOperationRequest>(work.Operation);
         var outcome = new AssistantOperationResponse(work.RequestId, "completed",
-            new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new(capability, version), new AuthoringPayload()),
+            new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new(capability, version), new AuthoringPayload(),
+                AssistantCapabilityRole.Authoring),
             new("http-fixture", 1, "http-fixture", 1, operation.OccurredAtUtc, operation.Context.ChannelId), null);
         host.Operations.Complete(outcome);
         await host.CompleteOutcomeAsync(contactId, outcome, Ct);

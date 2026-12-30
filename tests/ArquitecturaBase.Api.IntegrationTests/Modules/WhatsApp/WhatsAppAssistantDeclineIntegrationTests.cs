@@ -40,7 +40,7 @@ public sealed class WhatsAppAssistantDeclineIntegrationTests(ApiFactory factory)
             var observed=new AssistantObservedRead(turn,1,readCapability,read.Value.Payload);
             var arguments=JsonSerializer.Serialize(new{requestId=question.RequestId,definitionId=host.Forms.Form.DefinitionId},JsonSerializerOptions.Web);
             var declined=await source.ExecuteAsync(new(turn,operation.Context,declineCapability,arguments,[observed]),Ct);Assert.True(declined.IsSuccess);
-            return new AssistantObservedProposal(turn,Guid.NewGuid(),declineCapability,declined.Value.Payload){ObservedReads=[observed]};
+            return new AssistantObservedProposal(turn,Guid.NewGuid(),declineCapability,declined.Value.Payload, AssistantCapabilityRole.None){ObservedReads=[observed]};
         });
         var outcome=new AssistantOperationResponse(work.RequestId,"completed",proposal,
             new("http-fixture",1,"http-fixture",1,operation.OccurredAtUtc,operation.Context.ChannelId),null);

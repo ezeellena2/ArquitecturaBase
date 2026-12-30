@@ -398,7 +398,7 @@ internal static class AuthoringOfflineChecks
             FormAuthoringMappedCatalogProposal => SpreadsheetOracle.MappedCatalogVersion,
             FormAuthoringDocumentFormProposal => AuthoringOracle.DocumentFormVersion,
             _ => 1,
-        }), payload) { ObservedReads = reads };
+        }), payload, AssistantCapabilityRole.Authoring) { ObservedReads = reads };
     private static AssistantObservedRead FormsRead(Guid turn, int ordinal = 1) => new(turn, ordinal, new("forms.authoring.forms", 1), new FormAuthoringFormsPayload(true, []));
     private static AssistantObservedRead CatalogsRead(Guid turn, int ordinal = 2) => new(turn, ordinal, new("forms.authoring.catalogs", 1), new FormAuthoringCatalogsPayload(true, []));
 

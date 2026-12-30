@@ -46,7 +46,8 @@ internal sealed class FormMissingRequestFixture : IFormMissingRequestRepository,
         var context = Assistant.Context with { ActorUserId = user, SubjectUserId = user,
             AllowedCapabilities = [new(BusinessFormMissingRequestAssistantCapabilitySource.ProposeId,1)] };
         return new(source ?? Guid.CreateVersion7(),Time.GetUtcNow().UtcDateTime.AddMinutes(-1),context,
-            new(turn,Guid.CreateVersion7(),new(BusinessFormMissingRequestAssistantCapabilitySource.ProposeId,1),payload) { ObservedReads = [observed] },
+            new(turn,Guid.CreateVersion7(),new(BusinessFormMissingRequestAssistantCapabilitySource.ProposeId,1),payload,
+                AssistantCapabilityRole.MissingRequest) { ObservedReads = [observed] },
             new("test-profile",1,"test-instructions",1,Time.GetUtcNow().UtcDateTime,"whatsapp-assistant"));
     }
     public async Task LockAsync(CancellationToken ct)

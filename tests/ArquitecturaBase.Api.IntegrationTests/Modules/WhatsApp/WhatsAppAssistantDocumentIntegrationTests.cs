@@ -1644,7 +1644,7 @@ public sealed class WhatsAppAssistantDocumentIntegrationTests(ApiFactory factory
     private static async Task<AssistantObservedProposal> CompleteAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact person, AssistantOperationRequest operation,
         AssistantObservedProposal? proposal = null)
     {
-        proposal ??= new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantDocumentPolicy.ProposeEntry, new EntryPayload());
+        proposal ??= new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantDocumentPolicy.ProposeEntry, new EntryPayload(), AssistantCapabilityRole.DocumentEntry);
         var outcome = new AssistantOperationResponse(operation.RequestId, "completed", proposal,
             new("http-fixture", 1, "http-fixture", 1, operation.OccurredAtUtc, operation.Context.ChannelId), null);
         host.Operations.Complete(outcome);

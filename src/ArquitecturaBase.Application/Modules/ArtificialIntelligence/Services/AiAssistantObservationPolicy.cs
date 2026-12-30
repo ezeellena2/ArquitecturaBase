@@ -106,7 +106,7 @@ internal sealed class AiAssistantObservationPolicy(AiAssistantAccessGuard guard,
         { State = result.Value.State, ObservedAtUtc = timeProvider.GetUtcNow().UtcDateTime, Kind = definition.Kind,
             ProposalId = proposalId, ReadOrdinals = observedReads.Select(r => r.Ordinal).ToArray() };
         AssistantObservedProposal? proposal = proposalId is { } generatedId
-            ? new(context.Claim.TurnId, generatedId, reference, result.Value.Payload) { ObservedReads = observedReads } : null;
+            ? new(context.Claim.TurnId, generatedId, reference, result.Value.Payload, definition.Role) { ObservedReads = observedReads } : null;
         AssistantObservedRead? read = proposal is null && definition.Kind == AssistantCapabilityKind.Read
             ? new(context.Claim.TurnId, ordinal, reference, result.Value.Payload) : null;
         return new Observation(new(callId, toolName, json), tool, result.Value.Evidences, read, proposal);

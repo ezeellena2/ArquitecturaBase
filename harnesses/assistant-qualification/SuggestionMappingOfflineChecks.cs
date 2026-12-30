@@ -125,7 +125,7 @@ internal static class SuggestionMappingOfflineChecks
             [new(source.Fields["place"],"shortText","Place",place),new(source.Fields["notes"],"longText","Notes",notes)],[candidate]);
         var payload=new FormSuggestionAssistantRegistrationPayload("proposed",1,sourceId,set,2,suggestion,target.DefinitionId,target.VersionId,3,
             [mapped,new(target.Fields["notes"],"longText",notes)],"Fixture reason.");
-        var proposal=new AssistantObservedProposal(turn,Guid.NewGuid(),new("forms.propose-suggestion",1),payload)
+        var proposal=new AssistantObservedProposal(turn,Guid.NewGuid(),new("forms.propose-suggestion",1),payload, AssistantCapabilityRole.Suggestion)
             {ObservedReads=[new(turn,1,new("forms.suggestion-candidates",1),read)]};
         return new(new("channel-suggestion-"+culture,culture,"auto","Prepare the configured maintenance suggestion preserving the mapped Place.","suggestion",[]),
             subject,new([source,target],[new(subject,sourceId,"VISIT-1",suggestion,target.DefinitionId)],[]),proposal);

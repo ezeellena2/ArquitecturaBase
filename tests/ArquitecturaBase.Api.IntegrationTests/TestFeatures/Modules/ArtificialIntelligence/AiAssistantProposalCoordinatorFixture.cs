@@ -70,7 +70,7 @@ internal sealed class AiAssistantProposalCoordinatorFixture : IAiAssistantDispat
         var row = new AiAssistantTurnRow(turn.Id, actor, conversation.Id, turn.RequestId, 1, turn.State, turn.Stage, turn.Revision, 1, [],
             turn.ProtectedQuestion, null, null, 1, "en", "UTC", AiProvider.OpenAI, "fixture-model", 1, turn.AttemptId, turn.Fence,
             now, now.AddDays(30), turn.DeadlineAtUtc, null, 0, 0, 0, null, null, false, null);
-        Proposal = new(turn.Id, Guid.NewGuid(), new("fixture.proposal", 1), new CoordinatorFixturePayload("fictitious"));
+        Proposal = new(turn.Id, Guid.NewGuid(), new("fixture.proposal", 1), new CoordinatorFixturePayload("fictitious"), AssistantCapabilityRole.None);
         context = new(claim, row, new(AiProvider.OpenAI, "fixture-model", "fictitious-key", "fixture policy", [], [], [], null, 1500, 262144, 131072), [], [], 0, 0)
         { Proposals = [Proposal] };
     }

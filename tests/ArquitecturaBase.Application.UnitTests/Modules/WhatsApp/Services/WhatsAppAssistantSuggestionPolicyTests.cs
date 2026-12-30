@@ -22,7 +22,8 @@ public sealed partial class WhatsAppAssistantSuggestionPolicyTests
         host.Requests.Add(row);host.Reader.Reference=WhatsAppAssistantSuggestionPolicy.Reference(row);
         return(host,host.Reader.Reference!);
     }
-    private static AssistantObservedProposal Proposal(string id)=>new(Guid.NewGuid(),Guid.NewGuid(),new(id,1),new WhatsAppAssistantNoReplyPayload("not_form"));
+    private static AssistantObservedProposal Proposal(string id)=>new(Guid.NewGuid(),Guid.NewGuid(),new(id,1),new WhatsAppAssistantNoReplyPayload("not_form"),
+        FakeInstalledAssistantCapabilities.RoleOf(new(id, 1)));
     private static AssistantOperationResponse Completed(Guid requestId,AssistantObservedProposal? proposal)=>new(requestId,"completed",proposal,new("qualified-text",1,"neutral",1,WhatsAppAssistantContextFixture.Now.UtcDateTime,"whatsapp-manual"),null);
 
     [Fact]

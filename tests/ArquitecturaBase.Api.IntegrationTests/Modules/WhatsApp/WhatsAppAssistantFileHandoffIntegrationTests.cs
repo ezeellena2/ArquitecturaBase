@@ -109,8 +109,8 @@ public sealed class WhatsAppAssistantFileHandoffIntegrationTests(ApiFactory fact
     {
         var turn = Guid.NewGuid();
         var file = new AssistantObservedProposal(turn, Guid.NewGuid(), sheet ? WhatsAppAssistantSpreadsheetPolicy.ProposeRows : WhatsAppAssistantDocumentPolicy.ProposeEntry,
-            new LoadPayload());
-        var answer = new AssistantObservedProposal(turn, Guid.NewGuid(), new("whatsapp.reply", 2), reply);
+            new LoadPayload(), sheet ? AssistantCapabilityRole.SpreadsheetRows : AssistantCapabilityRole.DocumentEntry);
+        var answer = new AssistantObservedProposal(turn, Guid.NewGuid(), new("whatsapp.reply", 2), reply, AssistantCapabilityRole.None);
         AssistantObservedProposal[] proposals = load switch { "first" => [file, answer], "second" => [answer, file], "alone" => [file], "nothing" => [], _ => [answer] };
         return new(operation.RequestId, "completed", proposals.FirstOrDefault(), new("http-fixture", 1, "http-fixture", 1, operation.OccurredAtUtc, operation.Context.ChannelId), null)
             { Proposals = proposals };

@@ -111,7 +111,8 @@ public sealed partial class WhatsAppAssistantSupportIntegrationTests
         await host.AddNewerSourceAsync(contact, Ct);
         var form = await host.ScopeAsync(async services => (await services.GetRequiredService<IWhatsAppAssistantDispatchService>().PrepareAsync(contact.ContactId, Ct)).Value);
         var outcome = new AssistantOperationResponse(form!.RequestId, "completed",
-            new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new(WhatsAppAuthoringChannelDouble.ProposeFormId, 1), new EmptyPayload()),
+            new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new(WhatsAppAuthoringChannelDouble.ProposeFormId, 1), new EmptyPayload(),
+                AssistantCapabilityRole.Authoring),
             new("http-fixture", 1, "http-fixture", 1, form.Operation!.OccurredAtUtc, form.Operation.Context.ChannelId), null);
         host.Operations.Complete(outcome);
         await host.CompleteOutcomeAsync(contact.ContactId, outcome, Ct);

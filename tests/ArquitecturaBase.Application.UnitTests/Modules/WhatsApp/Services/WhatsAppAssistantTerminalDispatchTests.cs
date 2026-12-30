@@ -28,7 +28,7 @@ public sealed class WhatsAppAssistantTerminalDispatchTests
             var work=await service.PrepareAsync(host.Context.Contact.Id,Ct);id=work.Value!.RequestId;
         }
         host.Assistant.Outcome=host.Assistant.Outcome.Value with {RequestId=id,
-            Proposal=host.Assistant.Outcome.Value.Proposal! with {Capability=new(capability,1)},
+            Proposal=host.Assistant.Outcome.Value.Proposal! with { Capability = new(capability, 1), Role = FakeInstalledAssistantCapabilities.RoleOf(new(capability, 1)) },
             Provenance=host.Assistant.Outcome.Value.Provenance! with {ChannelId=automatic?"whatsapp-assistant":"whatsapp-manual"}};
         return(host,service,sinks,id);
     }

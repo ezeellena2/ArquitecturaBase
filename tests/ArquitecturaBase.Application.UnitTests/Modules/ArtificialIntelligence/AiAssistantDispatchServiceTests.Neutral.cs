@@ -286,7 +286,8 @@ public sealed partial class AiAssistantDispatchServiceTests
                 Protector, limits, Clock, NullLogger<AiAssistantDispatchService>.Instance, CompletionSignal);
             Execution = new AssistantEngine(null, guard, catalog, Source, new ForbiddenClient(), limits, Clock).Execution;
         }
-        public AssistantObservedProposal Proposal() => new(Claim.TurnId, Guid.NewGuid(), new("fixture.proposal", 1), new RoundtripAssistantPayload(Source.ResourceId, Source.PrivateText));
+        public AssistantObservedProposal Proposal() => new(Claim.TurnId, Guid.NewGuid(), new("fixture.proposal", 1), new RoundtripAssistantPayload(Source.ResourceId, Source.PrivateText),
+            AssistantCapabilityRole.None);
         public AiAssistantTurnRow Row()
         {
             var turn = Store.Turn;

@@ -176,7 +176,8 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
         await WhatsAppAssistantAgentContractCapture.WriteAsync(pending, "test-pending", Ct);
 
         host.Operations.Complete(requestId, new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 2),
-            new WhatsAppAssistantReplyPayload("exactText", "own", Hours, "Pregunta por el horario", "Pregunta el horario.", "Abrimos de 9 a 18.", null, null, null)));
+            new WhatsAppAssistantReplyPayload("exactText", "own", Hours, "Pregunta por el horario", "Pregunta el horario.", "Abrimos de 9 a 18.", null, null, null),
+            AssistantCapabilityRole.None));
         using var completed = await host.SendAsync("GET", Route + $"/tests/{requestId}?contactId={contactId}", manager);
         Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
         var result = await completed.ReadJsonAsync();
@@ -252,7 +253,8 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
         using var started = await host.SendAsync("POST", Route + "/tests", tester, new { requestId, contactId, messages = new[] { "¿A qué hora abren?" } });
         Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
         host.Operations.Complete(requestId, new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 2),
-            new WhatsAppAssistantReplyPayload("exactText", "own", Hours, "Pregunta por el horario", "Leyó el aviso con el total.", "Abrimos de 9 a 18.", null, null, null)));
+            new WhatsAppAssistantReplyPayload("exactText", "own", Hours, "Pregunta por el horario", "Leyó el aviso con el total.", "Abrimos de 9 a 18.", null, null, null),
+            AssistantCapabilityRole.None));
         using var completed = await host.SendAsync("GET", Route + $"/tests/{requestId}?contactId={contactId}", tester);
         var action = Assert.Single((await completed.ReadJsonAsync()).GetProperty("actions").EnumerateArray());
         Assert.Equal(("Abrimos de 9 a 18.", ""), (action.GetProperty("text").GetString(), action.GetProperty("reason").GetString()));
@@ -320,7 +322,8 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
                 operation.Context.PreloadedCapabilities);
             Assert.True((await host.Operations.SubmitAsync(operation, Ct)).IsSuccess);
             host.Operations.Complete(requestId, new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 2),
-                new WhatsAppAssistantReplyPayload("exactText", "own", Hours, "Pregunta por el horario", "Pregunta el horario.", "Abrimos de 9 a 18.", null, null, null)));
+                new WhatsAppAssistantReplyPayload("exactText", "own", Hours, "Pregunta por el horario", "Pregunta el horario.", "Abrimos de 9 a 18.", null, null, null),
+                AssistantCapabilityRole.None));
             Assert.True((await dispatch.CompleteAsync(contactId, requestId, await host.Operations.GetAsync(operation.Context, requestId, Ct), Ct)).IsSuccess);
         }
         using var ready = await host.SendAsync("GET", suggestions + $"/{requestId}", manager);
@@ -435,7 +438,7 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
         withSupport.Operations.Complete(
             testId,
             new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), supportCapability,
-                new SupportRequestProposalPayload("problem", "No exporta", "El botón de exportar da error.", null)));
+                new SupportRequestProposalPayload("problem", "No exporta", "El botón de exportar da error.", null), AssistantCapabilityRole.SupportRequest));
         using var completed = await withSupport.SendAsync("GET", Route + $"/tests/{testId}?contactId={contactId}", onManager);
         var preview = Assert.Single((await completed.ReadJsonAsync()).GetProperty("actions").EnumerateArray());
         Assert.Equal(("SupportRequest", "Own", "Pide soporte de la app"),

@@ -29,7 +29,8 @@ public sealed class FormAssistantProposalChannelTests(ApiFactory factory)
         await using var scenario = await FormAssistantProposalScenario.CreateAsync(factory, Ct);
         var provenance = new AssistantOperationProvenance("fictitious-profile", 1, "capabilities-v1", 1, factory.Clock.GetUtcNow().UtcDateTime, "whatsapp-assistant");
         var form = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new(BusinessFormAuthoringAssistantCapabilitySource.ProposeFormId, 1),
-            new FormAuthoringFormProposal("es", "Canal " + scenario.Suffix, scenario.Prefix, "Enviar", [new("Fecha", "date", true, [], null), new("Lectura", "number", true, [], null)]));
+            new FormAuthoringFormProposal("es", "Canal " + scenario.Suffix, scenario.Prefix, "Enviar", [new("Fecha", "date", true, [], null), new("Lectura", "number", true, [], null)]),
+            AssistantCapabilityRole.Authoring);
         var created = await CreateAsync(new(Guid.NewGuid(), Context(scenario.AuthorId), form, provenance));
         Assert.True(created.IsSuccess);
         Assert.Equal((StructuredAuthoringKind.Form, "Canal " + scenario.Suffix, $"/formularios/{created.Value.Id:D}"), (created.Value.Kind, created.Value.Name, created.Value.AppPath));
@@ -48,7 +49,8 @@ public sealed class FormAssistantProposalChannelTests(ApiFactory factory)
         Assert.Equal(0, await scenario.CountDefinitionsAsync(denied.Id, Ct));
 
         var manual = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new(BusinessFormAuthoringAssistantCapabilitySource.ProposeCatalogId, 1),
-            new FormAuthoringCatalogProposal("es", "Contratistas " + scenario.Suffix, "Empresas ficticias", "text", "CUIT", "Razón social", [new("Rubro", "text")]));
+            new FormAuthoringCatalogProposal("es", "Contratistas " + scenario.Suffix, "Empresas ficticias", "text", "CUIT", "Razón social", [new("Rubro", "text")]),
+            AssistantCapabilityRole.Authoring);
         var catalog = await CreateAsync(new(Guid.NewGuid(), Context(scenario.AuthorId), manual, provenance));
         Assert.True(catalog.IsSuccess);
         Assert.Equal($"/catalogos/{catalog.Value.Id:D}", catalog.Value.AppPath);
@@ -65,7 +67,7 @@ public sealed class FormAssistantProposalChannelTests(ApiFactory factory)
         var provenance = new AssistantOperationProvenance("fictitious-profile", 1, "capabilities-v1", 1, factory.Clock.GetUtcNow().UtcDateTime, "whatsapp-assistant");
         var form = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(),
             new(BusinessFormAuthoringAssistantCapabilitySource.ProposeFormId, BusinessFormAuthoringAssistantCapabilitySource.DocumentFormVersion),
-            FormAssistantProposalScenario.DocumentProposal("Lectura " + scenario.Suffix, scenario.Prefix));
+            FormAssistantProposalScenario.DocumentProposal("Lectura " + scenario.Suffix, scenario.Prefix), AssistantCapabilityRole.Authoring);
         var created = await CreateAsync(new(Guid.NewGuid(), Context(scenario.AuthorId), form, provenance));
         Assert.True(created.IsSuccess);
         Assert.Equal((StructuredAuthoringKind.Form, "Lectura " + scenario.Suffix), (created.Value.Kind, created.Value.Name));

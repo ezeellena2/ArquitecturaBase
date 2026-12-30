@@ -438,7 +438,7 @@ public sealed class WhatsAppConversationalLoadCompositionTests(ApiFactory factor
         var load = await LoadAsync(host, person.LoadId);
         var outcome = new AssistantOperationResponse(operation.RequestId, "completed",
             new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantAccessPolicy.LoadProposal,
-                new WhatsAppConversationalLoadProposalPayload(load.Id, load.Revision, intent, changes)),
+                new WhatsAppConversationalLoadProposalPayload(load.Id, load.Revision, intent, changes), AssistantCapabilityRole.None),
             new("http-fixture", 1, "http-fixture", 1, operation.OccurredAtUtc, operation.Context.ChannelId), null);
         host.Operations.Complete(outcome);
         await ProcessInboundAsync(host);

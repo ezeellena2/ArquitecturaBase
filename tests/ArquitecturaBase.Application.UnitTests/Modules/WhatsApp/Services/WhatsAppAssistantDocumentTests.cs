@@ -58,7 +58,8 @@ public sealed class WhatsAppAssistantDocumentTests
     private static async Task<(Guid RequestId, AssistantObservedProposal Proposal)> InterpretAsync(Arranged a, AssistantObservedProposal? proposal = null)
     {
         var work = (await a.Dispatch.PrepareAsync(a.Host.Context.Contact.Id, Ct)).Value!;
-        var observed = proposal ?? new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantDocumentPolicy.ProposeEntry, new EntryPayload());
+        var observed = proposal ?? new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantDocumentPolicy.ProposeEntry, new EntryPayload(),
+            AssistantCapabilityRole.DocumentEntry);
         var outcome = new AssistantOperationResponse(work.RequestId, "completed", observed,
             new("qualified-text", 1, "capabilities-v1", 1, a.Host.Context.Clock.GetUtcNow().UtcDateTime, "whatsapp-assistant"), null);
         a.Host.Assistant.Outcome = outcome;
@@ -474,7 +475,7 @@ public sealed class WhatsAppAssistantDocumentTests
         Sent(a, requestId);
         if (second)
         {
-            var other = proposal with { Id = Guid.NewGuid(), Capability = new("whatsapp.reply", 2),
+            var other = proposal with { Id = Guid.NewGuid(), Capability = new("whatsapp.reply", 2), Role = AssistantCapabilityRole.None,
                 Payload = new WhatsAppAssistantReplyPayload("noReply", "fallback", null, null, "Saludo", null, null, null, null) };
             a.Host.Assistant.Outcome = a.Host.Assistant.Outcome.Value with { Proposal = other, Proposals = [other, proposal] };
         }
@@ -558,7 +559,8 @@ public sealed class WhatsAppAssistantDocumentTests
         Assert.Equal((continuation.RequestId, "Gastos", (Guid?)requestId, a.Row.StorageKey),
             (work.RequestId, work.Operation!.Text, work.Operation.PreviousRequestId, work.Operation.Attachment!.StorageKey));
         // Its proposal registers the document again, naming the form chosen.
-        var focused = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantDocumentPolicy.ProposeEntry, new EntryPayload());
+        var focused = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantDocumentPolicy.ProposeEntry, new EntryPayload(),
+            AssistantCapabilityRole.DocumentEntry);
         var outcome = new AssistantOperationResponse(work.RequestId, "completed", focused,
             new("qualified-text", 1, "capabilities-v1", 1, a.Host.Context.Clock.GetUtcNow().UtcDateTime, "whatsapp-assistant"), null);
         a.Documents.Registration = new(Guid.NewGuid(), StructuredDocumentReplyKind.Quota);

@@ -34,7 +34,7 @@ internal static class ChannelSemanticOfflineChecks
     private static AssistantObservedProposal Observed(AssistantCapabilityPayload payload,AssistantCapabilityPayload read)
     {
         var turn=Guid.NewGuid();
-        return new(turn,Guid.NewGuid(),new("forms.propose-registration",1),payload)
+        return new(turn,Guid.NewGuid(),new("forms.propose-registration",1),payload, AssistantCapabilityRole.Registration)
             {ObservedReads=[new(turn,1,new("forms.assistant-candidates",1),read)]};
     }
     private static bool Accepted(ChannelCase testCase,AssistantCapabilityPayload payload,AssistantCapabilityPayload read)

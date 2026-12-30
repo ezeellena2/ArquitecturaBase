@@ -216,7 +216,8 @@ internal static class HelpdeskClassificationOfflineChecks
         }
         var classify = HelpdeskClassificationCases.Classify;
         var proposal = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), classify,
-            new HelpdeskClassificationProposalPayload(Choice(testCase.Components, componentId), Choice(testCase.Priorities, priorityId), reason));
+            new HelpdeskClassificationProposalPayload(Choice(testCase.Components, componentId), Choice(testCase.Priorities, priorityId), reason),
+            AssistantCapabilityRole.None);
         var outcome = new AssistantOperationResponse(Guid.NewGuid(), "completed", proposal,
             new("gpt-6.1-sol-candidate-1", 1, "capabilities-v1", 1, DateTime.UnixEpoch, HelpdeskClassificationCases.ChannelId), null)
         {

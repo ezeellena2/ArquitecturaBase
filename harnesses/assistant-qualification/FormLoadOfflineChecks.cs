@@ -295,7 +295,7 @@ internal static class FormLoadOfflineChecks
         };
 
     private static AssistantOperationResponse Outcome(WhatsAppConversationalLoadProposalPayload payload) =>
-        new(Guid.NewGuid(), "completed", new(Guid.NewGuid(), Guid.NewGuid(), QualificationFormLoads.Proposal, payload),
+        new(Guid.NewGuid(), "completed", new(Guid.NewGuid(), Guid.NewGuid(), QualificationFormLoads.Proposal, payload, AssistantCapabilityRole.None),
             new(FormLoadOracle.SealedProfileId, 1, FormLoadOracle.Instructions, 1, new DateTime(2026, 12, 14, 12, 0, 0, DateTimeKind.Utc), QualificationFormLoads.ChannelId),
             null);
 

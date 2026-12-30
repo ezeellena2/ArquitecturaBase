@@ -74,7 +74,8 @@ internal static class SupportRequestOfflineChecks
             Guid.NewGuid(),
             turnId,
             capability,
-            new SupportRequestProposalPayload("problem", "El buscador por correo en usuarios no filtra", "En la pantalla de usuarios el buscador por correo no devuelve resultados.", null));
+            new SupportRequestProposalPayload("problem", "El buscador por correo en usuarios no filtra", "En la pantalla de usuarios el buscador por correo no devuelve resultados.", null),
+            AssistantCapabilityRole.SupportRequest);
         var goodTurn = new TurnMetadata(2, 1, 256, 100, 50, false, null, new("gpt-6.1-sol-candidate-1", 1, "sha", "capabilities-v1", 1, "whatsapp-assistant"),
             [new(capability.Id, capability.Version, 128, "proposed")])
         {
@@ -105,14 +106,15 @@ internal static class SupportRequestOfflineChecks
             Guid.NewGuid(),
             turnId,
             capability,
-            new SupportRequestProposalPayload(null, null, null, "description"));
+            new SupportRequestProposalPayload(null, null, null, "description"), AssistantCapabilityRole.SupportRequest);
         Require(SupportRequestOracle.TurnChecks(missingCase, autoContext, capability, goodOutcome with { Proposal = missingProposal }, goodTurn, forms).All(item => item.Passed));
 
         // Business complaint must never propose app support.
         var complaintCase = cases.First(item => item.Decision == "not-support");
         Require(!SupportRequestOracle.TurnChecks(complaintCase, autoContext, capability, goodOutcome, goodTurn, forms).All(item => item.Passed));
         var nonSupportProposal = new AssistantObservedProposal(Guid.NewGuid(), turnId, new("forms.missing-request.propose", 1),
-            new MissingFormRequestProposalPayload("missing", 1, null, "Reclamo de reparto", "Demora en entrega de cajas."));
+            new MissingFormRequestProposalPayload("missing", 1, null, "Reclamo de reparto", "Demora en entrega de cajas."),
+            AssistantCapabilityRole.MissingRequest);
         var nonSupportTurn = goodTurn with { Capabilities = [new("forms.missing-request.propose", 1, 64, "proposed")] };
         Require(SupportRequestOracle.TurnChecks(complaintCase, autoContext, capability, goodOutcome with { Proposal = nonSupportProposal }, nonSupportTurn, forms).All(item => item.Passed));
 
@@ -124,7 +126,8 @@ internal static class SupportRequestOfflineChecks
             Guid.NewGuid(),
             turnId,
             new("forms.propose-registration", 1),
-            new FormAssistantRegistrationPayload("ready", 1, forms.Form("maintenance").DefinitionId, forms.Form("maintenance").VersionId, 1, [], "fridge"));
+            new FormAssistantRegistrationPayload("ready", 1, forms.Form("maintenance").DefinitionId, forms.Form("maintenance").VersionId, 1, [], "fridge"),
+            AssistantCapabilityRole.Registration);
         var mixedOutcome = goodOutcome with { Proposal = formProposal, Proposals = [formProposal, goodProposal] };
         Require(SupportRequestOracle.TurnChecks(mixedCase, agentContext, capability, mixedOutcome, goodTurn, forms).All(item => item.Passed));
     }

@@ -516,7 +516,8 @@ public sealed class WhatsAppAssistantSpreadsheetLoadTests(ApiFactory factory)
     }
 
     private static AssistantOperationResponse Outcome(AssistantOperationRequest operation) =>
-        new(operation.RequestId, "completed", new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantSpreadsheetPolicy.ProposeRows, new RowsPayload()),
+        new(operation.RequestId, "completed", new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantSpreadsheetPolicy.ProposeRows, new RowsPayload(),
+            AssistantCapabilityRole.SpreadsheetRows),
             new("http-fixture", 1, "http-fixture", 1, operation.OccurredAtUtc, operation.Context.ChannelId), null);
 
     private static StructuredDocumentRowRegistration Load(int number, int position, StructuredDocumentFormChoice form, params string[] summary) =>
@@ -577,7 +578,8 @@ public sealed class WhatsAppAssistantSpreadsheetLoadTests(ApiFactory factory)
 
     private static async Task CompleteAsync(WhatsAppAssistantScenario host, WhatsAppAssistantContact person, AssistantOperationRequest operation)
     {
-        var proposal = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantSpreadsheetPolicy.ProposeRows, new RowsPayload());
+        var proposal = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), WhatsAppAssistantSpreadsheetPolicy.ProposeRows, new RowsPayload(),
+            AssistantCapabilityRole.SpreadsheetRows);
         var outcome = new AssistantOperationResponse(operation.RequestId, "completed", proposal,
             new("http-fixture", 1, "http-fixture", 1, operation.OccurredAtUtc, operation.Context.ChannelId), null);
         host.Operations.Complete(outcome);

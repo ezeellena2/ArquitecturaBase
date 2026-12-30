@@ -74,7 +74,7 @@ internal static class FormReceivedDocumentRowScenario
             "planilla de cobranzas");
         var turn = Guid.CreateVersion7();
         return new(turn, Guid.CreateVersion7(), new(BusinessFormDocumentAssistantCapabilitySource.ProposeRowsId, BusinessFormDocumentAssistantCapabilitySource.Version),
-            mapping)
+            mapping, AssistantCapabilityRole.SpreadsheetRows)
         {
             ObservedReads = [new(turn, 1, new(formRead ? BusinessFormDocumentAssistantCapabilitySource.FormId : BusinessFormDocumentAssistantCapabilitySource.CandidatesId,
                 BusinessFormDocumentAssistantCapabilitySource.Version), read)],

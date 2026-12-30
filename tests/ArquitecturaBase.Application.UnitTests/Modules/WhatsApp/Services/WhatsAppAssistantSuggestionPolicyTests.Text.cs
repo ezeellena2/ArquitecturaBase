@@ -15,7 +15,8 @@ public sealed partial class WhatsAppAssistantSuggestionPolicyTests
         var (host, reference) = await ReferenceAsync();
         var caseId = Guid.CreateVersion7();
         host.Assistant.Outcome = Completed(reference.RequestId, new(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 1),
-            new WhatsAppAssistantReplyPayload("exactText", "own", caseId, "Pregunta por el horario", "Pregunta el horario.", "Abrimos de 9 a 18.", null, null, null)));
+            new WhatsAppAssistantReplyPayload("exactText", "own", caseId, "Pregunta por el horario", "Pregunta el horario.", "Abrimos de 9 a 18.", null, null, null),
+            AssistantCapabilityRole.None));
 
         var result = await WhatsAppAssistantTurnFixture.CreateSuggestions(host, new FakeAssistantForms())
             .ReadAsync(reference, TestContext.Current.CancellationToken);
@@ -32,11 +33,13 @@ public sealed partial class WhatsAppAssistantSuggestionPolicyTests
         var (host, reference) = await ReferenceAsync();
         var policy = WhatsAppAssistantTurnFixture.CreateSuggestions(host, new FakeAssistantForms());
         host.Assistant.Outcome = Completed(reference.RequestId, new(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.draft-reply", 1),
-            new WhatsAppAssistantDraftPayload("fallback", null, null, "Abrimos de lunes a viernes de 9 a 18.", "Pregunta el horario.", ["Horario"], [])));
+            new WhatsAppAssistantDraftPayload("fallback", null, null, "Abrimos de lunes a viernes de 9 a 18.", "Pregunta el horario.", ["Horario"], []),
+            AssistantCapabilityRole.None));
 
         var draft = await policy.ReadAsync(reference, TestContext.Current.CancellationToken);
         host.Assistant.Outcome = Completed(reference.RequestId, new(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.draft-reply", 1),
-            new WhatsAppAssistantDraftPayload("fallback", null, null, "Reservá en https://otro.example", "Quiere reservar.", [], ["link"])));
+            new WhatsAppAssistantDraftPayload("fallback", null, null, "Reservá en https://otro.example", "Quiere reservar.", [], ["link"]),
+            AssistantCapabilityRole.None));
         var rejected = await policy.ReadAsync(reference, TestContext.Current.CancellationToken);
 
         Assert.Equal((WhatsAppAssistantCaseSource.Fallback, "Horario"), (draft.Value.Response.TextProposal!.CaseSource, Assert.Single(draft.Value.Response.TextProposal.Used)));
@@ -58,7 +61,7 @@ public sealed partial class WhatsAppAssistantSuggestionPolicyTests
         host.Context.Support.Installed = true;
         host.Context.Support.Requesters.Add(host.Context.Subject.Id);
         host.Assistant.Outcome = Completed(reference.RequestId, new(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 2),
-            new WhatsAppAssistantReplyPayload(kind, "fallback", null, null, "Motivo.", null, null, null, null)));
+            new WhatsAppAssistantReplyPayload(kind, "fallback", null, null, "Motivo.", null, null, null, null), AssistantCapabilityRole.None));
 
         var result = await policy.ReadAsync(reference, TestContext.Current.CancellationToken);
 
@@ -76,7 +79,7 @@ public sealed partial class WhatsAppAssistantSuggestionPolicyTests
         var policy = WithFixedTexts(host);
         async Task<WhatsAppAssistantSuggestionResponse> ReadAsync(string id, AssistantCapabilityPayload payload)
         {
-            host.Assistant.Outcome = Completed(reference.RequestId, new(Guid.NewGuid(), Guid.NewGuid(), new(id, 2), payload));
+            host.Assistant.Outcome = Completed(reference.RequestId, new(Guid.NewGuid(), Guid.NewGuid(), new(id, 2), payload, AssistantCapabilityRole.None));
             return (await policy.ReadAsync(reference, TestContext.Current.CancellationToken)).Value.Response;
         }
 
@@ -102,7 +105,7 @@ public sealed partial class WhatsAppAssistantSuggestionPolicyTests
         if (!allowed) host.Context.Agents.Agent = agent with { Limits = agent.Limits with { AllowedActions = [WhatsAppAssistantActionKind.ExactText] } };
         var mode = host.Context.Contact.Mode;
         host.Assistant.Outcome = Completed(reference.RequestId, new(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 2),
-            new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Motivo.", null, null, "requested", null)));
+            new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Motivo.", null, null, "requested", null), AssistantCapabilityRole.None));
 
         var result = await policy.ReadAsync(reference, TestContext.Current.CancellationToken);
 
@@ -123,7 +126,8 @@ public sealed partial class WhatsAppAssistantSuggestionPolicyTests
     {
         var (host, reference) = await ReferenceAsync();
         host.Assistant.Outcome = Completed(reference.RequestId, new(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 1),
-            new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Pide una persona.", "Te paso", null, "unknown", null)));
+            new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Pide una persona.", "Te paso", null, "unknown", null),
+            AssistantCapabilityRole.None));
 
         var result = await WhatsAppAssistantTurnFixture.CreateSuggestions(host, new FakeAssistantForms())
             .ReadAsync(reference, TestContext.Current.CancellationToken);

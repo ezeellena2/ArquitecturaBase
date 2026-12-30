@@ -23,7 +23,7 @@ internal static class PrivateReplyOfflineChecks
         var settings = Settings(folder, folder);
         var turn = Guid.NewGuid();
         var draft = new AssistantObservedProposal(turn, Guid.NewGuid(), new(AgentOracle.Draft, 2),
-            new WhatsAppAssistantDraftPayload("fallback", null, null, Answer, "Public reason.", [], []));
+            new WhatsAppAssistantDraftPayload("fallback", null, null, Answer, "Public reason.", [], []), AssistantCapabilityRole.None);
         var result = new AssistantOperationResponse(turn, "completed", draft, null, null) { Proposals = [draft], PersonalAnswer = new("Ayer vendieron 318.") };
         foreach (var passed in Outcomes)
         {

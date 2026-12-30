@@ -498,7 +498,8 @@ internal static class HomeDocumentOfflineChecks
         var capability = payload is null ? null : expected.Capability ?? AuthoringOracle.ProposeForm;
         var reads = testCase.RequiredTools.Select((tool, index) => tool == "forms.authoring.forms"
             ? new AssistantObservedRead(turn, index + 1, new(tool, 1), new FormAuthoringFormsPayload(true, [])) : null).OfType<AssistantObservedRead>().ToArray();
-        var observed = payload is null ? null : new AssistantObservedProposal(turn, Guid.NewGuid(), new(capability!, AuthoringOracle.DocumentFormVersion), payload)
+        var observed = payload is null ? null : new AssistantObservedProposal(turn, Guid.NewGuid(), new(capability!, AuthoringOracle.DocumentFormVersion), payload,
+            AssistantCapabilityRole.Authoring)
             { ObservedReads = reads };
         var result = new AiAssistantTurnResponse(turn, conversation, requestId, ordinal, ordinal, 1, "completed", "completed", "allowed", testCase.Question,
             new AiAssistantAnswer(payload is null ? testCase.ExpectedKind : "proposal", "Texto ficticio.", []), [], null, null, testCase.Culture,

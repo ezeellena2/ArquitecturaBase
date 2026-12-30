@@ -788,7 +788,7 @@ public sealed partial class WhatsAppAssistantReplyTests
         host.Assistant.Outcome = outcome with
         {
             RequestId = arranged.RequestId,
-            Proposal = new AssistantObservedProposal(turn, Guid.NewGuid(), capability, payload)
+            Proposal = new AssistantObservedProposal(turn, Guid.NewGuid(), capability, payload, FakeInstalledAssistantCapabilities.RoleOf(capability))
                 { ObservedReads = [.. reads.Select(read => read with { TurnId = turn })] },
             Provenance = outcome.Provenance! with { ChannelId = "whatsapp-assistant" },
         };
@@ -816,7 +816,8 @@ public sealed partial class WhatsAppAssistantReplyTests
         var host = arranged.Host;
         var outcome = host.Assistant.Outcome.Value;
         var turn = Guid.NewGuid();
-        AssistantObservedProposal[] proposals = [.. selected.Select(item => new AssistantObservedProposal(turn, Guid.NewGuid(), item.Capability, item.Payload))];
+        AssistantObservedProposal[] proposals = [.. selected.Select(item => new AssistantObservedProposal(turn, Guid.NewGuid(), item.Capability, item.Payload,
+            FakeInstalledAssistantCapabilities.RoleOf(item.Capability)))];
         host.Assistant.Outcome = outcome with
         {
             RequestId = arranged.RequestId, Proposal = proposals[0], Proposals = proposals,

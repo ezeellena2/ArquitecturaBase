@@ -128,7 +128,7 @@ internal sealed class AssistantOperationsFixture
         turn.ProtectQuestion(Protector.Protect(ActorId, conversation.Id, turn.Id, "question", turn.PayloadRevision, "Fictional private input"));
         if (turn.Claim(Guid.NewGuid(), now.AddSeconds(90)).IsFailure) throw new InvalidOperationException("The operation fixture must claim.");
         var proposals = Enumerable.Range(1, count).Select(_ => new AssistantObservedProposal(turn.Id, Guid.NewGuid(), new("fixture.proposal", 1),
-            new RoundtripAssistantPayload(Source.ResourceId, Source.PrivateText))).ToArray();
+            new RoundtripAssistantPayload(Source.ResourceId, Source.PrivateText), AssistantCapabilityRole.None)).ToArray();
         var outputs = proposals.Select(proposal => JsonSerializer.Serialize(new { output = new { state = "proposed", proposalId = proposal.Id,
             payload = new { resourceId = Source.ResourceId, privateText = Source.PrivateText } }, readOrdinals = Array.Empty<int>() }, AiAssistantResponsePolicy.JsonOptions)).ToArray();
         var selection = Protector.Protect(ActorId, conversation.Id, turn.Id, "answer", turn.PayloadRevision, count == 1 ? "{\"kind\":\"proposal\",\"ordinal\":1}"

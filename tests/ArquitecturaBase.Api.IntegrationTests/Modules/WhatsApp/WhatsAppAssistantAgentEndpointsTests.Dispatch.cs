@@ -90,7 +90,8 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
         var contactId = await host.AutomaticContactAsync($"ana.{kind.ToLowerInvariant()}@example.com", "¿Quién ganó el partido?");
 
         await host.ReplyAsync(contactId, new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 2),
-            new WhatsAppAssistantReplyPayload(kind, "fallback", null, null, "No encaja en ningún caso.", null, null, null, null)));
+            new WhatsAppAssistantReplyPayload(kind, "fallback", null, null, "No encaja en ningún caso.", null, null, null, null),
+            AssistantCapabilityRole.None));
         var sent = Assert.Single(await host.DispatchAsync(meta, 1));
 
         // This person has no permission for the data, no form to load, and nobody confirmed the business information.
@@ -109,7 +110,8 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
         var contactId = await host.AutomaticContactAsync("ana.requested@example.com", "Pasame con alguien.");
 
         await host.ReplyAsync(contactId, new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 2),
-            new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Pide una persona.", null, null, "requested", null)));
+            new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Pide una persona.", null, null, "requested", null),
+            AssistantCapabilityRole.None));
         Assert.Single(await host.DispatchAsync(meta, 1));
 
         Assert.Equal((WhatsAppConversationMode.Manual, true, "requested"), await StateAsync(host, contactId));
@@ -133,7 +135,8 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
         // A case that is not in the agent any more does not pass; the blocked topic, alone, would.
         var other = new AssistantObservedProposal(hours.TurnId, Guid.NewGuid(), new("whatsapp.reply", version), blockedTopic
             ? new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Es un tema bloqueado.", null, null, "blockedTopic", null)
-            : new WhatsAppAssistantReplyPayload("exactText", "own", Guid.NewGuid(), "Un caso borrado", "Lo pidió.", "No sale.", null, null, null));
+            : new WhatsAppAssistantReplyPayload("exactText", "own", Guid.NewGuid(), "Un caso borrado", "Lo pidió.", "No sale.", null, null, null),
+            AssistantCapabilityRole.None);
 
         await host.ReplyAsync(contactId, hours, other);
         var sent = Assert.Single(await host.DispatchAsync(meta, 1)).GetProperty("text").GetProperty("body").GetString();
@@ -222,7 +225,7 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests
     }
 
     private static AssistantObservedProposal Reply(string kind, Guid caseId, string title) => new(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.reply", 1),
-        new WhatsAppAssistantReplyPayload(kind, "own", caseId, title, "Lo pidió la persona.", null, null, null, null));
+        new WhatsAppAssistantReplyPayload(kind, "own", caseId, title, "Lo pidió la persona.", null, null, null, null), AssistantCapabilityRole.None);
 
     private static object Es(string text) => new { es = text, en = (string?)null };
 

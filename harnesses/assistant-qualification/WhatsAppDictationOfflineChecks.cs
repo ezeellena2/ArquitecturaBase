@@ -148,7 +148,8 @@ internal static class WhatsAppDictationOfflineChecks
         Require(!Accepted(completed, Normalized(subject) with { ProviderSteps = 2 }));
         Require(!Accepted(completed, Normalized(subject) with { ToolCalls = 1, Capabilities = [new("forms.authoring.forms", 1, 10, "complete")] }));
         Require(!Accepted(completed, Normalized(subject) with { OfferedCapabilities = ["forms.authoring.propose-form"] }));
-        Require(!Accepted(completed with { Proposal = new(Guid.NewGuid(), Guid.NewGuid(), new("forms.authoring.decline", 1), new FormAuthoringDecline("unclear", null, null, "")) },
+        Require(!Accepted(completed with { Proposal = new(Guid.NewGuid(), Guid.NewGuid(), new("forms.authoring.decline", 1), new FormAuthoringDecline("unclear", null, null, ""),
+            AssistantCapabilityRole.Authoring) },
             Normalized(subject)));
         Require(!Accepted(completed, Normalized(subject) with { AudioSeconds = -1 }) && !Accepted(completed, Normalized(subject), sameConnection: false));
     }

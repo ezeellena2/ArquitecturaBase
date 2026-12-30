@@ -69,7 +69,7 @@ internal sealed record FormMissingRequestScenario(ApiFactory Factory,Guid Subjec
             var now = services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
             var time = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
             return new StructuredMissingFormRequestCaptureRequest(Guid.NewGuid(),time.AddMinutes(-1),context,
-                new(turn,Guid.NewGuid(),new("forms.missing-request.propose",1),proposal.Value.Payload) { ObservedReads = [new(turn,1,new("forms.assistant-candidates",1),read.Value.Payload)] },
+                new(turn,Guid.NewGuid(),new("forms.missing-request.propose",1),proposal.Value.Payload, AssistantCapabilityRole.MissingRequest) { ObservedReads = [new(turn,1,new("forms.assistant-candidates",1),read.Value.Payload)] },
                 new("fictitious-profile",1,"fictitious-instructions",1,time,context.ChannelId));
         });
     }

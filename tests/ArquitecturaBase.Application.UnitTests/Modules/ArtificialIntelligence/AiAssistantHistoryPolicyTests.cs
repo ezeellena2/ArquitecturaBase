@@ -14,7 +14,7 @@ public sealed class AiAssistantHistoryPolicyTests
             DateTime.UnixEpoch, DateTime.UnixEpoch, 2)
         {
             ObservedProposal = proposalValue is null ? null : new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), new("fictional.proposal", 1),
-                new FictionalAssistantProposalPayload(Guid.NewGuid(), proposalValue)),
+                new FictionalAssistantProposalPayload(Guid.NewGuid(), proposalValue), AssistantCapabilityRole.None),
         };
 
     [Fact]

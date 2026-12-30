@@ -654,7 +654,8 @@ internal static class SpreadsheetOfflineChecks
         payload ??= expected.Capability is null ? null : Ideal(expected, testCase.Culture, sheet);
         var reads = testCase.RequiredTools.Select((tool, index) => tool == "forms.authoring.catalogs"
             ? new AssistantObservedRead(turn, index + 1, new(tool, 1), new FormAuthoringCatalogsPayload(true, [])) : null).OfType<AssistantObservedRead>().ToArray();
-        var observed = payload is null ? null : new AssistantObservedProposal(turn, Guid.NewGuid(), new(expected.Capability!, expected.Version), payload) { ObservedReads = reads };
+        var observed = payload is null ? null : new AssistantObservedProposal(turn, Guid.NewGuid(), new(expected.Capability!, expected.Version), payload,
+            AssistantCapabilityRole.Authoring) { ObservedReads = reads };
         var result = new AiAssistantTurnResponse(turn, conversation, requestId, ordinal, ordinal, 1, "completed", "completed", "allowed", testCase.Question,
             new AiAssistantAnswer(payload is null ? testCase.ExpectedKind : "proposal", "Texto ficticio.", []), [], null, null, testCase.Culture,
             "America/Argentina/Buenos_Aires", DateTime.UnixEpoch, DateTime.UnixEpoch, 2)
@@ -760,7 +761,7 @@ internal static class SpreadsheetOfflineChecks
             Require(HomeAccepted(testCase, result, technical) && result.Answer!.Kind == "clarification");
             // The question names nothing: no proposal is shown, observed or even attempted.
             var proposal = new AssistantObservedProposal(result.TurnId, Guid.NewGuid(), new(AuthoringOracle.ProposeCatalog, 2),
-                Ideal(Home("home-spreadsheets-xlsx-catalog-" + culture).Authoring!, culture, Sheet("contratistas.xlsx")));
+                Ideal(Home("home-spreadsheets-xlsx-catalog-" + culture).Authoring!, culture, Sheet("contratistas.xlsx")), AssistantCapabilityRole.Authoring);
             Require(!HomeAccepted(testCase, result with { ObservedProposal = proposal }, technical));
             Require(!HomeAccepted(testCase, result with { Proposal = new AiAssistantProposalResponse(proposal.Id, AuthoringOracle.ProposeCatalog, 2, JsonSerializer.SerializeToElement(new { })) }, technical));
             Require(!HomeAccepted(testCase, result, technical with { Capabilities = [new(AuthoringOracle.ProposeCatalog, 2, 64, "rejected")] }));
@@ -817,7 +818,8 @@ internal static class SpreadsheetOfflineChecks
         payload ??= Ideal(expected, testCase.Culture, sheet);
         var reads = testCase.RequiredTools.Select((tool, index) => tool == "forms.authoring.catalogs"
             ? new AssistantObservedRead(turn, index + 1, new(tool, 1), new FormAuthoringCatalogsPayload(true, [])) : null).OfType<AssistantObservedRead>().ToArray();
-        var observed = new AssistantObservedProposal(turn, Guid.NewGuid(), new(expected.Capability!, expected.Version), payload) { ObservedReads = reads };
+        var observed = new AssistantObservedProposal(turn, Guid.NewGuid(), new(expected.Capability!, expected.Version), payload,
+            AssistantCapabilityRole.Authoring) { ObservedReads = reads };
         var result = new AssistantOperationResponse(requestId, "completed", observed,
             new("gpt-6.1-sol-candidate-1", 1, "capabilities-v1", 1, DateTime.UnixEpoch, "whatsapp-assistant"), null);
         var tools = testCase.RequiredTools.Select(tool => new ObservedCapability(tool, tool == expected.Capability ? expected.Version : 1, 128,

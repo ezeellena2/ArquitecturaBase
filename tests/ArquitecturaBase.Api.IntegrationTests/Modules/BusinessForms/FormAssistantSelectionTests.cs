@@ -74,7 +74,8 @@ public sealed partial class FormResponseEndpointsTests
         var observedRead = new AssistantObservedRead(turn, 1, new("forms.assistant-candidates", 1), observed);
         var proposed = await source.ExecuteAsync(new(turn, context, new("forms.propose-registration", 1), arguments, [observedRead]), Ct);
         Assert.True(proposed.IsSuccess);
-        var proposal = new AssistantObservedProposal(turn, Guid.CreateVersion7(), new("forms.propose-registration", 1), proposed.Value.Payload) { ObservedReads = [observedRead] };
+        var proposal = new AssistantObservedProposal(turn, Guid.CreateVersion7(), new("forms.propose-registration", 1), proposed.Value.Payload,
+            AssistantCapabilityRole.Registration) { ObservedReads = [observedRead] };
         var prepared = await scope.ServiceProvider.GetRequiredService<IStructuredFormSource>().ValidatePrefillAsync(new(employeeId, "es", proposal), Ct);
         Assert.True(prepared.IsSuccess);
         Assert.Equal("Parque", Assert.Single(prepared.Value.Fields).Value);

@@ -79,7 +79,7 @@ public sealed partial class WhatsAppAssistantReplyTests
     {
         var arranged = await EverythingAsync();
         var context = arranged.Host.Context;
-        var proposal = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), ReplyV2, Fixed(kind));
+        var proposal = new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), ReplyV2, Fixed(kind), AssistantCapabilityRole.None);
 
         var texts = await context.CannotHelp(arranged.Host.Forms, arranged.Agents).ListTextsAsync([proposal],
             (await context.Policy.CaptureAsync(context.Contact, null, Ct)).Value.Context with { Culture = "en" }, Ct);

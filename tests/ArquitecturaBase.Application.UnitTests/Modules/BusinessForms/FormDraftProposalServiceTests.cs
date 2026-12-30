@@ -270,7 +270,8 @@ public sealed class FormDraftProposalServiceTests
             Authoring.Reader.Catalogs.Add(AuthoringAssistantFixture.Catalog(CatalogId, "Clientes"));
             Lookup.OwnerUserId = Authoring.Actor;
             Lookup.Response = new AssistantProposalLookupResponse(Authoring.Context,
-                new(Authoring.TurnId, ProposalId, new(BusinessFormAuthoringAssistantCapabilitySource.ProposeFormId, 1), Proposal),
+                new(Authoring.TurnId, ProposalId, new(BusinessFormAuthoringAssistantCapabilitySource.ProposeFormId, 1), Proposal,
+                    AssistantCapabilityRole.Authoring),
                 new("fictitious-profile", 3, "home-system", 2, new DateTime(2026, 11, 4, 15, 0, 0, DateTimeKind.Utc), "home"), true);
             Service = new(Lookup, Authoring.Reader, Drafts, new FormDraftAccessGuard(Current, Authoring.Permissions, new InMemoryUserAccounts { UnknownAccountsAreActive = true }));
         }
@@ -282,7 +283,7 @@ public sealed class FormDraftProposalServiceTests
             new(BusinessFormAuthoringAssistantCapabilitySource.ProposeFormId, BusinessFormAuthoringAssistantCapabilitySource.DocumentFormVersion),
             new FormAuthoringDocumentFormProposal("es", "Control de carga", "CCC", "Enviar",
                 [new("Patente", "shortText", true, [], null, "AB 123 CD"), new("Cliente", "catalog", true, [], new(CatalogId, "Clientes"), null)],
-                reading, new("forms.transfer-receipt", "Comprobante de transferencia")));
+                reading, new("forms.transfer-receipt", "Comprobante de transferencia")), AssistantCapabilityRole.Authoring);
 
         // WhatsApp's own conversation: the person is both Actor and Subject, in the assistant mode.
         public StructuredAuthoringProposalRequest ChannelRequest() => new(Lookup.RequestId,

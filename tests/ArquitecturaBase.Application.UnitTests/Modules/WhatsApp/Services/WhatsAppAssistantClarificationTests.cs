@@ -1,3 +1,4 @@
+using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Application.Modules.WhatsApp.Services;
@@ -16,7 +17,7 @@ public sealed class WhatsAppAssistantClarificationTests
         var host=await WhatsAppAssistantSuggestionFixture.ReadyAsync();host.Requests.Rows.Clear();host.Reader.Reference=null;
         host.Context.Contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);
         var work=await Service(host).PrepareAsync(host.Context.Contact.Id,Ct);Assert.NotNull(work.Value);
-        var proposal=host.Assistant.Outcome.Value.Proposal! with {Capability=new("forms.clarify-registration",1)};
+        var proposal=host.Assistant.Outcome.Value.Proposal! with {Capability=new("forms.clarify-registration",1), Role = AssistantCapabilityRole.Clarification};
         host.Assistant.Outcome=host.Assistant.Outcome.Value with {RequestId=work.Value.RequestId,Proposal=proposal,
             Provenance=host.Assistant.Outcome.Value.Provenance! with {ChannelId="whatsapp-assistant"}};
         var form=host.Forms.Prefill.Value.Form;

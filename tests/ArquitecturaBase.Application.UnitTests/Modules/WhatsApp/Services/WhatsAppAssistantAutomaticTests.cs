@@ -235,7 +235,8 @@ public sealed partial class WhatsAppAssistantAutomaticTests
     public async Task No_reply_stays_silent_even_when_the_offer_quota_is_already_exhausted()
     {
         var host = await HostAsync(); host.Reader.OfferCount = 2;
-        var proposal = new AssistantObservedProposal(Guid.NewGuid(),Guid.NewGuid(),new("whatsapp.no-reply",1),new WhatsAppAssistantNoReplyPayload("not_form"));
+        var proposal = new AssistantObservedProposal(Guid.NewGuid(),Guid.NewGuid(),new("whatsapp.no-reply",1),new WhatsAppAssistantNoReplyPayload("not_form"),
+            AssistantCapabilityRole.None);
         var before = host.Context.Contact.LastInboundAtUtc;
         Assert.True((await Service(host).CompleteAsync(host.Context.Contact.Id,host.Request.RequestId,host.Assistant.Outcome.Value with { Proposal = proposal },Ct)).IsSuccess);
         Assert.Equal(WhatsAppAssistantRequestState.NoReply,host.Requests.Rows[0].State);

@@ -458,7 +458,7 @@ public sealed class FormDocumentRereadsPendingTests(ApiFactory factory)
                     new("Comprobante", "document", false, [], null, null),
                 ],
                 new("Un comprobante de pago."),
-                null));
+                null), AssistantCapabilityRole.Authoring);
         var provenance = new AssistantOperationProvenance(
             "fictitious-profile", 1, "capabilities-v1", 1, factory.Clock.GetUtcNow().UtcDateTime, "forms-documents");
         scenario.Engine.Complete(designer, new(requestId, "completed", observed, provenance, null) { Proposals = [observed] });

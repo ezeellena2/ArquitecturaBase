@@ -35,12 +35,12 @@ public sealed class WhatsAppAssistantAuthoringTests
         var work = await dispatch.PrepareAsync(host.Context.Contact.Id, Ct);
         var id = work.Value!.RequestId;
         host.Assistant.Outcome = host.Assistant.Outcome.Value with { RequestId = id,
-            Proposal = host.Assistant.Outcome.Value.Proposal! with { Capability = new(capability, 1) },
+            Proposal = host.Assistant.Outcome.Value.Proposal! with { Capability = new(capability, 1), Role = AssistantCapabilityRole.Authoring },
             Provenance = host.Assistant.Outcome.Value.Provenance! with { ChannelId = "whatsapp-assistant" } };
         if (afterNoReply)
         {
             var made = host.Assistant.Outcome.Value.Proposal!;
-            var quiet = made with { Id = Guid.NewGuid(), Capability = new("whatsapp.reply", 2),
+            var quiet = made with { Id = Guid.NewGuid(), Capability = new("whatsapp.reply", 2), Role = AssistantCapabilityRole.None,
                 Payload = new WhatsAppAssistantReplyPayload("noReply", "fallback", null, null, "Saludo", null, null, null, null) };
             host.Assistant.Outcome = host.Assistant.Outcome.Value with { Proposal = quiet, Proposals = [quiet, made] };
         }

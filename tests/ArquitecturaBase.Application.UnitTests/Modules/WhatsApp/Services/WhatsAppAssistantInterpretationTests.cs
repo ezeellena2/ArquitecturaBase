@@ -40,7 +40,8 @@ public sealed class WhatsAppAssistantInterpretationTests
     [Fact]
     public async Task A_no_reply_completion_stays_silent_and_does_not_change_the_inbound_read_marker()
     {
-        var host=await WhatsAppAssistantSuggestionFixture.ReadyAsync();var proposal=new AssistantObservedProposal(Guid.NewGuid(),Guid.NewGuid(),new("whatsapp.no-reply",1),new WhatsAppAssistantNoReplyPayload("not_form"));
+        var host=await WhatsAppAssistantSuggestionFixture.ReadyAsync();var proposal=new AssistantObservedProposal(Guid.NewGuid(),Guid.NewGuid(),new("whatsapp.no-reply",1),new WhatsAppAssistantNoReplyPayload("not_form"),
+            AssistantCapabilityRole.None);
         var outcome=host.Assistant.Outcome.Value with {Proposal=proposal};var inbound=host.Context.Contact.LastInboundAtUtc;
         Assert.True((await Service(host).CompleteAsync(host.Context.Contact.Id,host.Request.RequestId,outcome,Ct)).IsSuccess);
         Assert.Equal(WhatsAppAssistantRequestState.NoReply,host.Requests.Rows[0].State);Assert.Equal(inbound,host.Context.Contact.LastInboundAtUtc);

@@ -893,7 +893,7 @@ public sealed class HelpdeskDispatchServiceTests
         {
             var proposal = state == "completed"
                 ? new AssistantObservedProposal(Guid.CreateVersion7(), Guid.CreateVersion7(), HelpdeskClassificationAssistantCapabilitySource.Reference,
-                    new HelpdeskClassificationProposalPayload(Choice(componentId), Choice(priorityId), reason))
+                    new HelpdeskClassificationProposalPayload(Choice(componentId), Choice(priorityId), reason), AssistantCapabilityRole.None)
                 : null;
             finished[requestId] = new AssistantOperationResponse(requestId, state, proposal, null, proposal is null ? "provider_failed" : null)
             {

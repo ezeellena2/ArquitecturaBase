@@ -31,7 +31,7 @@ internal sealed class ObservedReadAssistantSource : IAssistantCapabilitySource, 
             OutputSchema, new([], []), new(4096, 16384, 1, 5)),
         new(ProposalId, 1, AssistantCapabilityKind.Proposal, "Propose only using earlier observed metadata",
             """{"type":"object","properties":{"resourceId":{"type":"string"}},"required":["resourceId"],"additionalProperties":false}""",
-            OutputSchema, new([], []), new(4096, 16384, 1, 5))
+            OutputSchema, new([], []), new(4096, 16384, 1, 5)) { Role = AssistantCapabilityRole.Authoring }
     ];
     private const string OutputSchema = """{"type":"object","properties":{"resourceId":{"type":"string"},"revision":{"type":"integer"},"name":{"type":"string"}},"required":["resourceId","revision","name"],"additionalProperties":false}""";
 

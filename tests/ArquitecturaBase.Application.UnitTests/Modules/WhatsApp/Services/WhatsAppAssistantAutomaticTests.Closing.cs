@@ -99,7 +99,8 @@ public sealed partial class WhatsAppAssistantAutomaticTests
         var answer = host.Assistant.Outcome.Value with
         {
             RequestId = work.RequestId,
-            Proposal = new(Guid.NewGuid(), Guid.NewGuid(), AssistantReadProposal.Reference, new AssistantReadProposal(Guid.NewGuid(), 7, [])),
+            Proposal = new(Guid.NewGuid(), Guid.NewGuid(), AssistantReadProposal.Reference, new AssistantReadProposal(Guid.NewGuid(), 7, []),
+                AssistantCapabilityRole.None),
             PersonalAnswer = new("El total es de $ 1.250,50.")
         };
         context.Permissions.Permissions[context.Subject.Id] = [];

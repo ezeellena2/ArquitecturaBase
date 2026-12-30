@@ -141,7 +141,7 @@ internal static class OptionalChoiceOfflineChecks
              new(branch,"choice","Sede",null,Guid.NewGuid(),1,[new(choice,"Sucursal Norte")])]);
         var payload=new FormAssistantRegistrationPayload("ready",1,form.DefinitionId,form.VersionId,3,
             [new(place,"shortText","Sucursal norte"),new(branch,"choice",choice.ToString("D"))],"Public fixture reason.");
-        var proposal=new AssistantObservedProposal(turn,Guid.NewGuid(),new("forms.propose-registration",1),payload)
+        var proposal=new AssistantObservedProposal(turn,Guid.NewGuid(),new("forms.propose-registration",1),payload, AssistantCapabilityRole.Registration)
             {ObservedReads=[new(turn,1,new("forms.assistant-candidates",1),new FormAssistantCandidatesPayload("complete",subject,"es",true,[candidate],[]))]};
         return new(new("channel-original-language-es","es","auto","Quiero el formulario Visita local. Lugar: Sucursal norte.","registration",[],"local-visit",[new("place","shortText","Sucursal norte")]),
             subject,form,new([form,new QualificationForm(Guid.NewGuid(),Guid.NewGuid(),"visit",form.Fields)],[],[]),proposal);
