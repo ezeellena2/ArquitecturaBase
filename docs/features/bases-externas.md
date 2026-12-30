@@ -62,9 +62,14 @@ Una vez elegida, el motor verifica la cuenta y la revisión de esa conexión. Wh
 los permisos y la lista de códigos o la revisión, según el recibo, al encolar y antes del envío.
 El cuerpo de esa respuesta queda fuera del historial para la IA. En la bandeja de operadores lo ve sólo quien tiene todos los permisos que la consulta exige a quien pregunta (hoy `externaldatabases.query`), leídos del puerto neutral de la lectura personal: podría haber preguntado lo mismo (AB-434, 2026-12-21). Para los demás sale «Texto no disponible».
 
-Sólo se pide corregir SQL si hay una indicación segura y aplicable a esa consulta. Si falla la apertura
-o la lectura no se puede corregir, se informa indisponibilidad. Una lectura completa sin filas sigue siendo
-un resultado válido. Una lectura parcial permite refinar la consulta.
+Si el servidor presenta un certificado distinto del fijado, el ejecutor del asistente conserva
+`ExternalDatabases.Connection.ServerCertificateMismatch` sólo si la persona sigue teniendo permiso para consultar.
+Esto vale al renovar la prueba vencida y al abrir la conexión con la prueba vigente para buscar, describir o consultar.
+En ese caso no se pide corregir el SQL.
+
+Las demás fallas de renovación o apertura y las lecturas que no se pueden corregir se informan como indisponibilidad.
+Sólo se pide corregir SQL si hay una indicación segura y aplicable a esa consulta. Una lectura completa sin filas
+sigue siendo un resultado válido. Una lectura parcial permite refinar la consulta.
 
 ## Lecturas de un módulo
 
