@@ -160,18 +160,19 @@ internal sealed class ExternalQueryCapabilitySource(IExternalDatabaseReader read
     private async Task<Result<ExternalDatabaseConnectionResponse>> RenewAsync(ExternalDatabaseConnectionResponse row, CancellationToken ct)
     {
         var check = await connections.TestAsync(row.Id, ct, row.Revision);
-        if (check.IsFailure && check.Error != ExternalDatabaseErrors.RevisionConflict) return check.Error;
+        var ownMismatch = check.Error == ExternalDatabaseErrors.ServerCertificateMismatch;
+        if (check.IsFailure && !ownMismatch && check.Error != ExternalDatabaseErrors.RevisionConflict) return check.Error;
 
         // Only RecordTest can advance the test date. A configuration edit plus a test takes at least two revisions.
         var tested = check.IsSuccess ? check.Value : await reader.FindAsync(row.Id, ct);
         if (tested is not { IsEnabled: true, LastTestedAtUtc: not null } || tested.Revision != row.Revision + 1 ||
-            tested.LastTestedAtUtc <= row.LastTestedAtUtc)
+            tested.LastTestedAtUtc <= row.LastTestedAtUtc || !Current(tested))
             return ExternalDatabaseErrors.Unavailable;
         // A completed test returns the saved row even when the SQL server rejected the connection.
         if (tested.LastTestStatus == ExternalDatabaseTestStatus.Failed &&
             tested.LastTestErrorCode == ExternalDatabaseErrors.ServerCertificateMismatch.Code)
             return ExternalDatabaseErrors.ServerCertificateMismatch;
-        return tested.LastTestStatus == ExternalDatabaseTestStatus.Succeeded ? tested : ExternalDatabaseErrors.Unavailable;
+        return !ownMismatch && tested.LastTestStatus == ExternalDatabaseTestStatus.Succeeded ? tested : ExternalDatabaseErrors.Unavailable;
     }
 
     private async Task<ExternalDatabaseTestRow?> FindSnapshotAsync(Selection selection, ExternalDatabaseConnectionResponse row, CancellationToken ct)

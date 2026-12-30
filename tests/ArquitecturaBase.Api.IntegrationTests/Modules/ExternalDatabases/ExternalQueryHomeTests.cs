@@ -16,6 +16,7 @@ using ArquitecturaBase.Domain.Modules.ExternalDatabases;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Modules.ExternalDatabases.Sql;
 using ArquitecturaBase.Infrastructure.Persistence.Seed;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -275,6 +276,79 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
         });
 
     [Theory]
+    [InlineData("matching")]
+    [InlineData("revoked")]
+    [InlineData("expired")]
+    [InlineData("edited")]
+    [InlineData("disabled")]
+    [InlineData("both-down")]
+    [InlineData("winner-down")]
+    [InlineData("pending-down")]
+    [InlineData("winner-succeeded")]
+    public async Task Overlapping_failed_renewals_report_only_a_confirmed_current_certificate_mismatch(string scenario)
+    {
+        var mismatch = ExternalDatabaseErrors.ServerCertificateMismatch;
+        var unavailable = ExternalDatabaseErrors.Unavailable;
+        var pendingError = scenario is "pending-down" or "both-down" ? unavailable : mismatch;
+        var winningError = scenario is "winner-down" or "both-down" ? unavailable : mismatch;
+        var probe = new PausedVerification(pendingError, scenario == "winner-succeeded" ? Result.Success() : winningError);
+        var clock = new FakeTimeProvider(factory.Clock.GetUtcNow());
+        var queries = new QueryReader(Wording);
+        await using var host = RenewalHost(clock, probe, queries);
+        await using var setup = host.Services.CreateAsyncScope();
+        var input = PinnedConnection();
+        var actor = await CreateReaderAsync(input.Code);
+        var service = setup.ServiceProvider.GetRequiredService<IExternalDatabaseService>();
+        var id = (await service.SaveAsync(input, Ct)).Value.Id;
+        var original = (await service.TestAsync(id, Ct)).Value;
+        clock.Advance(ExternalDatabaseConnection.ReadOnlyVerificationLifetime);
+
+        var executor = host.Services.GetRequiredService<IAssistantCapabilityExecutor>();
+        var context = new AssistantChannelContext("home", actor, null, "es", "UTC", new([], []), [AssistantReadProposal.Reference], []);
+        var json = JsonSerializer.Serialize(new { action = "search", source = input.Code, names = new[] { "People" }, sql = "" });
+        Task<Result<AssistantCapabilityResponse>> SearchAsync() =>
+            executor.ExecuteAsync(new(Guid.NewGuid(), context, AssistantReadProposal.Reference, json, []) { ExecutionState = new() }, Ct);
+
+        var pending = SearchAsync();
+        var edited = scenario is "edited" or "disabled";
+        try
+        {
+            await probe.Started.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+            if (edited)
+            {
+                var edit = input with { Id = id, ExpectedRevision = original.Revision, Password = null,
+                    CommandTimeoutSeconds = scenario == "edited" ? 15 : input.CommandTimeoutSeconds, IsEnabled = scenario != "disabled" };
+                Assert.True((await service.SaveAsync(edit, Ct)).IsSuccess);
+            }
+            if (edited || scenario == "winner-succeeded")
+                Assert.True((await service.TestAsync(id, Ct)).IsSuccess);
+            else
+                Assert.Equal(winningError, (await SearchAsync()).Error);
+
+            if (scenario == "revoked")
+                await factory.InTransactionAsync(services => services.GetRequiredService<IUserRepository>().SetRolesAsync(actor, [], Ct));
+            if (scenario == "expired") clock.Advance(ExternalDatabaseConnection.ReadOnlyVerificationLifetime);
+        }
+        finally
+        {
+            probe.Release.TrySetResult();
+        }
+
+        var first = await pending;
+        await using var cleanup = host.Services.CreateAsyncScope();
+        var latest = cleanup.ServiceProvider.GetRequiredService<IExternalDatabaseService>();
+        var current = (await latest.GetAsync(id, Ct)).Value;
+        Assert.True((await latest.DeleteAsync(id, current.Revision, Ct)).IsSuccess);
+        Assert.Equal(original.Revision + (edited ? 2 : 1), current.Revision);
+        Assert.True(current.LastTestedAtUtc > original.LastTestedAtUtc);
+        Assert.Equal(scenario == "winner-succeeded" ? ExternalDatabaseTestStatus.Succeeded : ExternalDatabaseTestStatus.Failed, current.LastTestStatus);
+        Assert.Equal(scenario == "winner-succeeded" ? null : winningError.Code, current.LastTestErrorCode);
+        Assert.Equal(2, probe.Renewals);
+        Assert.Equal(0, queries.Searches);
+        Assert.Equal(scenario == "matching" ? mismatch : unavailable, first.Error);
+    }
+
+    [Theory]
     [InlineData("question")]
     [InlineData("manual")]
     [InlineData("failed")]
@@ -284,23 +358,13 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
     public async Task An_expired_read_can_share_a_concurrent_success_only_for_the_original_configuration(string concurrent)
     {
         var clock = new FakeTimeProvider(factory.Clock.GetUtcNow());
-        var probe = new PausedVerification(failPending: concurrent == "failed");
+        var probe = new PausedVerification(concurrent == "failed" ? ExternalDatabaseErrors.Unavailable : Result.Success(), Result.Success());
         var queries = new QueryReader(Wording);
-        await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-        {
-            services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
-            services.Replace(ServiceDescriptor.Singleton<IExternalDatabaseTester>(probe));
-            services.Replace(ServiceDescriptor.Singleton<IExternalQuerySession>(queries));
-        }));
+        await using var host = RenewalHost(clock, probe, queries);
         await using var setup = host.Services.CreateAsyncScope();
-        var code = "race-" + Guid.NewGuid().ToString("N");
+        var input = PinnedConnection();
+        var code = input.Code;
         var actor = await CreateReaderAsync(code);
-        var (certificate, key) = TestServerCertificates.Create();
-        using var cert = certificate;
-        using var signingKey = key;
-        var input = new SaveExternalDatabaseRequest(null, null, code, "Race", "127.0.0.1", 14330, "fixture",
-            "reader", "fictional", ExternalDatabaseTlsMode.PinnedServerCertificate, null, 10, true,
-            Convert.ToBase64String(TestServerCertificates.File(cert)));
         var service = setup.ServiceProvider.GetRequiredService<IExternalDatabaseService>();
         var id = (await service.SaveAsync(input, Ct)).Value.Id;
         var original = (await service.TestAsync(id, Ct)).Value;
@@ -369,19 +433,37 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
         }
     }
 
-    private sealed class PausedVerification(bool failPending) : IExternalDatabaseTester
+    private WebApplicationFactory<Program> RenewalHost(TimeProvider clock, PausedVerification probe, QueryReader queries) =>
+        factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.Replace(ServiceDescriptor.Singleton(clock));
+            services.Replace(ServiceDescriptor.Singleton<IExternalDatabaseTester>(probe));
+            services.Replace(ServiceDescriptor.Singleton<IExternalQuerySession>(queries));
+        }));
+
+    private static SaveExternalDatabaseRequest PinnedConnection()
     {
+        var (certificate, key) = TestServerCertificates.Create();
+        using var cert = certificate;
+        using var signingKey = key;
+        return new(null, null, "race-" + Guid.NewGuid().ToString("N"), "Race", "127.0.0.1", 14330, "fixture",
+            "reader", "fictional", ExternalDatabaseTlsMode.PinnedServerCertificate, null, 10, true,
+            Convert.ToBase64String(TestServerCertificates.File(cert)));
+    }
+
+    private sealed class PausedVerification(Result pending, Result winner) : IExternalDatabaseTester
+    {
+        public int Renewals { get; private set; }
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public async Task<Result> TestAsync(ExternalDatabaseTestRow connection, CancellationToken cancellationToken)
         {
-            if (connection.Revision > 1 && Started.TrySetResult())
-            {
-                await Release.Task.WaitAsync(cancellationToken);
-                if (failPending) return ExternalDatabaseErrors.Unavailable;
-            }
-            return Result.Success();
+            if (connection.Revision == 1) return Result.Success();
+            Renewals++;
+            if (!Started.TrySetResult()) return winner;
+            await Release.Task.WaitAsync(cancellationToken);
+            return pending;
         }
     }
 

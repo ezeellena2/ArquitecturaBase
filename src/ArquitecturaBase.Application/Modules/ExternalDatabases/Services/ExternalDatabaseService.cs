@@ -122,9 +122,13 @@ internal sealed class ExternalDatabaseService(IExternalDatabaseReader reader, IE
 
                 if (current.Revision != snapshot.Revision)
                 {
-                    // A failed automatic probe must stop this read even if another probe succeeded.
-                    if (expectedRevision.HasValue && outcome.IsFailure) return ExternalDatabaseErrors.Unavailable;
-                    return ExternalDatabaseErrors.RevisionConflict;
+                    if (!expectedRevision.HasValue || outcome.IsSuccess) return ExternalDatabaseErrors.RevisionConflict;
+
+                    // A failed automatic probe can confirm the same rejection, never another probe's success.
+                    return outcome.Error == ExternalDatabaseErrors.ServerCertificateMismatch &&
+                        current is { IsEnabled: true, LastTestStatus: ExternalDatabaseTestStatus.Failed } &&
+                        current.Revision == snapshot.Revision + 1 && current.LastTestErrorCode == outcome.Error.Code
+                        ? outcome.Error : ExternalDatabaseErrors.Unavailable;
                 }
 
                 current.RecordTest(testedAt, elapsed, outcome.IsFailure ? outcome.Error.Code : null);
