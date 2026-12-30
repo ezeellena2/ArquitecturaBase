@@ -37,6 +37,24 @@ public sealed class AiAssistantCapabilityCatalogTests
         Assert.Equal(0, source.Calls);
     }
 
+    [Theory]
+    [InlineData("proposal")]
+    [InlineData("outsideHome")]
+    [InlineData("subjectPermission")]
+    public void A_badly_declared_external_source_does_not_start(string invalid)
+    {
+        var definition = PreparedAssistantCapabilitySource.Definition("external.family") with { ExternalToolFamily = true, OfferedInHome = true };
+        definition = invalid switch
+        {
+            "proposal" => definition with { Kind = AssistantCapabilityKind.Proposal },
+            "outsideHome" => definition with { OfferedInHome = false },
+            _ => definition with { RequiredPermissions = new([], ["catalog.read"]) },
+        };
+
+        Assert.Throws<InvalidOperationException>(() => new AiAssistantCapabilityCatalogPolicy(
+            [new PreparedAssistantCapabilitySource([definition])], new FakePermissionService()));
+    }
+
     [Fact]
     public async Task External_offers_are_bounded_and_revalidated_against_the_approved_selection_and_actor_permission()
     {
@@ -71,6 +89,57 @@ public sealed class AiAssistantCapabilityCatalogTests
         permissions.Permissions[actor] = [ArtificialIntelligencePermissions.AssistantUse];
         Assert.Empty(await catalog.ListExternalToolsAsync(context, current.Value, reserved, Ct));
         Assert.Equal(0, source.Calls);
+    }
+
+    [Theory]
+    [InlineData("duplicateName")]
+    [InlineData("blankDescription")]
+    [InlineData("invalidSchema")]
+    public async Task An_external_tool_repeated_undescribed_or_with_invalid_data_is_skipped(string invalid)
+    {
+        var actor = Guid.NewGuid();
+        var permissions = new FakePermissionService();
+        permissions.Permissions[actor] = [ArtificialIntelligencePermissions.AssistantUse, "catalog.read"];
+        var definition = PreparedAssistantCapabilitySource.Definition("external.family") with { ExternalToolFamily = true, OfferedInHome = true };
+        AssistantCapabilityReference family = new(definition.Id, definition.Version);
+        AssistantExternalToolOffer Offer(int number) =>
+            new(family, $"external_{number}", $"Read approved public catalog {number}", definition.InputSchemaJson, "catalog.read", $"selection_{number}");
+        var skipped = invalid switch
+        {
+            "duplicateName" => Offer(2) with { Name = "external_1" },
+            "blankDescription" => Offer(2) with { Description = " " },
+            _ => Offer(2) with { InputSchemaJson = "[]" },
+        };
+        var source = new PreparedAssistantCapabilitySource([definition]) { ExternalTools = [Offer(1), skipped, Offer(3)] };
+        var catalog = new AiAssistantCapabilityCatalogPolicy([source], permissions);
+        var context = Context(actor, family);
+        var built = await catalog.BuildAsync(context, Ct);
+
+        var offered = await catalog.ListExternalToolsAsync(context, built.Value, null, Ct);
+
+        Assert.Equal([("external_1", "selection_1"), ("external_3", "selection_3")], offered.Select(tool => (tool.Name, tool.Selection)));
+    }
+
+    [Fact]
+    public async Task No_external_tool_is_offered_without_room()
+    {
+        var actor = Guid.NewGuid();
+        var permissions = new FakePermissionService();
+        permissions.Permissions[actor] = [ArtificialIntelligencePermissions.AssistantUse, "catalog.read"];
+        var definition = PreparedAssistantCapabilitySource.Definition("external.family") with { ExternalToolFamily = true, OfferedInHome = true };
+        AssistantCapabilityReference family = new(definition.Id, definition.Version);
+        var reads = Enumerable.Range(0, 15).Select(index => PreparedAssistantCapabilitySource.Definition($"fictional.read-{index}")).ToArray();
+        var source = new PreparedAssistantCapabilitySource([.. reads, definition])
+        {
+            ExternalTools = [new(family, "external_1", "Read approved public catalog", definition.InputSchemaJson, "catalog.read", "selection_1")]
+        };
+        var catalog = new AiAssistantCapabilityCatalogPolicy([source], permissions);
+        var context = Context(actor, [.. reads.Select(read => new AssistantCapabilityReference(read.Id, read.Version)), family]);
+        var built = await catalog.BuildAsync(context, Ct);
+        Assert.Contains(definition, built.Value.Capabilities);
+
+        Assert.Empty(await catalog.ListExternalToolsAsync(context, built.Value, null, Ct));
+        Assert.Equal(0, source.ListCalls);
     }
 
     [Theory]
@@ -446,6 +515,27 @@ public sealed class AiAssistantCapabilityCatalogTests
             "invalidCulture" => context with { Culture = "not a culture" },
             _ => context with { TimeZoneId = "fictional/time-zone" },
         };
+        Assert.Equal(AiAssistantErrors.ToolRejected, (await catalog.BuildAsync(context, Ct)).Error);
+    }
+
+    [Theory]
+    [InlineData("noTerminals")]
+    [InlineData("blankPermission")]
+    [InlineData("emptySubject")]
+    public async Task A_context_without_closings_or_with_blank_identities_is_rejected(string invalid)
+    {
+        var actor = Guid.NewGuid();
+        var permissions = new FakePermissionService();
+        permissions.Permissions[actor] = [ArtificialIntelligencePermissions.AssistantUse];
+        var catalog = new AiAssistantCapabilityCatalogPolicy([], permissions);
+        var context = Context(actor);
+        context = invalid switch
+        {
+            "noTerminals" => context with { AllowedTerminals = [] },
+            "blankPermission" => context with { RequiredPermissions = new([" "], []) },
+            _ => context with { SubjectUserId = Guid.Empty },
+        };
+
         Assert.Equal(AiAssistantErrors.ToolRejected, (await catalog.BuildAsync(context, Ct)).Error);
     }
 
