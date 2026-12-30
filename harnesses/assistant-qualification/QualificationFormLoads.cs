@@ -103,9 +103,9 @@ internal static class QualificationFormLoads
 
     public static FormLoadQuestionSpec Question(string alias) => Questions.Single(question => question.Alias == alias);
 
-    // The context WhatsAppAssistantAccessPolicy seals for the person's own automatic conversation with a load in course (CaptureAsync and
-    // then ForConversationalLoad): the load preloaded, only its proposal and one proposal terminal. The policy is internal to the app: the
-    // live run compares this copy with what PrepareAsync seals before submitting, and an offline check with the policy's source and test.
+    // WhatsAppAssistantCapabilityPolicy.ForConversationalLoad narrows the automatic context to the preloaded reading,
+    // its proposal and one proposal terminal. The live run checks the copy against what PrepareAsync seals before submitting.
+    // The offline check compares it with the expected channel, permissions, mode and conversation.
     public static AssistantChannelContext Context(Guid person, string culture) => new(ChannelId, person, person, culture, TimeZoneId,
         new([], []), [Proposal], [Terminal]) { InteractionMode = AssistantInteractionMode.Assistant, PreloadedCapabilities = [Reading] };
 

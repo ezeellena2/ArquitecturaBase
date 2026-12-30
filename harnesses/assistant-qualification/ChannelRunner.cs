@@ -24,7 +24,7 @@ internal static class QualificationChannelContexts
     // IA3-A: WhatsApp's own automatic conversation also offers authoring; the engine filters each one by the person's permissions.
     public static readonly string[] AuthoringCapabilities = ["forms.authoring.forms", "forms.authoring.catalogs", "forms.authoring.propose-form",
         "forms.authoring.propose-catalog", SpreadsheetOracle.ProposeImport, "forms.authoring.decline"];
-    // The automatic conversation exactly as WhatsAppAssistantAccessPolicy captures it, in its order. Since Stage 2 the catalog is version 2,
+    // The automatic conversation exactly as WhatsAppAssistantCapabilityPolicy.ForTurn orders it. Since Stage 2 the catalog is version 2,
     // which maps the conversation's spreadsheet, next to the import, which the engine leaves out of a turn without a spreadsheet; since
     // Stage 3 the form is version 2, which reads the conversation's document.
     public static readonly AssistantCapabilityReference[] AutomaticReferences = [new("forms.assistant-candidates", 1), new("forms.propose-registration", 1),
@@ -41,7 +41,7 @@ internal static class QualificationChannelContexts
     // Everything some channel context offers, by Id and version: the stamps of the channel sets.
     public static readonly AssistantCapabilityReference[] References = [..AutomaticReferences.Concat(ManualReferences).Concat(CapturedReferences).Distinct()];
     public static readonly string[] Capabilities = [..References.Select(reference => reference.Id)];
-    // Casos del asistente: the automatic conversation with a saved agent, as WhatsAppAssistantAccessPolicy.WithAgent turns it. The agent,
+    // Casos del asistente: the automatic conversation with a saved agent, as WhatsAppAssistantCapabilityPolicy.ForTurn builds it. The agent,
     // the form candidates and the history are preloaded (never tools); the reply, the draft and the knowledge replace «No responder»
     // and the offers, and the terminal chooses up to three proposals.
     public static readonly AssistantCapabilityReference[] AgentPreloaded = [new("whatsapp.agent",2), new("forms.assistant-candidates",1), new("whatsapp.agent-history",1)];
@@ -50,7 +50,7 @@ internal static class QualificationChannelContexts
         new("whatsapp.reply",2), new("whatsapp.draft-reply",2), new("whatsapp.agent-knowledge",1)];
     // The stamps of channel-agent: what the context offers plus what it preloads.
     public static readonly AssistantCapabilityReference[] AgentInventory = [..AgentReferences, ..AgentPreloaded];
-    // What WhatsAppAssistantAccessPolicy adds to that context for some people only: the support request for who may ask for it, the business
+    // What WhatsAppAssistantCapabilityPolicy adds to that context for some people only: the support request for who may ask for it, the business
     // query for who may ask about the data and, with a spreadsheet to load, its rows instead of what registers with text. In the app's order.
     public static AssistantCapabilityReference[] AgentExtras => [..SupportReference, AssistantReadProposal.Reference, ..QualificationChannelDocuments.SpreadsheetCapabilities];
     private static AssistantCapabilityReference[] SupportReference => QualificationSupportRequests.InstalledSupport().Capability is {} support ? [support] : [];
@@ -59,8 +59,8 @@ internal static class QualificationChannelContexts
     public static string AgentKind(bool support, bool data, bool spreadsheet) => spreadsheet ? "agent-spreadsheet" : "agent"+(support ? "-support" : "")+(data ? "-data" : "");
     // "author" is the automatic conversation of a recipient who may build forms and catalogs (Actor equal to Subject); "agent", the
     // automatic conversation of whoever writes to a business with a saved agent (Actor equal to Subject too).
-    // channel-documents (task 17a): the person's own automatic conversation with a read document or a spreadsheet to load, as the harness's
-    // copy of WhatsAppAssistantAccessPolicy turns it (QualificationChannelDocuments.Context): with its request, alone, or a form chosen from the list.
+    // QualificationChannelDocuments.Context mirrors the file turns of WhatsAppAssistantCapabilityPolicy for these cases:
+    // a file with a request, a file alone or a form chosen from the list.
     private static readonly string[] Kinds = ["auto", "manual", "catalog", "no-forms", "author", ..AgentKinds, ..QualificationChannelDocuments.LoadingKinds];
     public static AssistantChannelContext Create(QualificationActor actor, Guid subject, string kind, Guid? sourceRecordId = null, Guid? focusDefinitionId = null)
     {

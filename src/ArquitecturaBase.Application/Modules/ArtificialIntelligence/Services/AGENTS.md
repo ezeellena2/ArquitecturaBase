@@ -2,9 +2,10 @@
 
 En lecturas personales, enviá sólo el resultado acotado al proveedor del turno para que redacte la respuesta. Tras recibir datos sólo puede afinar la lectura en la misma conexión o responder. Excluí los resultados y la respuesta del historial del modelo.
 
-[Módulo](../AGENTS.md) y [reglas](../../../../../docs/features/inteligencia-artificial.md).
+[Módulo](../AGENTS.md) y [motor y propuestas](../../../../../docs/features/inteligencia-artificial.md#motor-único-y-propuestas-por-canal--etapa-5).
 
-- Dispatch usa un límite por escritura. Verifica fence, vigencia y acceso antes de publicar. Complete cierra texto, propuestas, NormalizeAudio y ReadDocument. Fail conserva la certeza del fallo. Claim, BeginProviderStep y RecordProgress aplican el mismo aviso al quedar terminales.
+- Execution coordina. Observation valida resultados de precargas y acciones.
+- Dispatch usa una UoW por escritura. Verifica fence, vigencia y acceso. Complete verifica fuentes y arma el JSON final. Response reconstruye lo guardado. Fail conserva la certeza del fallo. Claim, BeginProviderStep y RecordProgress también avisan al terminar.
 - El aviso de cierre usa el outbox en la misma UoW (ADR 0039). Reenvía ChannelId, RequestId y ChannelConversationId. Reiterar un cierre repite el aviso.
 - Inicio verifica alias, selección y permiso. No mezcles evidencias externas con propuestas o lecturas privadas. Servidores remotos en una tanda (M11). Solo una lectura local exclusiva admite repetir con igual familia, selección y permiso. Guardá versión y tratá el resultado como dato no confiable.
 

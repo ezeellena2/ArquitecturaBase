@@ -41,8 +41,8 @@ internal static class QualificationChannelDocuments
     public static readonly string[] RowsDecisions = ["rows", "unknown"];
     public static readonly string[] LoadingKinds = ["loader", "loader-alone", "sheet-loader", "sheet-loader-alone", "sheet-loader-focused"];
 
-    // WhatsAppAssistantAccessPolicy.DocumentCapabilities and SpreadsheetCapabilities, and the three that register with text, which a turn
-    // that loads a spreadsheet swaps for the loading ones.
+    // File offers from WhatsAppAssistantCapabilityPolicy.ForFile and the three text registration capabilities
+    // replaced when loading spreadsheet rows.
     public static readonly AssistantCapabilityReference[] DocumentCapabilities = [new(Candidates, 1), new(ProposeEntry, 1)];
     public static readonly AssistantCapabilityReference[] SpreadsheetCapabilities = [new(Candidates, 1), new(ProposeRows, 1)];
     private static readonly AssistantCapabilityReference[] TextRegistration =
@@ -87,9 +87,9 @@ internal static class QualificationChannelDocuments
         ? testCase.Question.Length > 0 || testCase.Audio is not null ? "loader" : "loader-alone"
         : testCase.Focus is not null ? "sheet-loader-focused" : testCase.Question.Length > 0 ? "sheet-loader" : "sheet-loader-alone";
 
-    // A copy of WhatsAppAssistantAccessPolicy.WithDocument, ForDocument, WithSpreadsheet, ForSpreadsheet and Focused, on the person's automatic
-    // context: the policy is internal to Application and the harness never reaches it by reflection, so an offline control holds the copy to the
-    // app's definition counts (WhatsAppAssistantFileCatalogTests) and the oracle compares the sealed turn with it.
+    // Mirror WhatsAppAssistantCapabilityPolicy.ForFile and Focused for the person's automatic context.
+    // The offline check compares definition counts with WhatsAppAssistantFileCatalogTests.
+    // The oracle checks the sealed turn against this copy.
     public static AssistantChannelContext Context(AssistantChannelContext automatic, string kind, Guid? focus)
     {
         if ((kind == "sheet-loader-focused") != focus.HasValue || focus == Guid.Empty) throw new ArgumentException("Only a chosen form fixes its focus.", nameof(focus));
@@ -111,9 +111,9 @@ internal static class QualificationChannelDocuments
         };
     }
 
-    // For these sets without support, WhatsAppAssistantCapabilityPolicy.LoadsDocumentOnly and LoadsSpreadsheetOnly: a sealed context that only loads the file (ForDocument,
-    // ForSpreadsheet or Focused), the only one whose turn without a proposal still goes to the inbox (WhatsAppAssistantTerminalPolicy.
-    // HandlesDocumentWithoutProposal) and gets «No lo reconoce» or «No se lee».
+    // For these cases without support, mirror WhatsAppAssistantCapabilityPolicy.LoadsDocumentOnly and LoadsSpreadsheetOnly.
+    // Only a file-only context can reach the inbox without a proposal (WhatsAppAssistantTerminalPolicy.HandlesDocumentWithoutProposal)
+    // and get «No lo reconoce» or «No se lee».
     public static bool LoadsOnly(AssistantChannelContext context, bool document)
     {
         var only = document ? DocumentCapabilities : SpreadsheetCapabilities;
@@ -156,7 +156,7 @@ internal static class QualificationChannelDocuments
     public static string ChannelName(string fileName, string mediaType) =>
         WhatsAppMessage.DocumentName(mediaType is "image/jpeg" or "image/png" ? null : fileName, mediaType);
 
-    // A file alone is named by the server (WhatsAppAssistantTurnOpeningPolicy.Work, DocumentAlone or SpreadsheetAlone): a channel turn always
+    // A file alone is named by the server (WhatsAppAssistantWaitingTurnPolicy.Work, DocumentAlone or SpreadsheetAlone): a channel turn always
     // says something.
     public static string AloneText(string resource, string culture, string fileName)
     {

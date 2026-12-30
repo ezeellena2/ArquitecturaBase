@@ -130,22 +130,22 @@ La guarda de salida (`WhatsAppOutgoingSendGuard`) acepta los dos formatos de bot
 
 ## El turno de la IA
 
-Con una carga en curso, el despacho sella un juego propio y chico en lugar del catálogo general (`WhatsAppAssistantAccessPolicy.ForConversationalLoad`), dentro del tope de 16 definiciones. Las dos capacidades las da `WhatsAppConversationalLoadCapabilitySource`, registradas sin ofrecerse:
+Con una carga en curso, el despacho sella un juego propio y chico en lugar del catálogo general (`WhatsAppAssistantCapabilityPolicy.ForConversationalLoad`), dentro del tope de 16 definiciones. Las dos capacidades las da `WhatsAppConversationalLoadCapabilitySource`, reservadas para este contexto.
 
 - **`whatsapp.form-load@1`** lee la carga con su formulario: la lectura de E3, precargada, con `OutputBytes` 16384.
 - **`whatsapp.form-load.propose@1`** propone qué hace el mensaje: cambiar valores, pedir guardar, cancelar, cancelar y pedir otra cosa, la duda, otro formulario, una persona o sacar un archivo (`removeFile`, con el archivo como lo nombró la persona). Exige haber leído la carga en el turno y nombra la carga y la revisión que leyó.
 
-La IA propone y no guarda: ninguna capacidad confirma (`AiAssistantCapabilityBoundaryTests`). `WhatsAppConversationalLoadTurnPolicy.PrepareAsync` le pide a Formularios, fuera de la unidad de trabajo, qué hace la propuesta; `ApplyAsync`, bajo el lock del contacto, toma los valores, reemite el resumen gastado o cancela, y encola los textos fijos, hasta seis mensajes por referencia (`CreateLoadMessage`).
+La IA propone y no guarda: ninguna capacidad confirma (`AiAssistantCapabilityBoundaryTests`). `WhatsAppConversationalLoadTurnPolicy.PrepareAsync` le pide a Formularios, fuera de la unidad de trabajo, qué hace la propuesta; `WhatsAppConversationalLoadApplyPolicy` revalida el pedido bajo el lock del contacto y llama a `WhatsAppConversationalLoadTurnPolicy.ApplyAsync`. Este método toma los valores, reemite el resumen gastado o cancela, y encola los textos fijos, hasta seis mensajes por referencia (`CreateLoadMessage`).
 
 - **La ráfaga.** Con agente, el turno lee todos los mensajes de texto que la persona escribió desde el último saliente encolado (`FindLastQueuedOutboundAtUtcAsync`), sin los toques de opción.
-- **Los archivos.** Una foto o un documento van al mismo turno; una planilla sigue por el turno general. Un archivo que llegó solo y sin leer lo prepara el servidor (`PrepareFileAsync`), sin el modelo y sin contar en el tope.
+- **Los archivos.** Una foto o un documento van al mismo turno; una planilla sigue por el turno general. Un archivo que llegó solo y sin leer lo prepara el servidor (`WhatsAppConversationalLoadTurnPolicy.PrepareFileAsync`), sin el modelo y sin contar en el tope.
 - **El permiso.** En cada inicio, turno o toque que cambia la carga se comprueba `formrecords.create`, y si se revocó se contesta la salida de permiso.
 - **Empezar desde la propuesta.** Con el canal registrado, si el turno general propone un formulario que se conversa, empieza la carga en lugar de mandar el formulario de WhatsApp, después de comprobar el permiso, el cupo del día, que el formulario no esté rechazado, que no haya otra oferta abierta ni un bucle automático. Gasta el ofrecimiento del día (`CountOffersAsync`), una sola vez aunque antes se haya preguntado cuál. Con otra carga activa pide descartarla primero. Si Formularios no la puede leer o la respuesta inicial no entra en seis mensajes, ofrece el formulario de WhatsApp si la versión lo tiene, o deriva.
 - **Cancelar y pedir otra cosa** deja la misma referencia para volver a interpretarse con el catálogo general (`Reinterpret`), cuya respuesta redactada pasa por los controles del ADR 0021; la carga sólo usa textos fijos. La nota de la cancelación toma el próximo lugar libre del mensaje (`CountActionsAsync`) y la respuesta general va detrás.
 
 ### La lectura de 16 KiB
 
-Una lectura de más de 16 KiB no se recorta: corta el turno (`AiAssistantExecutionService`). Por eso el peor caso se mide al publicar, como el compilador del Flow mide el de su respuesta:
+Una lectura de más de 16 KiB no se recorta: corta el turno (`AiAssistantObservationPolicy.ObserveAsync`, también en las precargas). Por eso el peor caso se mide al publicar, como el compilador del Flow mide el de su respuesta:
 
 - La lectura la arma sólo `FormConversationReadingPolicy`, el mismo armador para la medida y para la carga: la definición sin ítems de catálogo y cada respuesta, con los títulos de opción a 30 caracteres, los nombres de archivo a 25 y las respuestas escritas enteras.
 - La medida llena cada pregunta hasta su largo máximo y cuenta los bytes UTF-8 del JSON del motor, con su sobre `{state, payload}`, en el idioma más pesado.

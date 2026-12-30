@@ -14,7 +14,7 @@ internal static class ChannelOfflineChecks
         Check("automatic-fixes-neutral-interaction-mode",automatic.InteractionMode==AssistantInteractionMode.Assistant);
         Check("automatic-keeps-catalog-proposals",automatic.AllowedCapabilities.Count==15 && automatic.AllowedCapabilities.Count(capability=>capability.Id.StartsWith("forms.catalog-filters.",StringComparison.Ordinal))==2);
         // IA3-A: only the person's own automatic conversation offers authoring; the engine then filters it by permissions. Since Stage 2 it
-        // is exactly WhatsAppAssistantAccessPolicy's: the catalog in version 2 and the import, which needs the turn's spreadsheet.
+        // matches WhatsAppAssistantCapabilityPolicy.ForTurn: catalog version 2 and the import, which needs the turn's spreadsheet.
         Check("automatic-offers-authoring-in-own-conversation",automatic.AllowedCapabilities.SequenceEqual(QualificationChannelContexts.AutomaticReferences)
             && QualificationChannelContexts.AuthoringCapabilities.All(id=>automatic.AllowedCapabilities.Count(capability=>capability.Id==id)==1)
             && automatic.AllowedCapabilities.Contains(new("forms.authoring.propose-catalog",2)) && automatic.AllowedCapabilities.Contains(new("forms.authoring.propose-import",1))

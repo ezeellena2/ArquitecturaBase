@@ -205,7 +205,7 @@ internal static class SpreadsheetOfflineChecks
             && Program.HomeAuthoringCapabilities.Contains(new(SpreadsheetOracle.ProposeImport, 1)) && !Program.HomeAuthoringCapabilities.Contains(new(AuthoringOracle.ProposeCatalog, 1))
             && !Program.HomeAuthoringCapabilities.Any(reference => reference.Id == AuthoringOracle.Decline)
             && HomeRunner.SpreadsheetOffered.SequenceEqual([..HomeRunner.AuthoringOffered, new(SpreadsheetOracle.ProposeImport, 1)]));
-        // Every automatic kind is WhatsAppAssistantAccessPolicy's automatic conversation; the operator's manual one and C4 keep version 1.
+        // Automatic cases use WhatsAppAssistantCapabilityPolicy.ForTurn's person offer. Manual and post-capture cases keep version 1.
         var actor = new QualificationActor(Guid.NewGuid(), "offline", "es", "fictitious");
         foreach (var kind in new[] { "auto", "catalog", "no-forms", "author" })
             Require(QualificationChannelContexts.Create(actor, actor.UserId, kind).AllowedCapabilities.SequenceEqual(QualificationChannelContexts.AutomaticReferences));

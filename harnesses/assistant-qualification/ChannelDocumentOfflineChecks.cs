@@ -182,11 +182,10 @@ internal static class ChannelDocumentOfflineChecks
             && Throws(() => QualificationChannelContexts.Create(person, person.UserId, "auto", null, focus)));
     }
 
-    // The engine seals what it offers of the channel's context (AiAssistantCapabilityCatalogPolicy.BuildAsync): each capability and preload whose
-    // definition the turn's file admits and whose permissions the Actor and the Subject hold, in the context's order, and no capability that
-    // drafts text with the set's candidate (AiAssistantAccessGuard.CaptureProfileAsync); QualificationChannelDocuments.Sealed, on definitions made
-    // here. The check takes exactly that, with the loading capabilities, and the terminals, the focus, the mode and the Subject as the channel
-    // built them.
+    // QualificationChannelDocuments.Sealed mirrors the engine's file and permission filters in context order.
+    // This copy also excludes drafting tools. The real file cases have no agent and request none.
+    // These synthetic definitions exercise both filters, including separate Actor and Subject requirements.
+    // Check the loading capabilities, preloads, terminals, focus, mode and Subject.
     public static void Channel_document_context_check_follows_what_the_engine_seals()
     {
         var person = new QualificationActor(Guid.NewGuid(), "offline", "es", "QualificationSubject");
@@ -347,8 +346,8 @@ internal static class ChannelDocumentOfflineChecks
         var sheet = Case("channel-sheet-unknown-es");
         Require(Entry(unknown, null).All(item => item.Passed) && Entry(Case("channel-document-blurry-en"), null).All(item => item.Passed)
             && Rows(sheet, null).All(item => item.Passed));
-        // With its request the same turn without a proposal is answered in the conversation and never reaches the list (WithDocument and
-        // WithSpreadsheet): it fails. With a request, «No lo reconoce» takes the document's «unknown» or the rows' proposal with no form.
+        // DocumentWithRequest and SpreadsheetWithRequest can answer in the conversation. Without a proposal the inbox gets nothing,
+        // so the check fails. «No lo reconoce» needs an «unknown» document or a rows proposal with no form.
         var askedSheet = sheet with { Question = "Cargá esta planilla." };
         var askedDocument = unknown with { Question = "Cargá esto." };
         Require(Failed(Rows(askedSheet, null)) is ["expected-loading-payload", "app-decision"]

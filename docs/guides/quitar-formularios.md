@@ -9,8 +9,9 @@ respaldá la base antes.
 WhatsApp e IA siguen andando y ARCA queda sin emisor. Sin el módulo, el núcleo usa sus versiones apagadas de los puertos de formularios
 (`DisabledStructuredFormSource`, `UnavailableStructuredRecordSink` y las demás de `Application/Channels`): WhatsApp no
 encuentra formularios para mandar y el asistente pierde las capacidades de formularios: el de WhatsApp (la conversación en
-Asistente, Atención manual y Probar) pide las `forms.*` sólo si un dueño instalado las declara
-(`WhatsAppAssistantCapabilityPolicy`, B5 del núcleo), así el motor no rechaza sus turnos y contesta con lo suyo. Con
+Asistente, Atención manual y Probar) arma la oferta común con las declaraciones instaladas (`WhatsAppAssistantCapabilityPolicy`).
+`StructuredContinuation` conserva referencias para capturas, filas ya preparadas y archivos con formulario elegido.
+Sin la fuente no dan rol, no registran capacidades ni permiten ejecutarlas. Con
 `UnavailableStructuredAttachmentReader` nadie puede adjuntar una planilla: Inicio no muestra el clip (el bootstrap da
 `attachments` en false) y una planilla que llega por WhatsApp queda No disponible, sin bajarse. Con `UnavailableStructuredDocumentChannel` y
 `UnavailableStructuredDocumentRowsChannel` los documentos que llegan por WhatsApp no pasan a la bandeja ni a una carga por filas.
