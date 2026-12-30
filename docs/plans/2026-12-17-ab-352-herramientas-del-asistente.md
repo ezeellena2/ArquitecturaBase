@@ -952,11 +952,15 @@ anota acá. Lo que ya se sabe:
   Pasaron los controles negativos, 93 de 93 pruebas y 371 controles del arnés.
   Sin Formularios, el cálculo conserva referencias del módulo en planillas ya preparadas, capturas y elecciones.
   Las pruebas distinguen ese cálculo de la posibilidad de iniciar esas operaciones con el módulo apagado.
-- [ ] **T15. Declarar cada función una vez** (**riesgo por permisos**). En curso desde `ad8c11344`. Cada variante debe
-  coincidir con T14. Una prueba detecta cualquier función sin decisión explícita sobre si se ofrece en una charla.
-  Retirar `PersonalReads` y su excepción de arquitectura. Verificar el arnés sin IA.
-- [ ] **T16. Que WhatsApp no nombre a Formularios** (**riesgo por permisos**). La prueba de arquitectura detecta referencias
-  a `forms.` en WhatsApp. Al leer propuestas selladas y contextos anteriores se reconocen las mismas operaciones.
+- [x] **T15. Declarar cada función una vez** (**riesgo por permisos**). Terminada el 2026-12-30 desde `ad8c11344`
+  en `3a4cc8576`, `9e9d52d88` (sólo comparación de planillas por valor y orden) y `5e56e8099`. Cada módulo declara
+  el rol y la oferta por turno. Una prueba detecta omisiones. Se retiraron `PersonalReads` y su excepción.
+  `StructuredContinuation` conserva cinco referencias ya publicadas para continuar trabajos preparados. Con Formularios
+  apagado no registran funciones ni conceden acceso. Pasaron las 93 pruebas de T14, 323 integraciones locales,
+  las 63 pruebas de arquitectura elegidas y los 371 controles del arnés sin IA.
+- [ ] **T16. Que WhatsApp no nombre a Formularios** (**riesgo por permisos**). En curso desde `5e56e8099`. La prueba de
+  arquitectura detecta referencias a `forms.` en WhatsApp. Al leer propuestas selladas y contextos anteriores se
+  reconocen las mismas operaciones. Se conserva el formato guardado y el contrato HTTP.
 - [ ] **Cierre corto.** Documentación, mapa de instrucciones y que ninguna función movida pase de 25 caminos.
 - [ ] **Arreglo aparte al final de la parte 3, antes de la revisión (antes AB-421).** Si el servidor cambió el certificado, conservar `ServerCertificateMismatch` al volver a probar la conexión en `ExternalQueryCapabilitySource` y al abrirla en `SqlClientExternalQuerySession.RunAsync` con una prueba vigente. Probar primero el fallo en los dos caminos.
 
