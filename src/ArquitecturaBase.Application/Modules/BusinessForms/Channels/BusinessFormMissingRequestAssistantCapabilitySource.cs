@@ -5,6 +5,7 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Application.Modules.BusinessForms.Services;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
+using Turn = ArquitecturaBase.Application.Models.Assistant.AssistantConversationTurn;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Channels;
 
@@ -16,7 +17,12 @@ internal sealed class BusinessFormMissingRequestAssistantCapabilitySource(FormAs
     public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } = [new(ProposeId, 1, AssistantCapabilityKind.Proposal,
         "Record a clear intent to register something only when no accessible observed form matches. Reuse an observed generalized topic or propose a short generalized name and phrase in the recipient culture. Never include names, contact details, conversation quotations or response values. A quota limit or declined known form is not a missing form.",
         FormMissingRequestAssistantCodec.ArgumentsSchema, FormMissingRequestAssistantCodec.ProposalSchema,
-        new([], []), new(2048, 2048, 1, 5)) { Attachment = AssistantCapabilityAttachment.NoDocument }];
+        new([], []), new(2048, 2048, 1, 5))
+        {
+            Attachment = AssistantCapabilityAttachment.NoDocument,
+            Role = AssistantCapabilityRole.MissingRequest,
+            Conversation = [new(Turn.Person, 70), new(Turn.Operator, 70), new(Turn.DocumentWithRequest, 70), new(Turn.SpreadsheetWithRequest, 70)],
+        }];
     public async Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

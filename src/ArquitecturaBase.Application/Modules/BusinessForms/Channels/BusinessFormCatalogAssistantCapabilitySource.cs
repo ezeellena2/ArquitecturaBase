@@ -8,6 +8,7 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Resources;
 using ArquitecturaBase.Application.Modules.BusinessForms.Services;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
+using Turn = ArquitecturaBase.Application.Models.Assistant.AssistantConversationTurn;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Channels;
 
@@ -21,10 +22,19 @@ internal sealed class BusinessFormCatalogAssistantCapabilitySource(IFormCatalogF
     [
         new(MetadataId, 1, AssistantCapabilityKind.Read, "Read the fixed users filter grammar and exact role IDs. No people, sample identities or SQL are available.",
             "{\"type\":\"object\",\"properties\":{},\"required\":[],\"additionalProperties\":false}", FormCatalogAssistantCodec.MetadataSchema,
-            new([BusinessFormsPermissions.CatalogsRead], []), new(1024, 16384, 200, 5)) { OfferedInHome = true },
+            new([BusinessFormsPermissions.CatalogsRead], []), new(1024, 16384, 200, 5))
+            {
+                OfferedInHome = true,
+                Conversation = [new(Turn.Person, 80), new(Turn.DocumentWithRequest, 80), new(Turn.SpreadsheetWithRequest, 80)],
+            },
         new(ProposeId, 1, AssistantCapabilityKind.Proposal, "Propose an inactive users Filters catalog for human review, using the latest complete metadata read from this turn. Keep name and description in the conversation language. Use observed role IDs only. Never remove an unknown essential role. Report unsupported columns visibly as limitations; never invent SQL, tables or sample people.",
             FormCatalogAssistantCodec.ArgumentsSchema, FormCatalogAssistantCodec.ProposalSchema,
-            new([BusinessFormsPermissions.CatalogsRead, BusinessFormsPermissions.CatalogsManage], []), new(8192, 16384, 1, 5)) { OfferedInHome = true },
+            new([BusinessFormsPermissions.CatalogsRead, BusinessFormsPermissions.CatalogsManage], []), new(8192, 16384, 1, 5))
+            {
+                OfferedInHome = true,
+                Role = AssistantCapabilityRole.Authoring,
+                Conversation = [new(Turn.Person, 90), new(Turn.DocumentWithRequest, 90), new(Turn.SpreadsheetWithRequest, 90)],
+            },
     ];
 
     public async Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken ct)

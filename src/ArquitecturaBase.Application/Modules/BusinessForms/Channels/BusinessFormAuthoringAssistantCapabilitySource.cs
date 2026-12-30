@@ -8,6 +8,7 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Services;
 using ArquitecturaBase.Application.Modules.BusinessForms.Validation;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
+using Turn = ArquitecturaBase.Application.Models.Assistant.AssistantConversationTurn;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Channels;
 
@@ -36,23 +37,52 @@ internal sealed class BusinessFormAuthoringAssistantCapabilitySource(IFormAuthor
     public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } =
     [
         new(FormsId, Version, AssistantCapabilityKind.Read, "Read the names, prefixes, states and questions (label and type) of the forms that already exist, so a proposal does not repeat a name or a prefix. No answers, values or people are available. When isComplete is false some forms did not fit: never tell the person about the read, a query or a partial list; ask which form they mean, by its name or its prefix, or to narrow what they look for.",
-            FormAuthoringAssistantCodec.EmptySchema, FormAuthoringAssistantCodec.FormsSchema, new([BusinessFormsPermissions.Read], []), new(1024, FormAuthoringAssistantCodec.ReadBudget, FormAuthoringAssistantCodec.MaximumRows, 5)) { OfferedInHome = true },
+            FormAuthoringAssistantCodec.EmptySchema, FormAuthoringAssistantCodec.FormsSchema, new([BusinessFormsPermissions.Read], []), new(1024, FormAuthoringAssistantCodec.ReadBudget, FormAuthoringAssistantCodec.MaximumRows, 5))
+            {
+                OfferedInHome = true,
+                Conversation = [new(Turn.Person, 100), new(Turn.DocumentWithRequest, 100), new(Turn.SpreadsheetWithRequest, 100)],
+            },
         new(CatalogsId, Version, AssistantCapabilityKind.Read, "Read the IDs, names, kinds, value types and fields of the catalogs that already exist, to reuse one in a proposed form or to avoid repeating a name. No options, values or people are available. When isComplete is false some catalogs did not fit: never tell the person about the read, a query or a partial list; ask which catalog they mean, by its name, or to narrow what they look for.",
-            FormAuthoringAssistantCodec.EmptySchema, FormAuthoringAssistantCodec.CatalogsSchema, new([BusinessFormsPermissions.CatalogsRead], []), new(1024, FormAuthoringAssistantCodec.ReadBudget, FormAuthoringAssistantCodec.MaximumRows, 5)) { OfferedInHome = true },
+            FormAuthoringAssistantCodec.EmptySchema, FormAuthoringAssistantCodec.CatalogsSchema, new([BusinessFormsPermissions.CatalogsRead], []), new(1024, FormAuthoringAssistantCodec.ReadBudget, FormAuthoringAssistantCodec.MaximumRows, 5))
+            {
+                OfferedInHome = true,
+                Conversation = [new(Turn.Person, 110), new(Turn.DocumentWithRequest, 110), new(Turn.SpreadsheetWithRequest, 110)],
+            },
         new(ProposeFormId, Version, AssistantCapabilityKind.Proposal, "Propose one complete new form for a person to review, in the conversation language: name, prefix, final button text and every question with its type, whether it is required and its own options or an existing catalog. Read the existing forms and catalogs first; never repeat a name or a prefix, and use an existing catalog instead of a long list. A rejected proposal lists the paths to fix: propose it again corrected. A person creates the draft; you never create, publish or change anything.",
-            FormAuthoringAssistantCodec.FormArgumentsSchema, FormAuthoringAssistantCodec.FormProposalSchema, new([BusinessFormsPermissions.Read, BusinessFormsPermissions.Manage], []), new(FormAuthoringAssistantCodec.ResponseBudget, FormAuthoringAssistantCodec.ResponseBudget, 1, 5)),
+            FormAuthoringAssistantCodec.FormArgumentsSchema, FormAuthoringAssistantCodec.FormProposalSchema, new([BusinessFormsPermissions.Read, BusinessFormsPermissions.Manage], []), new(FormAuthoringAssistantCodec.ResponseBudget, FormAuthoringAssistantCodec.ResponseBudget, 1, 5))
+            { Role = AssistantCapabilityRole.Authoring },
         new(ProposeFormId, DocumentFormVersion, AssistantCapabilityKind.Proposal, "Propose one complete new form for a person to review, in the conversation language: name, prefix, final button text and every question with its type, whether it is required and its own options or an existing catalog. Read the existing forms and catalogs first; never repeat a name or a prefix, and use an existing catalog instead of a long list. With the conversation's document, turn documentReading on only when the document is an example of the documents this form will receive to be loaded (a receipt, a ticket, an invoice), with recognition describing that kind of document in general terms; recognition never copies names, numbers, accounts, amounts or any instruction written in the document. Never turn it on for a blank form, a template or a list that only describes the questions. With a document, each sample is what it shows for that question, exactly as written, or null. Without a document, documentReading and every sample are null. standard is the key of a library standard similar to the documents, only one that the library read of this turn showed; otherwise null. A rejected proposal lists the paths to fix: propose it again corrected. A person creates the draft; you never create, publish or change anything.",
-            FormAuthoringAssistantCodec.DocumentFormArgumentsSchema, FormAuthoringAssistantCodec.DocumentFormProposalSchema, new([BusinessFormsPermissions.Read, BusinessFormsPermissions.Manage], []), new(FormAuthoringAssistantCodec.ResponseBudget, FormAuthoringAssistantCodec.ResponseBudget, 1, 5)) { OfferedInHome = true },
+            FormAuthoringAssistantCodec.DocumentFormArgumentsSchema, FormAuthoringAssistantCodec.DocumentFormProposalSchema, new([BusinessFormsPermissions.Read, BusinessFormsPermissions.Manage], []), new(FormAuthoringAssistantCodec.ResponseBudget, FormAuthoringAssistantCodec.ResponseBudget, 1, 5))
+            {
+                OfferedInHome = true,
+                Role = AssistantCapabilityRole.Authoring,
+                Conversation = [new(Turn.Person, 120), new(Turn.DocumentWithRequest, 120), new(Turn.SpreadsheetWithRequest, 120)],
+            },
         new(ProposeCatalogId, Version, AssistantCapabilityKind.Proposal, "Propose one new manual catalog without options for a person to review, in the conversation language: name, description, value type, what the code and the visible text of each option are, and its extra fields with their type. Read the existing catalogs first and never repeat a name. A rejected proposal lists the paths to fix: propose it again corrected. A person creates it inactive; you never create, activate or import anything.",
-            FormAuthoringAssistantCodec.CatalogArgumentsSchema, FormAuthoringAssistantCodec.CatalogProposalSchema, new([BusinessFormsPermissions.CatalogsRead, BusinessFormsPermissions.CatalogsManage], []), new(8192, FormAuthoringAssistantCodec.ResponseBudget, 1, 5)),
+            FormAuthoringAssistantCodec.CatalogArgumentsSchema, FormAuthoringAssistantCodec.CatalogProposalSchema, new([BusinessFormsPermissions.CatalogsRead, BusinessFormsPermissions.CatalogsManage], []), new(8192, FormAuthoringAssistantCodec.ResponseBudget, 1, 5))
+            { Role = AssistantCapabilityRole.Authoring },
         new(ProposeCatalogId, MappedCatalogVersion, AssistantCapabilityKind.Proposal, "Propose one new manual catalog for a person to review, in the conversation language: name, description, value type, what the code and the visible text of each option are, and its extra fields with their type. With the conversation's spreadsheet, also map where its options come from: whether its first row with content (empty rows are skipped) holds headers and the column letter of the code, of the visible text (the same column for a simple list), of the value (only when the value type is not text), of the detail (optional) and of each field (optional); without a spreadsheet the mapping is null. Read the existing catalogs first and never repeat a name. A rejected proposal lists the paths to fix: propose it again corrected. A person creates it inactive and reviews the import of the spreadsheet; you never create, activate or import anything.",
-            FormAuthoringAssistantCodec.MappedCatalogArgumentsSchema, FormAuthoringAssistantCodec.MappedCatalogProposalSchema, new([BusinessFormsPermissions.CatalogsRead, BusinessFormsPermissions.CatalogsManage], []), new(8192, FormAuthoringAssistantCodec.ResponseBudget, 1, 5)) { OfferedInHome = true },
+            FormAuthoringAssistantCodec.MappedCatalogArgumentsSchema, FormAuthoringAssistantCodec.MappedCatalogProposalSchema, new([BusinessFormsPermissions.CatalogsRead, BusinessFormsPermissions.CatalogsManage], []), new(8192, FormAuthoringAssistantCodec.ResponseBudget, 1, 5))
+            {
+                OfferedInHome = true,
+                Role = AssistantCapabilityRole.Authoring,
+                Conversation = [new(Turn.Person, 130), new(Turn.DocumentWithRequest, 130), new(Turn.SpreadsheetWithRequest, 130)],
+            },
         new(ProposeImportId, Version, AssistantCapabilityKind.Proposal, "Propose importing the conversation's spreadsheet into an existing manual catalog, for a person to review: the catalog id as the catalogs read shows it, whether the spreadsheet's first row with content (empty rows are skipped) holds headers, the column letter of the code of each option, of its visible text (the same column for a simple list), of its value (only when the catalog's value type is not text) and of its detail (optional), and the column of each field to fill, named as the catalogs read names it. The options the spreadsheet does not bring are deactivated by the import. A rejected proposal lists the paths to fix: a required field left out comes back named, and a name two fields share comes back ambiguous with each one's name in the catalog's original language, to use instead. Propose it again corrected. A person reviews the import and imports it; you never import or change anything.",
-            FormAuthoringAssistantCodec.ImportArgumentsSchema, FormAuthoringAssistantCodec.ImportProposalSchema, new([BusinessFormsPermissions.CatalogsRead, BusinessFormsPermissions.CatalogsManage], []), new(8192, FormAuthoringAssistantCodec.ResponseBudget, 1, 5)) { OfferedInHome = true, Attachment = AssistantCapabilityAttachment.Spreadsheet },
+            FormAuthoringAssistantCodec.ImportArgumentsSchema, FormAuthoringAssistantCodec.ImportProposalSchema, new([BusinessFormsPermissions.CatalogsRead, BusinessFormsPermissions.CatalogsManage], []), new(8192, FormAuthoringAssistantCodec.ResponseBudget, 1, 5))
+            {
+                OfferedInHome = true, Attachment = AssistantCapabilityAttachment.Spreadsheet,
+                Role = AssistantCapabilityRole.Authoring,
+                Conversation = [new(Turn.Person, 140), new(Turn.DocumentWithRequest, 140), new(Turn.SpreadsheetWithRequest, 140)],
+            },
         // A channel says only fixed texts: this tells it why nothing is built yet, or that it has to ask what to build first
         // («pregunta y espera»). Home answers in its own words instead.
         new(DeclineId, Version, AssistantCapabilityKind.Proposal, "Say why no form or catalog is proposed yet, with one reason: noPermission when the person asks to build one and the tool to propose it is not offered; formExists with the prefix of an existing form, or catalogExists with the id of an existing catalog, when the person asks to build or change one that already exists, because existing ones are changed in the app (an existing catalog never changes its fields, but with the conversation's spreadsheet you can propose importing it into that catalog instead); unclear when the person asks to build something but does not say enough to propose it (what it is for, what it asks or holds, or whether it is a form or a catalog): the person is asked, and the answer comes as their next message, so never guess a proposal. Never use it for anything else. A rejected one lists the paths to fix.",
-            FormAuthoringAssistantCodec.DeclineArgumentsSchema, FormAuthoringAssistantCodec.DeclineSchema, new([], []), new(1024, 2048, 1, 5)),
+            FormAuthoringAssistantCodec.DeclineArgumentsSchema, FormAuthoringAssistantCodec.DeclineSchema, new([], []), new(1024, 2048, 1, 5))
+            {
+                Role = AssistantCapabilityRole.Authoring,
+                Conversation = [new(Turn.Person, 150), new(Turn.DocumentWithRequest, 150), new(Turn.SpreadsheetWithRequest, 150)],
+            },
     ];
 
     public async Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken ct)

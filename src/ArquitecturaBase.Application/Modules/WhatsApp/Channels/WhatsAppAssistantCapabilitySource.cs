@@ -8,6 +8,7 @@ using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
+using Turn = ArquitecturaBase.Application.Models.Assistant.AssistantConversationTurn;
 
 namespace ArquitecturaBase.Application.Modules.WhatsApp.Channels;
 
@@ -23,9 +24,18 @@ internal sealed class WhatsAppAssistantCapabilitySource(IWhatsAppAssistantReader
     private const string OffersOutput="""{"type":"object","properties":{"subjectUserId":{"type":"string","format":"uuid"},"culture":{"type":"string","enum":["es","en"]},"declinedDefinitionIds":{"type":"array","maxItems":100,"uniqueItems":true,"items":{"type":"string","format":"uuid"}},"offers":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"requestId":{"type":"string","format":"uuid"},"definitionId":{"type":"string","format":"uuid"},"versionId":{"type":"string","format":"uuid"},"name":{"type":"string","maxLength":120}},"required":["requestId","definitionId","versionId","name"],"additionalProperties":false}}},"required":["subjectUserId","culture","offers","declinedDefinitionIds"],"additionalProperties":false}""";
     private static readonly JsonSerializerOptions Options=new(JsonSerializerDefaults.Web){PropertyNameCaseInsensitive=false,UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,MaxDepth=8};
     public IReadOnlyList<AssistantCapabilityDefinition> Definitions {get;}=[
-        new(OffersId,1,AssistantCapabilityKind.Read,"After reading form candidates, pass their definitionIds to read this recipient's durable declines and recent factual offers. Declines cover only those selected IDs and may predate the recent offers. A declined or quota-blocked candidate still exists; never treat it as a missing form.",OffersInput,OffersOutput,new([],[]),new(8192,16384,120,5)),
-        new(NoReplyId,1,AssistantCapabilityKind.Proposal,"Leave the conversation for an operator or ordinary conversation without sending a free model message or marking it read.",NoReplySchema,NoReplySchema,new([],[]),new(1024,1024,1,2)),
-        new(DeclineId,1,AssistantCapabilityKind.Proposal,"Record that the recipient declined one actually observed prior offer. Select references only from the latest offers read of this turn.",DeclineInput,DeclineOutput,new([],[]),new(1024,1024,1,2))];
+        new(OffersId,1,AssistantCapabilityKind.Read,"After reading form candidates, pass their definitionIds to read this recipient's durable declines and recent factual offers. Declines cover only those selected IDs and may predate the recent offers. A declined or quota-blocked candidate still exists; never treat it as a missing form.",OffersInput,OffersOutput,new([],[]),new(8192,16384,120,5))
+            {
+                Conversation = [new(Turn.Person, 40), new(Turn.Operator, 40), new(Turn.DocumentWithRequest, 40), new(Turn.SpreadsheetWithRequest, 40), new(Turn.AfterCapture, 10)],
+            },
+        new(NoReplyId,1,AssistantCapabilityKind.Proposal,"Leave the conversation for an operator or ordinary conversation without sending a free model message or marking it read.",NoReplySchema,NoReplySchema,new([],[]),new(1024,1024,1,2))
+            {
+                Conversation = [new(Turn.Person, 50), new(Turn.Operator, 50), new(Turn.DocumentWithRequest, 50), new(Turn.SpreadsheetWithRequest, 50), new(Turn.AfterCapture, 20), new(Turn.PhotoAlone, 5)],
+            },
+        new(DeclineId,1,AssistantCapabilityKind.Proposal,"Record that the recipient declined one actually observed prior offer. Select references only from the latest offers read of this turn.",DeclineInput,DeclineOutput,new([],[]),new(1024,1024,1,2))
+            {
+                Conversation = [new(Turn.Person, 60), new(Turn.Operator, 60), new(Turn.DocumentWithRequest, 60), new(Turn.SpreadsheetWithRequest, 60), new(Turn.AfterCapture, 30)],
+            }];
 
     public async Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request,CancellationToken ct)
     {

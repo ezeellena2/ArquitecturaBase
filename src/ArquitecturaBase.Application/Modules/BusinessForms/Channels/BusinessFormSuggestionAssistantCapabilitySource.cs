@@ -6,6 +6,7 @@ using ArquitecturaBase.Application.Modules.BusinessForms.Models;
 using ArquitecturaBase.Application.Modules.BusinessForms.Services;
 using ArquitecturaBase.Domain.Modules.BusinessForms;
 using ArquitecturaBase.Domain.Results;
+using Turn = ArquitecturaBase.Application.Models.Assistant.AssistantConversationTurn;
 
 namespace ArquitecturaBase.Application.Modules.BusinessForms.Channels;
 
@@ -18,10 +19,12 @@ internal sealed class BusinessFormSuggestionAssistantCapabilitySource(FormSugges
     public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } = [
         new(CandidatesId, Version, AssistantCapabilityKind.Read, "Read configured Assistant suggestions only for the exact captured response fixed by the trusted server context. Return the complete eligible set, source scalar answers, mapping values and each suggestion's own offering instruction. Always suggestions are handled by the owner without the model.",
             FormSuggestionAssistantCapabilityCodec.ReadInputSchemaJson, FormSuggestionAssistantCapabilityCodec.ReadSchemaJson,
-            new([], [BusinessFormsPermissions.RecordsCreate]), new(1024, 16384, 20, 5)),
+            new([], [BusinessFormsPermissions.RecordsCreate]), new(1024, 16384, 20, 5))
+            { Conversation = [new(Turn.AfterCapture, 40)] },
         new(RegistrationId, Version, AssistantCapabilityKind.Proposal, "Propose one configured suggestion from the latest complete suggestion read in this turn. Keep every mapped value and add only scalar values supported by the source response or conversation. Never replace a mapped value, send or confirm a response. Write the reason entirely in the conversation language identified by the trusted channel context, even when the form labels use its original language.",
             FormSuggestionAssistantCapabilityCodec.InputSchemaJson, FormSuggestionAssistantCapabilityCodec.ProposalSchemaJson,
-            new([], [BusinessFormsPermissions.RecordsCreate]), new(16384, 16384, 40, 5))];
+            new([], [BusinessFormsPermissions.RecordsCreate]), new(16384, 16384, 40, 5))
+            { Role = AssistantCapabilityRole.Suggestion, Conversation = [new(Turn.AfterCapture, 50)] }];
 
     public async Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken ct)
     {

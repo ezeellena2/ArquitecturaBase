@@ -8,6 +8,7 @@ using ArquitecturaBase.Domain.Assistant;
 using ArquitecturaBase.Domain.Common;
 using ArquitecturaBase.Domain.Modules.Helpdesk;
 using ArquitecturaBase.Domain.Results;
+using Turn = ArquitecturaBase.Application.Models.Assistant.AssistantConversationTurn;
 
 namespace ArquitecturaBase.Application.Modules.Helpdesk.Channels;
 
@@ -47,6 +48,8 @@ internal sealed class HelpdeskAssistantCapabilitySource(
             new(8192, 8192, 1, 5))
         {
             OfferedInHome = false,
+            Role = AssistantCapabilityRole.SupportRequest,
+            Conversation = [new(Turn.Person, 190), new(Turn.PhotoAlone, 30), new(Turn.DocumentWithRequest, 190), new(Turn.Test, 60)],
             Attachment = AssistantCapabilityAttachment.Any,
         },
     ];

@@ -19,11 +19,32 @@ public sealed record AssistantCapabilityBudget(int InputBytes, int OutputBytes, 
 /// <summary>Requirements apply to each explicit identity separately, without inheritance.</summary>
 public sealed record AssistantPermissionRequirements(IReadOnlyList<string> Actor, IReadOnlyList<string> Subject);
 
+public enum AssistantConversationTurn
+{
+    Person, Operator, AfterCapture, DocumentAlone, PhotoAlone, DocumentWithRequest, SpreadsheetAlone, SpreadsheetWithRequest, Test
+}
+
+public enum AssistantCapabilityRole
+{
+    None, RecordCandidates, Registration, Clarification, Suggestion, MissingRequest, Authoring,
+    DocumentCandidates, DocumentEntry, SpreadsheetRows, SupportRequest
+}
+
+public sealed record AssistantConversationOffer(AssistantConversationTurn Turn, int Place);
+
 public sealed record AssistantCapabilityDefinition(
     string Id, int Version, AssistantCapabilityKind Kind, string Description,
     string InputSchemaJson, string OutputSchemaJson, AssistantPermissionRequirements RequiredPermissions,
     AssistantCapabilityBudget Budget)
 {
+    /// <summary>Where the channel offers this version. An empty list excludes it from the conversation.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<AssistantConversationOffer> Conversation { get; init; } = [];
+
+    /// <summary>What the capability does, including versions retained for sealed turns.</summary>
+    [JsonIgnore]
+    public AssistantCapabilityRole Role { get; init; }
+
     /// <summary>The owner allows Home, the actor's own conversation without a Subject, to offer it; Home offers nothing else beyond its core queries.</summary>
     public bool OfferedInHome { get; init; }
 

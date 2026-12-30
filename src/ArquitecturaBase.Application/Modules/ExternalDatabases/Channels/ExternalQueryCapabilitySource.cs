@@ -11,6 +11,7 @@ using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Services
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Models;
 using ArquitecturaBase.Domain.Modules.ExternalDatabases;
 using ArquitecturaBase.Domain.Results;
+using Turn = ArquitecturaBase.Application.Models.Assistant.AssistantConversationTurn;
 
 namespace ArquitecturaBase.Application.Modules.ExternalDatabases.Channels;
 
@@ -43,7 +44,7 @@ internal sealed class ExternalQueryCapabilitySource(IExternalDatabaseReader read
             "Use clarify with names and sql empty to ask a question. If the source is ambiguous, leave source empty too. " +
             "Ask which listed code to use, quoting digits-only codes in double quotes. Do not claim business figures.",
             Input, Output, new([Permission], []), new(int.MaxValue, ExternalQueryEvidence.OutputBytes, int.MaxValue, 45))
-            { OfferedInHome = true, Attachment = AssistantCapabilityAttachment.NoDocument }
+            { OfferedInHome = true, Attachment = AssistantCapabilityAttachment.NoDocument, Conversation = [new(Turn.Person, 200)] }
     ];
 
     private sealed record Selection(Guid Id, long Revision, ExternalQueryState State);
