@@ -966,10 +966,12 @@ anota acá. Lo que ya se sabe:
 - [x] **Cierre corto.** Terminado el 2026-12-30 desde `334b1e3d9` en `3d7af6866`. Se actualizaron la documentación
   y el mapa de instrucciones de los pasos 2 y 3. Sin exclusiones, ninguna función movida supera 25 caminos.
   Los nueve excesos medidos ya estaban en B1. El auditor estructural informó los mismos 23 errores que antes del cambio.
-- [ ] **Certificado distinto en la consulta de la base** (antes AB-421, **riesgo**). En curso desde `3d7af6866`.
-  Si el servidor cambió el certificado, conservar `ServerCertificateMismatch` al volver a probar la conexión en
-  `ExternalQueryCapabilitySource` y al abrirla en `SqlClientExternalQuerySession.RunAsync` con una prueba vigente.
-  Probar primero el fallo en ambos caminos. Va en un commit aparte antes de la revisión de la parte 3.
+- [x] **Certificado distinto en la consulta de la base** (antes AB-421, **riesgo**). Terminado el 2026-12-30 desde
+  `3d7af6866` en `1560da9c4`. Se reprodujeron cuatro fallos. El ejecutor recibe `ServerCertificateMismatch`
+  al renovar la prueba y al abrir la conexión para buscar, describir o consultar con la prueba vigente. Sin permiso,
+  el motivo sigue oculto. Pasaron 285 pruebas locales y se retiró la excepción de complejidad de `ExternalQueryCapabilitySource`.
+- [ ] **Documentación del certificado.** En curso desde `1560da9c4`. Precisar cuándo se conserva el motivo al consultar
+  y quitar de la guía de retiro la referencia a la excepción eliminada. Después sigue la revisión conjunta de la parte 3.
 
 #### Dónde queda cada cosa
 
