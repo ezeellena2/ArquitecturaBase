@@ -1095,7 +1095,12 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
     llamada al proveedor podría incluir filas del resultado o conservar la instrucción al pedir una
     aclaración, aunque se bloquee la entrega a WhatsApp. Antes de avanzar, comprobar con datos ficticios
     que se frene esa continuación sin otro envío al proveedor ni entrega personal y que siga funcionando
-    el saludo independiente. La tarea 1 queda abierta a la espera de la decisión del titular.
+    el saludo independiente.
+  - El 31/12/2026 el titular autorizó corregir este riesgo, volver a revisar y después continuar con las
+    otras siete correcciones. Partida prevista `f191e940f`. Reproducir con un proveedor simulado el
+    apagado al terminar una lectura que devuelve filas y otra que pide una aclaración. Comprobar que
+    ninguna de las dos genere una nueva llamada ni entregue datos personales. Mantener la consulta
+    habilitada, el saludo independiente e Inicio. Quedan pendientes la implementación y la revisión.
 - [ ] **Tarea 2 · Inicio y respuestas de datos (2, 4 y 5, riesgo de compatibilidad).** Si falta una función,
   explicar qué está disponible sin atribuir la causa a un permiso que no se comprobó. Respetar las denegaciones
   conocidas. En ambos canales responder con el dato y su alcance sin jerga técnica, con fechas numéricas según
