@@ -1084,8 +1084,12 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
     el texto vigente se acepta una sola vez con el identificador original. Un texto posterior sí lo
     reemplaza y apagar la acción antes o durante la búsqueda sigue impidiendo la aceptación. Pasaron
     95 pruebas unitarias, 5 de arquitectura y 50 de integración local con operaciones simuladas, ambas
-    compilaciones sin avisos y los controles del arnés. Desde `5a15a7cc5` se trabaja en retirar la
-    consulta y su instrucción antes de cada llamada a la IA. Después se revisan los dos cambios juntos.
+    compilaciones sin avisos y los controles del arnés.
+  - Desde `5a15a7cc5` se reprodujo la oferta indebida al apagar la consulta durante la precarga o la
+    primera llamada. En `aa251f33e` se retiran la herramienta y su instrucción antes de cada envío.
+    Con el proveedor simulado se conservó un único saludo sin leer datos y se frenó el paso que sólo
+    admitía la consulta retirada. Pasaron 553 pruebas unitarias, 37 de arquitectura y 48 de integración
+    local, ambas compilaciones sin avisos y los controles del arnés. Falta la revisión conjunta.
 - [ ] **Tarea 2 · Inicio y respuestas de datos (2, 4 y 5, riesgo de compatibilidad).** Si falta una función,
   explicar qué está disponible sin atribuir la causa a un permiso que no se comprobó. Respetar las denegaciones
   conocidas. En ambos canales responder con el dato y su alcance sin jerga técnica, con fechas numéricas según
