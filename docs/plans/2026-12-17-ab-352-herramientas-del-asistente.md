@@ -1023,9 +1023,12 @@ anota acá. Lo que ya se sabe:
   publicarla en ambas instalaciones si pasaba la corrida completa. Se verificó que A seguía sana y disponible
   para volver. GitHub terminó en verde la corrida `52834848392` con el front `22450151` y el seguimiento
   `52840159051`. Las dos publicaciones seleccionaron el mismo paquete de B.
-- [ ] **Publicar B y comprobar ambas instalaciones.** Las dos publicaciones requieren aprobación del titular
-  en GitHub. Verificar la imagen, la salud, el tráfico y el retiro de las revisiones anteriores.
-  Desde que B pueda escribir, volver sólo a A (`d81c34196`). Desarrollo sigue detenido, sin réplicas y sin
+- [x] **Publicar B y comprobar ambas instalaciones. Parte 3 cerrada el 2026-12-31.** El titular aprobó las dos
+  publicaciones y ambas terminaron en verde. En las dos instalaciones, B quedó sana con la imagen de la corrida
+  `52834848392` y el 100 % del tráfico. A quedó inactiva y sin réplicas. Los ocho controles de salud, web y
+  autenticación dieron 200 con el contenido esperado y ambas redirecciones a HTTPS funcionaron. Sin ingreso
+  manual, consultas a la IA ni envíos reales en esta verificación. Quedan publicadas las tres partes de los pasos 2 y 3.
+  Desde B, volver sólo a A (`d81c34196`). Desarrollo sigue detenido, sin réplicas y sin
   publicación automática. Conserva una revisión anterior y debe pasar por A antes de habilitar B allí.
 
 #### Dónde queda cada cosa
