@@ -290,6 +290,20 @@ siguen en el servidor. Un conocimiento mal escrito puede dar una respuesta equiv
 
 #### El conocimiento
 
+**Decisión del titular del 31/12/2026.** Cualquier empresa debe poder enseñarle al asistente cómo trabaja cada
+área desde la configuración de su instalación. Las definiciones, los códigos y los criterios de cálculo propios
+de la empresa se guardan como datos. No se escriben en el código ni en instrucciones fijas del modelo.
+
+Al trasladar un área, identificar qué puede consultar o hacer cada persona y qué significan los datos. Reutilizar
+las definiciones del módulo, sus formularios y los menús que se configuren. El asistente busca el detalle que
+necesita con las herramientas autorizadas de esa instalación, según el [ADR 0059](../decisions/0059-limites-entre-canal-asistente-y-conocimiento.md).
+Agregar una regla de negocio al conocimiento o una opción al menú no concede permisos.
+
+**Prueba propuesta para UA-E1.** Con el mismo código y dos instalaciones ficticias, definir el mismo término de
+dos maneras. Verificar con preguntas nuevas que cada una aplica su criterio. Cambiar sólo una definición y
+comprobar que la otra instalación conserva su resultado. Si falta un criterio indispensable, pedir precisión.
+Sin permiso, no consultar ni mostrar los datos.
+
 Por conexión, con revisión y 409:
 
 - **Diccionario:** las tablas y columnas que importan, en una línea cada una, y cómo se unen. También las que no hay que usar.
