@@ -1045,6 +1045,35 @@ anota acá. Lo que ya se sabe:
   Desde B, volver sólo a A (`d81c34196`). Desarrollo sigue detenido, sin réplicas y sin
   publicación automática. Conserva una revisión anterior y debe pasar por A antes de habilitar B allí.
 
+#### Punto 1 después de ordenar el motor · Ocho correcciones
+
+El 31/12/2026 el titular autorizó programar y probar en local las ocho correcciones y pidió aviso cuando
+el conjunto esté listo para revisar. Cuatro tareas seguidas en el back, sin cambios de pantallas, permisos,
+tablas, tareas de fondo ni variables de entorno. Los menús y el conocimiento por área se trabajan aparte.
+Se mantiene la regla de que el conocimiento de cada empresa se configura sin programar sus particularidades.
+
+- [ ] **Tarea 1 · Consulta de WhatsApp (1, riesgo de datos).** Partida `26548c94b`.
+  Con «Responder con la información del negocio» apagado, no se ofrece ni se ejecuta la consulta personal.
+  Probar también con la acción habilitada, con y sin permiso y fuente verificada. Si cambia el acceso antes
+  de entregar, se sigue bloqueando la salida. Comprobar que Inicio sea independiente y que Atención manual,
+  Probar y los adjuntos mantengan sus restricciones.
+- [ ] **Tarea 2 · Inicio y respuestas de datos (2, 4 y 5, riesgo de compatibilidad).** Si falta una función,
+  explicar qué está disponible sin atribuir la causa a un permiso que no se comprobó. Respetar las denegaciones
+  conocidas. En ambos canales responder con el dato y su alcance sin jerga técnica, con fechas numéricas según
+  el idioma. Probar resultados completos, parciales y vacíos, repreguntas, cifras, períodos y turnos anteriores.
+- [ ] **Tarea 3 · Formularios y horarios (3 y 6).** Ante un pedido genérico sin formularios disponibles, avisarlo
+  sin preguntar cuál quiere. Conservar el pedido faltante si nombra uno y el comportamiento con uno o varios
+  candidatos. Distinguir horario general, día concreto, fecha especial y horario sin confirmar.
+- [ ] **Tarea 4 · Soporte (7 y 8, riesgo de envío).** Resumen fiel y directo para quien confirma, sin «La persona
+  indica que…». Si falta el tipo, preguntar si es problema o mejora. Si se conoce, pedir sólo el dato pendiente.
+  Probar cambios, confirmación y reintentos sin efectos duplicados ni envíos reales.
+
+En cada tarea, reproducir el problema, verificar el cambio con pruebas seleccionadas y revisar los riesgos.
+Conservar las instrucciones ya guardadas. A debe leer las versiones anteriores y las nuevas antes de que B
+active las nuevas. Verificar los cruces y hacer una revisión independiente del conjunto. El examen con IA real
+requiere autorización aparte, con pedidos nuevos y datos ficticios. Cada subida y publicación requiere su propio
+«sí» y la corrida de GitHub en verde. Una vez activa B, volver sólo a la A de este punto.
+
 #### Dónde queda cada cosa
 
 Pedido del titular el 22/12: antes que el plan, el árbol con dónde vive el asistente y qué se crea. Desde
