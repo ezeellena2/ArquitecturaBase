@@ -1086,10 +1086,16 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
     95 pruebas unitarias, 5 de arquitectura y 50 de integración local con operaciones simuladas, ambas
     compilaciones sin avisos y los controles del arnés.
   - Desde `5a15a7cc5` se reprodujo la oferta indebida al apagar la consulta durante la precarga o la
-    primera llamada. En `aa251f33e` se retiran la herramienta y su instrucción antes de cada envío.
+    primera llamada. En `aa251f33e` se retiran la herramienta y su instrucción en esos dos casos.
     Con el proveedor simulado se conservó un único saludo sin leer datos y se frenó el paso que sólo
     admitía la consulta retirada. Pasaron 553 pruebas unitarias, 37 de arquitectura y 48 de integración
-    local, ambas compilaciones sin avisos y los controles del arnés. Falta la revisión conjunta.
+    local, ambas compilaciones sin avisos y los controles del arnés.
+  - La revisión conjunta hasta `aa251f33e` confirmó ambos arreglos. Detectó por lectura otro riesgo
+    pendiente de reproducir. Si se apaga la acción mientras termina una consulta autorizada, una nueva
+    llamada al proveedor podría incluir filas del resultado o conservar la instrucción al pedir una
+    aclaración, aunque se bloquee la entrega a WhatsApp. Antes de avanzar, comprobar con datos ficticios
+    que se frene esa continuación sin otro envío al proveedor ni entrega personal y que siga funcionando
+    el saludo independiente. La tarea 1 queda abierta a la espera de la decisión del titular.
 - [ ] **Tarea 2 · Inicio y respuestas de datos (2, 4 y 5, riesgo de compatibilidad).** Si falta una función,
   explicar qué está disponible sin atribuir la causa a un permiso que no se comprobó. Respetar las denegaciones
   conocidas. En ambos canales responder con el dato y su alcance sin jerga técnica, con fechas numéricas según
