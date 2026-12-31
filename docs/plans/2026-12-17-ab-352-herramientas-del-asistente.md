@@ -1069,9 +1069,12 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
     y 71 de integración local, ambas compilaciones sin avisos y los controles del arnés. La revisión de
     `c95b9ec21` confirmó el apagado previo al reintento. Si se apagaba la redacción mientras se buscaba el
     pedido y éste no existía, aún podía iniciarse con la oferta anterior.
-  - Segunda vuelta desde `b2fdd3ac7`. Reproducir el apagado durante la búsqueda y revalidar antes de aceptar
-    un nuevo pedido. Comprobar que un reintento no lo duplique. Distinguir un pedido aceptado con una lectura
-    todavía pendiente de una llamada ya iniciada. Conservar el sello y los resultados válidos de otras funciones.
+  - Segunda vuelta desde `b2fdd3ac7`. Se reprodujeron la aceptación tras apagar durante la búsqueda y las
+    lecturas indebidas de turnos pendientes y en ejecución. En `f87b42423` se comprueba el pedido antes de
+    aceptarlo y en `1fe52efc8` se consulta al canal antes de ofrecer o ejecutar la lectura personal. Se
+    conserva el sello y no se interrumpe una lectura ya iniciada. Con proveedor simulado pasaron 673 unitarias,
+    66 de arquitectura y 126 de integración local, ambas compilaciones sin avisos y los controles del arnés.
+    Revisión independiente de la segunda vuelta y de la tarea completa hasta `1fe52efc8` en curso.
 - [ ] **Tarea 2 · Inicio y respuestas de datos (2, 4 y 5, riesgo de compatibilidad).** Si falta una función,
   explicar qué está disponible sin atribuir la causa a un permiso que no se comprobó. Respetar las denegaciones
   conocidas. En ambos canales responder con el dato y su alcance sin jerga técnica, con fechas numéricas según
