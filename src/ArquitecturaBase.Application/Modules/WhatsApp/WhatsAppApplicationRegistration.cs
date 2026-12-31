@@ -105,6 +105,7 @@ public static class WhatsAppApplicationRegistration
         services.AddScoped<WhatsAppConversationalLoadApplyPolicy>();
         services.AddScoped<WhatsAppConversationalLoadStartPolicy>();
         services.AddScoped<IWhatsAppAssistantDispatchService, WhatsAppAssistantDispatchService>();
+        services.AddScoped<IWhatsAppAssistantQueryService, WhatsAppAssistantQueryService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantCapabilitySource, WhatsAppAssistantCapabilitySource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAssistantCapabilitySource, WhatsAppAssistantAgentCapabilitySource>());
         // AB-338, E4: the load's read and proposal, offered only to a turn with a load in course (I4).

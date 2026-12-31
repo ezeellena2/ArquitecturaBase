@@ -1,6 +1,7 @@
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
@@ -17,14 +18,17 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
 {
     private const string PersonalAnswer = "El total de hoy es 42.";
+    private const string Retry = "No pude completar la consulta en este momento. Podés volver a intentarlo en este chat.";
     private const string Handoff = "Te paso con una persona del equipo.";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Theory]
-    [InlineData("missing")]
-    [InlineData("personal")]
-    [InlineData("form")]
-    public async Task Turning_off_drafting_recovers_only_the_original_operation_and_keeps_an_accepted_form(string result)
+    [InlineData("missing", false)]
+    [InlineData("personal", false)]
+    [InlineData("form", false)]
+    [InlineData("missing", true)]
+    [InlineData("form", true)]
+    public async Task Turning_off_drafting_recovers_only_the_original_operation_and_keeps_an_accepted_form(string result, bool duringGet)
     {
         var owner = new WhatsAppPersonalReadProbe();
         await using var host = await CreateAsync(owner);
@@ -37,7 +41,18 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
         if (result == "form") host.Outcome(person, work, "ready");
         if (result == "personal") host.Operations.Complete(Answer(operation, owner));
         var lookups = owner.SourceLookups;
-        await SetDraftingAsync(host, false);
+        if (duringGet)
+        {
+            // The lookup cannot return until another scope has committed the change.
+            host.Operations.BeforeGetReturnsAsync = async id =>
+            {
+                Assert.Equal(work.RequestId, id);
+                host.Operations.BeforeGetReturnsAsync = null;
+                await SetDraftingAsync(host, false);
+                lookups = owner.SourceLookups;
+            };
+        }
+        else await SetDraftingAsync(host, false);
 
         var processor = host.Host.Services.GetRequiredService<WhatsAppInboundProcessor>();
         await processor.RunContactAsync(person.ContactId, Ct);
@@ -55,7 +70,7 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
         Assert.Equal(closed.OutgoingId, outgoing.Id);
         Assert.NotEqual(PersonalAnswer, outgoing.Body);
         if (result == "form") Assert.Equal(WhatsAppOutgoingMessageKind.Flow, outgoing.Kind);
-        else Assert.Equal(result == "personal" ? Handoff : "No pude completar la consulta en este momento. Podés volver a intentarlo en este chat.", outgoing.Body);
+        else Assert.Equal(result == "personal" ? Handoff : Retry, outgoing.Body);
         Assert.Equal(result == "form" ? 1 : 0, await host.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>()
             .Set<WhatsAppFlowSession>().CountAsync(row => row.ContactId == person.ContactId, Ct)));
         var driver = new WhatsAppOutgoingDriver(host.Host.Services);
@@ -65,10 +80,31 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
         Assert.Equal(WhatsAppOutgoingMessageState.Accepted, (await OutgoingAsync(host, person.ContactId)).State);
     }
 
+    [Fact]
+    public async Task A_request_closed_during_lookup_is_not_submitted_even_if_drafting_is_still_enabled()
+    {
+        var owner = new WhatsAppPersonalReadProbe();
+        await using var host = await CreateAsync(owner);
+        var (person, work) = await PrepareAsync(host);
+        host.Operations.BeforeGetReturnsAsync = id =>
+            host.CompleteOutcomeAsync(person.ContactId, new(id, "failed", null, null, null), Ct);
+
+        var processor = host.Host.Services.GetRequiredService<WhatsAppInboundProcessor>();
+        await processor.RunContactAsync(person.ContactId, Ct);
+        await processor.RunContactAsync(person.ContactId, Ct);
+
+        Assert.Equal(["Get"], host.Operations.Calls);
+        Assert.Equal(work.RequestId, Assert.Single(host.Operations.ReadRequestIds));
+        Assert.Equal(WhatsAppAssistantRequestState.Sent, (await RequestAsync(host, person.ContactId)).State);
+        Assert.Equal(Retry, (await OutgoingAsync(host, person.ContactId)).Body);
+    }
+
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Withdrawing_drafting_after_queueing_stops_a_personal_answer_even_after_reservation(bool reserveFirst)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Withdrawal_after_queueing_stops_a_personal_answer_even_after_reservation(bool reserveFirst, bool revokePermission)
     {
         var owner = new WhatsAppPersonalReadProbe();
         await using var host = await CreateAsync(owner);
@@ -77,12 +113,15 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
         await host.CompleteOutcomeAsync(contactId, Answer(work.Operation!, owner), Ct);
         var queued = await OutgoingAsync(host, contactId);
         Assert.Equal((WhatsAppOutgoingMessageState.Pending, PersonalAnswer), (queued.State, queued.Body));
+        Task WithdrawAsync() => revokePermission
+            ? host.InTransactionAsync(services => services.GetRequiredService<IUserRepository>().SetRolesAsync(person.RecipientId, [], Ct), Ct)
+            : SetDraftingAsync(host, false);
         if (reserveFirst)
         {
             var reserved = await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppChatDispatchService>().ReserveAsync(contactId, Ct));
             var operation = Assert.IsType<WhatsAppDispatchResponse>(reserved.Value.Operation);
             Assert.Equal(queued.Id, operation.Id);
-            await SetDraftingAsync(host, false);
+            await WithdrawAsync();
             var started = await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppChatDispatchService>()
                 .MarkAssistantMessageEffectAsync(contactId, operation.Id, operation.DispatchReservationId!.Value, Ct));
             Assert.True(started.IsSuccess);
@@ -90,7 +129,7 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
         }
         else
         {
-            await SetDraftingAsync(host, false);
+            await WithdrawAsync();
             await new WhatsAppOutgoingDriver(host.Host.Services).ProcessContactAsync(contactId, Ct);
         }
         var rejected = await OutgoingAsync(host, contactId);

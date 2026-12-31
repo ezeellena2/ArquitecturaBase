@@ -32,14 +32,16 @@ internal sealed class WhatsAppAssistantOperationsDouble : IAssistantOperations
             : Result.Success(new AssistantOperationAcceptedResponse(request.RequestId, "pending")));
     }
     public Task<Result> CancelAsync(AssistantChannelContext context, Guid requestId, CancellationToken ct) => Task.FromResult(Result.Success());
-    public Task<Result<AssistantOperationResponse>> GetAsync(AssistantChannelContext context, Guid requestId, CancellationToken ct)
+    public Func<Guid, Task>? BeforeGetReturnsAsync { get; set; }
+    public async Task<Result<AssistantOperationResponse>> GetAsync(AssistantChannelContext context, Guid requestId, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested(); Calls.Add("Get"); ReadContexts.Add(context); ReadRequestIds.Add(requestId);
-        if (UnavailableRequestId == requestId) return Task.FromResult(Result.Failure<AssistantOperationResponse>(SystemQueryErrors.NotFound));
-        if (_responses.TryGetValue(requestId, out var completed)) return Task.FromResult(Result.Success(completed));
-        return Task.FromResult(SubmitRequests.Any(request=>request.RequestId==requestId)
+        if (BeforeGetReturnsAsync is { } barrier) await barrier(requestId);
+        if (UnavailableRequestId == requestId) return SystemQueryErrors.NotFound;
+        if (_responses.TryGetValue(requestId, out var completed)) return completed;
+        return SubmitRequests.Any(request=>request.RequestId==requestId)
             ? Result.Success(new AssistantOperationResponse(requestId, "pending", null, null, null))
-            : Result.Failure<AssistantOperationResponse>(SystemQueryErrors.NotFound));
+            : Result.Failure<AssistantOperationResponse>(SystemQueryErrors.NotFound);
     }
     public void Complete(AssistantOperationResponse response) => _responses[response.RequestId] = response;
 }

@@ -19,13 +19,16 @@ internal sealed class WhatsAppAssistantCapabilityPolicy(
 {
     private IEnumerable<AssistantCapabilityDefinition> Definitions() => sources.SelectMany(source => source.Definitions);
 
+    internal static bool AllowsPersonalRead(WhatsAppAssistantLimits? limits) =>
+        limits?.AllowedActions.Contains(WhatsAppAssistantActionKind.DraftedReply) == true;
+
     public async Task<AssistantChannelContext> ForConversationAsync(AssistantChannelContext context, bool automatic,
         CancellationToken ct, bool spreadsheet = false)
     {
         var agent = await agents.FindMainAsync(ct);
         var extras = automatic && !spreadsheet;
         var request = extras ? await FindSupportAsync(context, agent, ct) : null;
-        var query = extras && agent?.Limits.AllowedActions.Contains(WhatsAppAssistantActionKind.DraftedReply) == true
+        var query = extras && AllowsPersonalRead(agent?.Limits)
             && context.SubjectUserId is { } subject && await HasSourcesAsync(subject, ct);
         return ForTurn(context, automatic ? Turn.Person : Turn.Operator, agent is not null, request, query);
     }

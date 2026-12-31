@@ -264,7 +264,7 @@ internal sealed partial class WhatsAppInboundProcessor(
         var showing = work.TypingMessageId is { } waMessageId
             ? typing.ShowAsync(contactId, work.RequestId, waMessageId, cancellationToken)
             : Task.CompletedTask;
-        var outcome = await RunOperationAsync(work, cancellationToken, recoverExisting: true);
+        var outcome = await RunOperationAsync(contactId, work, cancellationToken, recoverExisting: true);
         await showing;
         await using var completeScope = scopeFactory.CreateAsyncScope();
         await completeScope.ServiceProvider.GetRequiredService<IWhatsAppAssistantDispatchService>()
@@ -299,7 +299,7 @@ internal sealed partial class WhatsAppInboundProcessor(
             }
         }
         // Get first: a reading already accepted is polled, and only one the engine does not know is submitted.
-        var outcome = await RunOperationAsync(work, cancellationToken, recoverExisting: true);
+        var outcome = await RunOperationAsync(contactId, work, cancellationToken, recoverExisting: true);
         await using var completeScope = scopeFactory.CreateAsyncScope();
         await completeScope.ServiceProvider.GetRequiredService<IWhatsAppReceivedDocumentDispatchService>()
             .CompleteAsync(contactId, work.RequestId, outcome, cancellationToken);
@@ -329,14 +329,14 @@ internal sealed partial class WhatsAppInboundProcessor(
             if (prepared.IsFailure || prepared.Value is null) return false;
             work = prepared.Value;
         }
-        var outcome = await RunOperationAsync(work, cancellationToken, recoverExisting: work.RecoverOnly);
+        var outcome = await RunOperationAsync(contactId, work, cancellationToken, recoverExisting: work.RecoverOnly);
         await using var completeScope = scopeFactory.CreateAsyncScope();
         var completed = await completeScope.ServiceProvider.GetRequiredService<IWhatsAppAudioDispatchService>()
             .CompleteAsync(contactId, work.RequestId, outcome, cancellationToken);
         return completed.IsSuccess && outcome.IsSuccess && outcome.Value.State == "completed" && outcome.Value.NormalizedAudio is not null;
     }
 
-    private async Task<Result<AssistantOperationResponse>> RunOperationAsync(
+    private async Task<Result<AssistantOperationResponse>> RunOperationAsync(Guid contactId,
         ArquitecturaBase.Application.Modules.WhatsApp.Models.WhatsAppAssistantWorkResponse work, CancellationToken cancellationToken, bool recoverExisting = false)
     {
         await using var operationScope = scopeFactory.CreateAsyncScope();
@@ -349,6 +349,13 @@ internal sealed partial class WhatsAppInboundProcessor(
                 var existing = await operations.GetAsync(operation.Context, work.RequestId, cancellationToken);
                 if (existing.IsSuccess || existing.Error.Type != ErrorType.NotFound) return existing;
                 if (work.RecoverOnly) return WhatsAppAssistantErrors.StateConflict;
+                if (operation.Context.AllowedCapabilities.Contains(AssistantReadProposal.Reference))
+                {
+                    await using var check = scopeFactory.CreateAsyncScope();
+                    if (!await check.ServiceProvider.GetRequiredService<IWhatsAppAssistantQueryService>()
+                        .CanSubmitAsync(contactId, work.RequestId, cancellationToken))
+                        return WhatsAppAssistantErrors.StateConflict;
+                }
             }
             var accepted = await operations.SubmitAsync(operation, cancellationToken);
             if (accepted.IsFailure) return Result.Failure<AssistantOperationResponse>(accepted.Error);
