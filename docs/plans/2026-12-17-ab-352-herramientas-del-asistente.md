@@ -1062,9 +1062,12 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
     los controles del arnés. La revisión de `0a4f0fa1d` confirmó los turnos nuevos y detectó un riesgo
     previo en la recuperación. Con una oferta guardada antes de apagar la redacción, se podía iniciar
     la consulta al retomar un pedido aún no aceptado por el motor.
-  - Primera vuelta de corrección desde `37d83af9f`. Comprobar el mismo pedido con y sin aceptación previa,
-    sin iniciar lecturas con la oferta anterior, repetir efectos ni perder otros resultados válidos. Probar
-    también el apagado entre la puesta en cola y el envío.
+  - Primera vuelta de corrección desde `37d83af9f`, implementada en `c95b9ec21`. Se reprodujo la aceptación
+    indebida. Al perder la oferta, la recuperación sólo busca el pedido original. Se probaron el aviso de
+    reintento si no había sido aceptado, el bloqueo del texto personal, la entrega de un único formulario
+    válido y el bloqueo tras encolar y antes de enviar. Pasaron 682 pruebas unitarias, 40 de arquitectura
+    y 71 de integración local, ambas compilaciones sin avisos y los controles del arnés. Revisión independiente
+    de la recuperación y la tarea completa hasta `c95b9ec21` en curso.
 - [ ] **Tarea 2 · Inicio y respuestas de datos (2, 4 y 5, riesgo de compatibilidad).** Si falta una función,
   explicar qué está disponible sin atribuir la causa a un permiso que no se comprobó. Respetar las denegaciones
   conocidas. En ambos canales responder con el dato y su alcance sin jerga técnica, con fechas numéricas según
