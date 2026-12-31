@@ -16,6 +16,21 @@ internal sealed class AiAssistantStepScopePolicy(AiAssistantAccessGuard guard, A
         return await guard.AuthorizeCapturedAsync(profile.ChannelContext, cancellationToken);
     }
 
+    // Preloads and previous provider calls can outlive the channel's permission to offer a personal read.
+    public async Task<Result<LlmConversationRequest>> ProviderRequestAsync(AiAssistantExecutionContextResponse context, CancellationToken cancellationToken)
+    {
+        var request = context.ProviderRequest;
+        var query = AssistantReadProposal.Reference.Id;
+        if (!request.Tools.Any(tool => tool.Name == query) ||
+            await catalog.AllowsPersonalReadAsync(context.ExecutionProfile!.ChannelContext, cancellationToken)) return request;
+        if (request.PreferredToolName == query) return AiAssistantErrors.ToolRejected;
+        return request with
+        {
+            Tools = request.Tools.Where(tool => tool.Name != query).ToArray(),
+            SystemPrompt = request.SystemPrompt.Replace(AiAssistantToolListPolicy.PersonalReadInstructions(context.Turn.Culture), "", StringComparison.Ordinal)
+        };
+    }
+
     // The offer is no longer the one the turn sealed, or the turn carries something private.
     public static bool Rejects(AssistantExternalToolOffer offer, AiAssistantExecutionContextResponse context, AiAssistantExecutionProfileSnapshot profile) =>
         !AiAssistantCapabilityCatalogPolicy.IsExternalToolScope(profile.ChannelContext, profile.Attachment) ||

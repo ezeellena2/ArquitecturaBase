@@ -3,12 +3,14 @@ using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
 using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Interfaces.Integrations.Assistant;
 using ArquitecturaBase.Application.Interfaces.Persistence;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Services;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
 using ArquitecturaBase.Domain.Modules.WhatsApp;
 using ArquitecturaBase.Domain.Results;
+using ArquitecturaBase.Infrastructure.Assistant;
 using ArquitecturaBase.Infrastructure.Modules.WhatsApp;
 using ArquitecturaBase.Infrastructure.Persistence;
 using Microsoft.AspNetCore.TestHost;
@@ -196,11 +198,14 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
     [InlineData("enabled")]
     [InlineData("pending")]
     [InlineData("running")]
+    [InlineData("preload")]
+    [InlineData("greeting")]
+    [InlineData("metadata")]
     public async Task An_accepted_turn_checks_the_channel_before_offering_and_executing_the_read(string shutdown)
     {
         Assert.SkipUnless(factory.Services.GetService<ProcessNextAssistantTurn>() is not null, "Requires the installed assistant.");
-        var owner = new WhatsAppPersonalReadProbe();
-        using var provider = new WhatsAppQueryProvider(PersonalAnswer);
+        var owner = new WhatsAppPersonalReadProbe { MetadataOnly = shutdown == "metadata" };
+        using var provider = new WhatsAppQueryProvider(PersonalAnswer) { GreetFirst = shutdown is "preload" or "greeting" };
         await using var host = await CreateAsync(owner, provider);
         var manager = await host.OperatorAsync(["ai.read", "ai.manage"], Ct);
         using var client = host.Client(manager);
@@ -224,17 +229,31 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
         Assert.Equal("pending", accepted.Value.State);
         Assert.Empty(provider.Offers);
         Assert.Equal(0, owner.Executions);
-        if (shutdown == "pending") await SetDraftingAsync(host, false);
-        if (shutdown == "running") provider.BeforeFirstCallReturnsAsync = () => SetDraftingAsync(host, false);
+        Task DisableAsync() => SetDraftingAsync(host, false);
+        if (shutdown == "pending") await DisableAsync();
+        if (shutdown == "preload") owner.AfterHistoryAsync = DisableAsync;
+        if (shutdown is "running" or "greeting") provider.BeforeFirstCallReturnsAsync = DisableAsync;
+        if (shutdown == "metadata") owner.AfterMetadataAsync = DisableAsync;
 
         await processor.RunContactAsync(person.ContactId, Ct);
         Assert.True(await next(Ct));
         var result = (await GetAsync()).Value;
-        Assert.NotEmpty(provider.Offers);
-        Assert.Equal(shutdown == "enabled" ? 1 : 0, owner.Executions);
-        Assert.Equal(shutdown != "pending", provider.Offers[0].Contains(AssistantReadProposal.Reference.Id));
-        Assert.Equal(shutdown == "running" ? 1 : 2, provider.Offers.Count);
-        Assert.Equal(shutdown == "running" ? "failed" : "completed", result.State);
+        var stopped = shutdown is "running" or "metadata";
+        Assert.Equal(stopped ? 1 : 2, provider.Offers.Count);
+        Assert.Equal(shutdown is "enabled" or "metadata" ? 1 : 0, owner.Executions);
+        var query = AssistantReadProposal.Reference.Id;
+        for (var i = 0; i < provider.Offers.Count; i++)
+        {
+            var expected = shutdown == "enabled" || i == 0 && shutdown is not ("pending" or "preload");
+            Assert.Equal((expected, expected), (provider.Offers[i].Contains(query), provider.Instructions[i].Contains(query, StringComparison.Ordinal)));
+        }
+        if (shutdown is "pending" or "preload" or "greeting")
+        {
+            Assert.Contains("whatsapp_reply", provider.Offers[0]);
+            Assert.Contains("assistant_proposal", provider.Offers[0]);
+            Assert.Equal(provider.Offers[0].Where(name => name != query), provider.Offers[1]);
+        }
+        Assert.Equal(stopped ? "failed" : "completed", result.State);
         Assert.Equal(shutdown == "enabled" ? PersonalAnswer : null, result.PersonalAnswer?.Text);
         await processor.RunContactAsync(person.ContactId, Ct);
         await processor.RunContactAsync(person.ContactId, Ct);
@@ -244,8 +263,8 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
         var outgoing = await OutgoingAsync(host, person.ContactId);
         Assert.Equal(closed.OutgoingId, outgoing.Id);
         if (shutdown == "enabled") Assert.Equal(PersonalAnswer, outgoing.Body);
-        else if (shutdown == "pending") Assert.StartsWith("¡Hola!", outgoing.Body, StringComparison.Ordinal);
-        else Assert.Equal(Retry, outgoing.Body);
+        else if (stopped) Assert.Equal(Retry, outgoing.Body);
+        else Assert.StartsWith("¡Hola!", outgoing.Body, StringComparison.Ordinal);
     }
 
     private Task<WhatsAppAssistantScenario> CreateAsync(WhatsAppPersonalReadProbe owner, WhatsAppQueryProvider? provider = null) =>
@@ -255,7 +274,10 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
                 && item.ImplementationType?.IsAssignableTo(typeof(IAssistantPersonalReadSource)) == true).ToArray())
                 services.Remove(service);
             services.AddSingleton<IAssistantCapabilitySource>(owner);
-            if (provider is not null) services.AddHttpClient("AiAssistantOpenAI").ConfigurePrimaryHttpMessageHandler(() => provider);
+            if (provider is null) return;
+            services.AddHttpClient("AiAssistantOpenAI").ConfigurePrimaryHttpMessageHandler(() => provider);
+            services.AddSingleton<IAssistantCapabilityExecutor>(sp =>
+                new WhatsAppQueryExecutor(ActivatorUtilities.CreateInstance<ScopedAssistantCapabilityExecutor>(sp), owner));
         }), realEngine: provider is not null);
 
     private static async Task<(WhatsAppAssistantContact, WhatsAppAssistantWorkResponse)> PrepareAsync(WhatsAppAssistantScenario host)

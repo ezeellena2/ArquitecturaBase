@@ -23,15 +23,17 @@ internal sealed class AiAssistantExecutionService(AiAssistantContextPolicy conte
     public Task<Result<LlmConversationResponse>> CallProviderAsync(AiAssistantExecutionContextResponse context, CancellationToken cancellationToken) =>
         OperationLog.RunAsync<Result<LlmConversationResponse>>(logger, "CallProviderAsync", async () =>
         {
+            var request = await scopes.ProviderRequestAsync(context, cancellationToken);
+            if (request.IsFailure) return request.Error;
             var remaining = context.Claim.DeadlineAtUtc - timeProvider.GetUtcNow().UtcDateTime;
             if (remaining <= TimeSpan.Zero) return AiAssistantErrors.Expired;
-            if (AiAssistantContextPolicy.RequestBytes(context.ProviderRequest) is var requestBytes && requestBytes > limits.ContextBytes)
+            if (AiAssistantContextPolicy.RequestBytes(request.Value) is var requestBytes && requestBytes > limits.ContextBytes)
                 return AiAssistantErrors.LimitExceededBy(nameof(AiAssistantLimits.ContextBytes), requestBytes, limits.ContextBytes);
             // A reading has its own timeout, shorter than the turn's deadline; everything else takes a step of the conversation's.
             var step = TimeSpan.FromSeconds(context.ExecutionProfile?.Purpose == AiAssistantPurpose.ReadDocument ? limits.DocumentTimeoutSeconds : limits.ProviderTimeoutSeconds);
             using var timeout = new CancellationTokenSource(remaining < step ? remaining : step, timeProvider);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-            return await client.SendAsync(context.ProviderRequest, linked.Token);
+            return await client.SendAsync(request.Value, linked.Token);
         });
 
     public Task<Result<AiAssistantAdvanceResponse>> AdvanceAsync(AiAssistantExecutionContextResponse context, LlmConversationResponse response, CancellationToken cancellationToken) =>

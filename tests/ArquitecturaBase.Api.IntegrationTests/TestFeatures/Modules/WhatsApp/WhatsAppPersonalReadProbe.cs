@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ArquitecturaBase.Application.Interfaces.Channels;
+using ArquitecturaBase.Application.Interfaces.Integrations.Assistant;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Models.SystemQueries;
 using ArquitecturaBase.Domain.Results;
@@ -14,6 +15,9 @@ internal sealed class WhatsAppPersonalReadProbe : IAssistantPersonalReadSource
     private const string Schema = """{"type":"object","properties":{},"required":[],"additionalProperties":false}""";
     public int SourceLookups { get; private set; }
     public int Executions { get; private set; }
+    public bool MetadataOnly { get; init; }
+    public Func<Task>? AfterHistoryAsync { get; set; }
+    public Func<Task>? AfterMetadataAsync { get; set; }
     public AssistantReadProposal Receipt { get; } = new(Guid.NewGuid(), 7, []);
 
     public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } =
@@ -36,6 +40,7 @@ internal sealed class WhatsAppPersonalReadProbe : IAssistantPersonalReadSource
     public Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken cancellationToken)
     {
         Executions++;
+        if (MetadataOnly) return Task.FromResult(Result.Success(new AssistantCapabilityResponse("metadata", Receipt, [], 0)));
         var evidence = new SystemQueryEvidence(Guid.NewGuid(), request.Capability.Id, request.Capability.Version,
             DateTime.UnixEpoch, Receipt.Revision, null, ["formrecords.create"], [new(null, [new("Total", "42")])]);
         return Task.FromResult(Result.Success(new AssistantCapabilityResponse("complete", Receipt, [evidence], 1)));
@@ -45,24 +50,39 @@ internal sealed class WhatsAppPersonalReadProbe : IAssistantPersonalReadSource
         JsonSerializer.Deserialize<AssistantReadProposal>(outputJson, JsonSerializerOptions.Web)!;
 }
 
-// If the personal read is absent, choose another offered action and close on its real proposal.
+// Commit the change while the last preload or a discovery step is returning to the engine.
+internal sealed class WhatsAppQueryExecutor(IAssistantCapabilityExecutor inner, WhatsAppPersonalReadProbe owner) : IAssistantCapabilityExecutor
+{
+    public async Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken cancellationToken)
+    {
+        var response = await inner.ExecuteAsync(request, cancellationToken);
+        if (request.Capability.Id == "whatsapp.agent-history" && owner.AfterHistoryAsync is { } history) await history();
+        if (request.Capability == AssistantReadProposal.Reference && owner.AfterMetadataAsync is { } metadata) await metadata();
+        return response;
+    }
+}
+
 internal sealed class WhatsAppQueryProvider(string answer) : HttpMessageHandler
 {
+    public bool GreetFirst { get; init; }
     public Func<Task>? BeforeFirstCallReturnsAsync { get; set; }
     public List<string[]> Offers { get; } = [];
+    public List<string> Instructions { get; } = [];
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
         var root = body.RootElement;
+        Instructions.Add(root.GetProperty("instructions").GetString()!);
         Offers.Add(root.GetProperty("tools").EnumerateArray().Select(tool => tool.GetProperty("name").GetString()!).ToArray());
         if (Offers.Count == 1)
         {
             if (BeforeFirstCallReturnsAsync is { } change) await change();
-            if (Offers[0].Contains(AssistantReadProposal.Reference.Id)) return Reply(AssistantReadProposal.Reference.Id, "{}");
+            if (!GreetFirst && Offers[0].Contains(AssistantReadProposal.Reference.Id)) return Reply(AssistantReadProposal.Reference.Id, "{}");
             return Reply("whatsapp_reply", """{"caseSource":"fallback","caseId":null,"kind":"greeting","handoffReason":null,"reason":"Saludo."}""");
         }
         if (Offers[^1].Contains("business_answer")) return Reply("business_answer", JsonSerializer.Serialize(new { text = answer }));
+        if (Offers[^1] is [var only] && only == AssistantReadProposal.Reference.Id) return Reply(only, "{}");
         var last = root.GetProperty("input").EnumerateArray().Last(item =>
             item.TryGetProperty("type", out var type) && type.GetString() == "function_call_output");
         using var output = JsonDocument.Parse(last.GetProperty("output").GetString()!);

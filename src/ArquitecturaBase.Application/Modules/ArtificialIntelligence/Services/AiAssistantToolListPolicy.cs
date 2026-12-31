@@ -13,6 +13,8 @@ internal sealed class AiAssistantToolListPolicy(AiAssistantCapabilityCatalogPoli
     internal static LlmToolDefinition ReadOnlyAnswer(LlmToolDefinition tool, string culture) =>
         tool with { Description = AssistantTexts.Prompt("Prompt.TerminalExternalAnswerDescription", culture), ParametersJson = ReadOnlyAnswerSchemaV2 };
 
+    internal static string PersonalReadInstructions(string culture) => "\n\n" + AssistantTexts.Prompt("Prompt.BusinessQuery", culture);
+
     // The functions the model receives, in order, and the instructions that go with them.
     public async Task<ToolList> ListAsync(AiAssistantTurnRow turn, AiAssistantExecutionProfileSnapshot profile,
         AiAssistantCapabilityCatalogResponse offered, bool inheritedPrivateContext, CancellationToken cancellationToken)
@@ -43,7 +45,7 @@ internal sealed class AiAssistantToolListPolicy(AiAssistantCapabilityCatalogPoli
         if (tools.Any(tool => tool.Name == AssistantReadProposal.Reference.Id))
         {
             if (await capabilities.AllowsPersonalReadAsync(profile.ChannelContext, cancellationToken))
-                system += "\n\n" + AssistantTexts.Prompt("Prompt.BusinessQuery", turn.Culture);
+                system += PersonalReadInstructions(turn.Culture);
             else tools.RemoveAll(tool => tool.Name == AssistantReadProposal.Reference.Id);
         }
         return new ToolList(tools, system, externalTools);
