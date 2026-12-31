@@ -1057,6 +1057,9 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
   Probar también con la acción habilitada, con y sin permiso y fuente verificada. Si cambia el acceso antes
   de entregar, se sigue bloqueando la salida. Comprobar que Inicio sea independiente y que Atención manual,
   Probar y los adjuntos mantengan sus restricciones.
+  - Implementada en `0a4f0fa1d` desde la anotación `838973e0c`. Se reprodujo la oferta indebida. Pasaron
+    805 pruebas de aplicación, 26 de arquitectura y 59 de integración local, ambas compilaciones sin avisos y
+    los controles del arnés. Revisión independiente del cambio hasta `0a4f0fa1d` en curso.
 - [ ] **Tarea 2 · Inicio y respuestas de datos (2, 4 y 5, riesgo de compatibilidad).** Si falta una función,
   explicar qué está disponible sin atribuir la causa a un permiso que no se comprobó. Respetar las denegaciones
   conocidas. En ambos canales responder con el dato y su alcance sin jerga técnica, con fechas numéricas según
