@@ -249,7 +249,8 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
         var employee = await scope.ServiceProvider.GetRequiredService<IUserReader>()
             .FindByEmailAsync(Email.Create(ApiFactory.AdminEmail).Value, Ct);
         Assert.NotNull(employee);
-        var context = new AssistantChannelContext("whatsapp-assistant", employee.Id, employee.Id, "es", "UTC",
+        // This synthetic channel has no agent configuration. The real channel supplies its own offer and execution checks.
+        var context = new AssistantChannelContext("fixture-assistant", employee.Id, employee.Id, "es", "UTC",
             new([], []), [AssistantReadProposal.Reference], [new("assistant_proposal", 2)])
             { InteractionMode = AssistantInteractionMode.Assistant };
         // Even a valid search by the same account must stop before reaching the source if the channel omitted the tool.
@@ -282,7 +283,7 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
         var owner = Assert.Single(scope.ServiceProvider.GetServices<IAssistantCapabilitySource>().OfType<IAssistantPersonalReadSource>());
         Assert.True(await owner.CanDeliverAsync(context, receipt, Ct));
         Assert.False(await owner.CanDeliverAsync(context with { SubjectUserId = Guid.NewGuid() }, receipt, Ct));
-        Assert.False(await owner.CanDeliverAsync(context with { ChannelId = "whatsapp-manual", InteractionMode = AssistantInteractionMode.Manual }, receipt, Ct));
+        Assert.False(await owner.CanDeliverAsync(context with { ChannelId = "fixture-manual", InteractionMode = AssistantInteractionMode.Manual }, receipt, Ct));
         Assert.False(await owner.CanDeliverAsync(context with { AllowedCapabilities = [] }, receipt, Ct));
         if (expected == Clarification)
         {

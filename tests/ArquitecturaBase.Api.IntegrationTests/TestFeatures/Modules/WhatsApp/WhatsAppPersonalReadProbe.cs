@@ -1,5 +1,9 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
 using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Assistant;
+using ArquitecturaBase.Application.Models.SystemQueries;
 using ArquitecturaBase.Domain.Results;
 
 namespace ArquitecturaBase.Api.IntegrationTests.TestFeatures.Modules.WhatsApp;
@@ -32,9 +36,45 @@ internal sealed class WhatsAppPersonalReadProbe : IAssistantPersonalReadSource
     public Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken cancellationToken)
     {
         Executions++;
-        throw new InvalidOperationException("Recovering a turn must not repeat a personal read.");
+        var evidence = new SystemQueryEvidence(Guid.NewGuid(), request.Capability.Id, request.Capability.Version,
+            DateTime.UnixEpoch, Receipt.Revision, null, ["formrecords.create"], [new(null, [new("Total", "42")])]);
+        return Task.FromResult(Result.Success(new AssistantCapabilityResponse("complete", Receipt, [evidence], 1)));
     }
 
     public Result<AssistantCapabilityPayload> ParseOutput(AssistantCapabilityReference capability, string outputJson) =>
-        throw new NotSupportedException();
+        JsonSerializer.Deserialize<AssistantReadProposal>(outputJson, JsonSerializerOptions.Web)!;
+}
+
+// If the personal read is absent, choose another offered action and close on its real proposal.
+internal sealed class WhatsAppQueryProvider(string answer) : HttpMessageHandler
+{
+    public Func<Task>? BeforeFirstCallReturnsAsync { get; set; }
+    public List<string[]> Offers { get; } = [];
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+        var root = body.RootElement;
+        Offers.Add(root.GetProperty("tools").EnumerateArray().Select(tool => tool.GetProperty("name").GetString()!).ToArray());
+        if (Offers.Count == 1)
+        {
+            if (BeforeFirstCallReturnsAsync is { } change) await change();
+            if (Offers[0].Contains(AssistantReadProposal.Reference.Id)) return Reply(AssistantReadProposal.Reference.Id, "{}");
+            return Reply("whatsapp_reply", """{"caseSource":"fallback","caseId":null,"kind":"greeting","handoffReason":null,"reason":"Saludo."}""");
+        }
+        if (Offers[^1].Contains("business_answer")) return Reply("business_answer", JsonSerializer.Serialize(new { text = answer }));
+        var last = root.GetProperty("input").EnumerateArray().Last(item =>
+            item.TryGetProperty("type", out var type) && type.GetString() == "function_call_output");
+        using var output = JsonDocument.Parse(last.GetProperty("output").GetString()!);
+        return Reply("assistant_proposal", JsonSerializer.Serialize(new { proposalIds = new[] { output.RootElement.GetProperty("proposalId").GetGuid() } }));
+    }
+
+    private static HttpResponseMessage Reply(string name, string arguments) => new(HttpStatusCode.OK)
+    {
+        Content = JsonContent.Create(new
+        {
+            status = "completed", output = new[] { new { type = "function_call", call_id = name, name, arguments, status = "completed" } },
+            usage = new { input_tokens = 10, output_tokens = 2 }
+        })
+    };
 }

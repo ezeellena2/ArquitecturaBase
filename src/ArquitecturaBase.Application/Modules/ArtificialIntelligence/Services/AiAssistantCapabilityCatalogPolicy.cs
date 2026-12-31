@@ -14,10 +14,13 @@ internal sealed class AiAssistantCapabilityCatalogPolicy
     private readonly Dictionary<AssistantCapabilityReference, (AssistantCapabilityDefinition Definition, IAssistantCapabilitySource Source)> registry = [];
     private readonly Dictionary<string, int> highest;
     private readonly IPermissionService permissions;
+    private readonly IEnumerable<IAssistantPersonalReadGuard> personalReadGuards;
 
-    public AiAssistantCapabilityCatalogPolicy(IEnumerable<IAssistantCapabilitySource> sources, IPermissionService permissions)
+    public AiAssistantCapabilityCatalogPolicy(IEnumerable<IAssistantCapabilitySource> sources, IPermissionService permissions,
+        IEnumerable<IAssistantPersonalReadGuard>? personalReadGuards = null)
     {
         this.permissions = permissions;
+        this.personalReadGuards = personalReadGuards ?? [];
         foreach (var source in sources)
             foreach (var definition in source.Definitions)
             {
@@ -31,6 +34,13 @@ internal sealed class AiAssistantCapabilityCatalogPolicy
             .ToDictionary(group => group.Key, group => group.Max(definition => definition.Version), StringComparer.Ordinal);
         OfferedInHome = Definitions.Where(definition => definition.OfferedInHome && definition.RequiredPermissions.Subject.Count == 0)
             .Select(definition => new AssistantCapabilityReference(definition.Id, definition.Version)).ToArray();
+    }
+
+    public async Task<bool> AllowsPersonalReadAsync(AssistantChannelContext context, CancellationToken ct)
+    {
+        foreach (var guard in personalReadGuards)
+            if (!await guard.AllowsAsync(context, ct)) return false;
+        return true;
     }
 
     public const int MaximumDefinitions = 16;

@@ -38,7 +38,7 @@ internal sealed class WhatsAppAssistantScenario : IAsyncDisposable
     public Guid RestrictedOperator { get; private set; }
     public Guid ReadOnlyOperator { get; private set; }
     private readonly string? ownedDatabase;
-    private WhatsAppAssistantScenario(ApiFactory factory, bool sharedDatabase = false, Action<IWebHostBuilder>? configure = null, bool realForms = false)
+    private WhatsAppAssistantScenario(ApiFactory factory, bool sharedDatabase = false, Action<IWebHostBuilder>? configure = null, bool realForms = false, bool realEngine = false)
     {
         Clock = sharedDatabase ? factory.Clock : new(factory.Clock.GetUtcNow());
         var flowProvider = new CapturingFlowProvider(Clock);
@@ -49,7 +49,7 @@ internal sealed class WhatsAppAssistantScenario : IAsyncDisposable
             builder.UseSetting("ConnectionStrings:appdb", connection)
             .UseSetting("WhatsApp:WabaId", "222").ConfigureTestServices(services =>
             {
-                services.Replace(ServiceDescriptor.Singleton<IAssistantOperations>(Operations));
+                if (!realEngine) services.Replace(ServiceDescriptor.Singleton<IAssistantOperations>(Operations));
                 if (!realForms) services.Replace(ServiceDescriptor.Singleton<IStructuredFormSource>(Forms));
                 services.Replace(ServiceDescriptor.Singleton<IWhatsAppFlowProvider>(flowProvider));
                 services.Replace(ServiceDescriptor.Singleton<IWhatsAppCloudClient>(Cloud));
@@ -62,11 +62,11 @@ internal sealed class WhatsAppAssistantScenario : IAsyncDisposable
         });
     }
     public static async Task<WhatsAppAssistantScenario> CreateAsync(ApiFactory factory, CancellationToken ct, Action<IWebHostBuilder>? configure = null,
-        bool withLocation = false, bool optionalLocation = false, bool sharedQuestions = false, bool fileQuestion = false, bool realForms = false)
+        bool withLocation = false, bool optionalLocation = false, bool sharedQuestions = false, bool fileQuestion = false, bool realForms = false, bool realEngine = false)
     {
         Assert.SkipUnless(factory.Services.GetService<IStructuredFormPublicationDriver>() is not null,
             "The optional structured form publisher must be installed for this composition test.");
-        var scenario = new WhatsAppAssistantScenario(factory, configure: configure, realForms: realForms);
+        var scenario = new WhatsAppAssistantScenario(factory, configure: configure, realForms: realForms, realEngine: realEngine);
         scenario.Forms.WithLocation = withLocation || optionalLocation;
         scenario.Forms.LocationOptional = optionalLocation;
         scenario.Forms.SharedQuestions = sharedQuestions;

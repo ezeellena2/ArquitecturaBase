@@ -41,7 +41,11 @@ internal sealed class AiAssistantToolListPolicy(AiAssistantCapabilityCatalogPoli
             system += "\n\n" + AssistantTexts.Prompt("Prompt.ExternalToolResults", turn.Culture);
         }
         if (tools.Any(tool => tool.Name == AssistantReadProposal.Reference.Id))
-            system += "\n\n" + AssistantTexts.Prompt("Prompt.BusinessQuery", turn.Culture);
+        {
+            if (await capabilities.AllowsPersonalReadAsync(profile.ChannelContext, cancellationToken))
+                system += "\n\n" + AssistantTexts.Prompt("Prompt.BusinessQuery", turn.Culture);
+            else tools.RemoveAll(tool => tool.Name == AssistantReadProposal.Reference.Id);
+        }
         return new ToolList(tools, system, externalTools);
     }
 

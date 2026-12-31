@@ -35,6 +35,8 @@ internal sealed class AiAssistantObservationPolicy(AiAssistantAccessGuard guard,
         var request = new AssistantCapabilityRequest(context.Claim.TurnId, channelContext, reference, arguments, observedReads)
             { Attachment = context.Attachment, Document = context.Document, ExternalTool = offer, ExecutionState = context.CapabilityState };
         var toolName = offer?.Name ?? reference.Id;
+        if (reference == AssistantReadProposal.Reference && !await catalog.AllowsPersonalReadAsync(channelContext, cancellationToken))
+            return AiAssistantErrors.ToolRejected;
         var remaining = context.Claim.DeadlineAtUtc - timeProvider.GetUtcNow().UtcDateTime;
         if (remaining <= TimeSpan.Zero) return AiAssistantErrors.Expired;
         var timeoutLimit = TimeSpan.FromSeconds(reference == AssistantReadProposal.Reference

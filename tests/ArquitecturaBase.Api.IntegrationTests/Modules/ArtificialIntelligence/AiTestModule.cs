@@ -1,8 +1,10 @@
 using ArquitecturaBase.Api.IntegrationTests.Support;
+using ArquitecturaBase.Api.IntegrationTests.TestFeatures;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence;
+using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Workers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -50,6 +52,7 @@ internal sealed class AiTestModule : IApiTestModule
         builder.UseSetting("ArtificialIntelligence:Assistant:ProcessInBackground", "true");
     public void ConfigureServices(ApiFactory factory, IServiceCollection services)
     {
+        services.AddSingleton<ProcessNextAssistantTurn>(sp => ct => sp.GetRequiredService<AiAssistantCoordinator>().ProcessNextAsync(ct, ct));
         services.RemoveAll<ILlmClient>();
         services.AddSingleton<ILlmClient, FictionalLlmClient>();
         services.RemoveAll<IBusinessPlacesClient>();
