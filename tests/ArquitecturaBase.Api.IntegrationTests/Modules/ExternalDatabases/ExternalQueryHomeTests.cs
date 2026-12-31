@@ -130,12 +130,12 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
         var revision = await ConfigureAsync(client, personal || expected == Clarification);
         if (personal)
         {
-            await CheckPersonalAsync(host.Services, provider, expected);
+            await CheckPersonalAsync(host.Services, provider, counter, expected);
             Assert.Equal(expected switch { Clarification => 0, Wording => 3, _ => 1 }, counter.Calls);
             if (expected == Clarification)
             {
                 Assert.Equal(0, counter.Searches);
-                await CheckPersonalAsync(host.Services, provider, Wording, "How many people in area 3 in local2?");
+                await CheckPersonalAsync(host.Services, provider, counter, Wording, "How many people in area 3 in local2?");
                 Assert.Equal(3, counter.Calls);
             }
             return;
@@ -243,7 +243,7 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
         Assert.True(result.IsSuccess);
     }
 
-    private static async Task CheckPersonalAsync(IServiceProvider services, QueryProvider provider, string expected, string? followUp = null)
+    private static async Task CheckPersonalAsync(IServiceProvider services, QueryProvider provider, QueryReader counter, string expected, string? followUp = null)
     {
         await using var scope = services.CreateAsyncScope();
         var employee = await scope.ServiceProvider.GetRequiredService<IUserReader>()
@@ -252,6 +252,15 @@ public sealed class ExternalQueryHomeTests(ApiFactory factory)
         var context = new AssistantChannelContext("whatsapp-assistant", employee.Id, employee.Id, "es", "UTC",
             new([], []), [AssistantReadProposal.Reference], [new("assistant_proposal", 2)])
             { InteractionMode = AssistantInteractionMode.Assistant };
+        // Even a valid search by the same account must stop before reaching the source if the channel omitted the tool.
+        if (expected == Wording && followUp is null)
+        {
+            var executor = services.GetRequiredService<IAssistantCapabilityExecutor>();
+            var denied = await executor.ExecuteAsync(new(Guid.NewGuid(), context with { AllowedCapabilities = [] }, AssistantReadProposal.Reference,
+                """{"action":"search","source":"fixture","names":["People"],"sql":""}""", []) { ExecutionState = new() }, Ct);
+            Assert.Equal(ExternalDatabaseErrors.Unavailable, denied.Error);
+            Assert.Equal((0, 0, 0), (counter.Searches, counter.Descriptions, counter.Calls));
+        }
         var now = services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
         var question = followUp ?? (expected == Clarification ? "How many people in area 3?" : "How many people in area 3 in fixture?");
         var request = new AssistantOperationRequest(Guid.NewGuid(), context, question, now, now.AddMinutes(10));

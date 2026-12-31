@@ -143,21 +143,17 @@ public sealed partial class WhatsAppAssistantReplyTests
     [InlineData(true, null, true)]
     [InlineData(true, "El artículo 10 es SOJA GRANEL.", false)]
     [InlineData(false, null, true)]
-    public async Task A_data_question_that_cannot_be_delivered_hands_off(bool handoff, string? answer, bool drafts)
+    public async Task A_data_question_that_cannot_be_delivered_hands_off(bool handoff, string? answer, bool draftsAtClose)
     {
         var arranged = await BuildAsync();
         var context = arranged.Host.Context;
-        arranged.Agents.Agent = context.Agents.Agent = (handoff, drafts) switch
-        {
-            (false, _) => Without(WhatsAppAssistantActionKind.Handoff),
-            (_, false) => Without(WhatsAppAssistantActionKind.DraftedReply),
-            _ => Agent(),
-        };
+        arranged.Agents.Agent = context.Agents.Agent = handoff ? Agent() : Without(WhatsAppAssistantActionKind.Handoff);
         context.Sources.Add(new FakePersonalReadSource());
         context.Permissions.Permissions[context.Subject.Id] = ["reports.read"];
         context.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstQuiet);
         var work = await arranged.Dispatch.PrepareAsync(context.Contact.Id, Ct);
         Assert.Contains(AssistantReadProposal.Reference, work.Value!.Operation!.Context.AllowedCapabilities);
+        if (!draftsAtClose) arranged.Agents.Agent = context.Agents.Agent = Without(WhatsAppAssistantActionKind.DraftedReply);
         arranged.Host.Assistant.Outcome = arranged.Host.Assistant.Outcome.Value with { PersonalAnswer = answer is null ? null : new(answer) };
 
         await CompleteAsync(arranged with { RequestId = work.Value.RequestId }, AssistantReadProposal.Reference, new AssistantReadProposal(Guid.NewGuid(), 7, []));

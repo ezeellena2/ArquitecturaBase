@@ -50,6 +50,25 @@ public sealed partial class WhatsAppAssistantOfferTests
         AssertOffer(await MessageAsync(host, host.Reader.Source!), offered, preloaded, terminal);
     }
 
+    [Fact]
+    public async Task Turning_off_drafting_keeps_the_other_tools_without_looking_up_personal_sources()
+    {
+        var host = Turn(forms: true);
+        var agent = host.Context.Agents.Agent!;
+        var source = Assert.Single(host.Context.Sources.OfType<FakePersonalReadSource>());
+        host.Context.Agents.Agent = agent with
+        {
+            Limits = agent.Limits with { AllowedActions = [.. agent.Limits.AllowedActions.Except([WhatsAppAssistantActionKind.DraftedReply])] }
+        };
+
+        AssertOffer(await MessageAsync(host, host.Reader.Source!), Automatic + Support, Preloads, 2);
+        Assert.Equal(0, source.SourceLookups);
+
+        host.Context.Agents.Agent = agent;
+        AssertOffer(await MessageAsync(host, host.Reader.Source!), Automatic + Support + Query, Preloads, 2);
+        Assert.Equal(1, source.SourceLookups);
+    }
+
     [Theory]
     [InlineData(true, Automatic, Preloads)]
     [InlineData(false, AgentWithoutForms, AgentAndHistory)]

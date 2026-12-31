@@ -5,6 +5,7 @@ using ArquitecturaBase.Application.Models.StructuredData;
 using ArquitecturaBase.Application.Modules.WhatsApp.Channels;
 using ArquitecturaBase.Application.Modules.WhatsApp.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.WhatsApp.Models;
+using ArquitecturaBase.Domain.Modules.WhatsApp;
 using Agent = ArquitecturaBase.Application.Modules.WhatsApp.Channels.WhatsAppAssistantAgentCapabilitySource;
 using Turn = ArquitecturaBase.Application.Models.Assistant.AssistantConversationTurn;
 
@@ -24,7 +25,8 @@ internal sealed class WhatsAppAssistantCapabilityPolicy(
         var agent = await agents.FindMainAsync(ct);
         var extras = automatic && !spreadsheet;
         var request = extras ? await FindSupportAsync(context, agent, ct) : null;
-        var query = extras && agent is not null && context.SubjectUserId is { } subject && await HasSourcesAsync(subject, ct);
+        var query = extras && agent?.Limits.AllowedActions.Contains(WhatsAppAssistantActionKind.DraftedReply) == true
+            && context.SubjectUserId is { } subject && await HasSourcesAsync(subject, ct);
         return ForTurn(context, automatic ? Turn.Person : Turn.Operator, agent is not null, request, query);
     }
 

@@ -8,7 +8,12 @@ internal sealed class FakePersonalReadSource : IAssistantPersonalReadSource
 {
     /// <summary>The verified databases; empty when there is none.</summary>
     public IReadOnlyList<string> SourceCodes { get; init; } = ["test"];
-    public Task<IReadOnlyList<string>> ListSourceCodesAsync(CancellationToken cancellationToken) => Task.FromResult(SourceCodes);
+    public int SourceLookups { get; private set; }
+    public Task<IReadOnlyList<string>> ListSourceCodesAsync(CancellationToken cancellationToken)
+    {
+        SourceLookups++;
+        return Task.FromResult(SourceCodes);
+    }
     public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; init; } =
     [
         new(AssistantReadProposal.Reference.Id, 1, AssistantCapabilityKind.Proposal, "Count", "{}", "{}",
