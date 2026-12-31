@@ -82,28 +82,36 @@ internal sealed class WhatsAppAssistantAccessPolicy(IUserReader users, IPermissi
         && contact.UserId == reference.SubjectUserId && contact.LinkRevision == reference.LinkRevision && contact.ModeRevision == reference.ModeRevision;
 
     public async Task<Error?> RevalidateAsync(WhatsAppContact contact, WhatsAppAssistantReferenceRow reference, CancellationToken ct,
-        AssistantReadProposal? personalRead = null)
+        AssistantReadProposal? personalRead = null) =>
+        (await RevalidateTurnAsync(contact, reference, ct, personalRead)).Error;
+
+    public async Task<(Error? Error, bool LostPersonalQuery)> RevalidateTurnAsync(WhatsAppContact contact,
+        WhatsAppAssistantReferenceRow reference, CancellationToken ct, AssistantReadProposal? personalRead = null)
     {
         if (!InSameConversation(contact, reference) || clock.GetUtcNow().UtcDateTime >= reference.ContentExpiresAtUtc)
-            return WhatsAppAssistantErrors.StateConflict;
-        if(reference.IsAlways && reference.Kind==WhatsAppAssistantRequestKind.Manual && reference.ActorUserId is null && reference.ContextJson is null)
+            return (WhatsAppAssistantErrors.StateConflict, false);
+        if (reference.IsAlways && reference.Kind == WhatsAppAssistantRequestKind.Manual && reference.ActorUserId is null && reference.ContextJson is null)
         {
-            var currentCulture=await CaptureConfiguredCultureAsync(contact,ct);
-            return currentCulture.IsFailure?currentCulture.Error:currentCulture.Value==reference.CapturedCulture?null:WhatsAppAssistantErrors.StateConflict;
+            var currentCulture = await CaptureConfiguredCultureAsync(contact, ct);
+            if (currentCulture.IsFailure) return (currentCulture.Error, false);
+            return (currentCulture.Value == reference.CapturedCulture ? null : WhatsAppAssistantErrors.StateConflict, false);
         }
         AssistantChannelContext? original;
         try { original = reference.ContextJson is {} json ? JsonSerializer.Deserialize<AssistantChannelContext>(json, JsonSerializerOptions.Web) : null; }
-        catch (JsonException) { return WhatsAppAssistantErrors.StateConflict; }
+        catch (JsonException) { return (WhatsAppAssistantErrors.StateConflict, false); }
         var captured = await CaptureAsync(contact, reference.Kind == WhatsAppAssistantRequestKind.Manual ? reference.ActorUserId : null, ct);
-        if (captured.IsFailure) return captured.Error;
-        if (personalRead is not null && (original?.AllowedCapabilities.Contains(AssistantReadProposal.Reference) != true ||
-            !await capabilities.CanDeliverAsync(captured.Value.Context, personalRead, ct)))
-            return WhatsAppAssistantErrors.Forbidden;
-        return original is not null && original.ActorUserId == captured.Value.Context.ActorUserId
-            && original.SubjectUserId == captured.Value.Context.SubjectUserId && original.ChannelId == captured.Value.Context.ChannelId
-            && original.InteractionMode == captured.Value.Context.InteractionMode
-            && (original.ChannelConversationId is null || original.ChannelConversationId == captured.Value.Context.ChannelConversationId)
-            && original.Culture == captured.Value.Context.Culture ? null : WhatsAppAssistantErrors.StateConflict;
+        if (captured.IsFailure) return (captured.Error, false);
+        var current = captured.Value.Context;
+        var offeredQuery = original?.AllowedCapabilities.Contains(AssistantReadProposal.Reference) == true;
+        if (personalRead is not null && (!offeredQuery || !await capabilities.CanDeliverAsync(current, personalRead, ct)))
+            return (WhatsAppAssistantErrors.Forbidden, false);
+        if (original is null || original.ActorUserId != current.ActorUserId || original.SubjectUserId != current.SubjectUserId
+            || original.ChannelId != current.ChannelId || original.InteractionMode != current.InteractionMode
+            || original.ChannelConversationId is not null && original.ChannelConversationId != current.ChannelConversationId
+            || original.Culture != current.Culture)
+            return (WhatsAppAssistantErrors.StateConflict, false);
+
+        return (null, offeredQuery && !current.AllowedCapabilities.Contains(AssistantReadProposal.Reference));
     }
 }
 

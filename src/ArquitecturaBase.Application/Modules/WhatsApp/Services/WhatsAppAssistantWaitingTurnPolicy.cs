@@ -11,7 +11,7 @@ internal sealed class WhatsAppAssistantWaitingTurnPolicy(WhatsAppAssistantTurnGu
     public async Task<Result<WhatsAppAssistantWorkResponse?>> PrepareAsync(WhatsAppContact contact, WhatsAppAssistantRequest row,
         WhatsAppAssistantSourceRow? latest, bool recovering, string? typing, Action<WhatsAppAssistantReferenceRow> supersede, CancellationToken ct)
     {
-        var revoked = await guard.RevokedAsync(contact, row, ct);
+        var (revoked, lostPersonalQuery) = await guard.CheckPendingAsync(contact, row, ct);
         if (revoked || !WhatsAppAssistantTurnGuardPolicy.MatchesSource(row, latest))
         {
             supersede(WhatsAppAssistantSuggestionPolicy.Reference(row));
@@ -32,10 +32,11 @@ internal sealed class WhatsAppAssistantWaitingTurnPolicy(WhatsAppAssistantTurnGu
         if (WhatsAppConversationalLoadOpeningPolicy.LoadsConversation(reference)
             && work.Operation is { } operation && await replies.BurstTextAsync(contact.Id, latest!.OccurredAtUtc, ct) is { } burst)
             work = work with { Operation = operation with { Text = burst } };
-        if (recovering && row.Kind == WhatsAppAssistantRequestKind.Automatic && row.SourceRecordId.HasValue && !row.IsAlways
+        // A sealed offer may still yield another tool's result, but must not start a query that is no longer offered.
+        if (lostPersonalQuery || recovering && row.Kind == WhatsAppAssistantRequestKind.Automatic && row.SourceRecordId.HasValue && !row.IsAlways
             && !await capacity.HasOfferCapacityAsync(contact.Id, WhatsAppAssistantSuggestionPolicy.Context(reference), ct))
             work = work with { RecoverOnly = true };
-        if (typing is not null && work.ShouldSubmit && work.Operation is not null) work = work with { TypingMessageId = typing };
+        else if (typing is not null && work.ShouldSubmit && work.Operation is not null) work = work with { TypingMessageId = typing };
         return Result.Success<WhatsAppAssistantWorkResponse?>(work);
     }
 

@@ -108,6 +108,32 @@ public sealed partial class WhatsAppAssistantAutomaticTests
     }
 
     [Fact]
+    public async Task Only_a_pending_turn_that_lost_its_personal_query_is_limited_to_recovery()
+    {
+        var host = await HostAsync(withReference: false);
+        var context = host.Context;
+        context.Agents.Agent = host.Agents.Agent = Agent(dailyOffers: 2);
+        context.Sources.Add(new FakePersonalReadSource());
+        context.Permissions.Permissions[context.Subject.Id] = ["reports.read"];
+        context.Clock.Advance(WhatsAppAssistantReplyPolicy.BurstQuiet);
+        var service = Service(host);
+        var first = (await service.PrepareAsync(context.Contact.Id, Ct)).Value!;
+        Assert.Contains(AssistantReadProposal.Reference, first.Operation!.Context.AllowedCapabilities);
+        Assert.False(first.RecoverOnly);
+        Assert.False((await service.PrepareAsync(context.Contact.Id, Ct)).Value!.RecoverOnly);
+
+        context.Permissions.Permissions[context.Subject.Id] = [];
+        var recovered = (await service.PrepareAsync(context.Contact.Id, Ct)).Value!;
+
+        Assert.True(recovered.RecoverOnly);
+        Assert.Equal(first.RequestId, recovered.RequestId);
+        Assert.Equal(first.Operation.Context.AllowedCapabilities, recovered.Operation!.Context.AllowedCapabilities);
+        Assert.Null(recovered.TypingMessageId);
+        Assert.Equal(first.RequestId, Assert.Single(host.Requests.Rows).RequestId);
+        Assert.Empty(host.Assistant.Canceled);
+    }
+
+    [Fact]
     public async Task A_transient_acceptance_failure_keeps_the_reference_pending_for_retry()
     {
         var host = await HostAsync();

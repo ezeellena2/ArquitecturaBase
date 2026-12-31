@@ -12,6 +12,7 @@ internal sealed class WhatsAppAssistantOperationsDouble : IAssistantOperations
 {
     private readonly Dictionary<Guid, AssistantOperationResponse> _responses = [];
     public List<AssistantChannelContext> ReadContexts { get; } = [];
+    public List<Guid> ReadRequestIds { get; } = [];
     public List<string> Calls { get; } = [];
     public List<AssistantOperationRequest> SubmitRequests { get; } = [];
     public string AvailabilityState { get; set; } = "available";
@@ -33,7 +34,7 @@ internal sealed class WhatsAppAssistantOperationsDouble : IAssistantOperations
     public Task<Result> CancelAsync(AssistantChannelContext context, Guid requestId, CancellationToken ct) => Task.FromResult(Result.Success());
     public Task<Result<AssistantOperationResponse>> GetAsync(AssistantChannelContext context, Guid requestId, CancellationToken ct)
     {
-        ct.ThrowIfCancellationRequested(); Calls.Add("Get"); ReadContexts.Add(context);
+        ct.ThrowIfCancellationRequested(); Calls.Add("Get"); ReadContexts.Add(context); ReadRequestIds.Add(requestId);
         if (UnavailableRequestId == requestId) return Task.FromResult(Result.Failure<AssistantOperationResponse>(SystemQueryErrors.NotFound));
         if (_responses.TryGetValue(requestId, out var completed)) return Task.FromResult(Result.Success(completed));
         return Task.FromResult(SubmitRequests.Any(request=>request.RequestId==requestId)
