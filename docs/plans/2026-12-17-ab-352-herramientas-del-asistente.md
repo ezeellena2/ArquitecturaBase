@@ -1080,8 +1080,12 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
     ya apagada. Probar el sticker frente a un texto que sí reemplaza al anterior y comprobar las herramientas
     e instrucciones de la segunda llamada, sin lecturas y con un solo saludo.
   - El 31/12/2026 el titular autorizó corregir los dos casos y volver a revisar antes de seguir con las
-    otras siete correcciones. Primero se trabaja desde `29d6c0061` en la aceptación del texto vigente
-    tras un sticker. Después se comprueba la oferta de cada llamada a la IA y se revisan ambos cambios juntos.
+    otras siete correcciones. Desde `29d6c0061` se reprodujo el rechazo tras un sticker. En `5a15a7cc5`
+    el texto vigente se acepta una sola vez con el identificador original. Un texto posterior sí lo
+    reemplaza y apagar la acción antes o durante la búsqueda sigue impidiendo la aceptación. Pasaron
+    95 pruebas unitarias, 5 de arquitectura y 50 de integración local con operaciones simuladas, ambas
+    compilaciones sin avisos y los controles del arnés. Desde `5a15a7cc5` se trabaja en retirar la
+    consulta y su instrucción antes de cada llamada a la IA. Después se revisan los dos cambios juntos.
 - [ ] **Tarea 2 · Inicio y respuestas de datos (2, 4 y 5, riesgo de compatibilidad).** Si falta una función,
   explicar qué está disponible sin atribuir la causa a un permiso que no se comprobó. Respetar las denegaciones
   conocidas. En ambos canales responder con el dato y su alcance sin jerga técnica, con fechas numéricas según
