@@ -1074,7 +1074,12 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
     aceptarlo y en `1fe52efc8` se consulta al canal antes de ofrecer o ejecutar la lectura personal. Se
     conserva el sello y no se interrumpe una lectura ya iniciada. Con proveedor simulado pasaron 673 unitarias,
     66 de arquitectura y 126 de integración local, ambas compilaciones sin avisos y los controles del arnés.
-    Revisión independiente de la segunda vuelta y de la tarea completa hasta `1fe52efc8` en curso.
+    La revisión independiente hasta `1fe52efc8` confirmó el bloqueo al ejecutar y entregar. Por lectura
+    detectó dos casos pendientes de reproducir. Un sticker, una ubicación o un contacto posterior pueden
+    impedir que se acepte un texto todavía vigente. Otra llamada a la IA puede volver a ofrecer la consulta
+    ya apagada. Probar el sticker frente a un texto que sí reemplaza al anterior y comprobar las herramientas
+    e instrucciones de la segunda llamada, sin lecturas y con un solo saludo. Tras dos vueltas de arreglo,
+    la tarea 1 queda abierta a la espera de la decisión del titular.
 - [ ] **Tarea 2 · Inicio y respuestas de datos (2, 4 y 5, riesgo de compatibilidad).** Si falta una función,
   explicar qué está disponible sin atribuir la causa a un permiso que no se comprobó. Respetar las denegaciones
   conocidas. En ambos canales responder con el dato y su alcance sin jerga técnica, con fechas numéricas según
