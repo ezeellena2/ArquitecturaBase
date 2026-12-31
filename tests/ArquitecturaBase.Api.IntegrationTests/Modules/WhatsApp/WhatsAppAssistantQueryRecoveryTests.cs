@@ -84,6 +84,56 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_sticker_after_the_text_keeps_the_missing_operation_and_submits_it_once()
+    {
+        var owner = new WhatsAppPersonalReadProbe();
+        await using var host = await CreateAsync(owner);
+        var (person, work) = await PrepareAsync(host);
+        await host.InTransactionAsync(async services =>
+        {
+            var db = services.GetRequiredService<ApplicationDbContext>();
+            var contact = await db.Set<WhatsAppContact>().SingleAsync(row => row.Id == person.ContactId, Ct);
+            var now = host.Clock.GetUtcNow().UtcDateTime;
+            var sticker = WhatsAppMessage.Inbound(contact.Id, MetaWebhook.UniqueWaMessageId(), WhatsAppMessageKind.Media, null, null, now);
+            sticker.Classify(WhatsAppMessagePurpose.Business);
+            sticker.SetInboundSequence(contact.RegisterInboundMessage());
+            sticker.MarkProcessed(now);
+            contact.RecordInbound(contact.WaId, contact.UserIdentifier, contact.ProfileName, now);
+            db.Add(sticker);
+            return true;
+        }, Ct);
+
+        var processor = host.Host.Services.GetRequiredService<WhatsAppInboundProcessor>();
+        await processor.RunContactAsync(person.ContactId, Ct);
+        Assert.Equal(["Get", "Submit", "Get"], host.Operations.Calls);
+        var submitted = Assert.Single(host.Operations.SubmitRequests);
+        Assert.Equal((work.RequestId, work.Operation!.Text), (submitted.RequestId, submitted.Text));
+        host.Operations.Complete(Answer(submitted, owner));
+        await processor.RunContactAsync(person.ContactId, Ct);
+        Assert.Single(host.Operations.SubmitRequests);
+        Assert.All(host.Operations.ReadRequestIds, id => Assert.Equal(work.RequestId, id));
+        Assert.Equal(PersonalAnswer, (await OutgoingAsync(host, person.ContactId)).Body);
+    }
+
+    [Fact]
+    public async Task A_new_text_during_lookup_prevents_submission_of_the_previous_request()
+    {
+        await using var host = await CreateAsync(new WhatsAppPersonalReadProbe());
+        var (person, work) = await PrepareAsync(host);
+        host.Operations.BeforeGetReturnsAsync = id =>
+        {
+            Assert.Equal(work.RequestId, id);
+            host.Operations.BeforeGetReturnsAsync = null;
+            return host.AddNewerSourceAsync(person, Ct);
+        };
+
+        await host.Host.Services.GetRequiredService<WhatsAppInboundProcessor>().RunContactAsync(person.ContactId, Ct);
+
+        Assert.Contains(work.RequestId, host.Operations.ReadRequestIds);
+        Assert.DoesNotContain(host.Operations.SubmitRequests, request => request.RequestId == work.RequestId);
+    }
+
+    [Fact]
     public async Task A_request_closed_during_lookup_is_not_submitted_even_if_drafting_is_still_enabled()
     {
         var owner = new WhatsAppPersonalReadProbe();
