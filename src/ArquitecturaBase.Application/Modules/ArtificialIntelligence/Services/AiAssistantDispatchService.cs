@@ -154,7 +154,7 @@ internal sealed class AiAssistantDispatchService : IAiAssistantDispatchService
                 turn.RecordUsage(completion.Usage?.InputTokens, completion.Usage?.OutputTokens, completion.Usage?.AudioSeconds,
                     completion.Usage?.CachedInputTokens, completion.Usage?.CacheWriteTokens);
                 var valid = turn.VerifyFence(claim.Fence, now);
-                var access = valid.IsFailure ? valid.Error : await dispatchGuard.ValidateAsync(turn, ct);
+                var access = valid.IsFailure ? valid.Error : await dispatchGuard.ValidateAsync(turn, ct, completion.Context);
                 if (access is not null) return turn.Fail(claim.Fence, access.Code, false, now);
                 var execution = AiAssistantChannelPolicy.Read(turn.ExecutionProfileJson);
                 var purpose = execution.IsSuccess ? execution.Value.Purpose : AiAssistantPurpose.Interpret;

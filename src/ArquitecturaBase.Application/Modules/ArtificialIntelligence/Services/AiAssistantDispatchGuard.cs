@@ -37,7 +37,7 @@ internal sealed class AiAssistantDispatchGuard(IAiAssistantRepository repository
         await repository.LockConversationAsync(claim.ConversationId, ct);
     }
 
-    public async Task<Error?> ValidateAsync(AiAssistantTurn turn, CancellationToken ct)
+    public async Task<Error?> ValidateAsync(AiAssistantTurn turn, CancellationToken ct, AiAssistantExecutionContextResponse? completion = null)
     {
         var conversation = await repository.GetConversationAsync(turn.OwnerUserId, turn.ConversationId, ct);
         if (conversation is null) return AiAssistantErrors.NotFound;
@@ -60,8 +60,17 @@ internal sealed class AiAssistantDispatchGuard(IAiAssistantRepository repository
         var connection = await connectionReader.FindAsync(ct);
         if (connection.TurnRevision != turn.ConnectionRevision || connection.Provider != turn.Provider ||
             profile.Value.Purpose == AiAssistantPurpose.Interpret && connection.Model != turn.Model) return AiAssistantErrors.ConnectionChanged;
-        return connection.Enabled && connection.ProtectedApiKey is not null && guard.IsProfileQualified(profile.Value, connection) &&
-            guard.Model(profile.Value, connection) == turn.Model ? null : AiAssistantErrors.Unavailable;
+        if (!connection.Enabled || connection.ProtectedApiKey is null || !guard.IsProfileQualified(profile.Value, connection) ||
+            guard.Model(profile.Value, connection) != turn.Model) return AiAssistantErrors.Unavailable;
+        if (completion?.Claim.ContinuingPersonalRead == true && profile.Value.ChannelContext.ChannelId == "home" &&
+            !await CanPublishHomeReadAsync(turn.Id, profile.Value, completion, ct))
+            return AiAssistantErrors.ToolRejected;
+        return null;
     }
 
+    // Home publishes the answer here. Its receipt stays in the observations, not in the public answer.
+    private async Task<bool> CanPublishHomeReadAsync(Guid turnId, AiAssistantExecutionProfileSnapshot profile,
+        AiAssistantExecutionContextResponse completion, CancellationToken ct) =>
+        completion.Proposals is [.., var last] && last.TurnId == turnId &&
+        await catalog.CanContinuePersonalReadAsync(profile.ChannelContext, last, ct);
 }
