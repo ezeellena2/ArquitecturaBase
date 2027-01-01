@@ -1097,10 +1097,12 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
     que se frene esa continuación sin otro envío al proveedor ni entrega personal y que siga funcionando
     el saludo independiente.
   - El 31/12/2026 el titular autorizó corregir este riesgo, volver a revisar y después continuar con las
-    otras siete correcciones. Partida prevista `f191e940f`. Reproducir con un proveedor simulado el
-    apagado al terminar una lectura que devuelve filas y otra que pide una aclaración. Comprobar que
-    ninguna de las dos genere una nueva llamada ni entregue datos personales. Mantener la consulta
-    habilitada, el saludo independiente e Inicio. Quedan pendientes la implementación y la revisión.
+    otras siete correcciones. Desde `407868ac7` se reprodujo una segunda llamada al proveedor simulado
+    al apagar la acción cuando la lectura devolvía filas, pedía una aclaración o informaba indisponibilidad.
+    Con `bd915ef81` los tres casos quedan en una sola llamada y una sola lectura. Al retomar sólo queda
+    el aviso de reintento, sin entregar datos personales. Se verificaron también la consulta habilitada,
+    el saludo y el sticker. Pasaron 752 pruebas unitarias, 38 de arquitectura y 140 de integración local,
+    las dos compilaciones sin avisos y los controles del arnés. Falta la revisión independiente de la tarea.
 - [ ] **Tarea 2 · Inicio y respuestas de datos (2, 4 y 5, riesgo de compatibilidad).** Si falta una función,
   explicar qué está disponible sin atribuir la causa a un permiso que no se comprobó. Respetar las denegaciones
   conocidas. En ambos canales responder con el dato y su alcance sin jerga técnica, con fechas numéricas según
