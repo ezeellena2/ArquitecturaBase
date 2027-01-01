@@ -189,6 +189,83 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
         Assert.Equal(sealedVersion != 1, provider.OfferedSchema!.Contains("cannotHelp", StringComparison.Ordinal));
     }
 
+    // The provider chooses the words. We verify the instructions, the structured decisions and the preserved conversation.
+    [Theory]
+    [InlineData("es", "problem")]
+    [InlineData("en", "improvement")]
+    public async Task Support_uses_the_sealed_guidance_and_recovers_the_review_and_correction_across_versions(string culture, string kind)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var access = await services.GetRequiredService<ISupportRequestChannel>().FindAccessAsync(Guid.Empty, Ct);
+        Assert.SkipUnless(access.IsInstalled, "Requires the support module.");
+        var offered = Assert.IsType<AssistantCapabilityReference>(access.ProposeCapability);
+        Assert.Equal(1, offered.Version);
+        var definition = Assert.Single(services.GetServices<IAssistantCapabilitySource>().SelectMany(source => source.Definitions),
+            item => item.Id == offered.Id && item.Version == offered.Version);
+        var provider = new AiAssistantContinuationProviderDouble(offered.Id);
+        await using var scenario = await AiAssistantExecutionScenario.CreateAsync(factory, AiProvider.OpenAI, offered.Id, collection =>
+        {
+            collection.RemoveAll<ILlmConversationClient>();
+            collection.AddSingleton<ILlmConversationClient>(provider);
+        });
+        var actor = await ActorAsync(scenario, definition.RequiredPermissions.Actor);
+        var now = factory.Clock.GetUtcNow().UtcDateTime;
+        var es = culture == "es";
+        AssistantChannelContext Context(int version) => new("whatsapp-assistant", actor, actor, culture, "UTC", new([], []),
+            [offered with { Version = version }], [new("assistant_proposal", 1)]) { InteractionMode = AssistantInteractionMode.Assistant };
+
+        async Task<Guid> RunAsync(int version, Guid? previous, string message, SupportRequestProposalPayload input, string? expectedMissing)
+        {
+            var other = Context(3 - version);
+            var request = new AssistantOperationRequest(Guid.NewGuid(), Context(version), message, now.AddMinutes(-1), now.AddHours(1))
+                { PreviousRequestId = previous };
+            provider.Arguments = JsonSerializer.Serialize(input, JsonSerializerOptions.Web);
+            var accepted = await scenario.ScopeAsync(sp => sp.GetRequiredService<IAssistantOperations>().SubmitAsync(request, Ct));
+            Assert.True(accepted.IsSuccess, accepted.IsFailure ? accepted.Error.Code : null);
+            var replay = await scenario.ScopeAsync(sp => sp.GetRequiredService<IAssistantOperations>().SubmitAsync(request with { Context = other }, Ct));
+            Assert.Equal(request.RequestId, replay.Value.RequestId);
+            Assert.True(await scenario.ProcessNextAsync());
+            var read = await scenario.ScopeAsync(sp => sp.GetRequiredService<IAssistantOperations>().GetAsync(other, request.RequestId, Ct));
+            Assert.Equal(("completed", (string?)null), (read.Value.State, read.Value.FailureCode));
+            var proposal = Assert.Single(read.Value.Proposals);
+            Assert.Equal(offered with { Version = version }, proposal.Capability);
+            Assert.Equal(AssistantCapabilityRole.SupportRequest, proposal.Role);
+            Assert.Equal(input with { Missing = expectedMissing }, Assert.IsType<SupportRequestProposalPayload>(proposal.Payload));
+
+            var call = provider.Requests[^2];
+            Assert.StartsWith(message, call.Messages[^1].Text, StringComparison.Ordinal);
+            Assert.Contains(es ? "versión 1" : "version 1", call.SystemPrompt, StringComparison.Ordinal);
+            var guidance = Assert.Single(call.Tools, tool => tool.Name == offered.Id).Description;
+            Assert.Contains("conversation language", guidance, StringComparison.Ordinal);
+            Assert.Contains("questions directed at the business", guidance, StringComparison.Ordinal);
+            Assert.Equal(version == 1, guidance.Contains("with kind set if clear or null", StringComparison.Ordinal));
+            foreach (var rule in new[] { "ask for the kind first", "even if the description is also missing", "keep the kind and details",
+                "without asking again", "review it in chat", "both title and description directly and concisely", "third person", "Never invent steps" })
+                Assert.Equal(version == 2, guidance.Contains(rule, StringComparison.Ordinal));
+            return request.RequestId;
+        }
+
+        var first = await RunAsync(2, null, es ? "Necesito pedir soporte para la app." : "I need app support.",
+            new(null, null, null, "description"), "kind");
+        var detail = await RunAsync(2, first, es ? "Un problema" : "An improvement", new(kind, null, null, "description"), "description");
+        var title = es ? "No abre el informe" : "Filter by date";
+        var text = es ? "No puedo abrir el informe." : "I need to filter by date.";
+        var complete = await RunAsync(1, detail, text, new(kind, title, text, null), null);
+        Assert.Contains(kind, provider.Requests[^2].Messages[^2].Text, StringComparison.Ordinal);
+        var change = es ? "Solo en el celular." : "Only in reports.";
+        await RunAsync(2, complete, change, new(kind, title, text + " " + change, null), null);
+        Assert.Contains(title, provider.Requests[^2].Messages[^2].Text, StringComparison.Ordinal);
+        Assert.Contains(text, provider.Requests[^2].Messages[^2].Text, StringComparison.Ordinal);
+        Assert.Equal(8, provider.Requests.Count);
+
+        var pending = new AssistantOperationRequest(Guid.NewGuid(), Context(2), text, now.AddMinutes(-1), now.AddHours(1));
+        Assert.True((await scenario.ScopeAsync(sp => sp.GetRequiredService<IAssistantOperations>().SubmitAsync(pending, Ct))).IsSuccess);
+        Assert.True((await scenario.ScopeAsync(sp => sp.GetRequiredService<IAssistantOperations>().CancelAsync(Context(1), pending.RequestId, Ct))).IsSuccess);
+        Assert.False(await scenario.ProcessNextAsync());
+        Assert.Equal(8, provider.Requests.Count);
+    }
+
     [Fact]
     public async Task The_channel_recognizes_a_catalog_proposal_observed_and_recovered_with_its_earlier_sealed_version()
     {

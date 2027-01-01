@@ -114,10 +114,10 @@ internal sealed class WhatsAppAssistantScenario : IAsyncDisposable
         { token.ThrowIfCancellationRequested(); value = await action(scope.ServiceProvider); return Result.Success(); }, CommitPolicy.OnSuccess, ct);
         Assert.True(result.IsSuccess); return value;
     }
-    public Task<WhatsAppAssistantContact> ContactAsync(CancellationToken ct, bool automatic = false) => InTransactionAsync(async services =>
+    public Task<WhatsAppAssistantContact> ContactAsync(CancellationToken ct, bool automatic = false, string culture = "es") => InTransactionAsync(async services =>
     {
         var phone = PhoneNumber.Create("+" + MetaWebhook.UniqueWaId()).Value;
-        var user = await services.GetRequiredService<IUserRepository>().CreateAsync(null, phone, true, "Persona de la visita", "es", ct);
+        var user = await services.GetRequiredService<IUserRepository>().CreateAsync(null, phone, true, "Persona de la visita", culture, ct);
         var role = "assistant-recipient-" + Guid.NewGuid().ToString("N");
         await services.GetRequiredService<IRoleRepository>().CreateAsync(role, null, ["formrecords.create"], ct);
         await services.GetRequiredService<IUserRepository>().SetRolesAsync(user.Id, [role], ct);

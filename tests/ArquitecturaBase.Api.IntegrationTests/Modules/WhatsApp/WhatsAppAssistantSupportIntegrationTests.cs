@@ -91,39 +91,61 @@ public sealed partial class WhatsAppAssistantSupportIntegrationTests(ApiFactory 
             (reply.GetProperty("kind").GetString(), reply.GetProperty("caseSource").GetString(), reply.GetProperty("caseTitle").GetString()));
     }
 
-    [Fact]
-    public async Task Change_something_continues_the_operation_and_buttons_from_an_older_proposal_answer_that_it_changed()
+    [Theory]
+    [InlineData("es", 1, 2)]
+    [InlineData("en", 2, 1)]
+    public async Task A_review_and_correction_survive_a_version_change_and_only_the_latest_confirmation_creates_the_request(
+        string culture, int firstVersion, int nextVersion)
     {
-        var port = new NeutralSupportChannel();
+        var es = culture == "es";
+        var port = NeutralSupportChannel.Creating(CreatedSupportRequestId, "SOP-350");
+        port.Offered = SupportCapability with { Version = firstVersion };
         await using var host = await CreateHostAsync(port);
-        var contact = await host.ContactAsync(Ct, automatic: true);
-
-        var first = await ProposeAsync(
-            host,
-            contact.ContactId,
-            new SupportRequestProposalPayload("problem", "Título inicial", "Detalle inicial.", null));
+        var contact = await host.ContactAsync(Ct, automatic: true, culture);
+        var initial = new SupportRequestProposalPayload("problem", es ? "No abre el informe" : "Report won't open",
+            es ? "No puedo abrir el informe." : "I can't open the report.", null);
+        var first = await ProposeAsync(host, contact.ContactId, initial,
+            beforeCompletion: () => port.Offered = SupportCapability with { Version = nextVersion });
         var firstOutgoing = await OutgoingAsync(host, (await ReferenceAsync(host, first.RequestId)).OutgoingId!.Value);
+        Assert.Contains(initial.Title!, firstOutgoing.Body, StringComparison.Ordinal);
+        Assert.Contains(initial.Description!, firstOutgoing.Body, StringComparison.Ordinal);
+        Assert.Equal(es ? ["Crear pedido", "Cambiar algo"] : new[] { "Create request", "Change something" },
+            firstOutgoing.QuickReplies.Select(button => button.Title));
 
         var changeTap = await TapAsync(host, contact.ContactId, firstOutgoing.QuickReplies[1].Id);
         await ProcessSupportTapAsync(host, contact.ContactId);
         var changeReply = await DispatchOutgoingAsync(host, (await TapReplyAsync(host, contact.ContactId, changeTap)).Id);
-        Assert.Equal((WhatsAppOutgoingMessageState.Accepted, "Contame qué cambio, por escrito o con un audio."), (changeReply.State, changeReply.Body));
+        Assert.Equal(WhatsAppOutgoingMessageState.Accepted, changeReply.State);
+        Assert.Equal(es ? "Contame qué cambio, por escrito o con un audio." : "Tell me what to change, in writing or with an audio.", changeReply.Body);
         Assert.Equal(first.RequestId, await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppAssistantReader>().FindChangeRequestAsync(contact.ContactId, Ct)));
 
         host.Clock.Advance(TimeSpan.FromMinutes(1));
         await host.AddNewerSourceAsync(contact, Ct);
-        var second = await ProposeAsync(
-            host,
-            contact.ContactId,
-            new SupportRequestProposalPayload("problem", "Título corregido", "Detalle corregido.", null));
+        var corrected = initial with { Description = es ? "No puedo abrir el informe en el celular." : "I can't open the report on my phone." };
+        var second = await ProposeAsync(host, contact.ContactId, corrected,
+            beforeCompletion: () => port.Offered = SupportCapability with { Version = firstVersion });
         Assert.Equal(first.RequestId, second.Operation!.PreviousRequestId);
+        Assert.Contains(SupportCapability with { Version = nextVersion }, second.Operation.Context.AllowedCapabilities);
         Assert.Equal(second.RequestId, await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppAssistantReader>().FindLatestSupportRequestAsync(contact.ContactId, Ct)));
+        var reference = await ReferenceAsync(host, second.RequestId);
+        var latest = await OutgoingAsync(host, reference.OutgoingId!.Value);
+        Assert.Contains(corrected.Description, latest.Body, StringComparison.Ordinal);
 
         var staleTap = await TapAsync(host, contact.ContactId, firstOutgoing.QuickReplies[1].Id);
         await ProcessSupportTapAsync(host, contact.ContactId);
         var staleReply = await TapReplyAsync(host, contact.ContactId, staleTap);
-        Assert.Equal("Esa propuesta ya cambió. Usá los botones de la última.", staleReply.Body);
+        Assert.Equal(es ? "Esa propuesta ya cambió. Usá los botones de la última." : "That proposal changed. Use the buttons of the latest one.", staleReply.Body);
         Assert.Null(await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppAssistantReader>().FindChangeRequestAsync(contact.ContactId, Ct)));
+        Assert.Empty(port.CreatedRequests);
+
+        var create = await TapAsync(host, contact.ContactId, latest.QuickReplies[0].Id);
+        await ProcessSupportTapAsync(host, contact.ContactId);
+        await ProcessSupportTapAsync(host, contact.ContactId);
+        var created = Assert.Single(port.CreatedRequests);
+        Assert.Equal((contact.RecipientId, reference.ProposalId!.Value, SupportRequestKind.Problem, corrected.Title, corrected.Description),
+            (created.RequesterUserId, created.ProposalId, created.Kind, created.Title, created.Description));
+        Assert.Contains(SupportCapability with { Version = nextVersion }, host.Operations.ReadContexts[^1].AllowedCapabilities);
+        await AssertSupportReplySentAsync(host, contact.ContactId, create, es ? "Listo: tu pedido es SOP-350." : "Done: your request is SOP-350.");
     }
 
     [Fact]
@@ -465,26 +487,29 @@ public sealed partial class WhatsAppAssistantSupportIntegrationTests(ApiFactory 
         Assert.Empty(port.CreatedRequests[^1].Captures);
     }
 
-    private Task<WhatsAppAssistantScenario> CreateHostAsync(ISupportRequestChannel port) =>
+    private Task<WhatsAppAssistantScenario> CreateHostAsync(NeutralSupportChannel port) =>
         WhatsAppAssistantScenario.CreateAsync(factory, Ct, builder => builder.ConfigureTestServices(services =>
         {
-            services.Replace(ServiceDescriptor.Singleton(port));
-            services.AddSingleton<IAssistantCapabilitySource>(new NeutralSupportCapabilitySource(SupportCapability));
+            services.Replace(ServiceDescriptor.Singleton<ISupportRequestChannel>(port));
+            services.AddScoped<IAssistantCapabilitySource>(_ => new NeutralSupportCapabilitySource(port.Offered));
         }));
 
     private static async Task<WhatsAppAssistantWorkResponse> ProposeAsync(
         WhatsAppAssistantScenario host,
         Guid contactId,
         SupportRequestProposalPayload payload,
-        bool afterNoReply = false)
+        bool afterNoReply = false,
+        Action? beforeCompletion = null)
     {
         var work = await host.ScopeAsync(async services => (await services.GetRequiredService<IWhatsAppAssistantDispatchService>().PrepareAsync(contactId, Ct)).Value);
         Assert.NotNull(work);
         var operation = Assert.IsType<AssistantOperationRequest>(work.Operation);
+        var capability = Assert.Single(operation.Context.AllowedCapabilities, item => item.Id == SupportCapability.Id);
+        beforeCompletion?.Invoke();
         var outcome = new AssistantOperationResponse(
             work.RequestId,
             "completed",
-            new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), SupportCapability, payload, AssistantCapabilityRole.SupportRequest),
+            new AssistantObservedProposal(Guid.NewGuid(), Guid.NewGuid(), capability, payload, AssistantCapabilityRole.SupportRequest),
             new("http-fixture", 1, "http-fixture", 1, operation.OccurredAtUtc, operation.Context.ChannelId),
             null);
         if (afterNoReply)
@@ -786,6 +811,7 @@ public sealed partial class WhatsAppAssistantSupportIntegrationTests(ApiFactory 
     {
         public static NeutralSupportChannel Creating(Guid id, string key) => new() { NextResult = _ => Result.Success(new SupportRequestCreatedResponse(id, key)) };
 
+        public AssistantCapabilityReference Offered { get; set; } = SupportCapability;
         public List<SupportRequestCreationRequest> CreatedRequests { get; } = [];
         public Func<SupportRequestCreationRequest, Result<SupportRequestCreatedResponse>> NextResult { get; set; } =
             _ => Result.Failure<SupportRequestCreatedResponse>(Error.Conflict("Test.Support.NotExpected", "Not expected."));
@@ -794,7 +820,7 @@ public sealed partial class WhatsAppAssistantSupportIntegrationTests(ApiFactory 
             Task.FromResult(new SupportRequestAccess(
                 SupportRequestChannelAvailability.Available,
                 true,
-                SupportCapability,
+                Offered,
                 new SupportRequestLimits(5, 5 * 1024 * 1024, 120, 4000)));
 
         /// <summary>What happens between the owner creating the request and the channel answering it (AB-350).</summary>
