@@ -28,7 +28,7 @@ public sealed class AiAssistantUnknownSealTests
             case "purpose": seal["purpose"] = 9; break;
             case "attachment": seal["attachment"] = 9; break;
             case "mode": context["interactionMode"] = 9; break;
-            case "instructions": seal["instructionsVersion"] = 2; break;
+            case "instructions": seal["instructionsVersion"] = 3; break;
             case "terminal": context["allowedTerminals"] = new JsonArray(new JsonObject { ["id"] = "assistant_proposal", ["version"] = 9 }); break;
             case "capability": context["allowedCapabilities"]![0]!["version"] = 9; break;
             case "preload": context["preloadedCapabilities"] = new JsonArray(new JsonObject { ["id"] = "fixture.proposal", ["version"] = 9 }); break;

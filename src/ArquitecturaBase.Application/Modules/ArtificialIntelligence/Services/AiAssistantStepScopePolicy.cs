@@ -24,12 +24,13 @@ internal sealed class AiAssistantStepScopePolicy(AiAssistantAccessGuard guard, A
         // A continuation carries the read result even when the only tool left is business_answer.
         var continuing = context.Claim.ContinuingPersonalRead;
         if (!continuing && !request.Tools.Any(tool => tool.Name == query)) return request;
-        if (await catalog.AllowsPersonalReadAsync(context.ExecutionProfile!.ChannelContext, cancellationToken)) return request;
+        var profile = context.ExecutionProfile!;
+        if (await catalog.AllowsPersonalReadAsync(profile.ChannelContext, cancellationToken)) return request;
         if (continuing || request.PreferredToolName == query) return AiAssistantErrors.ToolRejected;
         return request with
         {
             Tools = request.Tools.Where(tool => tool.Name != query).ToArray(),
-            SystemPrompt = request.SystemPrompt.Replace(AiAssistantToolListPolicy.PersonalReadInstructions(context.Turn.Culture), "", StringComparison.Ordinal)
+            SystemPrompt = request.SystemPrompt.Replace(AiAssistantToolListPolicy.PersonalReadInstructions(profile), "", StringComparison.Ordinal)
         };
     }
 

@@ -71,7 +71,7 @@ public sealed partial class AiAssistantContextPolicyTests
     {
         var host = new Host("en");
         var captured = CapturedHomeProfile(host);
-        if (component == "instructions") captured = captured with { InstructionsVersion = 2 };
+        if (component == "instructions") captured = captured with { InstructionsVersion = 4 };
         if (component == "capability") captured = captured with { ChannelContext = captured.ChannelContext with { AllowedCapabilities = [new("users.summary", 99)] } };
         if (component == "terminal") captured = captured with { ChannelContext = captured.ChannelContext with { AllowedTerminals = [new("assistant_answer", 99)] } };
         host.Reader.Row = host.Reader.Row with { ExecutionProfileJson = JsonSerializer.Serialize(captured, AiAssistantResponsePolicy.JsonOptions) };
@@ -96,17 +96,19 @@ public sealed partial class AiAssistantContextPolicyTests
     }
 
     [Theory]
-    [InlineData("home", 1, "Prompt.SystemV1")]
-    [InlineData("home", 2, "Prompt.SystemV2")]
-    [InlineData("fixture-channel", 1, "Prompt.CapabilitiesV1")]
-    public async Task Each_stamp_and_channel_reads_its_own_instructions(string channelId, int version, string prompt)
+    [InlineData("home", 1, 1, "Prompt.SystemV1")]
+    [InlineData("home", 2, 2, "Prompt.SystemV2")]
+    [InlineData("home", 3, 2, "Prompt.SystemV3")]
+    [InlineData("fixture-channel", 1, 1, "Prompt.CapabilitiesV1")]
+    [InlineData("fixture-channel", 2, 1, "Prompt.CapabilitiesV2")]
+    public async Task Each_stamp_and_channel_reads_its_own_instructions(string channelId, int version, int terminal, string prompt)
     {
         var host = new Host("en");
         var captured = CapturedHomeProfile(host);
         captured = captured with
         {
             InstructionsId = channelId == "home" ? "home-system" : "capabilities-v1", InstructionsVersion = version,
-            ChannelContext = captured.ChannelContext with { ChannelId = channelId, AllowedTerminals = [new("assistant_answer", version)] },
+            ChannelContext = captured.ChannelContext with { ChannelId = channelId, AllowedTerminals = [new("assistant_answer", terminal)] },
         };
         host.Reader.Row = host.Reader.Row with { ChannelId = channelId, ExecutionProfileJson = JsonSerializer.Serialize(captured, AiAssistantResponsePolicy.JsonOptions) };
 
@@ -114,6 +116,29 @@ public sealed partial class AiAssistantContextPolicyTests
 
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
         Assert.Equal(AssistantTexts.Prompt(prompt, "en"), result.Value.ProviderRequest.SystemPrompt);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    public void Home_rejects_damaged_and_future_instructions_distinctly(int version)
+    {
+        var host = new Host("en");
+        var profile = CapturedHomeProfile(host) with { InstructionsVersion = version };
+        var seal = host.Guard.ReadSeal(JsonSerializer.Serialize(profile, AiAssistantResponsePolicy.JsonOptions));
+        Assert.Equal(version == 0 ? AiAssistantErrors.ContentUnavailable : AiAssistantErrors.UnknownVersion, seal.Error);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Newer_home_instructions_still_require_the_second_terminal_and_first_core_queries(int version)
+    {
+        var host = new Host("en");
+        var profile = CapturedHomeProfile(host) with { InstructionsVersion = version };
+        Assert.False(AiAssistantChannelPolicy.Matches(profile, host.UserId, "home", "en", "UTC"));
+        var wrongQuery = profile.ChannelContext with { AllowedTerminals = [new("assistant_answer", 2)], AllowedCapabilities = [new("users.summary", 2)] };
+        Assert.False(AiAssistantChannelPolicy.Matches(profile with { ChannelContext = wrongQuery }, host.UserId, "home", "en", "UTC"));
     }
 
     private static AiAssistantExecutionProfileSnapshot CapturedHomeProfile(Host host) =>

@@ -9,7 +9,11 @@ namespace ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 internal static class AiAssistantChannelPolicy
 {
     private static readonly string[] HomeQueries = ["users.summary", "roles.list", "roles.permissions", "system.help", "business.information"];
+    // I4: raise the versions written only after all copies can read the new seals.
     public const int HomeInstructionsVersion = 2;
+    public const int ChannelInstructionsVersion = 1;
+    private const int HighestHomeInstructionsVersion = 3;
+    private const int HighestChannelInstructionsVersion = 2;
     private static readonly AssistantTerminalReference HomeTerminalV1 = new("assistant_answer", 1);
     private static readonly AssistantTerminalReference HomeTerminal = new("assistant_answer", 2);
 
@@ -83,8 +87,9 @@ internal static class AiAssistantChannelPolicy
     {
         AiAssistantPurpose.NormalizeAudio => ClassifyInstructions(profile, "audio-none-v1", 1),
         AiAssistantPurpose.ReadDocument => ClassifyInstructions(profile, AiAssistantDocumentPolicy.InstructionsId, AiAssistantDocumentPolicy.InstructionsVersion),
-        AiAssistantPurpose.Interpret => ClassifyInstructions(profile, profile.InstructionsId == "home-system" ? "home-system" : "capabilities-v1",
-            profile.InstructionsId == "home-system" ? HomeInstructionsVersion : 1),
+        AiAssistantPurpose.Interpret when profile.InstructionsId == "home-system" =>
+            ClassifyInstructions(profile, "home-system", HighestHomeInstructionsVersion),
+        AiAssistantPurpose.Interpret => ClassifyInstructions(profile, "capabilities-v1", HighestChannelInstructionsVersion),
         _ => null,
     };
 
@@ -92,8 +97,8 @@ internal static class AiAssistantChannelPolicy
         profile.InstructionsId != id || profile.InstructionsVersion <= 0 ? AiAssistantErrors.ContentUnavailable
         : profile.InstructionsVersion > highest ? AiAssistantErrors.UnknownVersion : null;
 
-    public static bool KnownInstructions(string instructionsId, int version) =>
-        instructionsId == "home-system" && version is 1 or HomeInstructionsVersion || instructionsId == "capabilities-v1" && version == 1;
+    public static bool KnownInstructions(AiAssistantExecutionProfileSnapshot profile) =>
+        profile.Purpose == AiAssistantPurpose.Interpret && ClassifyInstructions(profile) is null;
 
     // B2: a Home recording or reading belongs to its person and its request; a language or zone changed while it runs does not lose it.
     private static bool IsHomeTechnical(string channelId) => channelId is HomeAudioChannelId or HomeDocumentChannelId;
@@ -123,7 +128,7 @@ internal static class AiAssistantChannelPolicy
             (profile.InstructionsVersion == 1
                 ? profile.ChannelContext.AllowedCapabilities.All(capability => capability.Version == 1 && IsHomeQuery(capability.Id)) &&
                     profile.ChannelContext.AllowedTerminals.SequenceEqual([HomeTerminalV1])
-                : profile.InstructionsVersion == HomeInstructionsVersion &&
+                : profile.InstructionsVersion is >= 2 and <= HighestHomeInstructionsVersion &&
                     profile.ChannelContext.AllowedCapabilities.All(capability => capability.Version >= 1 && (capability.Version == 1 || !IsHomeQuery(capability.Id))) &&
                     profile.ChannelContext.AllowedTerminals.SequenceEqual([HomeTerminal])));
 }

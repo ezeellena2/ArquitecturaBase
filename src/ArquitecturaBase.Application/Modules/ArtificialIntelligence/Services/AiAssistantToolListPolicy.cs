@@ -13,7 +13,20 @@ internal sealed class AiAssistantToolListPolicy(AiAssistantCapabilityCatalogPoli
     internal static LlmToolDefinition ReadOnlyAnswer(LlmToolDefinition tool, string culture) =>
         tool with { Description = AssistantTexts.Prompt("Prompt.TerminalExternalAnswerDescription", culture), ParametersJson = ReadOnlyAnswerSchemaV2 };
 
-    internal static string PersonalReadInstructions(string culture) => "\n\n" + AssistantTexts.Prompt("Prompt.BusinessQuery", culture);
+    // Both blocks belong to the same seal, even if the channel withdraws the read between calls.
+    private static (string System, string PersonalRead) Instructions(AiAssistantExecutionProfileSnapshot profile) =>
+        (profile.InstructionsId, profile.InstructionsVersion) switch
+        {
+            ("home-system", 1) => ("Prompt.SystemV1", "Prompt.BusinessQuery"),
+            ("home-system", 2) => ("Prompt.SystemV2", "Prompt.BusinessQuery"),
+            ("home-system", 3) => ("Prompt.SystemV3", "Prompt.BusinessQueryV2"),
+            ("capabilities-v1", 1) => ("Prompt.CapabilitiesV1", "Prompt.BusinessQuery"),
+            ("capabilities-v1", 2) => ("Prompt.CapabilitiesV2", "Prompt.BusinessQueryV2"),
+            _ => throw new InvalidOperationException("Unknown assistant instructions."),
+        };
+
+    internal static string PersonalReadInstructions(AiAssistantExecutionProfileSnapshot profile) =>
+        "\n\n" + AssistantTexts.Prompt(Instructions(profile).PersonalRead, profile.ChannelContext.Culture);
 
     // The functions the model receives, in order, and the instructions that go with them.
     public async Task<ToolList> ListAsync(AiAssistantTurnRow turn, AiAssistantExecutionProfileSnapshot profile,
@@ -31,8 +44,7 @@ internal sealed class AiAssistantToolListPolicy(AiAssistantCapabilityCatalogPoli
                 { Id: "assistant_proposal", Version: 2 } => new("assistant_proposal", AssistantTexts.Prompt("Prompt.TerminalProposalV2Description", turn.Culture), proposalsSchema),
                 _ => new("assistant_proposal", AssistantTexts.Prompt("Prompt.TerminalProposalDescription", turn.Culture), proposalSchema),
             });
-        var system = AssistantTexts.Prompt(profile.InstructionsId != "home-system" ? "Prompt.CapabilitiesV1"
-            : profile.InstructionsVersion == AiAssistantChannelPolicy.HomeInstructionsVersion ? "Prompt.SystemV2" : "Prompt.SystemV1", turn.Culture);
+        var system = AssistantTexts.Prompt(Instructions(profile).System, turn.Culture);
         // Internal follow-ups keep their history, but a model that sees private prior data cannot issue an external call.
         IReadOnlyList<AssistantExternalToolOffer> externalTools = !inheritedPrivateContext && profile.ExternalTools is { Count: > 0 } approved
             ? await capabilities.ListExternalToolsAsync(profile.ChannelContext, offered, approved, cancellationToken) : [];
@@ -45,7 +57,7 @@ internal sealed class AiAssistantToolListPolicy(AiAssistantCapabilityCatalogPoli
         if (tools.Any(tool => tool.Name == AssistantReadProposal.Reference.Id))
         {
             if (await capabilities.AllowsPersonalReadAsync(profile.ChannelContext, cancellationToken))
-                system += PersonalReadInstructions(turn.Culture);
+                system += PersonalReadInstructions(profile);
             else tools.RemoveAll(tool => tool.Name == AssistantReadProposal.Reference.Id);
         }
         return new ToolList(tools, system, externalTools);

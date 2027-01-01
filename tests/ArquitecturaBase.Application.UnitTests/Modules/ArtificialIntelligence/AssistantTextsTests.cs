@@ -10,6 +10,32 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.ArtificialIntelligence;
 public sealed class AssistantTextsTests
 {
     [Theory]
+    [InlineData("es", "dd/MM/yyyy", "1.234,5", "identificadores", "día ni año")]
+    [InlineData("en", "MM/dd/yyyy", "1,234.5", "identifiers", "day or year")]
+    public void New_instructions_format_only_known_dates_and_quantities(
+        string culture, string date, string number, string identifiers, string missing)
+    {
+        foreach (var key in new[] { "Prompt.SystemV3", "Prompt.CapabilitiesV2" })
+        {
+            var system = AssistantTexts.Prompt(key, culture);
+            foreach (var rule in new[] { date, number, identifiers, missing })
+                Assert.Contains(rule, system, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("es", "Empezá por el resultado", "filtros y el período", "sin jerga técnica", "parcial", "sin filas",
+        "Sólo informá cero si el resultado lo confirma", "repregunta", "volvé a consultar", "una sola pregunta", "códigos exactos")]
+    [InlineData("en", "Lead with the result", "filters and time period", "Avoid technical jargon", "partial", "no rows",
+        "Report zero only if the result confirms it", "follow-up", "query again", "one question", "exact source codes")]
+    public void Personal_answers_explain_scope_and_distinguish_incomplete_empty_and_ambiguous_results(string culture, params string[] rules)
+    {
+        var prompt = AssistantTexts.Prompt("Prompt.BusinessQueryV2", culture);
+        foreach (var rule in rules)
+            Assert.Contains(rule, prompt, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("es")]
     [InlineData("en")]
     public void A_missing_instruction_throws_instead_of_reaching_the_model_as_a_failure_text(string culture) =>

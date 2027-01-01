@@ -179,11 +179,14 @@ public sealed partial class AiAssistantContextPolicyTests
     }
 
     // The personal read names its sources, adds its instructions and leaves its earlier answer out of the history.
-    private static (Host, AiAssistantContextPolicy) SnapshotBusinessQuery()
+    private static (Host, AiAssistantContextPolicy) SnapshotBusinessQuery(string culture = "es", bool home = false, int version = 1)
     {
-        var host = new Host("es", sources: [new PreparedAssistantCapabilitySource([PreparedAssistantCapabilitySource.Definition()]), new SnapshotPersonalSource()]);
-        SealSnapshot(host, new("home", 1, "capabilities-v1", 1, new("fixture-channel", host.UserId, null, "es", SnapshotZone, new([], []),
-            [new("users.summary", 1), AssistantReadProposal.Reference], [new("assistant_proposal", 1)])) { OccurredAtUtc = SnapshotTimeUtc });
+        var host = new Host(culture, sources: [new PreparedAssistantCapabilitySource([PreparedAssistantCapabilitySource.Definition()]), new SnapshotPersonalSource()]);
+        SealSnapshot(host, new("home", 1, home ? "home-system" : "capabilities-v1", version,
+            new(home ? "home" : "fixture-channel", host.UserId, null, culture, SnapshotZone,
+                new(home ? [ArtificialIntelligencePermissions.AssistantUse] : [], []),
+                [new("users.summary", 1), AssistantReadProposal.Reference], home ? [new("assistant_answer", 2)] : [new("assistant_proposal", 1)]))
+            { OccurredAtUtc = SnapshotTimeUtc });
         host.Protector.Contents["query-question"] = "Consulta anterior";
         host.Protector.Contents["query-answer"] = """{"kind":"answer","text":"Dato que no vuelve al modelo","evidenceIds":[]}""";
         var current = host.Reader.Row;

@@ -116,7 +116,7 @@ internal sealed class AiAssistantAccessGuard(IUserReader users, IPermissionServi
 
     public Task<Result<AiAssistantExecutionProfileSnapshot>> CaptureOperationProfileAsync(AiConnectionRow connection,
         AssistantChannelContext channel, DateTime occurredAtUtc, AssistantAttachmentKind attachment, CancellationToken ct) =>
-        CaptureProfileAsync(connection, channel, "capabilities-v1", 1, occurredAtUtc, attachment, ct);
+        CaptureProfileAsync(connection, channel, "capabilities-v1", AiAssistantChannelPolicy.ChannelInstructionsVersion, occurredAtUtc, attachment, ct);
 
     private async Task<Result<AiAssistantExecutionProfileSnapshot>> CaptureProfileAsync(AiConnectionRow connection, AssistantChannelContext channel,
         string instructionsId, int instructionsVersion, DateTime? occurredAtUtc, AssistantAttachmentKind attachment, CancellationToken ct)
@@ -154,7 +154,7 @@ internal sealed class AiAssistantAccessGuard(IUserReader users, IPermissionServi
         AiAssistantPurpose.ReadDocument => snapshot.InstructionsId == AiAssistantDocumentPolicy.InstructionsId &&
             snapshot.InstructionsVersion == AiAssistantDocumentPolicy.InstructionsVersion && connection.Provider == AiProvider.OpenAI &&
             DocumentProfile(snapshot, connection) is not null,
-        _ => AiAssistantChannelPolicy.KnownInstructions(snapshot.InstructionsId, snapshot.InstructionsVersion) &&
+        _ => AiAssistantChannelPolicy.KnownInstructions(snapshot) &&
             text.Matches(snapshot, connection, capability => catalog.Find(capability)?.DraftsText == true),
     };
 
