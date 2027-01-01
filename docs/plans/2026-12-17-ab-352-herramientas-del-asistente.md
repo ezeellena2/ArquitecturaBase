@@ -1231,8 +1231,7 @@ se registran para después. No hace falta completar el resto del plan para proba
 - [x] Desde `4e9ecafe7`, revisar de forma independiente el cierre de Inicio y comprobar que se mantienen
   los controles previos al envío a la IA y a la entrega en WhatsApp.
   - La revisión por lectura confirmó los controles y no encontró impedimentos para preparar A y B.
-    Para después del piloto queda comprobar la métrica de llamadas. Si se reserva un paso y se bloquea
-    antes de enviarlo, podría contarse una llamada de más aunque el proveedor no la reciba.
+    Para después del piloto queda distinguir en las métricas los pasos reservados de los envíos efectivos.
 - [x] Desde `c86a5ba60`, preparar A y B corregidas sin reescribir el historial. Mantener la protección en
   ambas y conservar las cuatro selecciones de instrucciones de cada una. Probar en cada versión los
   19 casos de privacidad del envío y los seis de entrega en Inicio. Descartar los dos paquetes anteriores.
@@ -1240,9 +1239,15 @@ se registran para después. No hace falta completar el resto del plan para proba
     con `fef201977`. En cada versión pasaron 1.687 pruebas unitarias, 91 de arquitectura, 328 de integración
     local y 371 controles del arnés. Los 25 casos de privacidad están incluidos en las de integración.
     Ambas compilaciones terminaron sin advertencias en cada versión. Se usaron proveedores simulados.
-- [ ] Desde `c423f4798`, repetir los cruces entre los dos paquetes protegidos en ambos sentidos. A los
+- [x] Desde `c423f4798`, repetir los cruces entre los dos paquetes protegidos en ambos sentidos. A los
   23 casos anteriores por sentido, sumar los 19 de envío y los seis de entrega de datos en Inicio.
-- [ ] Revisar de forma independiente el conjunto, incluidos los cruces y la vuelta de B a la nueva A.
+  - Pasaron los 48 casos de A a B y los 48 de B a A en procesos separados, sobre las mismas filas de
+    PostgreSQL local. En cada sentido se comprobaron 22 rechazos esperados. En estas pruebas no hubo
+    envíos de datos después del retiro, respuestas indebidas ni altas duplicadas. Los servicios externos
+    fueron simulados.
+  - Se confirmó la diferencia de métricas en 16 bloqueos por sentido. El sistema registró un paso más
+    que los pedidos recibidos por el proveedor simulado. Ese paso se bloqueó antes del envío.
+- [ ] Desde `e2659cbf0`, revisar de forma independiente el conjunto, los cruces y la vuelta de B a la nueva A.
 - [ ] **Prueba de uso por instalación.** Comprobar la conexión de IA, el agente, la vinculación y los permisos.
   Probar un formulario con datos ficticios y una pregunta habitual cuya respuesta se pueda contrastar.
   Para habilitar consultas con datos reales, verificar además la conexión de la base, la respuesta
