@@ -114,6 +114,7 @@ public sealed class HelpdeskSupportRequestChannelTests
         Assert.True(SupportRequestChannelErrors.TryGetAlreadyCreated(repeated.Error, out var foundId, out var ticketKey));
         Assert.Equal((existingId, "SOP-140"), (foundId, ticketKey));
         Assert.Equal(writesBefore, fixture.Store.WriteCount);
+        Assert.Empty(fixture.Outbox.Published);
         Assert.Equal(0, fixture.UnitOfWork.Transactions);
     }
 

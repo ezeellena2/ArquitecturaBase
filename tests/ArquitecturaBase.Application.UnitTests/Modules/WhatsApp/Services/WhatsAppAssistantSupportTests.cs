@@ -119,6 +119,8 @@ public sealed class WhatsAppAssistantSupportTests
     [InlineData(null, "description", "es", "Contame qué pasó: qué estabas haciendo y qué salió. Mandalo por escrito o con un audio, y si tenés una captura, mandala también.", false)]
     [InlineData("problem", "description", "es", "Contame qué pasó: qué estabas haciendo y qué salió. Mandalo por escrito o con un audio, y si tenés una captura, mandala también.", false)]
     [InlineData("improvement", "description", "es", "Contame qué necesitás: qué querés hacer y cómo te ayudaría. Mandalo por escrito o con un audio, y si tenés una captura, mandala también.", false)]
+    [InlineData("problem", "description", "en", "Tell me what happened: what you were doing and what came up. Send it in writing or with an audio, and if you have a screenshot, send it too.", false)]
+    [InlineData("improvement", "description", "en", "Tell me what you need: what you want to do and how it would help you. Send it in writing or with an audio, and if you have a screenshot, send it too.", false)]
     [InlineData(null, "kind", "es", "¿Es algo que no anda o una mejora?", true)]
     [InlineData(null, "kind", "en", "Is it something that isn't working or an improvement?", true)]
     public void Missing_datum_asks_fixed_question_and_awaits_answer(
@@ -264,8 +266,41 @@ public sealed class WhatsAppAssistantSupportTests
         Assert.DoesNotContain(SupportCapability, manual.AllowedCapabilities);
     }
 
+    [Theory]
+    [InlineData(SupportRequestChannelAvailability.NotInstalled)]
+    [InlineData(SupportRequestChannelAvailability.Disabled)]
+    [InlineData(SupportRequestChannelAvailability.Available)]
+    public async Task Neither_version_is_offered_without_current_access(SupportRequestChannelAvailability availability)
+    {
+        var support = new NeutralSupportChannel { Availability = availability, CanRequest = false };
+        var fixture = new WhatsAppAssistantContextFixture(support: support);
+        fixture.Contact.ChangeMode(WhatsAppConversationMode.Assistant, null, DateTime.UnixEpoch);
+
+        var context = (await fixture.Policy.CaptureAsync(fixture.Contact, null, Ct)).Value.Context;
+        Assert.DoesNotContain(context.AllowedCapabilities, capability => capability.Id == SupportCapability.Id);
+        Assert.Equal(0, support.CreatedCount);
+    }
+
     [Fact]
-    public async Task Probar_previews_the_proposed_support_request_without_creating_it_and_hands_off_when_mixed()
+    public async Task Help_names_support_for_a_registered_sealed_version_only_while_still_authorized()
+    {
+        var fixture = new WhatsAppAssistantContextFixture();
+        fixture.Support.Installed = true;
+        fixture.Support.Requesters.Add(fixture.Subject.Id);
+        var agent = new WhatsAppAssistantAgentRow(1, "es", AgentHost.Profile(), [], WhatsAppAssistantAgentLimits.DefaultLimits, SupportCaseActive: true);
+        AssistantChannelContext Context(int version) => new("whatsapp-assistant", fixture.Subject.Id, fixture.Subject.Id, "es", "UTC",
+            new([], []), [SupportCapability with { Version = version }], [new("assistant_proposal", 2)]);
+
+        Assert.True(await fixture.Capabilities.OffersSupportAsync(Context(2), agent, Ct));
+        Assert.False(await fixture.Capabilities.OffersSupportAsync(Context(3), agent, Ct));
+        fixture.Support.Requesters.Clear();
+        Assert.False(await fixture.Capabilities.OffersSupportAsync(Context(2), agent, Ct));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Probar_previews_the_proposed_support_request_without_creating_it_and_hands_off_when_mixed(int sealedVersion)
     {
         var support = new NeutralSupportChannel { Availability = SupportRequestChannelAvailability.Available, CanRequest = true };
         var fixture = new WhatsAppAssistantContextFixture(support: support);
@@ -280,7 +315,7 @@ public sealed class WhatsAppAssistantSupportTests
         var proposal = new AssistantObservedProposal(
             turn,
             Guid.CreateVersion7(),
-            SupportCapability,
+            SupportCapability with { Version = sealedVersion },
             new SupportRequestProposalPayload("problem", "No abre el listado", "Al entrar a envíos queda cargando.", null),
             AssistantCapabilityRole.SupportRequest);
         var singleOp = new AssistantOperationResponse(Guid.CreateVersion7(), "completed", proposal, null, null) { Proposals = [proposal] };
@@ -302,14 +337,24 @@ public sealed class WhatsAppAssistantSupportTests
         var mixedOp = new AssistantOperationResponse(Guid.CreateVersion7(), "completed", proposal, null, null) { Proposals = [proposal, replyProposal] };
         var mixed = Assert.Single(await policy.ActionsAsync(mixedOp, agent, context, Ct));
         Assert.Equal((WhatsAppAssistantActionKind.Handoff, "replyNotAllowed"), (mixed.Kind, mixed.HandoffReasonCode));
+
+        support.CanRequest = false;
+        Assert.Empty(await policy.ActionsAsync(singleOp, agent, context, Ct));
+        Assert.Equal(0, support.CreatedCount);
     }
 
-    [Fact]
-    public async Task Support_policy_accepts_only_latest_proposal_buttons_keeps_agent_why_ignores_manual_and_hands_off_when_disabled()
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 1)]
+    [InlineData(1, 2)]
+    public async Task Support_policy_accepts_only_latest_proposal_buttons_keeps_agent_why_ignores_manual_and_hands_off_when_disabled(
+        int sealedVersion, int offeredVersion)
     {
         var reader = new FakeWhatsAppAssistantReader();
         var agents = new FakeWhatsAppAssistantAgentReader();
         var support = new NeutralSupportChannel { Availability = SupportRequestChannelAvailability.Available, CanRequest = true };
+        support.Offered = SupportCapability with { Version = offeredVersion };
+        var original = SupportCapability with { Version = sealedVersion };
         var policy = new WhatsAppAssistantSupportPolicy(reader, agents, support, new FakeSupportOperations(), new FixedOrigin(new Uri("https://app.example.com")),
             new FakeTimeProvider(new DateTimeOffset(NowUtc)), new FakePhoneNumberParser(), new FakeWhatsAppSendQueue());
 
@@ -318,7 +363,7 @@ public sealed class WhatsAppAssistantSupportTests
         var requestId = Guid.CreateVersion7();
         var proposalId = Guid.CreateVersion7();
         var context = new AssistantChannelContext("whatsapp-assistant", subjectId, subjectId, "es", "America/Argentina/Buenos_Aires",
-            new([], []), [SupportCapability], [new("assistant_proposal", 1)]) { InteractionMode = AssistantInteractionMode.Assistant };
+            new([], []), [original], [new("assistant_proposal", 1)]) { InteractionMode = AssistantInteractionMode.Assistant };
         var reference = new WhatsAppAssistantReferenceRow(
             requestId, contactId, Guid.CreateVersion7(), subjectId, subjectId, WhatsAppAssistantRequestKind.Automatic, 0, 1,
             System.Text.Json.JsonSerializer.Serialize(context, System.Text.Json.JsonSerializerOptions.Web),
@@ -328,7 +373,7 @@ public sealed class WhatsAppAssistantSupportTests
         // Manual mode never sends a support proposal.
         var manualRef = reference with { Kind = WhatsAppAssistantRequestKind.Manual };
         var proposal = new AssistantObservedProposal(
-            Guid.CreateVersion7(), proposalId, SupportCapability, new SupportRequestProposalPayload("problem", "Falla", "No anda.", null),
+            Guid.CreateVersion7(), proposalId, original, new SupportRequestProposalPayload("problem", "Falla", "No anda.", null),
             AssistantCapabilityRole.SupportRequest);
         var op = new AssistantOperationResponse(requestId, "completed", proposal, new("m", 1, "i", 1, NowUtc, "whatsapp-assistant"), null);
         var manualReply = await policy.PrepareProposalAsync(manualRef, op, context, Ct);
@@ -336,6 +381,13 @@ public sealed class WhatsAppAssistantSupportTests
 
         // Saved agent records «Por qué respondió esto» with SupportRequest action, or hands off when disabled.
         agents.Agent = new(1, "es", AgentHost.Profile(), [], WhatsAppAssistantAgentLimits.DefaultLimits, SupportCaseActive: true);
+        Assert.True((await policy.PrepareProposalAsync(reference, op, context with { AllowedCapabilities = [] }, Ct)).IsFailure);
+        var wrongRole = proposal with { Role = AssistantCapabilityRole.None };
+        Assert.True((await policy.PrepareProposalAsync(reference, op with { Proposal = wrongRole }, context, Ct)).IsFailure);
+        support.Offered = new("other.proposal", offeredVersion);
+        Assert.True((await policy.PrepareProposalAsync(reference, op, context, Ct)).IsFailure);
+        support.Offered = SupportCapability with { Version = offeredVersion };
+
         var prepared = (await policy.PrepareProposalAsync(reference, op, context, Ct)).Value!;
         var why = WhatsAppAssistantReplyRecordCodec.Parse(prepared.AssistantReplyJson)!;
         Assert.Equal((WhatsAppAssistantActionKind.SupportRequest, "Cuenta un problema con la app o pide una mejora."), (why.Kind, why.CaseTitle));
@@ -498,6 +550,7 @@ public sealed class WhatsAppAssistantSupportTests
 
     private sealed class NeutralSupportChannel : ISupportRequestChannel
     {
+        public AssistantCapabilityReference Offered { get; set; } = SupportCapability;
         public SupportRequestChannelAvailability Availability { get; set; } = SupportRequestChannelAvailability.Available;
         public bool CanRequest { get; set; } = true;
         public int CreatedCount => CreatedRequests.Count;
@@ -507,7 +560,7 @@ public sealed class WhatsAppAssistantSupportTests
 
         public Task<SupportRequestAccess> FindAccessAsync(Guid requesterUserId, CancellationToken cancellationToken) =>
             Task.FromResult(Availability == SupportRequestChannelAvailability.Available
-                ? new SupportRequestAccess(Availability, CanRequest, SupportCapability, new(5, 5 * 1024 * 1024, 120, 4000))
+                ? new SupportRequestAccess(Availability, CanRequest, Offered, new(5, 5 * 1024 * 1024, 120, 4000))
                 : new SupportRequestAccess(Availability, false, null, SupportRequestLimits.None));
 
         public Task<Result<SupportRequestCreatedResponse>> CreateAsync(SupportRequestCreationRequest request, CancellationToken cancellationToken)

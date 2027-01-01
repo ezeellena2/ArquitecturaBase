@@ -87,7 +87,7 @@ internal sealed class WhatsAppAssistantAgentTestPolicy(IWhatsAppFormRecipientRea
         if (proposal.Payload is SupportRequestProposalPayload supportPayload)
         {
             var access = await support.FindAccessAsync(subject, ct);
-            if (!access.IsEnabled || !access.CanRequest || access.ProposeCapability != proposal.Capability) return null;
+            if (!WhatsAppAssistantSupportPolicy.CanReview(access, proposal)) return null;
             if (!WhatsAppAssistantSupportPolicy.HasActiveSupportCase(agent))
             {
                 return Action(WhatsAppAssistantUnsentReplyPolicy.HandOff([proposal], agent, context.Culture, "replyNotAllowed").Steps[0]);

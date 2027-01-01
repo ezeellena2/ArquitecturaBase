@@ -26,6 +26,11 @@ internal sealed class WhatsAppAssistantSupportPolicy(
     public static bool Handles(AssistantObservedProposal? proposal) =>
         proposal?.Payload is SupportRequestProposalPayload;
 
+    // The engine resolves the role from the exact sealed version. Access names the version for new turns.
+    public static bool CanReview(SupportRequestAccess access, AssistantObservedProposal proposal) =>
+        access is { IsEnabled: true, CanRequest: true, ProposeCapability: { } current }
+        && proposal.Role == AssistantCapabilityRole.SupportRequest && proposal.Capability.Id == current.Id;
+
     public static bool HasActiveSupportCase(WhatsAppAssistantAgentRow? agent) =>
         agent is null
         || agent.SupportCaseActive
@@ -105,7 +110,7 @@ internal sealed class WhatsAppAssistantSupportPolicy(
 
         var agent = await agents.FindMainAsync(ct);
         var access = await support.FindAccessAsync(reference.SubjectUserId, ct);
-        if (!access.IsEnabled || !access.CanRequest || access.ProposeCapability != single.Capability)
+        if (!CanReview(access, single) || !context.AllowedCapabilities.Contains(single.Capability))
         {
             return WhatsAppAssistantErrors.Unavailable;
         }

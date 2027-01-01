@@ -35,10 +35,11 @@ public sealed partial class WhatsAppAssistantOfferTests
 
         if (support)
         {
-            var simulated = Assert.Single(FakeInstalledAssistantCapabilities.Support.Definitions);
-            var registered = Assert.Single(declarations, item => item.Role == AssistantCapabilityRole.SupportRequest);
-            Assert.Equal(simulated.Version, registered.Version);
-            Assert.Equal(simulated.Conversation, registered.Conversation);
+            var simulated = FakeInstalledAssistantCapabilities.Support.Definitions.OrderBy(item => item.Version);
+            var registered = declarations.Where(item => item.Role == AssistantCapabilityRole.SupportRequest).OrderBy(item => item.Version);
+            Assert.Equal(simulated.Select(item => item.Version), registered.Select(item => item.Version));
+            foreach (var (expected, actual) in simulated.Zip(registered))
+                Assert.Equal(expected.Conversation, actual.Conversation);
         }
     }
 

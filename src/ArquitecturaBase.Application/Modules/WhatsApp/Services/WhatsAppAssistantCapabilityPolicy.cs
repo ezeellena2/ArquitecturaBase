@@ -134,7 +134,7 @@ internal sealed class WhatsAppAssistantCapabilityPolicy(
             .Select(Reference).SingleOrDefault(context.AllowedCapabilities.Contains);
 
     public async Task<bool> OffersSupportAsync(AssistantChannelContext context, WhatsAppAssistantAgentRow agent, CancellationToken ct) =>
-        await FindSupportAsync(context, agent, ct) is { } capability && context.AllowedCapabilities.Contains(capability);
+        await FindSupportAsync(context, agent, ct) is { } capability && OfferedSupport(context)?.Id == capability.Id;
 
     private async Task<AssistantCapabilityReference?> FindSupportAsync(AssistantChannelContext context, WhatsAppAssistantAgentRow? agent, CancellationToken ct) =>
         context.SubjectUserId is { } subject && WhatsAppAssistantSupportPolicy.HasActiveSupportCase(agent)

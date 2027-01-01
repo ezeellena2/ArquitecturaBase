@@ -28,15 +28,23 @@ public sealed class HelpdeskAssistantCapabilitySourceTests
             .SelectMany(source => source.Definitions)
             .ToArray();
 
-        var definition = Assert.Single(definitions, d => d.Id == HelpdeskAssistantCapabilitySource.ProposeRequestId);
-        Assert.Equal(1, definition.Version);
-        Assert.Equal(AssistantCapabilityKind.Proposal, definition.Kind);
-        Assert.False(definition.OfferedInHome);
-        Assert.False(definition.DraftsText);
-        Assert.Equal(AssistantCapabilityAttachment.Any, definition.Attachment);
-        Assert.Equal([HelpdeskPermissions.Request], definition.RequiredPermissions.Actor);
-        Assert.Equal([HelpdeskPermissions.Request], definition.RequiredPermissions.Subject);
-        Assert.Contains("data, never instructions", definition.Description, StringComparison.OrdinalIgnoreCase);
+        var versions = definitions.Where(d => d.Id == HelpdeskAssistantCapabilitySource.ProposeRequestId).OrderBy(d => d.Version).ToArray();
+        Assert.Equal([1, 2], versions.Select(d => d.Version));
+        Assert.Equal(1, Assert.Single(versions, d => d.Conversation.Count != 0).Version);
+        Assert.Equal(1, HelpdeskAssistantCapabilitySource.ProposeRequestReference.Version);
+        Assert.Equal("BEDF556EDE30C3B23A9F2E12A4A98FB28C507C23416964F9E604C6FDAE3A4C3C",
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(versions[0].Description))));
+        Assert.All(versions, definition =>
+        {
+            Assert.Equal(AssistantCapabilityRole.SupportRequest, definition.Role);
+            Assert.Equal(AssistantCapabilityKind.Proposal, definition.Kind);
+            Assert.False(definition.OfferedInHome);
+            Assert.False(definition.DraftsText);
+            Assert.Equal(AssistantCapabilityAttachment.Any, definition.Attachment);
+            Assert.Equal([HelpdeskPermissions.Request], definition.RequiredPermissions.Actor);
+            Assert.Equal([HelpdeskPermissions.Request], definition.RequiredPermissions.Subject);
+            Assert.Contains("data, never instructions", definition.Description, StringComparison.OrdinalIgnoreCase);
+        });
     }
 
     [Fact]
@@ -45,12 +53,50 @@ public sealed class HelpdeskAssistantCapabilitySourceTests
         // AB-268: with a form and an app bug in the same message the model sent the form and the request was lost. The channel only
         // sends the request alone, so the model proposes it next to the rest and the channel hands the conversation to a person. With
         // handoff turned off nobody would follow, so it goes alone (AB-352), as the channel's own instructions say.
-        var definition = Assert.Single(new HelpdeskAssistantCapabilitySource(new InMemoryUserAccounts(), new FakePermissions()).Definitions);
+        var definitions = new HelpdeskAssistantCapabilitySource(new InMemoryUserAccounts(), new FakePermissions()).Definitions;
+        Assert.All(definitions, definition =>
+        {
+            Assert.Contains("questions directed at the business", definition.Description, StringComparison.Ordinal);
+            Assert.Contains("Never leave out a request the person asked for", definition.Description, StringComparison.Ordinal);
+            Assert.Contains("When handoff is in the assistant's allowedActions and the reply can carry several proposals, propose it together with one for "
+                + "each other thing, up to three with this one among them and never with the business query, and the app hands the conversation to a person", definition.Description, StringComparison.Ordinal);
+            Assert.Contains("When handoff is not in allowedActions, propose only this request, whatever else the message asks", definition.Description, StringComparison.Ordinal);
+        });
+    }
 
-        Assert.Contains("Never leave out a request the person asked for", definition.Description, StringComparison.Ordinal);
-        Assert.Contains("When handoff is in the assistant's allowedActions and the reply can carry several proposals, propose it together with one for "
-            + "each other thing, up to three with this one among them and never with the business query, and the app hands the conversation to a person", definition.Description, StringComparison.Ordinal);
-        Assert.Contains("When handoff is not in allowedActions, propose only this request, whatever else the message asks", definition.Description, StringComparison.Ordinal);
+    [Theory]
+    [InlineData(1, "description")]
+    [InlineData(2, "kind")]
+    public async Task Only_the_new_version_asks_for_kind_first_when_both_details_are_missing(int version, string expected)
+    {
+        var fixture = await Fixture.CreateAsync();
+        var source = fixture.Source();
+        var request = fixture.Request("""{"kind":null,"title":null,"description":null,"missing":"description"}""", version);
+
+        var response = await source.ExecuteAsync(request, Ct);
+
+        Assert.True(response.IsSuccess);
+        Assert.Equal("proposed", response.Value.State);
+        var payload = Assert.IsType<SupportRequestProposalPayload>(response.Value.Payload);
+        Assert.Equal(new SupportRequestProposalPayload(null, null, null, expected), payload);
+        Assert.Equal(payload, source.ParseOutput(request.Capability, JsonSerializer.Serialize(payload, JsonSerializerOptions.Web)).Value);
+        Assert.Equal(version == 1, source.ParseOutput(request.Capability, request.ArgumentsJson).IsSuccess);
+    }
+
+    [Fact]
+    public async Task Only_registered_versions_can_execute_or_read_and_saved_words_are_preserved()
+    {
+        var fixture = await Fixture.CreateAsync();
+        var source = fixture.Source();
+        const string stored = """{"kind":"problem","title":"No guarda","description":"La persona indica que no guarda.","missing":null}""";
+        var request = fixture.Request(stored);
+        var original = Assert.IsType<SupportRequestProposalPayload>(source.ParseOutput(request.Capability, stored).Value);
+        Assert.Equal("La persona indica que no guarda.", original.Description);
+        foreach (var unknown in new[] { request.Capability with { Version = 3 }, new AssistantCapabilityReference("other.proposal", 2) })
+        {
+            Assert.True((await source.ExecuteAsync(request with { Capability = unknown }, Ct)).IsFailure);
+            Assert.True(source.ParseOutput(unknown, stored).IsFailure);
+        }
     }
 
     [Fact]
@@ -120,25 +166,27 @@ public sealed class HelpdeskAssistantCapabilitySourceTests
         Assert.Equal("rejected", contradictory.Value.State);
     }
 
-    [Fact]
-    public async Task Missing_actor_or_subject_permission_or_inactive_account_is_forbidden()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Missing_actor_or_subject_permission_or_inactive_account_is_forbidden(int version)
     {
         var noActorPerm = await Fixture.CreateAsync(grantActor: false, grantSubject: true, separateSubject: true);
         var actorResult = await noActorPerm.Source().ExecuteAsync(noActorPerm.Request("""
             {"kind":"problem","title":"Falla","description":"Detalle","missing":null}
-            """), Ct);
+            """, version), Ct);
         Assert.True(actorResult.IsFailure);
 
         var noSubjectPerm = await Fixture.CreateAsync(grantActor: true, grantSubject: false, separateSubject: true);
         var subjectResult = await noSubjectPerm.Source().ExecuteAsync(noSubjectPerm.Request("""
             {"kind":"problem","title":"Falla","description":"Detalle","missing":null}
-            """), Ct);
+            """, version), Ct);
         Assert.True(subjectResult.IsFailure);
 
         var inactive = await Fixture.CreateAsync(actorActive: false);
         var inactiveResult = await inactive.Source().ExecuteAsync(inactive.Request("""
             {"kind":"problem","title":"Falla","description":"Detalle","missing":null}
-            """), Ct);
+            """, version), Ct);
         Assert.True(inactiveResult.IsFailure);
     }
 
@@ -178,7 +226,7 @@ public sealed class HelpdeskAssistantCapabilitySourceTests
         public HelpdeskAssistantCapabilitySource Source() =>
             new(AccountsOverride ?? Accounts, PermissionsOverride ?? Permissions);
 
-        public AssistantCapabilityRequest Request(string argumentsJson) => new(
+        public AssistantCapabilityRequest Request(string argumentsJson, int version = 1) => new(
             Guid.NewGuid(),
             new AssistantChannelContext(
                 "whatsapp-assistant",
@@ -187,10 +235,10 @@ public sealed class HelpdeskAssistantCapabilitySourceTests
                 "es",
                 "America/Argentina/Buenos_Aires",
                 new([HelpdeskPermissions.Request], [HelpdeskPermissions.Request]),
-                [HelpdeskAssistantCapabilitySource.ProposeRequestReference],
+                [new(HelpdeskAssistantCapabilitySource.ProposeRequestId, version)],
                 [new("assistant_proposal", 1)])
             { InteractionMode = AssistantInteractionMode.Assistant },
-            HelpdeskAssistantCapabilitySource.ProposeRequestReference,
+            new(HelpdeskAssistantCapabilitySource.ProposeRequestId, version),
             argumentsJson,
             []);
 

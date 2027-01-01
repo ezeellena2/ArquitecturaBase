@@ -72,7 +72,8 @@ public sealed partial class WhatsAppAssistantOfferTests
         var candidates = document.AllowedCapabilities[0];
         var entry = document.AllowedCapabilities[1];
         Assert.False(capabilities.LoadsDocumentOnly(document with { AllowedCapabilities = [entry, new("unknown.request", 1)] }));
-        Assert.False(capabilities.LoadsDocumentOnly(document with { AllowedCapabilities = [entry, new("support.propose-request", 2)] }));
+        Assert.True(capabilities.LoadsDocumentOnly(document with { AllowedCapabilities = [entry, new("support.propose-request", 2)] }));
+        Assert.False(capabilities.LoadsDocumentOnly(document with { AllowedCapabilities = [entry, new("support.propose-request", 3)] }));
         Assert.False(capabilities.LoadsDocumentOnly(document with { AllowedCapabilities = [candidates, entry with { Version = 2 }] }));
         Assert.False(capabilities.LoadsSpreadsheetOnly(document with { AllowedCapabilities = [candidates, candidates] }));
     }
