@@ -1186,7 +1186,7 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
     correcciones están listas para revisión local. Falta evaluar la calidad de las respuestas con IA real.
     La publicación de ambos paquetes queda pendiente por el riesgo de privacidad que sigue.
 
-**Pendiente de privacidad aparte de las ocho correcciones.** Con dos bases habilitadas y la acción activa,
+**Privacidad de las consultas, autorizada el 01/01/2027.** Con dos bases habilitadas y la acción activa,
 se retiró la base consultada tras leerla y antes de llamar otra vez a la IA. En una prueba aislada de
 `3e7cb3ff9` con PostgreSQL local, el módulo de Bases externas rechazó el recibo de esa base y aceptó
 el de la otra. El cuarto pedido al proveedor simulado aún incluyó la fila ficticia de la base retirada.
@@ -1197,6 +1197,22 @@ ficticios. Inicio comparte el código, pero falta reproducirlo allí. Cada vez q
 a la IA, verificar el permiso y comprobar que siga vigente la misma versión de la conexión que los aportó.
 Si se perdió el acceso, impedir que salgan los datos. Si se conserva, entregar una sola respuesta.
 Proteger ambos paquetes y repetir los cruces con las versiones corregidas, incluida la vuelta de B a A.
+
+El titular pidió corregir y revisar en local y priorizar el inicio de una prueba con hasta dos usuarios
+por instalación. Los inconvenientes esporádicos que no afecten el acceso, los datos ni el uso habitual
+se registran para después. No hace falta completar el resto del plan para probar formularios.
+
+- [ ] **Privacidad en Inicio y WhatsApp, riesgo de datos.** Partida `b05d75830`. Reproducir con dos bases
+  y proveedor simulado. Antes de enviar cada continuación, pedir al dueño de la lectura que valide el
+  recibo correspondiente. Probar retiro, cambio de revisión, pérdida de permiso, aclaración y reintento.
+  Verificar los pedidos al proveedor y la entrega, con acceso vigente y sin él. Revisión independiente.
+- [ ] Preparar A y B corregidas sin reescribir el historial. Mantener la protección en ambas y conservar
+  las cuatro selecciones de instrucciones de cada una. Repetir los cruces en ambos sentidos, incluida
+  la privacidad, y revisar los paquetes finales y la vuelta. Las dos versiones anteriores quedan descartadas.
+- [ ] **Prueba de uso por instalación.** Comprobar la conexión de IA, el agente, la vinculación y los permisos.
+  Probar un formulario con datos ficticios y una pregunta habitual cuya respuesta se pueda contrastar.
+  Para habilitar consultas con datos reales, verificar además la conexión de la base, la respuesta
+  autorizada y el bloqueo sin permiso. Evaluar cada instalación por separado.
 
 En cada tarea, reproducir el problema, verificar el cambio con pruebas seleccionadas y revisar los riesgos.
 Conservar las instrucciones ya guardadas. A debe leer las versiones anteriores y las nuevas antes de que B
