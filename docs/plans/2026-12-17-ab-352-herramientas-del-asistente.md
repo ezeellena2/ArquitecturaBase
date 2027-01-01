@@ -1052,7 +1052,7 @@ el conjunto esté listo para revisar. Cuatro tareas seguidas en el back, sin cam
 tablas, tareas de fondo ni variables de entorno. Los menús y el conocimiento por área se trabajan aparte.
 Se mantiene la regla de que el conocimiento de cada empresa se configura sin programar sus particularidades.
 
-- [ ] **Tarea 1 · Consulta de WhatsApp (1, riesgo de datos).** Partida `26548c94b`.
+- [x] **Tarea 1 · Consulta de WhatsApp (1, riesgo de datos).** Partida `26548c94b`.
   Con «Responder con la información del negocio» apagado, no se ofrece ni se ejecuta la consulta personal.
   Probar también con la acción habilitada, con y sin permiso y fuente verificada. Si cambia el acceso antes
   de entregar, se sigue bloqueando la salida. Comprobar que Inicio sea independiente y que Atención manual,
@@ -1104,20 +1104,31 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
     el saludo y el sticker. Pasaron 752 pruebas unitarias, 38 de arquitectura y 140 de integración local,
     las dos compilaciones sin avisos y los controles del arnés. La revisión independiente hasta `3e7cb3ff9`
     confirmó el bloqueo al apagar la acción y no encontró una regresión en los cambios de la tarea.
-  - Verificación de acceso desde `3e7cb3ff9`. Con la acción encendida y dos fuentes, la revisión señaló
-    un riesgo previo pendiente de reproducir. Si se retira la fuente consultada y otra sigue disponible,
-    el proveedor de IA podría recibir datos de la primera. Distinguir el envío al proveedor de la entrega
-    a WhatsApp. Probar localmente la retirada de una fuente y el caso con ambas vigentes, sin datos reales.
-- [ ] **Tarea 2 · Inicio y respuestas de datos (2, 4 y 5, riesgo de compatibilidad).** Si falta una función,
-  explicar qué está disponible sin atribuir la causa a un permiso que no se comprobó. Respetar las denegaciones
-  conocidas. En ambos canales responder con el dato y su alcance sin jerga técnica, con fechas numéricas según
-  el idioma. Probar resultados completos, parciales y vacíos, repreguntas, cifras, períodos y turnos anteriores.
+  - La comprobación del acceso al entregar en `3e7cb3ff9` confirmó que WhatsApp bloquea el texto
+    personal si se retira la fuente tras la lectura y lo entrega si sigue vigente. El envío anterior
+    al proveedor de IA presenta un riesgo separado, registrado más abajo.
+- [ ] **Tarea 2 · Inicio y respuestas de datos (2, 4 y 5, riesgo de compatibilidad).** Partida `088b36a8c`.
+  Si falta una función, explicar qué está disponible sin atribuir la causa a un permiso que no se comprobó.
+  Respetar las denegaciones conocidas. En ambos canales responder con el dato y su alcance sin jerga técnica,
+  con fechas numéricas según el idioma. Probar resultados completos, parciales y vacíos, repreguntas, cifras,
+  períodos y turnos anteriores.
+  Preparar la lectura de instrucciones en A y ensayar la selección nueva sin activarla en A. La activación
+  de las instrucciones nuevas se agrupa en B al terminar las tareas de esta entrega.
 - [ ] **Tarea 3 · Formularios y horarios (3 y 6).** Ante un pedido genérico sin formularios disponibles, avisarlo
   sin preguntar cuál quiere. Conservar el pedido faltante si nombra uno y el comportamiento con uno o varios
   candidatos. Distinguir horario general, día concreto, fecha especial y horario sin confirmar.
 - [ ] **Tarea 4 · Soporte (7 y 8, riesgo de envío).** Resumen fiel y directo para quien confirma, sin «La persona
   indica que…». Si falta el tipo, preguntar si es problema o mejora. Si se conoce, pedir sólo el dato pendiente.
   Probar cambios, confirmación y reintentos sin efectos duplicados ni envíos reales.
+
+**Pendiente de privacidad aparte de las ocho correcciones.** Con dos bases habilitadas y la acción activa,
+se retiró la base consultada tras leerla y antes de llamar otra vez a la IA. En una prueba aislada de
+`3e7cb3ff9` con PostgreSQL local, el módulo de Bases externas rechazó el recibo de esa base y aceptó
+el de la otra. El cuarto pedido al proveedor simulado aún incluyó la fila ficticia de la base retirada.
+WhatsApp sólo envió el aviso de derivación. El control con ambas bases vigentes entregó la respuesta.
+El recorrido ya existía en `838973e0c` según la lectura del código. No se probaron servicios reales.
+Revisar antes de publicar. Para cerrar, comprobar la vigencia de la fuente que aportó los datos antes
+de continuar, sin transmitirlos al perder el acceso, y conservar el caso autorizado.
 
 En cada tarea, reproducir el problema, verificar el cambio con pruebas seleccionadas y revisar los riesgos.
 Conservar las instrucciones ya guardadas. A debe leer las versiones anteriores y las nuevas antes de que B
