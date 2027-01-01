@@ -1251,8 +1251,12 @@ se registran para después. No hace falta completar el resto del plan para proba
   - El 01/01/2027 se revisaron por lectura los dos cortes, el front `22450151b` y la evidencia de los
     96 cruces. No se encontraron impedimentos materiales para pedir autorización sólo para A. La
     compatibilidad con la versión publicada y los consumidores del front se comprobó por lectura.
-- [ ] **Publicar A (`f0a077c99`) con autorización y corrida conjunta en verde.** Usar el mismo paquete
-  en las dos instalaciones. A protege las consultas y conserva las instrucciones actuales. Dejar terminar
+- [x] **Subir A (`f0a077c99`) y preparar las dos publicaciones.** El 01/01/2027 el titular autorizó
+  subir sólo A y publicarla en ambas instalaciones si pasaba la corrida conjunta. Pasaron la corrida
+  `53201690795` con el front `22450151b` y el seguimiento `53204343646`. Se verificaron el manifiesto
+  y la imagen en el registro. Ambas publicaciones seleccionaron el mismo paquete por número de corrida.
+- [ ] **Publicar A y comprobar las dos instalaciones.** Falta la aprobación del titular en GitHub.
+  A protege las consultas y conserva las instrucciones actuales. Dejar terminar
   las consultas personales pendientes y evitar nuevas en Inicio y WhatsApp mientras convivan versiones.
   Comprobar imagen, salud, tráfico y retiro de todas las réplicas anteriores, incluso las que procesan
   pedidos pendientes. Si se reactiva desarrollo, verificar también allí la transición antes de B.
