@@ -33,7 +33,7 @@ namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 [Collection(ApiTestGroup.Name)]
 public sealed partial class WhatsAppAssistantSupportIntegrationTests(ApiFactory factory)
 {
-    private static readonly AssistantCapabilityReference SupportCapability = new("support.propose-request", 1);
+    private static readonly AssistantCapabilityReference SupportCapability = new("support.propose-request", 2);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]

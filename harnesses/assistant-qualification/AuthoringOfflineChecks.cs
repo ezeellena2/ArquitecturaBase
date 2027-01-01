@@ -463,7 +463,7 @@ internal static class AuthoringOfflineChecks
     // What Home offers an author in a turn without a spreadsheet, by Id and version: the five reads and everything but the import.
     private static readonly AssistantCapabilityReference[] HomeOffered = [..Program.HomeReferences, ..HomeRunner.AuthoringOffered];
     private static (AiAssistantTurnResponse Result, TurnMetadata Technical) HomeTurn(HomeCase testCase, Guid conversation, int ordinal,
-        IReadOnlyList<AssistantCapabilityReference>? offered = null, string kind = "proposal", int instructionsVersion = 2, Guid? proposalId = null)
+        IReadOnlyList<AssistantCapabilityReference>? offered = null, string kind = "proposal", int instructionsVersion = 3, Guid? proposalId = null)
     {
         var turn = Guid.NewGuid();var payload = testCase.Authoring!.Capability is null ? null : Ideal(testCase.Authoring!, testCase.Culture);
         var reads = testCase.RequiredTools.Select((tool, index) => tool switch

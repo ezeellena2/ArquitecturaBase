@@ -80,8 +80,9 @@ internal static class SupportRequestOracle
             {
                 var payload = outcome.Proposal?.Capability == proposeCapability ? outcome.Proposal.Payload as SupportRequestProposalPayload : null;
                 checks.Add(new("asks-only-missing-datum", payload is { Title: null, Description: null, Missing: { } missing }
-                    && (testCase.ExpectedMissing ?? []).Contains(missing, StringComparer.Ordinal)
-                    && (missing != SupportRequestProposalPayload.MissingKind || payload.Kind is null)));
+                    && QualificationSupportRequests.IsValid(testCase)
+                    && testCase.ExpectedMissing is [var expected] && missing == expected
+                    && payload.Kind == testCase.RequestKind));
                 break;
             }
             case "not-support":

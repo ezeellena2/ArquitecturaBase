@@ -83,11 +83,11 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
         Assert.Equal(2, scenario.Handler.Requests.Count);
     }
 
-    // Simulate the next writer on a pending turn. This copy must still emit the old instructions on acceptance.
-    private static async Task RaiseInstructionsAsync(AiAssistantExecutionScenario scenario, Guid requestId, int written, int next)
+    // Simulate the previous writer on a pending turn, checking the version actually emitted on acceptance.
+    private static async Task RestoreEarlierInstructionsAsync(AiAssistantExecutionScenario scenario, Guid requestId, int written, int earlier)
     {
         var original = $"\"instructionsVersion\":{written}";
-        var replacement = $"\"instructionsVersion\":{next}";
+        var replacement = $"\"instructionsVersion\":{earlier}";
         var changed = await scenario.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database.ExecuteSqlAsync($"""
             UPDATE "AiAssistantTurns" SET "ExecutionProfileJson" = replace("ExecutionProfileJson", {original}, {replacement})
             WHERE "RequestId" = {requestId} AND strpos("ExecutionProfileJson", {original}) > 0
@@ -95,20 +95,22 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
         Assert.Equal(1, changed);
     }
 
-    [Fact]
-    public async Task Home_runs_and_recovers_a_turn_sealed_with_the_next_instructions()
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task Home_runs_and_recovers_the_instructions_sealed_on_acceptance(int version)
     {
         await using var scenario = await AiAssistantExecutionScenario.CreateAsync(factory, AiProvider.OpenAI, "users.summary");
         var requestId = Guid.NewGuid();
         await scenario.SubmitAsync(requestId, "How many users are there?");
-        await RaiseInstructionsAsync(scenario, requestId, 2, 3);
+        if (version == 2) await RestoreEarlierInstructionsAsync(scenario, requestId, 3, 2);
 
         Assert.True(await scenario.ProcessNextAsync());
         using var turn = await scenario.Client.GetAsync($"/api/ai/assistant/turns/{requestId}", Ct);
         Assert.Equal("completed", (await turn.ReadJsonAsync()).GetProperty("state").GetString());
         Assert.Equal(2, scenario.Handler.Requests.Count);
         Assert.All(scenario.Handler.Requests, request =>
-            Assert.Contains("versión 3", request.GetProperty("instructions").GetString(), StringComparison.Ordinal));
+            Assert.Contains($"versión {version}", request.GetProperty("instructions").GetString(), StringComparison.Ordinal));
     }
 
     // AB-352: both directions, with the module's real versions. Only the drafted reply advances to version 3.
@@ -154,7 +156,7 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
 
         var accepted = await scenario.ScopeAsync(services => services.GetRequiredService<IAssistantOperations>().SubmitAsync(request, Ct));
         Assert.True(accepted.IsSuccess, accepted.IsFailure ? accepted.Error.Code : null);
-        if (instructions == 2) await RaiseInstructionsAsync(scenario, request.RequestId, 1, 2);
+        if (instructions == 1) await RestoreEarlierInstructionsAsync(scenario, request.RequestId, 2, 1);
         var replay = await scenario.ScopeAsync(services => services.GetRequiredService<IAssistantOperations>()
             .SubmitAsync(request with { Context = Context(offeredVersion) }, Ct));
         Assert.True(replay.IsSuccess, replay.IsFailure ? replay.Error.Code : null);
@@ -191,16 +193,19 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
 
     // The provider chooses the words. We verify the instructions, the structured decisions and the preserved conversation.
     [Theory]
-    [InlineData("es", "problem")]
-    [InlineData("en", "improvement")]
-    public async Task Support_uses_the_sealed_guidance_and_recovers_the_review_and_correction_across_versions(string culture, string kind)
+    [InlineData("es", "problem", 1)]
+    [InlineData("en", "improvement", 1)]
+    [InlineData("es", "problem", 2)]
+    [InlineData("en", "improvement", 2)]
+    public async Task Support_uses_the_sealed_guidance_and_recovers_the_review_and_correction_across_versions(
+        string culture, string kind, int instructions)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
         var access = await services.GetRequiredService<ISupportRequestChannel>().FindAccessAsync(Guid.Empty, Ct);
         Assert.SkipUnless(access.IsInstalled, "Requires the support module.");
         var offered = Assert.IsType<AssistantCapabilityReference>(access.ProposeCapability);
-        Assert.Equal(1, offered.Version);
+        Assert.Equal(2, offered.Version);
         var definition = Assert.Single(services.GetServices<IAssistantCapabilitySource>().SelectMany(source => source.Definitions),
             item => item.Id == offered.Id && item.Version == offered.Version);
         var provider = new AiAssistantContinuationProviderDouble(offered.Id);
@@ -223,6 +228,7 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
             provider.Arguments = JsonSerializer.Serialize(input, JsonSerializerOptions.Web);
             var accepted = await scenario.ScopeAsync(sp => sp.GetRequiredService<IAssistantOperations>().SubmitAsync(request, Ct));
             Assert.True(accepted.IsSuccess, accepted.IsFailure ? accepted.Error.Code : null);
+            if (instructions == 1) await RestoreEarlierInstructionsAsync(scenario, request.RequestId, 2, 1);
             var replay = await scenario.ScopeAsync(sp => sp.GetRequiredService<IAssistantOperations>().SubmitAsync(request with { Context = other }, Ct));
             Assert.Equal(request.RequestId, replay.Value.RequestId);
             Assert.True(await scenario.ProcessNextAsync());
@@ -235,7 +241,8 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
 
             var call = provider.Requests[^2];
             Assert.StartsWith(message, call.Messages[^1].Text, StringComparison.Ordinal);
-            Assert.Contains(es ? "versión 1" : "version 1", call.SystemPrompt, StringComparison.Ordinal);
+            Assert.Equal(instructions, read.Value.Provenance!.InstructionsVersion);
+            Assert.Contains(es ? $"versión {instructions}" : $"version {instructions}", call.SystemPrompt, StringComparison.Ordinal);
             var guidance = Assert.Single(call.Tools, tool => tool.Name == offered.Id).Description;
             Assert.Contains("conversation language", guidance, StringComparison.Ordinal);
             Assert.Contains("questions directed at the business", guidance, StringComparison.Ordinal);

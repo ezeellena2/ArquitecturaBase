@@ -215,7 +215,7 @@ internal sealed class WhatsAppReceivedDocumentFixture : IWhatsAppReceivedDocumen
     {
         public Task<SupportRequestAccess> FindAccessAsync(Guid requesterUserId, CancellationToken cancellationToken) =>
             Task.FromResult(host.CanRequestSupport && requesterUserId == host.Host.Context.Subject.Id
-                ? new SupportRequestAccess(SupportRequestChannelAvailability.Available, true, new("support.propose-request", 1), new(5, 5 * 1024 * 1024, 120, 4000))
+                ? new SupportRequestAccess(SupportRequestChannelAvailability.Available, true, FakeSupportRequestChannel.Capability, new(5, 5 * 1024 * 1024, 120, 4000))
                 : SupportRequestAccess.NotInstalled);
 
         public Task<Result<SupportRequestCreatedResponse>> CreateAsync(SupportRequestCreationRequest request, CancellationToken cancellationToken) =>

@@ -4,6 +4,7 @@ using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Resources;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
 using ArquitecturaBase.Application.UnitTests.TestFeatures.Files;
@@ -43,10 +44,26 @@ public sealed partial class AiAssistantContextPolicyTests
 
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
         var request = result.Value.ProviderRequest;
-        // The mark of an external tool is not part of its JSON.
-        var actual = JsonSerializer.Serialize(new { Request = request, ValidatedByOwner = request.Tools.Where(tool => tool.ValidatedByOwner).Select(tool => tool.Name) }, SnapshotJson);
-        Assert.Equal(await SnapshotAsync(kind), actual + "\n");
+        if (result.Value.ExecutionProfile is { InstructionsId: "home-system", InstructionsVersion: 3 } profile)
+        {
+            // Only the base prompt changes. Compare the previous seal with the original snapshot below.
+            SealSnapshot(host, profile with { InstructionsVersion = 2 });
+            var previous = await policy.PrepareAsync(host.Claim, TestContext.Current.CancellationToken);
+            Assert.True(previous.IsSuccess, previous.IsFailure ? previous.Error.Code : null);
+            var oldRequest = previous.Value.ProviderRequest;
+            var culture = profile.ChannelContext.Culture;
+            var oldPrompt = AssistantTexts.Prompt("Prompt.SystemV2", culture);
+            Assert.StartsWith(oldPrompt, oldRequest.SystemPrompt, StringComparison.Ordinal);
+            var newPrompt = AssistantTexts.Prompt("Prompt.SystemV3", culture) + oldRequest.SystemPrompt[oldPrompt.Length..];
+            Assert.Equal(SerializeRequest(oldRequest with { SystemPrompt = newPrompt }), SerializeRequest(request));
+            request = oldRequest;
+        }
+        Assert.Equal(await SnapshotAsync(kind), SerializeRequest(request) + "\n");
     }
+
+    // The mark of an external tool is not part of its JSON.
+    private static string SerializeRequest(LlmConversationRequest request) =>
+        JsonSerializer.Serialize(new { Request = request, ValidatedByOwner = request.Tools.Where(tool => tool.ValidatedByOwner).Select(tool => tool.Name) }, SnapshotJson);
 
     private static async Task<string> SnapshotAsync(string kind)
     {
@@ -121,6 +138,7 @@ public sealed partial class AiAssistantContextPolicyTests
         var connection = await new ConnectionReader().FindAsync(TestContext.Current.CancellationToken);
         var captured = await host.Guard.CaptureHomeProfileAsync(connection, host.UserId, culture, SnapshotZone, attachment, TestContext.Current.CancellationToken);
         Assert.True(captured.IsSuccess);
+        Assert.Equal(("home-system", 3), (captured.Value.InstructionsId, captured.Value.InstructionsVersion));
         SealSnapshot(host, captured.Value);
         return (host, host.Policy);
     }

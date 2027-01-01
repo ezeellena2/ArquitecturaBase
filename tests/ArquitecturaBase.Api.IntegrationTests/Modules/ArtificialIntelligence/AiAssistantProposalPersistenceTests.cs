@@ -47,6 +47,7 @@ public sealed class AiAssistantProposalPersistenceTests(ApiFactory factory)
             var profile = JsonSerializer.Deserialize<AiAssistantExecutionProfileSnapshot>(row.ExecutionProfileJson, AiAssistantResponsePolicy.JsonOptions)!;
             Assert.Equal(AiAssistantTurnState.Pending, row.State);
             Assert.Equal("home", profile.ChannelContext.ChannelId);
+            Assert.Equal(("home-system", 3), (profile.InstructionsId, profile.InstructionsVersion));
             Assert.Equal(actor, profile.ChannelContext.ActorUserId);
             Assert.Null(profile.ChannelContext.SubjectUserId);
             // ADR 0046: the neutral profile seals the connection, not a listed profile.
@@ -180,7 +181,7 @@ public sealed class AiAssistantProposalPersistenceTests(ApiFactory factory)
         Assert.Equal("completed", completed.Value.State);
         Assert.NotNull(completed.Value.Proposal);
         Assert.Equal(new RoundtripAssistantPayload(source.ResourceId, source.PrivateText), completed.Value.Proposal.Payload);
-        Assert.Equal(new AssistantOperationProvenance("connection", 1, "capabilities-v1", 1, occurredAtUtc, context.ChannelId), completed.Value.Provenance);
+        Assert.Equal(new AssistantOperationProvenance("connection", 1, "capabilities-v1", 2, occurredAtUtc, context.ChannelId), completed.Value.Provenance);
         await scenario.ScopeAsync(async services =>
         {
             var row = await services.GetRequiredService<IAiAssistantReader>().FindTurnByRequestAsync(actor, request.RequestId, Ct);

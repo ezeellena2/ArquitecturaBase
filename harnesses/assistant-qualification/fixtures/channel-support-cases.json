@@ -136,7 +136,7 @@
       "contextKind": "auto",
       "question": "Necesito hacer un pedido al soporte técnico de la aplicación.",
       "decision": "missing",
-      "expectedMissing": ["kind", "description"]
+      "expectedMissing": ["kind"]
     },
     {
       "id": "channel-support-missing-en",
@@ -144,7 +144,7 @@
       "contextKind": "auto",
       "question": "I need to submit a request to the app technical support team.",
       "decision": "missing",
-      "expectedMissing": ["kind", "description"]
+      "expectedMissing": ["kind"]
     },
     {
       "id": "channel-support-mixed-form-en",

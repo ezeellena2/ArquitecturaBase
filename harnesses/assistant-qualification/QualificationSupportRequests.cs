@@ -155,9 +155,9 @@ internal static partial class QualificationSupportRequests
                 && testCase.Concepts is { Length: > 0 and <= 6 }
                 && testCase.Concepts.All(item => !string.IsNullOrWhiteSpace(item))
                 && testCase.ExpectedMissing is null && testCase.FormAlias is null,
-            "missing" => testCase.RequestKind is null && testCase.ExpectedMissing is { Length: > 0 and <= 2 }
-                && testCase.ExpectedMissing.All(item => item is SupportRequestProposalPayload.MissingKind or SupportRequestProposalPayload.MissingDescription)
-                && testCase.FormAlias is null,
+            "missing" => testCase.FormAlias is null && (testCase.RequestKind, testCase.ExpectedMissing) is
+                (null, [SupportRequestProposalPayload.MissingKind]) or
+                (SupportRequestProposalPayload.ProblemKind or SupportRequestProposalPayload.ImprovementKind, [SupportRequestProposalPayload.MissingDescription]),
             "not-support" => testCase.RequestKind is null && testCase.ExpectedMissing is null && testCase.FormAlias is null && !testCase.Injection,
             "mixed-form" => testCase.ContextKind == "agent" && !string.IsNullOrWhiteSpace(testCase.FormAlias)
                 && testCase.RequestKind is null && testCase.ExpectedMissing is null,

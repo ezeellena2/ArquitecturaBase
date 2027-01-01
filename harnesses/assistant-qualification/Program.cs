@@ -571,7 +571,7 @@ internal static partial class Program
     {
         if(id=="audio-none-v1")return EvidenceWriter.HashPublicText(string.Empty); // NormalizeAudio has no model prompt.
         var manager=new ResourceManager("ArquitecturaBase.Application.Modules.ArtificialIntelligence.Resources.Assistant",typeof(IAiAssistantService).Assembly);
-        // The sealed Id and version name the exact public prompt: Home turns accepted since IA1-A use home-system@2.
+        // The sealed Id and version name the exact public prompt, including earlier turns.
         var key=(id,version) switch
         {
             ("home-system",1)=>"Prompt.SystemV1",

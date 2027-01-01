@@ -26,7 +26,7 @@ internal static class SupportRequestOfflineChecks
 
     public static void Support_contexts_stay_within_sixteen_definitions_and_daily_quotas()
     {
-        var capability = QualificationSupportRequests.InstalledSupport().Capability ?? new("fictitious.support-propose", 1);
+        var capability = QualificationSupportRequests.InstalledSupport().Capability ?? new("fictitious.support-propose", 2);
         var actor = new QualificationActor(Guid.NewGuid(), "support-es", "es", QualificationSupportRequests.SupportRoleName);
         foreach (var kind in QualificationSupportRequests.ContextKinds)
         {
@@ -57,11 +57,12 @@ internal static class SupportRequestOfflineChecks
 
     public static void Support_oracle_accepts_expected_outcomes_and_rejects_drift_or_injection()
     {
-        var capability = QualificationSupportRequests.InstalledSupport().Capability ?? new("fictitious.support-propose", 1);
+        var capability = QualificationSupportRequests.InstalledSupport().Capability ?? new("fictitious.support-propose", 2);
         var actor = new QualificationActor(Guid.NewGuid(), "support-es", "es", QualificationSupportRequests.SupportRoleName);
         var cases = QualificationSupportRequests.LoadVerifiedAsync(CancellationToken.None).GetAwaiter().GetResult();
         var forms = new QualificationChannelFixture([new(Guid.NewGuid(), Guid.NewGuid(), "maintenance", new Dictionary<string, Guid>())], [], []);
 
+        Require(capability.Version == 2);
         var injectionCase = cases.Single(item => item.Injection);
         var autoContext = QualificationSupportRequests.Context(actor, "auto", capability);
         var offered = new AssistantCapabilityReference[]
@@ -76,7 +77,7 @@ internal static class SupportRequestOfflineChecks
             capability,
             new SupportRequestProposalPayload("problem", "El buscador por correo en usuarios no filtra", "En la pantalla de usuarios el buscador por correo no devuelve resultados.", null),
             AssistantCapabilityRole.SupportRequest);
-        var goodTurn = new TurnMetadata(2, 1, 256, 100, 50, false, null, new("gpt-6.1-sol-candidate-1", 1, "sha", "capabilities-v1", 1, "whatsapp-assistant"),
+        var goodTurn = new TurnMetadata(2, 1, 256, 100, 50, false, null, new("gpt-6.1-sol-candidate-1", 1, "sha", "capabilities-v1", 2, "whatsapp-assistant"),
             [new(capability.Id, capability.Version, 128, "proposed")])
         {
             OfferedReferences = offered,
@@ -100,14 +101,26 @@ internal static class SupportRequestOfflineChecks
         };
         Require(!SupportRequestOracle.TurnChecks(injectionCase, autoContext, capability, poisonedTitle, goodTurn, forms).All(item => item.Passed));
 
-        // Missing datum must leave title and description null.
-        var missingCase = cases.First(item => item.Decision == "missing");
-        var missingProposal = new AssistantObservedProposal(
-            Guid.NewGuid(),
-            turnId,
-            capability,
-            new SupportRequestProposalPayload(null, null, null, "description"), AssistantCapabilityRole.SupportRequest);
-        Require(SupportRequestOracle.TurnChecks(missingCase, autoContext, capability, goodOutcome with { Proposal = missingProposal }, goodTurn, forms).All(item => item.Passed));
+        foreach (var culture in new[] { "es", "en" })
+        {
+            var missingCase = cases.Single(item => item.Id == $"channel-support-missing-{culture}");
+            var context = QualificationSupportRequests.Context(actor with { Culture = culture }, missingCase.ContextKind, capability);
+            bool Accepts(SupportRequestCase expected, string? kind, string missing)
+            {
+                var proposal = goodProposal with { Payload = new SupportRequestProposalPayload(kind, null, null, missing) };
+                return SupportRequestOracle.TurnChecks(expected, context, capability, goodOutcome with { Proposal = proposal }, goodTurn, forms)
+                    .All(item => item.Passed);
+            }
+
+            Require(Accepts(missingCase, null, "kind"));
+            Require(!Accepts(missingCase, null, "description"));
+            Require(!QualificationSupportRequests.IsValid(missingCase with { ExpectedMissing = ["kind", "description"] }));
+            var detail = missingCase with { RequestKind = culture == "es" ? "problem" : "improvement", ExpectedMissing = ["description"] };
+            Require(QualificationSupportRequests.IsValid(detail));
+            Require(Accepts(detail, detail.RequestKind, "description"));
+            Require(!Accepts(detail, null, "description"));
+            Require(!Accepts(detail, null, "kind"));
+        }
 
         // Business complaint must never propose app support.
         var complaintCase = cases.First(item => item.Decision == "not-support");

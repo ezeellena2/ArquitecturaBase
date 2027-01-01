@@ -23,7 +23,7 @@ public sealed class WhatsAppAssistantSupportTests
 {
     private static readonly DateTime NowUtc = new(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private static readonly AssistantCapabilityReference SupportCapability = new("support.propose-request", 1);
+    private static readonly AssistantCapabilityReference SupportCapability = new("support.propose-request", 2);
 
     [Fact]
     public void Proposed_support_request_formats_problem_and_improvement_in_spanish_and_english_with_optional_photos()

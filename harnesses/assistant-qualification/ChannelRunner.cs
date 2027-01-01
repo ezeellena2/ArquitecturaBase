@@ -47,7 +47,7 @@ internal static class QualificationChannelContexts
     public static readonly AssistantCapabilityReference[] AgentPreloaded = [new("whatsapp.agent",2), new("forms.assistant-candidates",1), new("whatsapp.agent-history",1)];
     private static readonly AssistantCapabilityReference[] AgentReplaced = [new("whatsapp.no-reply",1), new("whatsapp.offered-forms",1), ..AgentPreloaded];
     public static readonly AssistantCapabilityReference[] AgentReferences = [..AutomaticReferences.Where(reference => !AgentReplaced.Contains(reference)),
-        new("whatsapp.reply",2), new("whatsapp.draft-reply",2), new("whatsapp.agent-knowledge",1)];
+        new("whatsapp.reply",2), new("whatsapp.draft-reply",3), new("whatsapp.agent-knowledge",1)];
     // The stamps of channel-agent: what the context offers plus what it preloads.
     public static readonly AssistantCapabilityReference[] AgentInventory = [..AgentReferences, ..AgentPreloaded];
     // What WhatsAppAssistantCapabilityPolicy adds to that context for some people only: the support request for who may ask for it, the business

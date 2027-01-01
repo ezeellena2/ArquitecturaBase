@@ -204,11 +204,19 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
     [InlineData("read", "complete")]
     [InlineData("read", "clarification")]
     [InlineData("read", "unavailable")]
-    public async Task An_accepted_turn_checks_the_channel_before_offering_executing_and_continuing_the_read(string shutdown, string readState = "complete")
+    [InlineData("enabled", "complete", "en")]
+    [InlineData("preload", "complete", "en")]
+    [InlineData("greeting", "complete", "en")]
+    [InlineData("read", "complete", "en")]
+    [InlineData("read", "clarification", "en")]
+    [InlineData("read", "unavailable", "en")]
+    public async Task An_accepted_turn_checks_the_channel_before_offering_executing_and_continuing_the_read(
+        string shutdown, string readState = "complete", string culture = "es")
     {
         Assert.SkipUnless(factory.Services.GetService<ProcessNextAssistantTurn>() is not null, "Requires the installed assistant.");
         var owner = new WhatsAppPersonalReadProbe { ReadState = readState };
-        using var provider = new WhatsAppQueryProvider(PersonalAnswer) { GreetFirst = shutdown is "preload" or "greeting" };
+        var answer = culture == "es" ? PersonalAnswer : "Today's total is 42.";
+        using var provider = new WhatsAppQueryProvider(answer) { GreetFirst = shutdown is "preload" or "greeting" };
         await using var host = await CreateAsync(owner, provider);
         var manager = await host.OperatorAsync(["ai.read", "ai.manage"], Ct);
         using var client = host.Client(manager);
@@ -220,7 +228,7 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
         }, Ct);
         configured.EnsureSuccessStatusCode();
 
-        var (person, work) = await PrepareAsync(host);
+        var (person, work) = await PrepareAsync(host, culture);
         var original = await RequestAsync(host, person.ContactId);
         var processor = host.Host.Services.GetRequiredService<WhatsAppInboundProcessor>();
         var next = host.Host.Services.GetRequiredService<ProcessNextAssistantTurn>();
@@ -252,6 +260,8 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
         for (var i = 0; i < provider.Offers.Count; i++)
         {
             var expected = shutdown == "enabled" || i == 0 && shutdown is not ("pending" or "preload");
+            Assert.StartsWith(culture == "es" ? "Política del asistente, versión 2." : "Assistant policy version 2.",
+                provider.Instructions[i], StringComparison.Ordinal);
             Assert.Equal((expected, expected), (provider.Offers[i].Contains(query), provider.Instructions[i].Contains(query, StringComparison.Ordinal)));
         }
         if (shutdown is "pending" or "preload" or "greeting")
@@ -262,14 +272,14 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
         }
         Assert.Equal(stopped ? "failed" : "completed", result.State);
         if (stopped) Assert.Equal("Ai.Assistant.ToolRejected", result.FailureCode);
-        Assert.Equal(shutdown == "enabled" ? PersonalAnswer : null, result.PersonalAnswer?.Text);
+        Assert.Equal(shutdown == "enabled" ? answer : null, result.PersonalAnswer?.Text);
         var closed = await RequestAsync(host, person.ContactId);
         Assert.Equal((original.RequestId, original.ContextJson, WhatsAppAssistantRequestState.Sent), (closed.RequestId, closed.ContextJson, closed.State));
         var outgoing = await OutgoingAsync(host, person.ContactId);
         Assert.Equal(closed.OutgoingId, outgoing.Id);
-        if (shutdown == "enabled") Assert.Equal(PersonalAnswer, outgoing.Body);
-        else if (stopped) Assert.Equal(Retry, outgoing.Body);
-        else Assert.StartsWith("¡Hola!", outgoing.Body, StringComparison.Ordinal);
+        if (shutdown == "enabled") Assert.Equal(answer, outgoing.Body);
+        else if (stopped) Assert.Equal(culture == "es" ? Retry : "I couldn't complete your request just now. You can try again in this chat.", outgoing.Body);
+        else Assert.StartsWith(culture == "es" ? "¡Hola!" : "Hi!", outgoing.Body, StringComparison.Ordinal);
     }
 
     private Task<WhatsAppAssistantScenario> CreateAsync(WhatsAppPersonalReadProbe owner, WhatsAppQueryProvider? provider = null) =>
@@ -285,11 +295,11 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
                 new WhatsAppQueryExecutor(ActivatorUtilities.CreateInstance<ScopedAssistantCapabilityExecutor>(sp), owner));
         }), realEngine: provider is not null);
 
-    private static async Task<(WhatsAppAssistantContact, WhatsAppAssistantWorkResponse)> PrepareAsync(WhatsAppAssistantScenario host)
+    private static async Task<(WhatsAppAssistantContact, WhatsAppAssistantWorkResponse)> PrepareAsync(WhatsAppAssistantScenario host, string culture = "es")
     {
         await SetDraftingAsync(host, true);
         host.Operations.AllowSubmit = true;
-        var person = await host.ContactAsync(Ct, automatic: true);
+        var person = await host.ContactAsync(Ct, automatic: true, culture: culture);
         host.Clock.Advance(WhatsAppAssistantAgentLimits.BurstQuiet);
         var prepared = await host.ScopeAsync(services => services.GetRequiredService<IWhatsAppAssistantDispatchService>()
             .PrepareAsync(person.ContactId, Ct));

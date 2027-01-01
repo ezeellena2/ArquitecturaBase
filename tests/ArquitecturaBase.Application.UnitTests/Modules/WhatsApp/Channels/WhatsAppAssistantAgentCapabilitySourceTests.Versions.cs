@@ -8,8 +8,7 @@ using ArquitecturaBase.Domain.Modules.WhatsApp;
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Channels;
 
 /// <summary>
-/// I4 (AB-352): whatsapp.agent@2, whatsapp.reply@2 and whatsapp.draft-reply@2, which every channel offers, next to the first ones, which
-/// are only read.
+/// I4 (AB-352): whatsapp.agent@2, whatsapp.reply@2 and whatsapp.draft-reply@3 are offered. Earlier versions remain readable.
 /// </summary>
 public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
 {
@@ -294,11 +293,12 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
     [Fact]
     public void The_third_draft_keeps_the_contract_and_distinguishes_no_candidates_from_no_evidence_and_a_named_request()
     {
-        var current = Definition(DraftCapability, 2);
-        var next = Definition(DraftCapability, 3);
-        Assert.Empty(next.Conversation);
-        Assert.Equivalent(current, next with { Version = 2, Description = current.Description, Conversation = current.Conversation }, strict: true);
-        Assert.DoesNotContain("no forms available", current.Description, StringComparison.Ordinal);
+        var previous = Definition(DraftCapability, 2);
+        var current = Definition(DraftCapability, 3);
+        Assert.Empty(previous.Conversation);
+        Assert.NotEmpty(current.Conversation);
+        Assert.Equivalent(previous, current with { Version = 2, Description = previous.Description, Conversation = previous.Conversation }, strict: true);
+        Assert.DoesNotContain("no forms available", previous.Description, StringComparison.Ordinal);
         foreach (var phrase in new[]
         {
             "alone or next to a greeting, a thanks or something that matches a noReply case",
@@ -308,7 +308,7 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
             "no forms available for them to fill in here", "Never ask which one, invent names, promise delivery or record an unspecified missing form",
             "missing, failed or partial read", "cannot verify availability", "names a form", "missing form tool", "declined offer or a quota limit",
             "draftedReply", "cannotHelp", "follow the order of the agent and the reply",
-        }) Assert.Contains(phrase, next.Description, StringComparison.Ordinal);
+        }) Assert.Contains(phrase, current.Description, StringComparison.Ordinal);
     }
 
     [Fact]
