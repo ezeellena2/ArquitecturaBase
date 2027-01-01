@@ -1168,12 +1168,19 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
   - B (`d8dfabfb0`) activa las cuatro versiones en un solo cambio sobre A (`8746320c7`).
     Tras reproducir las cuatro diferencias de selección pasaron 1.526 pruebas unitarias, 27 de arquitectura,
     265 casos distintos de integración local y 371 controles del arnés. Las dos compilaciones terminaron
-    sin advertencias. Se usaron proveedores simulados. Falta comprobar los dos paquetes entre sí.
-- [ ] Desde `d8dfabfb0`, comprobar que B retome turnos de A y que A retome turnos de B sin cambiar su versión ni repetir
+    sin advertencias. Se usaron proveedores simulados.
+- [x] Desde `d8dfabfb0`, comprobar que B retome turnos de A y que A retome turnos de B sin cambiar su versión ni repetir
   efectos. Incluir Inicio, apagado de la consulta, horarios en la zona local, Formularios, Atención manual,
   Probar y Soporte. En Soporte probar Crear de una propuesta ya reemplazada, dos toques distintos de
   la vigente y permisos retirados entre la propuesta y el toque.
-- [ ] Revisar el conjunto de los dos cortes y los consumidores del front antes de pedir autorización.
+  - Pasaron 23 cruces de A a B y 23 de B a A en procesos separados sobre las mismas filas de PostgreSQL
+    local, además de 644 controles individuales. Se conservaron las instrucciones de cada turno. Apagar la
+    consulta tras la lectura impidió enviar el resultado al proveedor simulado. La excepción de horario
+    respetó la fecha local. Atención manual y Probar no enviaron mensajes.
+  - Crear rechazó la propuesta reemplazada. Dos toques distintos en la vigente generaron un solo pedido.
+    Sin permiso no se creó ninguno. En automático el actor y el destinatario son la misma cuenta. En
+    Probar se retiró el permiso a cada uno por separado. Los servicios externos fueron simulados.
+- [ ] Desde `366c04bfd`, revisar el conjunto de los dos cortes y los consumidores del front antes de pedir autorización.
 
 **Pendiente de privacidad aparte de las ocho correcciones.** Con dos bases habilitadas y la acción activa,
 se retiró la base consultada tras leerla y antes de llamar otra vez a la IA. En una prueba aislada de
