@@ -1212,8 +1212,17 @@ se registran para después. No hace falta completar el resto del plan para proba
     códigos al aclarar, la pérdida de permiso y los reintentos. De los 19 casos nuevos de integración,
     13 fallaban antes del arreglo. Pasaron 770 pruebas unitarias, 63 de arquitectura, 76 de integración
     local y 371 controles del arnés. Ambas compilaciones terminaron sin advertencias.
-- [ ] Desde `fa75c0e84`, revisar de forma independiente la protección en ambos canales, los datos
+- [x] Desde `fa75c0e84`, revisar de forma independiente la protección en ambos canales, los datos
   que llegan al proveedor y la entrega única con acceso vigente.
+  - La revisión confirmó la protección antes de enviar a la IA y no encontró regresiones en el arreglo.
+    Señaló por lectura un riesgo anterior en Inicio. Si se retira la base mientras la IA prepara la
+    respuesta final y queda otra activa, el cierre podría mostrar el texto y las filas de la base retirada.
+    Se puede probar Formularios con las consultas personales deshabilitadas.
+- [ ] **Entrega en Inicio, primera vuelta de privacidad.** Desde `6ed48b540`, reproducir y corregir
+  si corresponde. Al cerrar, comprobar que siga vigente el acceso a los datos consultados. Verificar el
+  detalle y el historial, el consumo, la repetición del mismo pedido y la aclaración con códigos retirados.
+  Con acceso vigente conservar la respuesta única. No modificar el historial publicado con acceso válido.
+  Revisar el arreglo de forma independiente antes de preparar los paquetes.
 - [ ] Preparar A y B corregidas sin reescribir el historial. Mantener la protección en ambas y conservar
   las cuatro selecciones de instrucciones de cada una. Repetir los cruces en ambos sentidos, incluida
   la privacidad, y revisar los paquetes finales y la vuelta. Las dos versiones anteriores quedan descartadas.
