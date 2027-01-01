@@ -1180,7 +1180,11 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
   - Crear rechazó la propuesta reemplazada. Dos toques distintos en la vigente generaron un solo pedido.
     Sin permiso no se creó ninguno. En automático el actor y el destinatario son la misma cuenta. En
     Probar se retiró el permiso a cada uno por separado. Los servicios externos fueron simulados.
-- [ ] Desde `366c04bfd`, revisar el conjunto de los dos cortes y los consumidores del front antes de pedir autorización.
+- [x] Desde `366c04bfd`, revisar el conjunto de los dos cortes y los consumidores del front antes de pedir autorización.
+  - El 01/01/2027 la revisión independiente contrastó la versión publicada (`41d5c10bc`), A, B, el front
+    (`22450151b`) y las pruebas de compatibilidad. No encontró regresiones materiales nuevas. Las ocho
+    correcciones están listas para revisión local. Falta evaluar la calidad de las respuestas con IA real.
+    La publicación de ambos paquetes queda pendiente por el riesgo de privacidad que sigue.
 
 **Pendiente de privacidad aparte de las ocho correcciones.** Con dos bases habilitadas y la acción activa,
 se retiró la base consultada tras leerla y antes de llamar otra vez a la IA. En una prueba aislada de
@@ -1188,8 +1192,11 @@ se retiró la base consultada tras leerla y antes de llamar otra vez a la IA. En
 el de la otra. El cuarto pedido al proveedor simulado aún incluyó la fila ficticia de la base retirada.
 WhatsApp sólo envió el aviso de derivación. El control con ambas bases vigentes entregó la respuesta.
 El recorrido ya existía en `838973e0c` según la lectura del código. No se probaron servicios reales.
-Revisar antes de publicar. Para cerrar, comprobar la vigencia de la fuente que aportó los datos antes
-de continuar, sin transmitirlos al perder el acceso, y conservar el caso autorizado.
+La revisión confirmó por lectura que el problema persiste en A y B. Se reprodujo en WhatsApp con datos
+ficticios. Inicio comparte el código, pero falta reproducirlo allí. Cada vez que se vayan a enviar datos
+a la IA, verificar el permiso y comprobar que siga vigente la misma versión de la conexión que los aportó.
+Si se perdió el acceso, impedir que salgan los datos. Si se conserva, entregar una sola respuesta.
+Proteger ambos paquetes y repetir los cruces con las versiones corregidas, incluida la vuelta de B a A.
 
 En cada tarea, reproducir el problema, verificar el cambio con pruebas seleccionadas y revisar los riesgos.
 Conservar las instrucciones ya guardadas. A debe leer las versiones anteriores y las nuevas antes de que B
