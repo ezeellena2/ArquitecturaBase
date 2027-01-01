@@ -1255,11 +1255,12 @@ se registran para después. No hace falta completar el resto del plan para proba
   subir sólo A y publicarla en ambas instalaciones si pasaba la corrida conjunta. Pasaron la corrida
   `53201690795` con el front `22450151b` y el seguimiento `53204343646`. Se verificaron el manifiesto
   y la imagen en el registro. Ambas publicaciones seleccionaron el mismo paquete por número de corrida.
-- [ ] **Publicar A y comprobar las dos instalaciones.** Falta la aprobación del titular en GitHub.
-  A protege las consultas y conserva las instrucciones actuales. Dejar terminar
-  las consultas personales pendientes y evitar nuevas en Inicio y WhatsApp mientras convivan versiones.
-  Comprobar imagen, salud, tráfico y retiro de todas las réplicas anteriores, incluso las que procesan
-  pedidos pendientes. Si se reactiva desarrollo, verificar también allí la transición antes de B.
+- [x] **Publicar A y comprobar las dos instalaciones.** El 01/01/2027 el titular aprobó ambas
+  publicaciones y GitHub las terminó en verde. En las dos, A quedó sana con la imagen verificada
+  y el 100 % del tráfico. Las revisiones anteriores quedaron inactivas y sin réplicas. Las ocho
+  comprobaciones de salud, web y autenticación dieron 200 con el contenido esperado y ambas
+  redirecciones a HTTPS funcionaron. Sin inicio de sesión ni consultas a datos reales.
+  Desarrollo sigue detenido y sin réplicas. Si se reactiva, verificar también allí la transición.
 - [ ] **Evaluar y activar B (`c423f4798`).** Evaluar las instrucciones nuevas con IA real, preguntas
   nuevas y datos ficticios, con autorización aparte. Tras comprobar A en todos los destinos, pedir
   autorización propia para B y exigir su corrida en verde. Conservar A como único destino de vuelta.
