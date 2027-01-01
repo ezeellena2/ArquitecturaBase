@@ -1218,11 +1218,18 @@ se registran para después. No hace falta completar el resto del plan para proba
     Señaló por lectura un riesgo anterior en Inicio. Si se retira la base mientras la IA prepara la
     respuesta final y queda otra activa, el cierre podría mostrar el texto y las filas de la base retirada.
     Se puede probar Formularios con las consultas personales deshabilitadas.
-- [ ] **Entrega en Inicio, primera vuelta de privacidad.** Desde `6ed48b540`, reproducir y corregir
+- [x] **Entrega en Inicio, primera vuelta de privacidad.** Desde `6ed48b540`, reproducir y corregir
   si corresponde. Al cerrar, comprobar que siga vigente el acceso a los datos consultados. Verificar el
   detalle y el historial, el consumo, la repetición del mismo pedido y la aclaración con códigos retirados.
   Con acceso vigente conservar la respuesta única. No modificar el historial publicado con acceso válido.
-  Revisar el arreglo de forma independiente antes de preparar los paquetes.
+  - En `dcc3dd977` fallaron tres de los seis casos nuevos. El detalle y el historial mostraban datos si
+    se retiraba la base, cambiaba su revisión o se retiraba un código de la aclaración mientras la IA
+    respondía. Con `4e9ecafe7` Inicio comprueba el recibo al cerrar y conserva el consumo sin mostrar esos
+    datos. Con acceso vigente entrega una vez y conserva el historial válido. Pasaron 905 pruebas unitarias,
+    60 de arquitectura, 170 de integración local y 371 controles del arnés con proveedores simulados.
+    Ambas compilaciones terminaron sin advertencias.
+- [ ] Desde `4e9ecafe7`, revisar de forma independiente el cierre de Inicio y comprobar que se mantienen
+  los controles previos al envío a la IA y a la entrega en WhatsApp.
 - [ ] Preparar A y B corregidas sin reescribir el historial. Mantener la protección en ambas y conservar
   las cuatro selecciones de instrucciones de cada una. Repetir los cruces en ambos sentidos, incluida
   la privacidad, y revisar los paquetes finales y la vuelta. Las dos versiones anteriores quedan descartadas.
