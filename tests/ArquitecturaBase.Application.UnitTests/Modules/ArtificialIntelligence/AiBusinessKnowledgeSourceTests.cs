@@ -1,8 +1,10 @@
+using System.Globalization;
 using ArquitecturaBase.Application.Models.Assistant;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Channels;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Persistence;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
 using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
+using Microsoft.Extensions.Time.Testing;
 
 namespace ArquitecturaBase.Application.UnitTests.Modules.ArtificialIntelligence;
 
@@ -58,6 +60,31 @@ public sealed class AiBusinessKnowledgeSourceTests
         Assert.DoesNotContain(texts, text => text.Contains("estacionamiento", StringComparison.Ordinal));
         Assert.Contains(Section(knowledge, BusinessKnowledgeSectionKey.Hours).Facts, fact => fact.Label == "Lunes" && fact.Text == "08:00–17:00");
         Assert.Contains(Section(knowledge, BusinessKnowledgeSectionKey.Hours).Facts, fact => fact.Label == "Domingo" && fact.Text == "Cerrado");
+    }
+
+    [Theory]
+    [InlineData("es", "Lunes", "Cerrado", "dd/MM/yyyy")]
+    [InlineData("en", "Monday", "Closed", "MM/dd/yyyy")]
+    public async Task Regular_hours_and_a_dated_exception_are_separate_facts_and_an_unknown_day_is_absent(
+        string culture, string monday, string closed, string format)
+    {
+        var date = DateOnly.FromDateTime(new FakeTimeProvider().GetUtcNow().UtcDateTime).AddDays(12);
+        var hours = new BusinessOpeningHours("UTC",
+            [new(0, "open", [new("08:00", "17:00", false)]), new(1, "unknown", [])],
+            [new(date, "closed", [])]);
+        var information = AiBusinessInformationResponse.Empty with
+        {
+            Revision = 1, Details = new(new("unknown", "", "", "", null, null), hours, []),
+        };
+
+        var knowledge = await new AiBusinessKnowledgeSource(new Reader(information)).ReadAsync(culture, Ct);
+
+        var facts = Section(knowledge, BusinessKnowledgeSectionKey.Hours).Facts;
+        Assert.Contains(facts, fact => fact.Id == "hours.timeZone" && fact.Text == "UTC");
+        Assert.Contains(facts, fact => fact.Id == "hours.day.0" && fact.Label == monday && fact.Text == "08:00–17:00");
+        Assert.DoesNotContain(facts, fact => fact.Id == "hours.day.1");
+        var exception = Assert.Single(facts, fact => fact.Label == date.ToString(format, CultureInfo.InvariantCulture));
+        Assert.Equal(closed, exception.Text);
     }
 
     [Fact]
