@@ -1163,9 +1163,13 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
 
 **Activación y compatibilidad en local.** Partida `6da7c3c8e`. El código de A termina en `7450ce0a2`.
 
-- [ ] Preparar B con `home-system@3`, `capabilities-v1@2`, `whatsapp.draft-reply@3` y
+- [x] Preparar B con `home-system@3`, `capabilities-v1@2`, `whatsapp.draft-reply@3` y
   `helpdesk.propose-request@2` para los turnos nuevos. Conservar los anteriores y ajustar las pruebas y el arnés.
-- [ ] Comprobar que B retome turnos de A y que A retome turnos de B sin cambiar su versión ni repetir
+  - B (`d8dfabfb0`) activa las cuatro versiones en un solo cambio sobre A (`8746320c7`).
+    Tras reproducir las cuatro diferencias de selección pasaron 1.526 pruebas unitarias, 27 de arquitectura,
+    265 casos distintos de integración local y 371 controles del arnés. Las dos compilaciones terminaron
+    sin advertencias. Se usaron proveedores simulados. Falta comprobar los dos paquetes entre sí.
+- [ ] Desde `d8dfabfb0`, comprobar que B retome turnos de A y que A retome turnos de B sin cambiar su versión ni repetir
   efectos. Incluir Inicio, apagado de la consulta, horarios en la zona local, Formularios, Atención manual,
   Probar y Soporte. En Soporte probar Crear de una propuesta ya reemplazada, dos toques distintos de
   la vigente y permisos retirados entre la propuesta y el toque.
