@@ -1132,6 +1132,14 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
   pedido faltante si nombra uno y el comportamiento con uno o varios candidatos. Distinguir horario
   general, día concreto, fecha especial y horario sin confirmar. Conservar las instrucciones de los
   turnos anteriores y preparar la lectura en A sin adelantar la activación de B.
+  - En `7ed7b1b79` y `cdb30d41d` A lee `whatsapp.draft-reply@3` y sigue ofreciendo la versión 2.
+    Las respuestas específicas requieren agente y redacción autorizada. Sin redacción se conserva
+    `cannotHelp` cuando corresponde y sin agente sigue el recorrido anterior. Sólo una lista completa,
+    válida y vacía permite afirmar que no hay formularios disponibles para esa persona.
+  - Se reprodujeron 11 fallos unitarios y dos rechazos en integración. Pasaron 1.009 pruebas de aplicación,
+    37 de arquitectura y 17 de integración local, ambas compilaciones sin avisos y 371 controles del arnés.
+    Se probó la composición en ambos idiomas con proveedor simulado. Falta revisar la compatibilidad de
+    las respuestas y sugerencias. Al activar B, comprobar la oferta y los reintentos entre ambas versiones.
 - [ ] **Tarea 4 · Soporte (7 y 8, riesgo de envío).** Resumen fiel y directo para quien confirma, sin «La persona
   indica que…». Si falta el tipo, preguntar si es problema o mejora. Si se conoce, pedir sólo el dato pendiente.
   Probar cambios, confirmación y reintentos sin efectos duplicados ni envíos reales.
