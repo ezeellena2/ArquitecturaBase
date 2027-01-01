@@ -1107,7 +1107,7 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
   - La comprobación del acceso al entregar en `3e7cb3ff9` confirmó que WhatsApp bloquea el texto
     personal si se retira la fuente tras la lectura y lo entrega si sigue vigente. El envío anterior
     al proveedor de IA presenta un riesgo separado, registrado más abajo.
-- [ ] **Tarea 2 · Inicio y respuestas de datos (2, 4 y 5, riesgo de compatibilidad).** Partida `088b36a8c`.
+- [x] **Tarea 2 · Inicio y respuestas de datos (2, 4 y 5, riesgo de compatibilidad).** Partida `088b36a8c`.
   Si falta una función, explicar qué está disponible sin atribuir la causa a un permiso que no se comprobó.
   Respetar las denegaciones conocidas. En ambos canales responder con el dato y su alcance sin jerga técnica,
   con fechas numéricas según el idioma. Probar resultados completos, parciales y vacíos, repreguntas, cifras,
@@ -1119,11 +1119,19 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
     respectivamente. Se reprodujeron los fallos de lectura y composición. Pasaron 1.045 pruebas de
     aplicación, 43 de arquitectura y 153 de integración local, las dos compilaciones sin avisos y los
     controles del arnés. El proveedor simulado permitió comprobar las instrucciones enviadas y la
-    recuperación de los turnos. Falta la revisión independiente. La calidad de las respuestas generadas
-    queda para el examen con IA real.
-- [ ] **Tarea 3 · Formularios y horarios (3 y 6).** Ante un pedido genérico sin formularios disponibles, avisarlo
-  sin preguntar cuál quiere. Conservar el pedido faltante si nombra uno y el comportamiento con uno o varios
-  candidatos. Distinguir horario general, día concreto, fecha especial y horario sin confirmar.
+    recuperación de los turnos. La revisión independiente de A no encontró impedimentos para seguir.
+    En B comprobar los dos sentidos de lectura, incluido el apagado en WhatsApp con las instrucciones
+    nuevas, y revisar las versiones esperadas en `HomeRunner` y `FormLoadOracle`. La calidad de las
+    respuestas generadas queda para el examen con IA real.
+  - Observaciones previas de la revisión, sin ampliación de acceso. Un turno de WhatsApp con un sello
+    incoherente puede aceptar instrucciones de Inicio, aunque la captura normal nunca los cruza. Tras
+    una lectura de MCP en Inicio puede quedar la instrucción de una consulta que ya no se puede ejecutar.
+    Evaluar por separado el rechazo de ese sello y el retiro del texto al restringir las herramientas.
+- [ ] **Tarea 3 · Formularios y horarios (3 y 6).** Partida `7a2f0da0b`.
+  Ante un pedido genérico sin formularios disponibles, avisarlo sin preguntar cuál quiere. Conservar el
+  pedido faltante si nombra uno y el comportamiento con uno o varios candidatos. Distinguir horario
+  general, día concreto, fecha especial y horario sin confirmar. Conservar las instrucciones de los
+  turnos anteriores y preparar la lectura en A sin adelantar la activación de B.
 - [ ] **Tarea 4 · Soporte (7 y 8, riesgo de envío).** Resumen fiel y directo para quien confirma, sin «La persona
   indica que…». Si falta el tipo, preguntar si es problema o mejora. Si se conoce, pedir sólo el dato pendiente.
   Probar cambios, confirmación y reintentos sin efectos duplicados ni envíos reales.
