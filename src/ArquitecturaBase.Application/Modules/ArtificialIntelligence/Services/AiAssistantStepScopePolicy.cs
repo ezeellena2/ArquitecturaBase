@@ -25,7 +25,14 @@ internal sealed class AiAssistantStepScopePolicy(AiAssistantAccessGuard guard, A
         var continuing = context.Claim.ContinuingPersonalRead;
         if (!continuing && !request.Tools.Any(tool => tool.Name == query)) return request;
         var profile = context.ExecutionProfile!;
-        if (await catalog.AllowsPersonalReadAsync(profile.ChannelContext, cancellationToken)) return request;
+        if (await catalog.AllowsPersonalReadAsync(profile.ChannelContext, cancellationToken))
+        {
+            // Refinements stay on one source. A correction keeps the last receipt even without a new tool observation.
+            if (continuing && (context.Proposals is not [.., var last] ||
+                !await catalog.CanContinuePersonalReadAsync(profile.ChannelContext, last, cancellationToken)))
+                return AiAssistantErrors.ToolRejected;
+            return request;
+        }
         if (continuing || request.PreferredToolName == query) return AiAssistantErrors.ToolRejected;
         return request with
         {

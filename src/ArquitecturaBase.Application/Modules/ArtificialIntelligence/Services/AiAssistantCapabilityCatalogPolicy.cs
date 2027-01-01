@@ -43,6 +43,11 @@ internal sealed class AiAssistantCapabilityCatalogPolicy
         return true;
     }
 
+    public async Task<bool> CanContinuePersonalReadAsync(AssistantChannelContext context, AssistantObservedProposal proposal, CancellationToken ct) =>
+        proposal.Capability == AssistantReadProposal.Reference && proposal.Payload is AssistantReadProposal receipt &&
+        registry.TryGetValue(proposal.Capability, out var entry) && entry.Source is IAssistantPersonalReadSource owner &&
+        await owner.CanDeliverAsync(context, receipt, ct);
+
     public const int MaximumDefinitions = 16;
     public const int MaximumPreloads = 3;
     public const int MaximumExternalTools = 4;

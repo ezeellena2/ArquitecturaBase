@@ -65,6 +65,31 @@ public sealed class AiAssistantBusinessReadTests
         Assert.Equal(state is "clarification" or "unavailable" ? [Answer] : new[] { Query, Answer }, sent.Tools.Select(tool => tool.Name));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Every_send_checks_the_latest_receipt_with_the_sealed_context_before_transport(bool home)
+    {
+        var host = new Host();
+        var prepared = await host.NextTurnAsync(home);
+        var first = (await host.Service.AdvanceAsync(prepared, Calls(Call(Query, "first")), Ct)).Value.Context;
+        var refined = (await host.Service.AdvanceAsync(first, Calls(Call(Query, "again")), Ct)).Value.Context;
+        await host.Service.CallProviderAsync(refined, Ct);
+        Assert.Equal(1, host.Client.Calls);
+
+        host.Source.Allowed = false;
+        var denied = await host.Service.CallProviderAsync(refined, Ct);
+
+        Assert.Equal(AiAssistantErrors.ToolRejected, denied.Error);
+        Assert.Equal((1, 2), (host.Client.Calls, host.Source.BusinessReads));
+        Assert.Equal(2, host.Source.Checks.Count);
+        Assert.All(host.Source.Checks, check =>
+        {
+            Assert.Same(prepared.ExecutionProfile!.ChannelContext, check.Context);
+            Assert.Same(refined.Proposals[^1].Payload, check.Receipt);
+        });
+    }
+
     // Without a chosen source nothing was read, so an amount is sent back to be corrected: one more step, if its result still fits.
     [Fact]
     public async Task A_correction_that_does_not_fit_ends_the_turn()
@@ -310,7 +335,7 @@ public sealed class AiAssistantBusinessReadTests
         }
     }
 
-    private sealed class BusinessSource : IAssistantCapabilitySource, IAssistantCapabilityExecutor
+    private sealed class BusinessSource : IAssistantPersonalReadSource, IAssistantCapabilityExecutor
     {
         public const string EmptySchema = """{"type":"object","properties":{},"required":[],"additionalProperties":false}""";
         /// <summary>Several sources and none chosen: the receipt only offers their codes.</summary>
@@ -319,6 +344,17 @@ public sealed class AiAssistantBusinessReadTests
         public string? Value { get; set; } = "1250";
         public int BusinessReads { get; private set; }
         public int OtherReads { get; private set; }
+        public bool Allowed { get; set; } = true;
+        public List<(AssistantChannelContext Context, AssistantReadProposal Receipt)> Checks { get; } = [];
+
+        public Task<IReadOnlyList<string>> ListSourceCodesAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<string>>(["north", "south"]);
+
+        public Task<bool> CanDeliverAsync(AssistantChannelContext context, AssistantReadProposal proposal, CancellationToken cancellationToken)
+        {
+            Checks.Add((context, proposal));
+            return Task.FromResult(Allowed);
+        }
 
         public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } =
         [
