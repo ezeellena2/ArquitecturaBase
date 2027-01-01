@@ -1149,6 +1149,12 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
   si es problema o mejora. Si se conoce, pedir sólo el dato pendiente. Probar cambios, confirmación y
   reintentos sin efectos duplicados ni envíos reales. A conserva las propuestas anteriores y prepara
   la lectura de las nuevas. La activación queda en B.
+  - En `a95aaa94b` y `7450ce0a2` A sigue ofreciendo `helpdesk.propose-request@1` y puede recuperar
+    también la versión 2. En la nueva versión se pide un resumen directo y, si faltan tanto el tipo
+    como el detalle, se pregunta primero por el tipo. Se reprodujeron los rechazos entre versiones.
+    Pasaron 745 pruebas seleccionadas, ambas compilaciones sin avisos y los controles del arnés.
+    Se probaron cambios y confirmación en ambos idiomas, con una sola creación al repetir el toque.
+    Los proveedores fueron simulados. Queda la revisión independiente antes de preparar B.
 
 **Pendiente de privacidad aparte de las ocho correcciones.** Con dos bases habilitadas y la acción activa,
 se retiró la base consultada tras leerla y antes de llamar otra vez a la IA. En una prueba aislada de
