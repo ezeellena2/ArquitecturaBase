@@ -138,7 +138,7 @@ public sealed class WhatsAppAssistantAccessPolicyTests
 
         var context = h.Capabilities.ForFile(captured.Value.Context, Turn.PhotoAlone, canLoadDocument: false);
 
-        Assert.Equal(new AssistantCapabilityReference[] { new("whatsapp.no-reply", 1), new("support.propose-request", 1) },
+        Assert.Equal(new AssistantCapabilityReference[] { new("whatsapp.no-reply", 1), new("support.propose-request", 2) },
             context.AllowedCapabilities);
         Assert.Null(context.PreloadedCapabilities);
         Assert.Equal(new[] { new AssistantTerminalReference("assistant_proposal", 1) }, context.AllowedTerminals);
@@ -176,11 +176,11 @@ public sealed class WhatsAppAssistantAccessPolicyTests
             context.PreloadedCapabilities);
         Assert.DoesNotContain(context.AllowedCapabilities, capability => capability.Id is "whatsapp.no-reply" or "whatsapp.offered-forms"
             or "forms.assistant-candidates" or "whatsapp.agent" or "whatsapp.agent-history");
-        foreach (var (id, version) in new[] { ("whatsapp.reply", 2), ("whatsapp.draft-reply", 2), ("whatsapp.agent-knowledge", 1), ("whatsapp.decline-form", 1), ("forms.propose-registration", 1) })
+        foreach (var (id, version) in new[] { ("whatsapp.reply", 2), ("whatsapp.draft-reply", 3), ("whatsapp.agent-knowledge", 1), ("whatsapp.decline-form", 1), ("forms.propose-registration", 1) })
             Assert.Contains(new AssistantCapabilityReference(id, version), context.AllowedCapabilities);
         // Only the current versions are offered: both at once would go past the cap of sixteen.
         Assert.DoesNotContain(context.AllowedCapabilities, capability => capability is { Id: "whatsapp.reply" or "whatsapp.draft-reply", Version: 1 }
-            or { Id: "whatsapp.draft-reply", Version: 3 });
+            or { Id: "whatsapp.draft-reply", Version: 2 });
         Assert.Equal(new[] { new AssistantTerminalReference("assistant_proposal", automatic ? 2 : 1) }, context.AllowedTerminals);
         // With a spreadsheet (the import), the automatic channel reaches the cap of sixteen definitions.
         Assert.Equal(automatic ? 16 : 8, context.AllowedCapabilities.Count + context.AllowedTerminals.Count);

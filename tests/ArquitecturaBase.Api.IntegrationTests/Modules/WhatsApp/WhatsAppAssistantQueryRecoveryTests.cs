@@ -252,7 +252,7 @@ public sealed partial class WhatsAppAssistantQueryRecoveryTests(ApiFactory facto
         for (var i = 0; i < provider.Offers.Count; i++)
         {
             var expected = shutdown == "enabled" || i == 0 && shutdown is not ("pending" or "preload");
-            Assert.StartsWith(culture == "es" ? "Política del asistente, versión 1." : "Assistant policy version 1.",
+            Assert.StartsWith(culture == "es" ? "Política del asistente, versión 2." : "Assistant policy version 2.",
                 provider.Instructions[i], StringComparison.Ordinal);
             Assert.Equal((expected, expected), (provider.Offers[i].Contains(query), provider.Instructions[i].Contains(query, StringComparison.Ordinal)));
         }

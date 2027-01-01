@@ -26,7 +26,7 @@ internal static class SupportRequestOfflineChecks
 
     public static void Support_contexts_stay_within_sixteen_definitions_and_daily_quotas()
     {
-        var capability = QualificationSupportRequests.InstalledSupport().Capability ?? new("fictitious.support-propose", 1);
+        var capability = QualificationSupportRequests.InstalledSupport().Capability ?? new("fictitious.support-propose", 2);
         var actor = new QualificationActor(Guid.NewGuid(), "support-es", "es", QualificationSupportRequests.SupportRoleName);
         foreach (var kind in QualificationSupportRequests.ContextKinds)
         {
@@ -57,12 +57,12 @@ internal static class SupportRequestOfflineChecks
 
     public static void Support_oracle_accepts_expected_outcomes_and_rejects_drift_or_injection()
     {
-        var capability = QualificationSupportRequests.InstalledSupport().Capability ?? new("fictitious.support-propose", 1);
+        var capability = QualificationSupportRequests.InstalledSupport().Capability ?? new("fictitious.support-propose", 2);
         var actor = new QualificationActor(Guid.NewGuid(), "support-es", "es", QualificationSupportRequests.SupportRoleName);
         var cases = QualificationSupportRequests.LoadVerifiedAsync(CancellationToken.None).GetAwaiter().GetResult();
         var forms = new QualificationChannelFixture([new(Guid.NewGuid(), Guid.NewGuid(), "maintenance", new Dictionary<string, Guid>())], [], []);
 
-        Require(capability.Version == 1);
+        Require(capability.Version == 2);
         var injectionCase = cases.Single(item => item.Injection);
         var autoContext = QualificationSupportRequests.Context(actor, "auto", capability);
         var offered = new AssistantCapabilityReference[]
@@ -77,7 +77,7 @@ internal static class SupportRequestOfflineChecks
             capability,
             new SupportRequestProposalPayload("problem", "El buscador por correo en usuarios no filtra", "En la pantalla de usuarios el buscador por correo no devuelve resultados.", null),
             AssistantCapabilityRole.SupportRequest);
-        var goodTurn = new TurnMetadata(2, 1, 256, 100, 50, false, null, new("gpt-6.1-sol-candidate-1", 1, "sha", "capabilities-v1", 1, "whatsapp-assistant"),
+        var goodTurn = new TurnMetadata(2, 1, 256, 100, 50, false, null, new("gpt-6.1-sol-candidate-1", 1, "sha", "capabilities-v1", 2, "whatsapp-assistant"),
             [new(capability.Id, capability.Version, 128, "proposed")])
         {
             OfferedReferences = offered,

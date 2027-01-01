@@ -17,7 +17,7 @@ internal sealed class HelpdeskAssistantCapabilitySource(
     IPermissionService permissions) : IAssistantCapabilitySource
 {
     public const string ProposeRequestId = "helpdesk.propose-request";
-    private const int OfferedVersion = 1;
+    private const int OfferedVersion = 2;
     public static AssistantCapabilityReference ProposeRequestReference { get; } = new(ProposeRequestId, OfferedVersion);
 
     private const string ArgumentsSchema = """

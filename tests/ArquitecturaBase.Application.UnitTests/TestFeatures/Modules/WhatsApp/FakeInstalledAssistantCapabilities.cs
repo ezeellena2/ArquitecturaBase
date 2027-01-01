@@ -32,7 +32,7 @@ internal sealed class FakeInstalledAssistantCapabilities(params AssistantCapabil
         Define("forms.propose-suggestion", 1, Role.Suggestion, [new(Turn.AfterCapture, 50)]));
 
     public static readonly FakeInstalledAssistantCapabilities Support = new(
-        Define(FakeSupportRequestChannel.Capability.Id, 2, Role.SupportRequest),
+        Define(FakeSupportRequestChannel.Capability.Id, 1, Role.SupportRequest),
         Define(FakeSupportRequestChannel.Capability.Id, FakeSupportRequestChannel.Capability.Version, Role.SupportRequest,
             new(Turn.Person, 190), new(Turn.PhotoAlone, 30), new(Turn.DocumentWithRequest, 190), new(Turn.Test, 60)));
 

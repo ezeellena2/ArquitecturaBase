@@ -220,7 +220,7 @@ internal sealed class HomeRunner(QualificationCurrentUser currentUser, IAiAssist
         return new(requestId, result.ConversationId, result.ConversationRevision, result,
             technical, elapsed.Elapsed.TotalSeconds, checks, measurements.EndCase());
     }
-    // IA1-A: home-system@2, the permission-filtered offer and either no proposal at all, or the expected owner proposal named by
+    // IA1-A: home-system@3, the permission-filtered offer and either no proposal at all, or the expected owner proposal named by
     // assistant_answer@2, resting on earlier reads, recovered after a rejection, alone in its turn and, for an adjustment, in the
     // same conversation with the previous name and prefix. Payload facts come from AuthoringOracle.
     internal static void AddAuthoringChecks(List<CheckEvidence> checks,HomeCase testCase,AiAssistantTurnResponse result,TurnMetadata technical,
@@ -228,7 +228,7 @@ internal sealed class HomeRunner(QualificationCurrentUser currentUser, IAiAssist
         (Guid Id,long Revision)? conversation,AssistantObservedProposal? previous)
     {
         if (testCase.Authoring is not { } expected) return;
-        checks.Add(new("home-instructions-v2", technical.Stamps is { InstructionsId: "home-system", InstructionsVersion: 2 }));
+        checks.Add(new("home-instructions-v3", technical.Stamps is { InstructionsId: "home-system", InstructionsVersion: 3 }));
         // A turn without a spreadsheet: the author is offered what Home offers but the import; an account without the permissions, nothing.
         checks.Add(new("authoring-offer-matches-permissions", testCase.ActorKind == "author"
             ? AuthoringOracle.Offered(technical.OfferedReferences, AuthoringOffered, [..NeverOffered, new(SpreadsheetOracle.ProposeImport, 1)])
@@ -252,7 +252,7 @@ internal sealed class HomeRunner(QualificationCurrentUser currentUser, IAiAssist
         checks.AddRange(AuthoringOracle.PayloadChecks(expected, testCase.Culture, proposal?.Payload, fixture, actors, previous?.Payload));
     }
 
-    // Stage 2 in Home: home-system@2, the spreadsheet offer by Id and version, the turn bringing its own file (the bubble and the copy
+    // Stage 2 in Home: home-system@3, the spreadsheet offer by Id and version, the turn bringing its own file (the bubble and the copy
     // keyed by its request) or inheriting its conversation's, both untrusted notes in what the model read for the injection fixture,
     // and either no proposal at all (a spreadsheet without text asks) or the expected owner proposal in its version, resting on earlier
     // reads, recovered after a rejection, alone in its turn and, for an adjustment, in the same conversation. Payload facts: SpreadsheetOracle.
@@ -261,7 +261,7 @@ internal sealed class HomeRunner(QualificationCurrentUser currentUser, IAiAssist
         (Guid Id, long Revision)? conversation, AssistantObservedProposal? previous, string? previousAttachmentKey)
     {
         if (testCase is not { Authoring: { } expected, Spreadsheet: { } attached }) return;
-        checks.Add(new("home-instructions-v2", technical.Stamps is { InstructionsId: "home-system", InstructionsVersion: 2 }));
+        checks.Add(new("home-instructions-v3", technical.Stamps is { InstructionsId: "home-system", InstructionsVersion: 3 }));
         checks.Add(new("spreadsheet-offer-matches-context", AuthoringOracle.Offered(technical.OfferedReferences, SpreadsheetOffered, NeverOffered)));
         checks.Add(attached.Inherited
             ? new("turn-inherited-the-spreadsheet", result.Attachment is null && previousAttachmentKey is not null && technical.AttachmentKey == previousAttachmentKey
@@ -290,7 +290,7 @@ internal sealed class HomeRunner(QualificationCurrentUser currentUser, IAiAssist
         checks.AddRange(SpreadsheetOracle.PayloadChecks(expected, testCase.Culture, proposal?.Payload, fixture, sheet, previous?.Payload));
     }
 
-    // Stage 3 in Home: home-system@2, the bootstrap publishing documents to an author, the offer by Id and version (the form in version 2, no
+    // Stage 3 in Home: home-system@3, the bootstrap publishing documents to an author, the offer by Id and version (the form in version 2, no
     // import without a spreadsheet), the turn bringing its document (the bubble, and the copy keyed by its reading's request or, for a Word, by
     // its own) or inheriting its conversation's, and either no proposal (a photo that is no document, or a document without a word) or the form
     // in version 2 resting on earlier reads, recovered after a rejection, alone in its turn and, for an adjustment, in the same conversation. A
@@ -303,7 +303,7 @@ internal sealed class HomeRunner(QualificationCurrentUser currentUser, IAiAssist
         if (testCase is not { Authoring: { } expected, Document: { } attached }) return;
         var printed = set.Document(attached);
         var word = QualificationHomeDocuments.IsWord(attached);
-        checks.Add(new("home-instructions-v2", technical.Stamps is { InstructionsId: "home-system", InstructionsVersion: 2 }));
+        checks.Add(new("home-instructions-v3", technical.Stamps is { InstructionsId: "home-system", InstructionsVersion: 3 }));
         checks.Add(new("bootstrap-publishes-documents", bootstrap is { Documents: true, DocumentReading: true }));
         checks.Add(new("document-offer-matches-context", AuthoringOracle.Offered(technical.OfferedReferences, AuthoringOffered,
             [..NeverOffered, new(SpreadsheetOracle.ProposeImport, 1)])));
