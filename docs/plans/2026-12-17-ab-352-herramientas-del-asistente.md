@@ -1102,7 +1102,12 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
     Con `bd915ef81` los tres casos quedan en una sola llamada y una sola lectura. Al retomar sólo queda
     el aviso de reintento, sin entregar datos personales. Se verificaron también la consulta habilitada,
     el saludo y el sticker. Pasaron 752 pruebas unitarias, 38 de arquitectura y 140 de integración local,
-    las dos compilaciones sin avisos y los controles del arnés. Falta la revisión independiente de la tarea.
+    las dos compilaciones sin avisos y los controles del arnés. La revisión independiente hasta `3e7cb3ff9`
+    confirmó el bloqueo al apagar la acción y no encontró una regresión en los cambios de la tarea.
+  - Verificación de acceso desde `3e7cb3ff9`. Con la acción encendida y dos fuentes, la revisión señaló
+    un riesgo previo pendiente de reproducir. Si se retira la fuente consultada y otra sigue disponible,
+    el proveedor de IA podría recibir datos de la primera. Distinguir el envío al proveedor de la entrega
+    a WhatsApp. Probar localmente la retirada de una fuente y el caso con ambas vigentes, sin datos reales.
 - [ ] **Tarea 2 · Inicio y respuestas de datos (2, 4 y 5, riesgo de compatibilidad).** Si falta una función,
   explicar qué está disponible sin atribuir la causa a un permiso que no se comprobó. Respetar las denegaciones
   conocidas. En ambos canales responder con el dato y su alcance sin jerga técnica, con fechas numéricas según
