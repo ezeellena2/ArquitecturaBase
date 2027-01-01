@@ -1114,6 +1114,13 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
   períodos y turnos anteriores.
   Preparar la lectura de instrucciones en A y ensayar la selección nueva sin activarla en A. La activación
   de las instrucciones nuevas se agrupa en B al terminar las tareas de esta entrega.
+  - En `1a787a599`, `fd4918c57` y `5cd273707` se preparó A para leer `home-system@3` y
+    `capabilities-v1@2` en ambos idiomas. Los turnos nuevos siguen usando las versiones 2 y 1,
+    respectivamente. Se reprodujeron los fallos de lectura y composición. Pasaron 1.045 pruebas de
+    aplicación, 43 de arquitectura y 153 de integración local, las dos compilaciones sin avisos y los
+    controles del arnés. El proveedor simulado permitió comprobar las instrucciones enviadas y la
+    recuperación de los turnos. Falta la revisión independiente. La calidad de las respuestas generadas
+    queda para el examen con IA real.
 - [ ] **Tarea 3 · Formularios y horarios (3 y 6).** Ante un pedido genérico sin formularios disponibles, avisarlo
   sin preguntar cuál quiere. Conservar el pedido faltante si nombra uno y el comportamiento con uno o varios
   candidatos. Distinguir horario general, día concreto, fecha especial y horario sin confirmar.
