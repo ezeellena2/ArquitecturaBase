@@ -1261,9 +1261,21 @@ se registran para después. No hace falta completar el resto del plan para proba
   comprobaciones de salud, web y autenticación dieron 200 con el contenido esperado y ambas
   redirecciones a HTTPS funcionaron. Sin inicio de sesión ni consultas a datos reales.
   Desarrollo sigue detenido y sin réplicas. Si se reactiva, verificar también allí la transición.
-- [ ] **Evaluar y activar B (`c423f4798`).** Evaluar las instrucciones nuevas con IA real, preguntas
-  nuevas y datos ficticios, con autorización aparte. Tras comprobar A en todos los destinos, pedir
-  autorización propia para B y exigir su corrida en verde. Conservar A como único destino de vuelta.
+- [x] **Evaluar B (`c423f4798`) con IA real.** El 01/01/2027 el titular autorizó el examen local con
+  datos ficticios. Se usaron pedidos de texto nuevos y archivos de prueba. Se completaron 115 casos
+  con `gpt-6.1-sol` y siete operaciones auxiliares de audio e imagen. Pasaron los controles automáticos
+  109 casos (Inicio 17/20, WhatsApp 78/81 y Soporte 14/14). Sin envíos reales ni altas en Soporte.
+  - En inglés, ante garantía y factura en un mensaje, respondió la garantía y desconoció un tipo de
+    factura configurado. En español resolvió ambos pedidos. Con ventas y horario juntos respondió
+    sólo ventas en ambos idiomas, según la regla vigente de consulta exclusiva.
+  - El control marcó dos fechas correctas y un resumen en inglés que contenía las cantidades y los
+    roles esperados. Otros dos casos exigían un horario guardado como texto antiguo sin confirmar.
+    Para las cuatro preguntas enlazadas pendientes se prepararon los mismos datos en los campos
+    actuales en una copia temporal del arnés. Pasaron las cuatro sin repetir pedidos anteriores.
+  - Quedan para seguimiento la respuesta doble en inglés y los controles de fechas, cantidades y
+    datos confirmados. Esta muestra no califica un perfil ni acredita la configuración de cada empresa.
+- [ ] **Activar B (`c423f4798`).** Pedir autorización propia para subir y publicar B y exigir su corrida
+  en verde. Conservar A como único destino de vuelta.
 - [ ] **Prueba de uso por instalación.** Comprobar la conexión de IA, el agente, la vinculación y los permisos.
   Probar un formulario con datos ficticios y una pregunta habitual cuya respuesta se pueda contrastar.
   Para habilitar consultas con datos reales, verificar además la conexión de la base, la respuesta
