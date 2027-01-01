@@ -15,6 +15,8 @@ using ArquitecturaBase.Domain.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Domain.Results;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Infrastructure.Modules.ArtificialIntelligence.Workers;
+using ArquitecturaBase.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -81,6 +83,34 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
         Assert.Equal(2, scenario.Handler.Requests.Count);
     }
 
+    // Simulate the next writer on a pending turn. This copy must still emit the old instructions on acceptance.
+    private static async Task RaiseInstructionsAsync(AiAssistantExecutionScenario scenario, Guid requestId, int written, int next)
+    {
+        var original = $"\"instructionsVersion\":{written}";
+        var replacement = $"\"instructionsVersion\":{next}";
+        var changed = await scenario.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database.ExecuteSqlAsync($"""
+            UPDATE "AiAssistantTurns" SET "ExecutionProfileJson" = replace("ExecutionProfileJson", {original}, {replacement})
+            WHERE "RequestId" = {requestId} AND strpos("ExecutionProfileJson", {original}) > 0
+            """, Ct));
+        Assert.Equal(1, changed);
+    }
+
+    [Fact]
+    public async Task Home_runs_and_recovers_a_turn_sealed_with_the_next_instructions()
+    {
+        await using var scenario = await AiAssistantExecutionScenario.CreateAsync(factory, AiProvider.OpenAI, "users.summary");
+        var requestId = Guid.NewGuid();
+        await scenario.SubmitAsync(requestId, "How many users are there?");
+        await RaiseInstructionsAsync(scenario, requestId, 2, 3);
+
+        Assert.True(await scenario.ProcessNextAsync());
+        using var turn = await scenario.Client.GetAsync($"/api/ai/assistant/turns/{requestId}", Ct);
+        Assert.Equal("completed", (await turn.ReadJsonAsync()).GetProperty("state").GetString());
+        Assert.Equal(2, scenario.Handler.Requests.Count);
+        Assert.All(scenario.Handler.Requests, request =>
+            Assert.Contains("versión 3", request.GetProperty("instructions").GetString(), StringComparison.Ordinal));
+    }
+
     // AB-352: the other direction, with the module's own versions 1 and 2 and no fictitious one. While a deployment that offers the second
     // version changes copies, the copy that still offers the first takes, runs, closes and reads a turn the new one sealed, and the reverse.
     [Theory]
@@ -88,7 +118,9 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
     [InlineData(2, 1, "greeting")]
     [InlineData(1, 2, "noReply")]
     [InlineData(2, 1, "draft")]
-    public async Task A_whatsapp_reply_sealed_by_either_copy_is_run_closed_and_read_by_the_other(int sealedVersion, int offeredVersion, string kind)
+    [InlineData(2, 1, "draft", 2)]
+    public async Task A_whatsapp_reply_sealed_by_either_copy_is_run_closed_and_read_by_the_other(
+        int sealedVersion, int offeredVersion, string kind, int instructions = 1)
     {
         var provider = new ReplyProvider(kind);
         await using var scenario = await AiAssistantExecutionScenario.CreateAsync(factory, AiProvider.OpenAI, "whatsapp.reply", services =>
@@ -107,12 +139,15 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
 
         var accepted = await scenario.ScopeAsync(services => services.GetRequiredService<IAssistantOperations>().SubmitAsync(request, Ct));
         Assert.True(accepted.IsSuccess, accepted.IsFailure ? accepted.Error.Code : null);
+        if (instructions == 2) await RaiseInstructionsAsync(scenario, request.RequestId, 1, 2);
         Assert.True(await scenario.ProcessNextAsync());
         var read = await scenario.ScopeAsync(services => services.GetRequiredService<IAssistantOperations>()
             .GetAsync(Context(offeredVersion), request.RequestId, Ct));
 
         Assert.True(read.IsSuccess, read.IsFailure ? read.Error.Code : null);
         Assert.Equal(("completed", (string?)null), (read.Value.State, read.Value.FailureCode));
+        Assert.Equal(instructions, read.Value.Provenance!.InstructionsVersion);
+        Assert.Contains($"versión {instructions}", provider.Instructions, StringComparison.Ordinal);
         var proposal = Assert.Single(read.Value.Proposals);
         var draft = kind == "draft";
         Assert.Equal(new AssistantCapabilityReference(draft ? "whatsapp.draft-reply" : "whatsapp.reply", sealedVersion), proposal.Capability);
@@ -188,12 +223,14 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
     private sealed class ReplyProvider(string kind) : ILlmConversationClient
     {
         public string? OfferedSchema { get; private set; }
+        public string? Instructions { get; private set; }
         public string? Preloaded { get; private set; }
 
         public Task<Result<LlmConversationResponse>> SendAsync(LlmConversationRequest request, CancellationToken cancellationToken)
         {
             if (OfferedSchema is null)
             {
+                Instructions = request.SystemPrompt;
                 OfferedSchema = Assert.Single(request.Tools, tool => tool.Name == "whatsapp.reply").ParametersJson;
                 Preloaded = request.Messages[0].Text;
                 if (kind == "draft")

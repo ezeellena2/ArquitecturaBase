@@ -8,6 +8,7 @@ using ArquitecturaBase.Application.Models.SystemQueries;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Configuration;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Models;
+using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Resources;
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence.Services;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Auth;
 using ArquitecturaBase.Application.UnitTests.TestDoubles.Users;
@@ -31,6 +32,38 @@ public sealed class AiAssistantBusinessReadTests
 
     private static LlmConversationResponse Calls(params LlmToolCall[] calls) => new("tools", calls, "opaque", null);
     private static LlmToolCall Call(string name, string callId, string arguments = "{}") => new(callId, name, arguments);
+
+    [Theory]
+    [InlineData(true, "complete", "0")]
+    [InlineData(true, "complete", null)]
+    [InlineData(true, "partial", "1,234.5")]
+    [InlineData(true, "unavailable", null)]
+    [InlineData(true, "clarification", null)]
+    [InlineData(false, "complete", "0")]
+    [InlineData(false, "complete", null)]
+    [InlineData(false, "partial", "1.234,5")]
+    [InlineData(false, "unavailable", null)]
+    [InlineData(false, "clarification", null)]
+    public async Task The_next_prompt_reaches_the_provider_with_the_exact_read_state_and_rows(bool home, string state, string? value)
+    {
+        var host = new Host();
+        host.Source.State = state;
+        host.Source.Value = value;
+        var prepared = await host.NextTurnAsync(home);
+        var advanced = await host.Service.AdvanceAsync(prepared, Calls(Call(Query, "query")), Ct);
+        Assert.True(advanced.IsSuccess, advanced.IsFailure ? advanced.Error.Code : null);
+        await host.Service.CallProviderAsync(advanced.Value.Context, Ct);
+
+        var sent = Assert.IsType<LlmConversationRequest>(host.Client.LastRequest);
+        var system = home ? AssistantTexts.Prompt("Prompt.SystemV3", "en") : AssistantTexts.Prompt("Prompt.CapabilitiesV2", "es");
+        Assert.Equal(system + "\n\n" + AssistantTexts.Prompt("Prompt.BusinessQueryV2", home ? "en" : "es"), sent.SystemPrompt);
+        using var result = JsonDocument.Parse(Assert.Single(sent.ToolResults).ResultJson);
+        Assert.Equal(state, result.RootElement.GetProperty("state").GetString());
+        var rows = result.RootElement.GetProperty("rows");
+        if (value is null) Assert.Empty(rows.EnumerateArray());
+        else Assert.Equal(value, Assert.Single(Assert.Single(rows.EnumerateArray()).EnumerateArray()).GetProperty("value").GetString());
+        Assert.Equal(state is "clarification" or "unavailable" ? [Answer] : new[] { Query, Answer }, sent.Tools.Select(tool => tool.Name));
+    }
 
     // Without a chosen source nothing was read, so an amount is sent back to be corrected: one more step, if its result still fits.
     [Fact]
@@ -204,6 +237,7 @@ public sealed class AiAssistantBusinessReadTests
         private readonly Guid userId;
         public BusinessSource Source { get; } = new();
         public CountingClient Client { get; } = new();
+        private readonly AiAssistantToolListPolicy tools;
         public AiAssistantExecutionService Service { get; }
 
         public Host()
@@ -213,6 +247,7 @@ public sealed class AiAssistantBusinessReadTests
             var permissions = new FakePermissionService();
             permissions.Permissions[userId] = [ArtificialIntelligencePermissions.AssistantUse, "users.read", "catalog.read", "reports.read"];
             var catalog = new AiAssistantCapabilityCatalogPolicy([Source], permissions);
+            tools = new(catalog);
             var profiles = new AiAssistantTextProfilePolicy([new(AiProvider.OpenAI, "model", Limits.ContextBytes, true, true) { Id = "home" }],
                 Limits, NoConnectionChecks.Instance);
             var guard = new AiAssistantAccessGuard(users, permissions, profiles, new FakeCurrentUser { UserId = userId }, catalog,
@@ -222,6 +257,21 @@ public sealed class AiAssistantBusinessReadTests
 
         public Task<Result<AiAssistantAdvanceResponse>> AdvanceReadAsync(int usedBytes) =>
             Service.AdvanceAsync(Context() with { ToolBytes = usedBytes }, Calls(Call(Query, "query")), Ct);
+
+        public async Task<AiAssistantExecutionContextResponse> NextTurnAsync(bool home)
+        {
+            var context = Context();
+            var channel = new AssistantChannelContext(home ? "home" : "fixture-channel", userId, home ? null : userId, home ? "en" : "es", "UTC",
+                new([ArtificialIntelligencePermissions.AssistantUse, "reports.read"], []), [AssistantReadProposal.Reference],
+                [new(home ? "assistant_answer" : "assistant_proposal", 2)]);
+            var profile = new AiAssistantExecutionProfileSnapshot("home", 1, home ? "home-system" : "capabilities-v1", home ? 3 : 2, channel);
+            var turn = context.Turn with { ChannelId = channel.ChannelId, Culture = channel.Culture,
+                ExecutionProfileJson = JsonSerializer.Serialize(profile, AiAssistantResponsePolicy.JsonOptions) };
+            var list = await tools.ListAsync(turn, profile,
+                new([Source.Definitions.Single(d => d.Id == Query)], channel.AllowedTerminals, channel.RequiredPermissions), false, Ct);
+            return context with { Turn = turn, Claim = context.Claim with { Culture = channel.Culture }, ExecutionProfile = profile, ExternalTools = [],
+                ProviderRequest = context.ProviderRequest with { SystemPrompt = list.SystemPrompt, Tools = list.Tools } };
+        }
 
         /// <summary>The turn after its first read of the business database, when the model can already answer.</summary>
         public async Task<AiAssistantExecutionContextResponse> ReadAsync()
@@ -265,7 +315,8 @@ public sealed class AiAssistantBusinessReadTests
         public const string EmptySchema = """{"type":"object","properties":{},"required":[],"additionalProperties":false}""";
         /// <summary>Several sources and none chosen: the receipt only offers their codes.</summary>
         public bool AsksForTheSource { get; set; }
-        public string Value { get; set; } = "1250";
+        public string State { get; set; } = "complete";
+        public string? Value { get; set; } = "1250";
         public int BusinessReads { get; private set; }
         public int OtherReads { get; private set; }
 
@@ -287,10 +338,10 @@ public sealed class AiAssistantBusinessReadTests
             }
             BusinessReads++;
             var evidence = new SystemQueryEvidence(Guid.NewGuid(), Query, 1, new DateTime(2026, 10, 4, 0, 0, 0, DateTimeKind.Utc), null, null,
-                ["reports.read"], [new(null, [new("Total", Value)])]);
+                ["reports.read"], Value is null ? [] : [new(null, [new("Total", Value)])], State == "complete");
             return Respond(AsksForTheSource
                 ? new AssistantCapabilityResponse("clarification", new AssistantReadProposal(null, null, ["north", "south"]), [evidence], 1)
-                : new AssistantCapabilityResponse("complete", new AssistantReadProposal(Guid.NewGuid(), 1, []), [evidence], 1));
+                : new AssistantCapabilityResponse(State, new AssistantReadProposal(Guid.NewGuid(), 1, []), [evidence], evidence.Rows.Count));
         }
 
         public Result<AssistantCapabilityPayload> ParseOutput(AssistantCapabilityReference capability, string outputJson) => capability.Id switch
@@ -307,9 +358,11 @@ public sealed class AiAssistantBusinessReadTests
     private sealed class CountingClient : ILlmConversationClient
     {
         public int Calls { get; private set; }
+        public LlmConversationRequest? LastRequest { get; private set; }
         public Task<Result<LlmConversationResponse>> SendAsync(LlmConversationRequest request, CancellationToken cancellationToken)
         {
             Calls++;
+            LastRequest = request;
             return Task.FromResult<Result<LlmConversationResponse>>(AiAssistantErrors.ProviderUncertain);
         }
     }
