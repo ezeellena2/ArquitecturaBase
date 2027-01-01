@@ -1247,7 +1247,18 @@ se registran para después. No hace falta completar el resto del plan para proba
     fueron simulados.
   - Se confirmó la diferencia de métricas en 16 bloqueos por sentido. El sistema registró un paso más
     que los pedidos recibidos por el proveedor simulado. Ese paso se bloqueó antes del envío.
-- [ ] Desde `e2659cbf0`, revisar de forma independiente el conjunto, los cruces y la vuelta de B a la nueva A.
+- [x] Desde `e2659cbf0`, revisar de forma independiente el conjunto, los cruces y la vuelta de B a la nueva A.
+  - El 01/01/2027 se revisaron por lectura los dos cortes, el front `22450151b` y la evidencia de los
+    96 cruces. No se encontraron impedimentos materiales para pedir autorización sólo para A. La
+    compatibilidad con la versión publicada y los consumidores del front se comprobó por lectura.
+- [ ] **Publicar A (`f0a077c99`) con autorización y corrida conjunta en verde.** Usar el mismo paquete
+  en las dos instalaciones. A protege las consultas y conserva las instrucciones actuales. Dejar terminar
+  las consultas personales pendientes y evitar nuevas en Inicio y WhatsApp mientras convivan versiones.
+  Comprobar imagen, salud, tráfico y retiro de todas las réplicas anteriores, incluso las que procesan
+  pedidos pendientes. Si se reactiva desarrollo, verificar también allí la transición antes de B.
+- [ ] **Evaluar y activar B (`c423f4798`).** Evaluar las instrucciones nuevas con IA real, preguntas
+  nuevas y datos ficticios, con autorización aparte. Tras comprobar A en todos los destinos, pedir
+  autorización propia para B y exigir su corrida en verde. Conservar A como único destino de vuelta.
 - [ ] **Prueba de uso por instalación.** Comprobar la conexión de IA, el agente, la vinculación y los permisos.
   Probar un formulario con datos ficticios y una pregunta habitual cuya respuesta se pueda contrastar.
   Para habilitar consultas con datos reales, verificar además la conexión de la base, la respuesta
