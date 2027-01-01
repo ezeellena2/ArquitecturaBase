@@ -27,6 +27,7 @@ internal sealed class PersonalReadProvider(string scenario) : HttpMessageHandler
     public List<string> Bodies { get; } = [];
     public Func<AssistantChannelContext, AssistantCapabilityResponse, Task> AfterReadAsync { get; set; } = null!;
     public Func<Task>? BeforeCorrectionAsync { get; set; }
+    public Func<Task>? BeforeAnswerAsync { get; set; }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -34,9 +35,9 @@ internal sealed class PersonalReadProvider(string scenario) : HttpMessageHandler
         if (Clarifying)
         {
             if (Bodies.Count == 1) return Query("clarify", "", [], "");
-            if (Bodies.Count == 2)
+            if (Bodies.Count == 2 && BeforeCorrectionAsync is { } change)
             {
-                if (BeforeCorrectionAsync is { } change) await change();
+                await change();
                 return Reply("business_answer", """{"text":"Hay 42. ¿Consulto north?"}""");
             }
         }
@@ -50,6 +51,7 @@ internal sealed class PersonalReadProvider(string scenario) : HttpMessageHandler
                 case 4 when scenario is "refine" or "retry": return Query("query", "north", [], "SELECT TOP 1 Tag FROM dbo.Items");
             }
         }
+        if (BeforeAnswerAsync is { } beforeAnswer) await beforeAnswer();
         return Reply("business_answer", JsonSerializer.Serialize(new { text = Answer }));
     }
 

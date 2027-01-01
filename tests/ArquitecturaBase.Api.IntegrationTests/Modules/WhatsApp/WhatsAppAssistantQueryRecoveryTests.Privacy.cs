@@ -40,7 +40,20 @@ public sealed partial class WhatsAppAssistantQueryRecoveryTests
     [InlineData(false, "ask")]
     [InlineData(true, "ask")]
     [InlineData(true, "metadata")]
-    public async Task Only_a_current_personal_read_reaches_the_provider_and_the_recipient(bool home, string scenario)
+    public Task Only_a_current_personal_read_reaches_the_provider_and_the_recipient(bool home, string scenario) =>
+        CheckReadAsync(home, scenario, duringAnswer: false);
+
+    [Theory]
+    [InlineData("withdraw")]
+    [InlineData("revision")]
+    [InlineData("codes")]
+    [InlineData("permission")]
+    [InlineData("current")]
+    [InlineData("ask")]
+    public Task Home_checks_the_receipt_after_the_provider_has_seen_the_data_and_before_publishing(string scenario) =>
+        CheckReadAsync(true, scenario, duringAnswer: true);
+
+    private async Task CheckReadAsync(bool home, string scenario, bool duringAnswer)
     {
         var fixture = ApiTestModules.All.OfType<IPersonalReadFixture>().SingleOrDefault();
         Assert.SkipUnless(fixture is not null && factory.Services.GetService<ProcessNextAssistantTurn>() is not null,
@@ -61,17 +74,18 @@ public sealed partial class WhatsAppAssistantQueryRecoveryTests
         // Home must work even with drafting disabled on the channel.
         await SetDraftingAsync(host, !home);
         var allowed = scenario is "current" or "ask";
-        var barrier = scenario switch
+        var readStep = scenario switch
         {
-            "metadata" or "codes" => 1,
-            "correct" or "ask" => 2,
+            "metadata" or "codes" or "correct" or "ask" => 1,
             "refine" or "retry" => 4,
             _ => 3
         };
+        var duringCorrection = !duringAnswer && scenario is "ask" or "correct";
+        var barrier = duringAnswer || duringCorrection ? readStep + 1 : readStep;
         var checkedRead = false;
         provider.AfterReadAsync = async (context, result) =>
         {
-            if (provider.Bodies.Count != (provider.Clarifying ? 1 : barrier)) return;
+            if (provider.Bodies.Count != readStep) return;
             var receipt = Assert.IsType<AssistantReadProposal>(result.Payload);
             if (provider.Clarifying)
             {
@@ -105,26 +119,29 @@ public sealed partial class WhatsAppAssistantQueryRecoveryTests
                 checkedRead = true;
             }
 
-            if (scenario is "ask" or "correct") provider.BeforeCorrectionAsync = ChangeAsync;
+            if (duringAnswer) provider.BeforeAnswerAsync = ChangeAsync;
+            else if (duringCorrection) provider.BeforeCorrectionAsync = ChangeAsync;
             else await ChangeAsync();
         };
 
-        var delivered = home
-            ? await RunHomeAsync(host, fixture.Permission, revision)
-            : await RunChannelAsync(host, fixture.Permission);
+        // A later withdrawal must leave a legitimately published answer intact.
+        Func<Task>? afterPublication = duringAnswer && allowed
+            ? () => host.ScopeAsync(sp => fixture.ChangeAsync(sp, north, false, Ct)) : null;
+        var turns = home ? await RunHomeAsync(host, fixture.Permission, revision, afterPublication) : [];
+        var message = home ? null : await RunChannelAsync(host, fixture.Permission);
 
         Assert.True(checkedRead);
         var markers = provider.Bodies.Select(body => body.Contains(PersonalReadProvider.Marker, StringComparison.Ordinal)).ToArray();
         // Refinement starts after one authorized transmission. A SQL retry has sent only a hint.
-        var expectedMarkers = new bool[barrier + (allowed ? 1 : 0)];
-        if (scenario is "current" or "refine") expectedMarkers[3] = true;
+        var expectedMarkers = new bool[barrier + (allowed && !duringAnswer ? 1 : 0)];
+        if (expectedMarkers.Length == 4 && scenario != "retry") expectedMarkers[3] = true;
         Assert.Equal(expectedMarkers, markers);
         Assert.All(provider.Bodies, body =>
         {
             Assert.DoesNotContain(north.ConnectionId!.Value.ToString(), body, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("connectionId", body, StringComparison.OrdinalIgnoreCase);
         });
-        if (provider.Clarifying && scenario != "codes")
+        if (provider.Clarifying && expectedMarkers.Length >= 2)
         {
             Assert.Contains("clarification", provider.Bodies[1], StringComparison.Ordinal);
             Assert.Contains("north", provider.Bodies[1], StringComparison.Ordinal);
@@ -137,7 +154,38 @@ public sealed partial class WhatsAppAssistantQueryRecoveryTests
             _ when provider.Clarifying => [],
             _ => new[] { "search-north", "describe-north", "query-north" }
         }, sql);
-        Assert.Equal(allowed ? provider.Answer : home ? null : Retry, delivered);
+        if (!home) Assert.Equal(allowed ? provider.Answer : Retry, message);
+        else Assert.All(turns, turn =>
+        {
+            if (duringAnswer)
+            {
+                var usage = turn.GetProperty("usage");
+                Assert.Equal(barrier * 10, usage.GetProperty("inputTokens").GetInt32());
+                Assert.Equal(barrier * 2, usage.GetProperty("outputTokens").GetInt32());
+            }
+            AssertHomeTurn(turn, allowed ? provider : null, scenario == "permission");
+        });
+    }
+
+    private static void AssertHomeTurn(JsonElement turn, PersonalReadProvider? published, bool permissionLost)
+    {
+        var evidences = turn.GetProperty("evidences").EnumerateArray();
+        if (published is not null)
+        {
+            Assert.Equal("completed", turn.GetProperty("state").GetString());
+            Assert.Equal(published.Answer, turn.GetProperty("answer").GetProperty("text").GetString());
+            var rows = Assert.Single(evidences).GetProperty("rows").EnumerateArray();
+            Assert.Equal(published.Clarifying ? ["north", "south"] : new[] { PersonalReadProvider.Marker },
+                rows.Select(row => Assert.Single(row.GetProperty("values").EnumerateArray()).GetProperty("value").GetString()));
+            return;
+        }
+        Assert.Equal("failed", turn.GetProperty("state").GetString());
+        Assert.Equal(JsonValueKind.Null, turn.GetProperty("answer").ValueKind);
+        Assert.Empty(evidences);
+        Assert.DoesNotContain(PersonalReadProvider.Marker, turn.GetRawText(), StringComparison.Ordinal);
+        Assert.DoesNotContain("north", turn.GetRawText(), StringComparison.Ordinal);
+        Assert.Equal(permissionLost ? "Ai.Assistant.ContentBlocked" : "Ai.Assistant.ToolRejected",
+            turn.GetProperty("failure").GetProperty("code").GetString());
     }
 
     private static Task<RoleAssignment> AssignRoleAsync(WhatsAppAssistantScenario host, Guid actor, string[] permissions) =>
@@ -148,7 +196,8 @@ public sealed partial class WhatsAppAssistantQueryRecoveryTests
             return await sp.GetRequiredService<IUserRepository>().SetRolesAsync(actor, [role], Ct);
         }, Ct);
 
-    private static async Task<string?> RunHomeAsync(WhatsAppAssistantScenario host, string permission, long revision)
+    private static async Task<JsonElement[]> RunHomeAsync(WhatsAppAssistantScenario host, string permission, long revision,
+        Func<Task>? afterPublication)
     {
         const string turns = "/api/ai/assistant/turns";
         var actor = await host.OperatorAsync(["ai.assistant.use", permission], Ct);
@@ -157,21 +206,34 @@ public sealed partial class WhatsAppAssistantQueryRecoveryTests
         var request = new { requestId, question = "¿Qué etiqueta hay?", expectedConnectionRevision = revision };
         using var submitted = await client.PostAsJsonAsync(turns, request, Ct);
         Assert.Equal(HttpStatusCode.Accepted, submitted.StatusCode);
+        var conversationId = (await submitted.ReadJsonAsync()).GetProperty("conversationId").GetGuid();
         var next = host.Host.Services.GetRequiredService<ProcessNextAssistantTurn>();
         Assert.True(await next(Ct));
+        var original = await ReadAsync();
+        if (afterPublication is not null) await afterPublication();
         using var repeated = await client.PostAsJsonAsync(turns, request, Ct);
         Assert.Equal(HttpStatusCode.Accepted, repeated.StatusCode);
-        using var response = await client.GetAsync($"{turns}/{requestId}", Ct);
-        response.EnsureSuccessStatusCode();
-        var turn = await response.ReadJsonAsync();
+        var replay = await repeated.ReadJsonAsync();
+        Assert.Equal(conversationId, replay.GetProperty("conversationId").GetGuid());
+        Assert.Equal(requestId, replay.GetProperty("requestId").GetGuid());
+        Assert.DoesNotContain(PersonalReadProvider.Marker, replay.GetRawText(), StringComparison.Ordinal);
+        Assert.DoesNotContain("north", replay.GetRawText(), StringComparison.Ordinal);
         Assert.False(await next(Ct));
         Assert.Empty(host.Cloud.Messages);
-        if (turn.GetProperty("state").GetString() == "completed") return turn.GetProperty("answer").GetProperty("text").GetString();
-        Assert.Equal("failed", turn.GetProperty("state").GetString());
-        Assert.Equal(JsonValueKind.Null, turn.GetProperty("answer").ValueKind);
-        Assert.DoesNotContain(PersonalReadProvider.Marker, turn.GetRawText(), StringComparison.Ordinal);
-        Assert.Contains(turn.GetProperty("failure").GetProperty("code").GetString(), new[] { "Ai.Assistant.ToolRejected", "Ai.Assistant.ContentBlocked" });
-        return null;
+        JsonElement[] results = [.. original, .. await ReadAsync()];
+        Assert.All(results, turn =>
+        {
+            Assert.Equal(requestId, turn.GetProperty("requestId").GetGuid());
+            Assert.Equal(original[0].GetProperty("turnId").GetGuid(), turn.GetProperty("turnId").GetGuid());
+        });
+        return results;
+
+        async Task<JsonElement[]> ReadAsync()
+        {
+            var detail = await client.GetFromJsonAsync<JsonElement>($"{turns}/{requestId}", Ct);
+            var page = await client.GetFromJsonAsync<JsonElement>($"/api/ai/assistant/conversations/{conversationId}/turns", Ct);
+            return [detail, Assert.Single(page.GetProperty("items").EnumerateArray())];
+        }
     }
 
     private static async Task<string> RunChannelAsync(WhatsAppAssistantScenario host, string permission)
