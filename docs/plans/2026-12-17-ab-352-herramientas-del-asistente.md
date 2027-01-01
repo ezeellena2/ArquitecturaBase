@@ -1144,7 +1144,7 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
   - Riesgo previo señalado por lectura, sin reproducir. Si se desactiva la redacción mientras el cierre
     espera el bloqueo del contacto, podría encolarse un texto común ya preparado. Evaluar por separado
     la vigencia de la autorización al aplicar el borrador. Es un recorrido distinto de la consulta personal.
-- [ ] **Tarea 4 · Soporte (7 y 8, riesgo de envío).** Partida `97ce1699e`.
+- [x] **Tarea 4 · Soporte (7 y 8, riesgo de envío).** Partida `97ce1699e`.
   Resumen fiel y directo para quien confirma, sin «La persona indica que…». Si falta el tipo, preguntar
   si es problema o mejora. Si se conoce, pedir sólo el dato pendiente. Probar cambios, confirmación y
   reintentos sin efectos duplicados ni envíos reales. A conserva las propuestas anteriores y prepara
@@ -1154,7 +1154,22 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
     como el detalle, se pregunta primero por el tipo. Se reprodujeron los rechazos entre versiones.
     Pasaron 745 pruebas seleccionadas, ambas compilaciones sin avisos y los controles del arnés.
     Se probaron cambios y confirmación en ambos idiomas, con una sola creación al repetir el toque.
-    Los proveedores fueron simulados. Queda la revisión independiente antes de preparar B.
+    Los proveedores fueron simulados. La revisión independiente confirmó la lectura de ambas versiones
+    y no encontró regresiones que impidan preparar B.
+  - Dos límites anteriores señalados por lectura. Mientras se corrige un pedido, el botón de la última
+    propuesta completa puede seguir vigente hasta que se presente otra completa. Si se quita el permiso
+    de Soporte después de encolar una vista previa, esa vista podría enviarse. Crear vuelve a comprobar
+    el permiso. Evaluar aparte cualquier cambio de estas reglas.
+
+**Activación y compatibilidad en local.** Partida `6da7c3c8e`. El código de A termina en `7450ce0a2`.
+
+- [ ] Preparar B con `home-system@3`, `capabilities-v1@2`, `whatsapp.draft-reply@3` y
+  `helpdesk.propose-request@2` para los turnos nuevos. Conservar los anteriores y ajustar las pruebas y el arnés.
+- [ ] Comprobar que B retome turnos de A y que A retome turnos de B sin cambiar su versión ni repetir
+  efectos. Incluir Inicio, apagado de la consulta, horarios en la zona local, Formularios, Atención manual,
+  Probar y Soporte. En Soporte probar Crear de una propuesta ya reemplazada, dos toques distintos de
+  la vigente y permisos retirados entre la propuesta y el toque.
+- [ ] Revisar el conjunto de los dos cortes y los consumidores del front antes de pedir autorización.
 
 **Pendiente de privacidad aparte de las ocho correcciones.** Con dos bases habilitadas y la acción activa,
 se retiró la base consultada tras leerla y antes de llamar otra vez a la IA. En una prueba aislada de
