@@ -1228,11 +1228,16 @@ se registran para después. No hace falta completar el resto del plan para proba
     datos. Con acceso vigente entrega una vez y conserva el historial válido. Pasaron 905 pruebas unitarias,
     60 de arquitectura, 170 de integración local y 371 controles del arnés con proveedores simulados.
     Ambas compilaciones terminaron sin advertencias.
-- [ ] Desde `4e9ecafe7`, revisar de forma independiente el cierre de Inicio y comprobar que se mantienen
+- [x] Desde `4e9ecafe7`, revisar de forma independiente el cierre de Inicio y comprobar que se mantienen
   los controles previos al envío a la IA y a la entrega en WhatsApp.
-- [ ] Preparar A y B corregidas sin reescribir el historial. Mantener la protección en ambas y conservar
-  las cuatro selecciones de instrucciones de cada una. Repetir los cruces en ambos sentidos, incluida
-  la privacidad, y revisar los paquetes finales y la vuelta. Las dos versiones anteriores quedan descartadas.
+  - La revisión por lectura confirmó los controles y no encontró impedimentos para preparar A y B.
+    Para después del piloto queda comprobar la métrica de llamadas. Si se reserva un paso y se bloquea
+    antes de enviarlo, podría contarse una llamada de más aunque el proveedor no la reciba.
+- [ ] Desde `c86a5ba60`, preparar A y B corregidas sin reescribir el historial. Mantener la protección en
+  ambas y conservar las cuatro selecciones de instrucciones de cada una. Probar en cada versión los
+  19 casos de privacidad del envío y los seis de entrega en Inicio. Descartar los dos paquetes anteriores.
+- [ ] Repetir los cruces entre las dos versiones corregidas, incluida la privacidad, y revisar juntos los
+  paquetes finales y la vuelta de B a A.
 - [ ] **Prueba de uso por instalación.** Comprobar la conexión de IA, el agente, la vinculación y los permisos.
   Probar un formulario con datos ficticios y una pregunta habitual cuya respuesta se pueda contrastar.
   Para habilitar consultas con datos reales, verificar además la conexión de la base, la respuesta
