@@ -15,9 +15,9 @@ internal sealed class WhatsAppPersonalReadProbe : IAssistantPersonalReadSource
     private const string Schema = """{"type":"object","properties":{},"required":[],"additionalProperties":false}""";
     public int SourceLookups { get; private set; }
     public int Executions { get; private set; }
-    public bool MetadataOnly { get; init; }
+    public string ReadState { get; init; } = "complete";
     public Func<Task>? AfterHistoryAsync { get; set; }
-    public Func<Task>? AfterMetadataAsync { get; set; }
+    public Func<Task>? AfterReadAsync { get; set; }
     public AssistantReadProposal Receipt { get; } = new(Guid.NewGuid(), 7, []);
 
     public IReadOnlyList<AssistantCapabilityDefinition> Definitions { get; } =
@@ -40,24 +40,25 @@ internal sealed class WhatsAppPersonalReadProbe : IAssistantPersonalReadSource
     public Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken cancellationToken)
     {
         Executions++;
-        if (MetadataOnly) return Task.FromResult(Result.Success(new AssistantCapabilityResponse("metadata", Receipt, [], 0)));
+        if (ReadState == "metadata") return Task.FromResult(Result.Success(new AssistantCapabilityResponse(ReadState, Receipt, [], 0)));
+        var complete = ReadState == "complete";
         var evidence = new SystemQueryEvidence(Guid.NewGuid(), request.Capability.Id, request.Capability.Version,
-            DateTime.UnixEpoch, Receipt.Revision, null, ["formrecords.create"], [new(null, [new("Total", "42")])]);
-        return Task.FromResult(Result.Success(new AssistantCapabilityResponse("complete", Receipt, [evidence], 1)));
+            DateTime.UnixEpoch, Receipt.Revision, null, ["formrecords.create"], complete ? [new(null, [new("Total", "42")])] : [], complete);
+        return Task.FromResult(Result.Success(new AssistantCapabilityResponse(ReadState, Receipt, [evidence], evidence.Rows.Count)));
     }
 
     public Result<AssistantCapabilityPayload> ParseOutput(AssistantCapabilityReference capability, string outputJson) =>
         JsonSerializer.Deserialize<AssistantReadProposal>(outputJson, JsonSerializerOptions.Web)!;
 }
 
-// Commit the change while the last preload or a discovery step is returning to the engine.
+// Commit the change while the last preload or a personal read is returning to the engine.
 internal sealed class WhatsAppQueryExecutor(IAssistantCapabilityExecutor inner, WhatsAppPersonalReadProbe owner) : IAssistantCapabilityExecutor
 {
     public async Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken cancellationToken)
     {
         var response = await inner.ExecuteAsync(request, cancellationToken);
         if (request.Capability.Id == "whatsapp.agent-history" && owner.AfterHistoryAsync is { } history) await history();
-        if (request.Capability == AssistantReadProposal.Reference && owner.AfterMetadataAsync is { } metadata) await metadata();
+        if (request.Capability == AssistantReadProposal.Reference && owner.AfterReadAsync is { } read) await read();
         return response;
     }
 }

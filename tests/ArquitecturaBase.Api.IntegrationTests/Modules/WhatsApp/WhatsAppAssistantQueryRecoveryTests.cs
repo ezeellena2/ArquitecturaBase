@@ -200,11 +200,14 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
     [InlineData("running")]
     [InlineData("preload")]
     [InlineData("greeting")]
-    [InlineData("metadata")]
-    public async Task An_accepted_turn_checks_the_channel_before_offering_and_executing_the_read(string shutdown)
+    [InlineData("read", "metadata")]
+    [InlineData("read", "complete")]
+    [InlineData("read", "clarification")]
+    [InlineData("read", "unavailable")]
+    public async Task An_accepted_turn_checks_the_channel_before_offering_executing_and_continuing_the_read(string shutdown, string readState = "complete")
     {
         Assert.SkipUnless(factory.Services.GetService<ProcessNextAssistantTurn>() is not null, "Requires the installed assistant.");
-        var owner = new WhatsAppPersonalReadProbe { MetadataOnly = shutdown == "metadata" };
+        var owner = new WhatsAppPersonalReadProbe { ReadState = readState };
         using var provider = new WhatsAppQueryProvider(PersonalAnswer) { GreetFirst = shutdown is "preload" or "greeting" };
         await using var host = await CreateAsync(owner, provider);
         var manager = await host.OperatorAsync(["ai.read", "ai.manage"], Ct);
@@ -233,14 +236,18 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
         if (shutdown == "pending") await DisableAsync();
         if (shutdown == "preload") owner.AfterHistoryAsync = DisableAsync;
         if (shutdown is "running" or "greeting") provider.BeforeFirstCallReturnsAsync = DisableAsync;
-        if (shutdown == "metadata") owner.AfterMetadataAsync = DisableAsync;
+        if (shutdown == "read") owner.AfterReadAsync = DisableAsync;
 
         await processor.RunContactAsync(person.ContactId, Ct);
         Assert.True(await next(Ct));
         var result = (await GetAsync()).Value;
-        var stopped = shutdown is "running" or "metadata";
+        await processor.RunContactAsync(person.ContactId, Ct);
+        await processor.RunContactAsync(person.ContactId, Ct);
+        Assert.False(await next(Ct));
+
+        var stopped = shutdown is "running" or "read";
         Assert.Equal(stopped ? 1 : 2, provider.Offers.Count);
-        Assert.Equal(shutdown is "enabled" or "metadata" ? 1 : 0, owner.Executions);
+        Assert.Equal(shutdown is "enabled" or "read" ? 1 : 0, owner.Executions);
         var query = AssistantReadProposal.Reference.Id;
         for (var i = 0; i < provider.Offers.Count; i++)
         {
@@ -254,10 +261,8 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
             Assert.Equal(provider.Offers[0].Where(name => name != query), provider.Offers[1]);
         }
         Assert.Equal(stopped ? "failed" : "completed", result.State);
+        if (stopped) Assert.Equal("Ai.Assistant.ToolRejected", result.FailureCode);
         Assert.Equal(shutdown == "enabled" ? PersonalAnswer : null, result.PersonalAnswer?.Text);
-        await processor.RunContactAsync(person.ContactId, Ct);
-        await processor.RunContactAsync(person.ContactId, Ct);
-        Assert.False(await next(Ct));
         var closed = await RequestAsync(host, person.ContactId);
         Assert.Equal((original.RequestId, original.ContextJson, WhatsAppAssistantRequestState.Sent), (closed.RequestId, closed.ContextJson, closed.State));
         var outgoing = await OutgoingAsync(host, person.ContactId);
