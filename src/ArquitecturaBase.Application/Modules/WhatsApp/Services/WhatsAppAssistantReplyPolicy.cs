@@ -80,15 +80,14 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
     public static bool Handles(AssistantOperationResponse operation) =>
         operation.State == "completed" && (Proposals(operation).Any(IsAgent) || Proposals(operation).Count > 1);
 
-    public static bool IsAgent(AssistantObservedProposal proposal) => IsReply(proposal.Capability) || IsDraft(proposal.Capability) ||
+    public static bool IsAgent(AssistantObservedProposal proposal) => IsReplyOrDraft(proposal.Capability) ||
         proposal.Capability == AssistantReadProposal.Reference;
 
-    // I4: both versions close here: the offered one, and the first for the turns that were sealed with it.
+    public static bool IsReplyOrDraft(AssistantCapabilityReference capability) =>
+        IsReply(capability) || WhatsAppAssistantAgentCapabilitySource.IsDraft(capability);
+
     private static bool IsReply(AssistantCapabilityReference capability) =>
         capability is { Id: WhatsAppAssistantAgentCapabilitySource.ReplyId, Version: 1 or 2 };
-
-    private static bool IsDraft(AssistantCapabilityReference capability) =>
-        capability is { Id: WhatsAppAssistantAgentCapabilitySource.DraftId, Version: 1 or 2 };
 
     public static IReadOnlyList<AssistantObservedProposal> Proposals(AssistantOperationResponse operation) =>
         operation.Proposals.Count != 0 ? operation.Proposals : operation.Proposal is { } proposal ? [proposal] : [];
@@ -111,7 +110,7 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
                 WhatsAppAssistantReplyPayload reply when WhatsAppAssistantCannotHelpPolicy.Handles(proposal) =>
                     fixedTexts.TryGetValue(reply.Kind, out var text) ? FixedText(proposal.Id, reply.Reason, text) : null,
                 WhatsAppAssistantReplyPayload reply when IsReply(proposal.Capability) => FromReply(proposal, reply, agent, culture),
-                WhatsAppAssistantDraftPayload draft when IsDraft(proposal.Capability) => FromDraft(proposal, draft, agent, culture, out failure),
+                WhatsAppAssistantDraftPayload draft when WhatsAppAssistantAgentCapabilitySource.IsDraft(proposal.Capability) => FromDraft(proposal, draft, agent, culture, out failure),
                 _ => null,
             };
             if (step is null)
@@ -447,7 +446,7 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
         string culture, out string? failure)
     {
         failure = null;
-        if (draft.Problems.Count > 0 || Case(draft.CaseSource, draft.CaseId, agent, draftsWithoutCase: proposal.Capability.Version == 2) is not { } found
+        if (draft.Problems.Count > 0 || Case(draft.CaseSource, draft.CaseId, agent, draftsWithoutCase: proposal.Capability.Version != 1) is not { } found
             || found.Action.Kind != WhatsAppAssistantActionKind.DraftedReply) return null;
         var (source, caseId, title, action) = found;
         // The facts the model read in its turn, plus what the business wrote: what the text may name.
@@ -468,7 +467,7 @@ internal sealed class WhatsAppAssistantReplyPolicy(IWhatsAppAssistantAgentReader
         WhatsAppAssistantAgentRow agent, bool draftsWithoutCase = false)
     {
         // Nothing matched: not replying is always possible, whatever the allowed actions say (WhatsAppAssistantAgent.NoCase), and the
-        // second draft answers while Límites allows drafting (CO4-B).
+        // draft from version 2 on answers while Límites allows drafting (CO4-B).
         if (source == "fallback" && caseId is null)
             return !draftsWithoutCase ? (WhatsAppAssistantCaseSource.Fallback, null, null, WhatsAppAssistantAgent.NoCase)
                 : agent.Limits.AllowedActions.Contains(WhatsAppAssistantActionKind.DraftedReply)

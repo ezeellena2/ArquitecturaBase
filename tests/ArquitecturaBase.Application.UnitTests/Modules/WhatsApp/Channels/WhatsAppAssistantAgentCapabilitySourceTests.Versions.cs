@@ -292,27 +292,67 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
     }
 
     [Fact]
-    public async Task Only_the_second_draft_answers_without_a_case_with_the_same_checks_and_while_drafting_is_on()
+    public void The_third_draft_keeps_the_contract_and_distinguishes_no_candidates_from_no_evidence_and_a_named_request()
+    {
+        var current = Definition(DraftCapability, 2);
+        var next = Definition(DraftCapability, 3);
+        Assert.Empty(next.Conversation);
+        Assert.Equivalent(current, next with { Version = 2, Description = current.Description, Conversation = current.Conversation }, strict: true);
+        Assert.DoesNotContain("no forms available", current.Description, StringComparison.Ordinal);
+        foreach (var phrase in new[]
+        {
+            "alone or next to a greeting, a thanks or something that matches a noReply case",
+            "With one form candidate, propose it", "with two or three that plausibly match, propose the question about which form with its tool",
+            "with four or more, propose one draft without a case", "as many as fit in the maximum reply length", "That question goes alone",
+            "only the tools and actions allowed this turn", "complete, valid", "isComplete is true and forms is empty",
+            "no forms available for them to fill in here", "Never ask which one, invent names, promise delivery or record an unspecified missing form",
+            "missing, failed or partial read", "cannot verify availability", "names a form", "missing form tool", "declined offer or a quota limit",
+            "draftedReply", "cannotHelp", "follow the order of the agent and the reply",
+        }) Assert.Contains(phrase, next.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Only_the_third_draft_distinguishes_regular_hours_a_specific_day_an_exception_and_missing_facts()
+    {
+        var text = Definition(DraftCapability, 3).Description;
+        Assert.DoesNotContain("regular hours", Definition(DraftCapability, 2).Description, StringComparison.Ordinal);
+        Assert.Contains("read the confirmed business information", text, StringComparison.Ordinal);
+        Assert.Contains("regular hours with the weekdays they apply to", text, StringComparison.Ordinal);
+        Assert.Contains("today, a weekday or a specific date", text, StringComparison.Ordinal);
+        Assert.Contains("original message time", text, StringComparison.Ordinal);
+        Assert.Contains("confirmed exception for that date overrides", text, StringComparison.Ordinal);
+        Assert.Contains("Never infer holidays", text, StringComparison.Ordinal);
+        Assert.Contains("missing day is not a closed day", text, StringComparison.Ordinal);
+        Assert.Contains("only the clarification needed", text, StringComparison.Ordinal);
+        Assert.Contains("numeric dates", text, StringComparison.Ordinal);
+        Assert.Contains("conversation's language", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task Drafts_since_the_second_answer_without_a_case_with_the_same_checks_and_while_drafting_is_on(int version)
     {
         var agent = Agent();
         var host = new Host();
         var off = new Host(agent with { Limits = agent.Limits with { AllowedActions = [WhatsAppAssistantActionKind.ExactText] } });
         var json = Draft(null, "Abrimos de lunes a viernes de 9 a 18.", "hours-1");
 
-        var draft = await host.Source.ExecuteAsync(Request(DraftCapability, json, version: 2), Ct);
-        var invented = await host.Source.ExecuteAsync(Request(DraftCapability, Draft(null, "Reservá en https://turnos.otro.com."), version: 2), Ct);
+        var draft = await host.Source.ExecuteAsync(Request(DraftCapability, json, version: version), Ct);
+        var invented = await host.Source.ExecuteAsync(Request(DraftCapability, Draft(null, "Reservá en https://turnos.otro.com."), version: version), Ct);
 
         var payload = Assert.IsType<WhatsAppAssistantDraftPayload>(draft.Value.Payload);
         Assert.Equal(("complete", "fallback", (Guid?)null, "Horario"), (draft.Value.State, payload.CaseSource, payload.CaseId, Assert.Single(payload.Used)));
-        Assert.True(host.Source.ParseOutput(new(DraftCapability, 2), JsonSerializer.Serialize(payload, Web)).IsSuccess);
+        Assert.True(host.Source.ParseOutput(new(DraftCapability, version), JsonSerializer.Serialize(payload, Web)).IsSuccess);
         Assert.Equal("rejected", invented.Value.State);
         Assert.True((await host.Source.ExecuteAsync(Request(DraftCapability, json), Ct)).IsFailure);
-        Assert.True((await off.Source.ExecuteAsync(Request(DraftCapability, json, version: 2), Ct)).IsFailure);
-        Assert.True((await host.Source.ExecuteAsync(Request(DraftCapability, Draft(Drafted, "Abrimos de 9 a 18.", "hours-1"), version: 2), Ct)).IsSuccess);
-        using var schema = JsonDocument.Parse(Definition(DraftCapability, 2).InputSchemaJson);
+        Assert.True((await off.Source.ExecuteAsync(Request(DraftCapability, json, version: version), Ct)).IsFailure);
+        Assert.True((await host.Source.ExecuteAsync(Request(DraftCapability, Draft(Drafted, "Abrimos de 9 a 18.", "hours-1"), version: version), Ct)).IsSuccess);
+        Assert.True((await host.Source.ExecuteAsync(Request(DraftCapability, json, reads: [], version: version), Ct)).IsFailure);
+        using var schema = JsonDocument.Parse(Definition(DraftCapability, version).InputSchemaJson);
         Assert.Equal(["own", "fallback"], Values(schema, "caseSource"));
         // It drafts text for people, like the first one; any model the installation chose gets it (ADR 0046).
-        Assert.True(Definition(DraftCapability, 2).DraftsText);
+        Assert.True(Definition(DraftCapability, version).DraftsText);
     }
 
     private static AssistantCapabilityDefinition Definition(string id, int version) =>

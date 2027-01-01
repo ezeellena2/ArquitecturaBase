@@ -35,9 +35,8 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
     private const string NoInput = """{"type":"object","properties":{},"required":[],"additionalProperties":false}""";
     private const string ReplyInput = """{"type":"object","properties":{"caseSource":{"type":"string","enum":["own","fallback"]},"caseId":{"type":["string","null"],"format":"uuid"},"kind":{"type":"string","enum":["exactText","askButtons","handoff","noReply"]},"handoffReason":{"type":["string","null"],"enum":["case","blockedTopic","unknown",null]},"reason":{"type":"string","maxLength":300}},"required":["caseSource","caseId","kind","handoffReason","reason"],"additionalProperties":false}""";
     private const string DraftInput = """{"type":"object","properties":{"caseSource":{"type":"string","enum":["own"]},"caseId":{"type":["string","null"],"format":"uuid"},"text":{"type":"string","maxLength":1000},"reason":{"type":"string","maxLength":300},"usedFactIds":{"type":"array","maxItems":10,"items":{"type":"string","maxLength":80}}},"required":["caseSource","caseId","text","reason","usedFactIds"],"additionalProperties":false}""";
-    // I4: the second versions are the ones every channel offers; the first ones stay only to close the turns sealed with them. A turn seals
-    // the id and the version, never the description or the schemas: each copy uses its own. A shape that another copy would not read asks
-    // for a third version; another text does not, but until every copy has it the model may read either.
+    // I4: accept the next draft on sealed turns before offering it. The agent and reply stay at version 2.
+    private const int OfferedDraftVersion = 2;
     private const string ReplyInputV2 = """{"type":"object","properties":{"caseSource":{"type":"string","enum":["own","fallback"]},"caseId":{"type":["string","null"],"format":"uuid"},"kind":{"type":"string","enum":["exactText","askButtons","handoff","noReply","cannotHelp","greeting"]},"handoffReason":{"type":["string","null"],"enum":["case","blockedTopic","requested",null]},"reason":{"type":"string","maxLength":300}},"required":["caseSource","caseId","kind","handoffReason","reason"],"additionalProperties":false}""";
     // What the second versions tell the model it can help with, as the server's fixed texts list it (WhatsAppAssistantCannotHelpPolicy).
     private const string Help = "the form candidates by name (leave out any link, phone, email or price in it), data questions when the business query is available, the business information when you read it in this turn and it has confirmed facts, telling about a problem with the app or asking for an improvement when you have the tool that proposes a support request (in those words, not as support), and talking to a person when handoff is in allowedActions";
@@ -46,6 +45,23 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
     private const string List = "Whenever you draft what you can help with, in a greeting or in an answer that says that you do not know, write it as a list: a short opening and then one line for each of those things, all of them and nothing else, each line starting with «• »; the line of a form says that it is a form to fill in and gives its name. If they do not all fit in the maximum reply length, leave out the last forms, never something else. Before that draft, read the business information, unless you already read it in this turn: name it only when it has confirmed facts, and leave it out when it is empty or could not be read. A message whose data question goes to the business query has neither this list nor that read: the business query is still the first and only call.";
     // The tool that asks which form takes two or three (FormAssistantCapabilityCodec).
     private const string WhichForm = "Asking to fill in, load or send a form without saying which one is something that you can do, alone or next to a greeting, a thanks or something that matches a noReply case: never stay silent and never say that you do not know. With one form candidate, propose it; with two or three that plausibly match, propose the question about which form with its tool; with four or more, propose one draft without a case that asks which one and names them, one line for each, as many as fit in the maximum reply length (when you cannot draft, the reply cannotHelp, which lists them). That question goes alone.";
+    // Only a confirmed empty list answers a generic request. The tool for a named missing form has its own authorization.
+    private const string FormAvailability = "For these form requests, respect matching cases, the order for mixed messages and only the tools and actions allowed this turn. "
+        + "Count only forms offered to this person in the latest candidates read this turn. Topics and past offers are not candidates. "
+        + "For a generic request to fill in or receive a form, even with a greeting or thanks, if that read is complete, valid and has no candidates "
+        + "(isComplete is true and forms is empty), draft a short reply saying there are no forms available for them to fill in here. "
+        + "Never ask which one, invent names, promise delivery or record an unspecified missing form in that situation. "
+        + "A missing, failed or partial read cannot establish absence. If there are no usable candidates then, say you cannot verify availability. "
+        + "If the person names a form they want to fill in and a complete read shows no match, use the missing form tool alone when offered, following its rules. "
+        + "A declined offer or a quota limit never proves a form is missing.";
+
+    private const string OpeningHours = "For opening hours, read the confirmed business information this turn and use only its authorized facts. "
+        + "For a general question give the regular hours with the weekdays they apply to, even if today is different. "
+        + "For today, a weekday or a specific date, answer only for the requested day. Resolve relative dates from the original message time and the local time zone. "
+        + "A confirmed exception for that date overrides the regular hours. Use numeric dates in the conversation's language. "
+        + "Never infer holidays, exceptions, opening or closing times. A missing day is not a closed day. "
+        + "If the facts or local context are insufficient, say what you cannot confirm. Ask only the clarification needed if the person's request is ambiguous.";
+
     // A «No responder» case in a message that also brings something else, the same for the three (WhatsAppAssistantReplyPolicy.Settle). The
     // server cannot tell a draft that answers from one that says that it does not know, so it depends on this text.
     private const string Silence = "When something in the message matches a case whose action is noReply: if the message also asks for something you can do (a question that you can answer, another case, a data question, a form, also without saying which one, or another of the actions that go alone, a support request, a person, or a blocked topic when handoff is in allowedActions), do only that, as if it had come alone, without a noReply and without a word about what matched that case; if the rest is only a greeting, a thanks or something that you do not know, propose only noReply with that case, without a draft, a greeting or a cannotHelp.";
@@ -94,13 +110,20 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
             {
                 Conversation = [new(Turn.Person, 160), new(Turn.Operator, 160), new(Turn.DocumentWithRequest, 160), new(Turn.SpreadsheetWithRequest, 160), new(Turn.Test, 40)],
             },
-        new(DraftId, 2, AssistantCapabilityKind.Proposal, "Propose a short reply you draft, for an own case whose action is draftedReply (caseSource own with the case id) or, when no case matches and draftedReply is in allowedActions (caseSource fallback, caseId null), to answer about the business, to greet, to answer a thanks, or to say that you do not know and what you can help with. Answer only with the profile, the case's instructions and the confirmed facts; in the conversation's language; within the maximum reply length; without links, phones, emails, prices or commitments that are not in the facts, and never what the business cannot promise. Name the facts you used by id. What you can help with comes from what this conversation has, only to name it: " + Help + ". " + List + " " + WhichForm + " If the person left out something that only they know and you need it, ask a specific follow-up question. If the business did not load the detail they ask for, never ask them for it: say that you do not have it, without inventing it, and what you can help with. The answer to a message that only gives thanks or asks for nothing is short, offers nothing and never says that you do not know. A blocked topic is never answered: when handoff is not in allowedActions, say that you do not know about it and what you can help with. " + Silence + " " + NotKnown + " When the message asks for several things, follow the order of the agent and the reply. Without a support request, a draft goes only with replies and other drafts, never with " + GoesAlone + ", or " + MissingForm + ". A data question goes to the business query, alone, without a draft for the rest. If they also ask to talk to a person, leave that to the reply handoff with reason requested. Never promise a transfer when handoff is disabled. Fix rejected drafts using the reported problems.",
-            DraftInputV2, DraftOutput, new([], []), new(4096, ResultBytes, 1, 5))
-            {
-                DraftsText = true,
-                Conversation = [new(Turn.Person, 170), new(Turn.Operator, 170), new(Turn.DocumentWithRequest, 170), new(Turn.SpreadsheetWithRequest, 170), new(Turn.Test, 50)],
-            },
+        Draft(2, WhichForm),
+        Draft(3, WhichForm + " " + FormAvailability + " " + OpeningHours
+            + " Draft only when draftedReply is in allowedActions. Otherwise use cannotHelp when a draft would be needed."),
     ];
+
+    private static AssistantCapabilityDefinition Draft(int version, string guidance) =>
+        new(DraftId, version, AssistantCapabilityKind.Proposal, "Propose a short reply you draft, for an own case whose action is draftedReply (caseSource own with the case id) or, when no case matches and draftedReply is in allowedActions (caseSource fallback, caseId null), to answer about the business, to greet, to answer a thanks, or to say that you do not know and what you can help with. Answer only with the profile, the case's instructions and the confirmed facts; in the conversation's language; within the maximum reply length; without links, phones, emails, prices or commitments that are not in the facts, and never what the business cannot promise. Name the facts you used by id. What you can help with comes from what this conversation has, only to name it: " + Help + ". " + List + " " + guidance + " If the person left out something that only they know and you need it, ask a specific follow-up question. If the business did not load the detail they ask for, never ask them for it: say that you do not have it, without inventing it, and what you can help with. The answer to a message that only gives thanks or asks for nothing is short, offers nothing and never says that you do not know. A blocked topic is never answered: when handoff is not in allowedActions, say that you do not know about it and what you can help with. " + Silence + " " + NotKnown + " When the message asks for several things, follow the order of the agent and the reply. Without a support request, a draft goes only with replies and other drafts, never with " + GoesAlone + ", or " + MissingForm + ". A data question goes to the business query, alone, without a draft for the rest. If they also ask to talk to a person, leave that to the reply handoff with reason requested. Never promise a transfer when handoff is disabled. Fix rejected drafts using the reported problems.",
+            DraftInputV2, DraftOutput, new([], []), new(4096, ResultBytes, 1, 5))
+        {
+            DraftsText = true,
+            Conversation = version == OfferedDraftVersion
+                ? [new(Turn.Person, 170), new(Turn.Operator, 170), new(Turn.DocumentWithRequest, 170), new(Turn.SpreadsheetWithRequest, 170), new(Turn.Test, 50)]
+                : [],
+        };
 
     public async Task<Result<AssistantCapabilityResponse>> ExecuteAsync(AssistantCapabilityRequest request, CancellationToken ct)
     {
@@ -265,7 +288,7 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
     {
         if (input?.Text is null || string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Length > 300 || input.UsedFactIds is not { Count: <= 10 } used
             || used.Distinct(StringComparer.Ordinal).Count() != used.Count) return WhatsAppAssistantErrors.InvalidProposal;
-        var chosen = Case(input.CaseSource, input.CaseId, agent, draftsWithoutCase: request.Capability.Version == 2);
+        var chosen = Case(input.CaseSource, input.CaseId, agent, draftsWithoutCase: request.Capability.Version != 1);
         if (chosen is not { Action.Kind: WhatsAppAssistantActionKind.DraftedReply }) return WhatsAppAssistantErrors.InvalidProposal;
         // The facts the model read in this turn, or else the current ones: «Usó» names only what exists.
         var observed = request.ObservedReads.Where(read => read.TurnId == request.TurnId && read.Capability == new AssistantCapabilityReference(KnowledgeId, 1))
@@ -286,7 +309,7 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
     private static (string Source, Guid? CaseId, string? Title, WhatsAppAssistantAction Action)? Case(string? source, Guid? caseId, WhatsAppAssistantAgentRow agent,
         bool draftsWithoutCase = false)
     {
-        // The second draft also answers without a case (CO4-B), while Límites allows drafting.
+        // Since version 2 the draft also answers without a case (CO4-B), while Límites allows drafting.
         if (source == "fallback" && caseId is null)
             return !draftsWithoutCase ? ("fallback", null, null, WhatsAppAssistantAgent.NoCase)
                 : agent.Limits.AllowedActions.Contains(WhatsAppAssistantActionKind.DraftedReply)
@@ -296,9 +319,10 @@ internal sealed class WhatsAppAssistantAgentCapabilitySource(IWhatsAppAssistantA
         return found is null || !agent.Limits.AllowedActions.Contains(found.Action.Kind) ? null : ("own", found.Id, found.When, found.Action);
     }
 
-    // I4: the agent, the reply and the draft have a second version; the first one stays while a turn sealed with it may be read.
     private static bool IsKnown(AssistantCapabilityReference capability) =>
-        capability.Version == 1 || capability is { Id: AgentId or ReplyId or DraftId, Version: 2 };
+        capability.Version == 1 || capability is { Id: AgentId or ReplyId, Version: 2 } || IsDraft(capability);
+
+    public static bool IsDraft(AssistantCapabilityReference capability) => capability is { Id: DraftId, Version: 1 or 2 or 3 };
 
     /// <summary>I4: the read of the saved agent, in either version.</summary>
     public static bool IsAgent(AssistantCapabilityReference capability) => capability is { Id: AgentId, Version: 1 or 2 };

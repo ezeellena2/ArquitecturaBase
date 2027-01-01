@@ -38,11 +38,13 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
 
         Assert.Equal([WhatsAppAssistantAgentCapabilitySource.AgentId, WhatsAppAssistantAgentCapabilitySource.KnowledgeId,
             WhatsAppAssistantAgentCapabilitySource.HistoryId, WhatsAppAssistantAgentCapabilitySource.ReplyId, WhatsAppAssistantAgentCapabilitySource.DraftId,
-            WhatsAppAssistantAgentCapabilitySource.AgentId, WhatsAppAssistantAgentCapabilitySource.ReplyId, WhatsAppAssistantAgentCapabilitySource.DraftId],
+            WhatsAppAssistantAgentCapabilitySource.AgentId, WhatsAppAssistantAgentCapabilitySource.ReplyId, WhatsAppAssistantAgentCapabilitySource.DraftId,
+            DraftCapability],
             definitions.Select(definition => definition.Id));
-        Assert.Equal([1, 1, 1, 1, 1, 2, 2, 2], definitions.Select(definition => definition.Version));
+        Assert.Equal([1, 1, 1, 1, 1, 2, 2, 2, 3], definitions.Select(definition => definition.Version));
         Assert.Equal([AssistantCapabilityKind.Read, AssistantCapabilityKind.Read, AssistantCapabilityKind.Read, AssistantCapabilityKind.Proposal,
-            AssistantCapabilityKind.Proposal, AssistantCapabilityKind.Read, AssistantCapabilityKind.Proposal, AssistantCapabilityKind.Proposal], definitions.Select(definition => definition.Kind));
+            AssistantCapabilityKind.Proposal, AssistantCapabilityKind.Read, AssistantCapabilityKind.Proposal, AssistantCapabilityKind.Proposal,
+            AssistantCapabilityKind.Proposal], definitions.Select(definition => definition.Kind));
         Assert.All(definitions, definition =>
         {
             Assert.Empty(definition.RequiredPermissions.Actor);
@@ -64,7 +66,8 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
         var definitions = new Host().Source.Definitions;
 
         // ADR 0046: it is offered with whatever model the installation chose, and the server checks each draft.
-        Assert.Equal([WhatsAppAssistantAgentCapabilitySource.DraftId, WhatsAppAssistantAgentCapabilitySource.DraftId], definitions.Where(definition => definition.DraftsText).Select(definition => definition.Id));
+        Assert.Equal([1, 2, 3], definitions.Where(definition => definition.DraftsText).Select(definition => definition.Version));
+        Assert.All(definitions, definition => Assert.Equal(definition.Id == DraftCapability, definition.DraftsText));
     }
 
     [Theory]
@@ -294,17 +297,20 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
         Assert.Equal(["link", "price"], payload.Problems);
     }
 
-    [Fact]
-    public async Task A_drafted_reply_uses_the_facts_the_model_read_in_this_turn()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task A_drafted_reply_uses_the_facts_the_model_read_in_this_turn(int version)
     {
         var host = new Host();
         var observed = new WhatsAppAssistantKnowledgePayload(true, [new("hours-2", "Hours", "Horario de verano", "De 8 a 14.")], false);
         var reads = new[] { AgentRead(Turn), new AssistantObservedRead(Turn, 2, new(WhatsAppAssistantAgentCapabilitySource.KnowledgeId, 1), observed) };
 
         var draft = await host.Source.ExecuteAsync(Request(WhatsAppAssistantAgentCapabilitySource.DraftId,
-            Draft(Drafted, "En verano abrimos de 8 a 14.", "hours-2"), reads: reads), Ct);
+            Draft(Drafted, "En verano abrimos de 8 a 14.", "hours-2"), reads: reads, version: version), Ct);
         var current = await host.Source.ExecuteAsync(Request(WhatsAppAssistantAgentCapabilitySource.DraftId,
-            Draft(Drafted, "En verano abrimos de 8 a 14.", "hours-1"), reads: reads), Ct);
+            Draft(Drafted, "En verano abrimos de 8 a 14.", "hours-1"), reads: reads, version: version), Ct);
 
         Assert.Equal(["Horario de verano"], Assert.IsType<WhatsAppAssistantDraftPayload>(draft.Value.Payload).Used);
         Assert.Equal(0, host.Knowledge.Reads);
@@ -446,7 +452,8 @@ public sealed partial class WhatsAppAssistantAgentCapabilitySourceTests
             Assert.True(host.Source.ParseOutput(new(id, 1), json[..^1] + ""","extra":1}""").IsFailure, id);
             Assert.Equal(id is WhatsAppAssistantAgentCapabilitySource.AgentId or WhatsAppAssistantAgentCapabilitySource.ReplyId or WhatsAppAssistantAgentCapabilitySource.DraftId,
                 host.Source.ParseOutput(new(id, 2), json).IsSuccess);
-            Assert.True(host.Source.ParseOutput(new(id, 3), json).IsFailure, id);
+            Assert.Equal(id == DraftCapability, host.Source.ParseOutput(new(id, 3), json).IsSuccess);
+            Assert.True(host.Source.ParseOutput(new(id, 4), json).IsFailure, id);
         }
 
         Assert.True(host.Source.ParseOutput(new(WhatsAppAssistantAgentCapabilitySource.ReplyId, 1),

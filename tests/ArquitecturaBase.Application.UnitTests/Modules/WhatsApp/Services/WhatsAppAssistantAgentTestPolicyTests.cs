@@ -90,7 +90,7 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
 
     // I4 and CO4-B: Probar shows whole what the proposals would send, for the chosen account and not for who tests.
     [Fact]
-    public async Task A_test_sealed_with_the_second_versions_shows_what_the_conversation_would_send()
+    public async Task A_test_with_a_sealed_reply_or_draft_shows_what_the_conversation_would_send()
     {
         var fixture = new WhatsAppAssistantContextFixture();
         fixture.Agents.Agent = Agent();
@@ -100,9 +100,9 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
         var policy = new WhatsAppAssistantAgentTestPolicy(fixture.Recipients, fixture.Settings, forms, new WhatsAppAssistantPresentationFixture.RecordSource(),
             fixture.Capabilities, new UnavailableSupportRequestChannel(), fixture.CannotHelp(forms));
         var context = (await policy.ContextAsync(fixture.Operator.Id, fixture.Contact.Id, Ct)).Value;
-        async Task<(WhatsAppAssistantActionKind, WhatsAppAssistantCaseSource, string?)> ShownAsync(string id, AssistantCapabilityPayload payload)
+        async Task<(WhatsAppAssistantActionKind, WhatsAppAssistantCaseSource, string?)> ShownAsync(string id, AssistantCapabilityPayload payload, int version = 2)
         {
-            AssistantObservedProposal proposal = new(Guid.NewGuid(), Guid.NewGuid(), new(id, 2), payload, AssistantCapabilityRole.None);
+            AssistantObservedProposal proposal = new(Guid.NewGuid(), Guid.NewGuid(), new(id, version), payload, AssistantCapabilityRole.None);
             var action = Assert.Single(await policy.ActionsAsync(new(Guid.NewGuid(), "completed", proposal, null, null) { Proposals = [proposal] }, Agent(), context, Ct));
             return (action.Kind, action.CaseSource, action.Text);
         }
@@ -116,6 +116,9 @@ public sealed class WhatsAppAssistantAgentTestPolicyTests
             await ShownAsync(WhatsAppAssistantAgentCapabilitySource.ReplyId, new WhatsAppAssistantReplyPayload("handoff", "fallback", null, null, "Motivo.", null, null, "requested", null)));
         Assert.Equal((WhatsAppAssistantActionKind.DraftedReply, WhatsAppAssistantCaseSource.Fallback, "No sé contestarte sobre el clima."),
             await ShownAsync(WhatsAppAssistantAgentCapabilitySource.DraftId, new WhatsAppAssistantDraftPayload("fallback", null, null, "No sé contestarte sobre el clima.", "Motivo.", [], [])));
+        const string unconfirmed = "No tengo confirmado el horario.";
+        Assert.Equal((WhatsAppAssistantActionKind.DraftedReply, WhatsAppAssistantCaseSource.Fallback, unconfirmed),
+            await ShownAsync(WhatsAppAssistantAgentCapabilitySource.DraftId, new WhatsAppAssistantDraftPayload("fallback", null, null, unconfirmed, "Motivo.", [], []), 3));
     }
 
     // Task 2: Probar shows the same three answers in the language of the chosen account.

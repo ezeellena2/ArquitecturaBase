@@ -25,11 +25,13 @@ public sealed partial class WhatsAppAssistantReplyTests
     [Theory]
     [InlineData("Abrimos de lunes a viernes de 9 a 18.", "Horario")]
     [InlineData("No sé contestarte sobre el clima. Te puedo ayudar con los horarios.", null)]
-    public async Task A_draft_without_a_case_goes_out_and_stays_with_the_assistant(string text, string? used)
+    [InlineData("No hay formularios disponibles para cargar desde acá.", null, 3)]
+    [InlineData("Abrimos de lunes a viernes de 9 a 18.", "Horario", 3)]
+    public async Task A_draft_without_a_case_goes_out_and_stays_with_the_assistant(string text, string? used, int version = 2)
     {
         var arranged = await PendingAsync();
 
-        await CompleteAsync(arranged, DraftV2, new WhatsAppAssistantDraftPayload("fallback", null, null, text, "No encaja en ningún caso.",
+        await CompleteAsync(arranged, DraftV2 with { Version = version }, new WhatsAppAssistantDraftPayload("fallback", null, null, text, "No encaja en ningún caso.",
             used is null ? [] : [used], []), Knowledge("Lunes a viernes de 9 a 18."));
 
         var outgoing = Assert.Single(arranged.Host.Conversation.Outgoing);
@@ -39,11 +41,25 @@ public sealed partial class WhatsAppAssistantReplyTests
         Assert.Equal(WhatsAppConversationMode.Assistant, arranged.Host.Context.Contact.Mode);
     }
 
-    // The first draft without a case was never valid; a second one that fails its checks, or with drafting turned off, asks for more detail.
+    [Fact]
+    public async Task An_empty_form_list_draft_still_counts_towards_the_daily_reply_limit()
+    {
+        var arranged = await PendingAsync();
+        arranged.History.Replies = 10;
+
+        await CompleteAsync(arranged, DraftV2 with { Version = 3 },
+            new WhatsAppAssistantDraftPayload("fallback", null, null, "No hay formularios disponibles para cargar desde acá.", "Sin opciones.", [], []));
+
+        Assert.Equal("dailyReplyLimit", Record(Assert.Single(arranged.Host.Conversation.Outgoing)).HandoffReasonCode);
+    }
+
+    // The first draft without a case was never valid. A later one that fails its checks, or with drafting turned off, asks for more detail.
     [Theory]
     [InlineData(1, "Abrimos de 9 a 18.", true)]
     [InlineData(2, "Escribinos a https://otro.example.com.", true)]
     [InlineData(2, "Abrimos de 9 a 18.", false)]
+    [InlineData(3, "Abrimos de 9 a 18.", false)]
+    [InlineData(3, "Escribinos a https://otro.example.com.", true)]
     public async Task A_draft_without_a_case_that_does_not_pass_asks_for_more_detail(int version, string text, bool drafts)
     {
         var arranged = await PendingAsync(drafts ? null : Without(WhatsAppAssistantActionKind.DraftedReply));

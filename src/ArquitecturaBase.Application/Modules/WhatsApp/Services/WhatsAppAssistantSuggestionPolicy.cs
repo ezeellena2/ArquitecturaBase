@@ -65,7 +65,7 @@ internal sealed class WhatsAppAssistantSuggestionPolicy(IWhatsAppAssistantReader
         if (operation.State != "completed" || operation.Provenance is null || operation.Proposal is not { } proposal)
             return View(reference, WhatsAppAssistantRequestState.Blocked, operation);
         if (IsSilent(proposal)) return View(reference, WhatsAppAssistantRequestState.NoReply, operation);
-        if (reference.Kind == WhatsAppAssistantRequestKind.Manual && proposal.Capability is { Id: "whatsapp.reply" or "whatsapp.draft-reply", Version: 1 or 2 })
+        if (reference.Kind == WhatsAppAssistantRequestKind.Manual && WhatsAppAssistantReplyPolicy.IsReplyOrDraft(proposal.Capability))
             return await ManualTextAsync(reference, operation, proposal, ct);
         if (proposal.Capability is { Id: "whatsapp.decline-form", Version: 1 } && proposal.Payload is WhatsAppAssistantDeclinePayload decline)
             return Decline(reference, operation, proposal, decline);

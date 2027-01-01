@@ -55,7 +55,7 @@ public sealed record WhatsAppAssistantReplyPayload(string Kind, string CaseSourc
 }
 
 /// <summary>
-/// whatsapp.draft-reply@1 and @2 (which also answers without a case), validated by the server (ADR 0021): the case, the drafted text, why and what it used. A draft that does
+/// whatsapp.draft-reply (since @2 also without a case), validated by the server (ADR 0021): the case, the drafted text, why and what it used. A draft that does
 /// not pass comes back to the model with its problems (empty when it passes) and is never selected.
 /// </summary>
 public sealed record WhatsAppAssistantDraftPayload(string CaseSource, Guid? CaseId, string? CaseTitle, string Text, string Reason,

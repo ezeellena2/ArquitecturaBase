@@ -12,7 +12,7 @@ public sealed class AssistantConversationOfferTests
         "mcp.tool@1", "helpdesk.classify@1", "forms.library.standards@1", "forms.documents.form@1",
         "forms.authoring.propose-form@1", "forms.authoring.propose-catalog@1",
         "whatsapp.agent@1", "whatsapp.agent@2", "whatsapp.agent-history@1", "whatsapp.reply@1", "whatsapp.draft-reply@1",
-        "whatsapp.form-load@1", "whatsapp.form-load.propose@1",
+        "whatsapp.draft-reply@3", "whatsapp.form-load@1", "whatsapp.form-load.propose@1",
     ];
 
     [Fact]

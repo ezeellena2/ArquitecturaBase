@@ -27,17 +27,20 @@ public sealed partial class WhatsAppAssistantSuggestionPolicyTests
         Assert.Null(result.Value.Response.Proposal);
     }
 
-    [Fact]
-    public async Task A_checked_draft_is_suggested_with_what_it_used_and_a_rejected_one_is_not()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task A_checked_draft_is_suggested_with_what_it_used_and_a_rejected_one_is_not(int version)
     {
         var (host, reference) = await ReferenceAsync();
         var policy = WhatsAppAssistantTurnFixture.CreateSuggestions(host, new FakeAssistantForms());
-        host.Assistant.Outcome = Completed(reference.RequestId, new(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.draft-reply", 1),
+        host.Assistant.Outcome = Completed(reference.RequestId, new(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.draft-reply", version),
             new WhatsAppAssistantDraftPayload("fallback", null, null, "Abrimos de lunes a viernes de 9 a 18.", "Pregunta el horario.", ["Horario"], []),
             AssistantCapabilityRole.None));
 
         var draft = await policy.ReadAsync(reference, TestContext.Current.CancellationToken);
-        host.Assistant.Outcome = Completed(reference.RequestId, new(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.draft-reply", 1),
+        host.Assistant.Outcome = Completed(reference.RequestId, new(Guid.NewGuid(), Guid.NewGuid(), new("whatsapp.draft-reply", version),
             new WhatsAppAssistantDraftPayload("fallback", null, null, "Reservá en https://otro.example", "Quiere reservar.", [], ["link"]),
             AssistantCapabilityRole.None));
         var rejected = await policy.ReadAsync(reference, TestContext.Current.CancellationToken);
