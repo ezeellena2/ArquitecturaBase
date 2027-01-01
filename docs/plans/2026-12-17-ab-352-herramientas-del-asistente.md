@@ -1127,7 +1127,7 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
     incoherente puede aceptar instrucciones de Inicio, aunque la captura normal nunca los cruza. Tras
     una lectura de MCP en Inicio puede quedar la instrucción de una consulta que ya no se puede ejecutar.
     Evaluar por separado el rechazo de ese sello y el retiro del texto al restringir las herramientas.
-- [ ] **Tarea 3 · Formularios y horarios (3 y 6).** Partida `7a2f0da0b`.
+- [x] **Tarea 3 · Formularios y horarios (3 y 6).** Partida `7a2f0da0b`.
   Ante un pedido genérico sin formularios disponibles, avisarlo sin preguntar cuál quiere. Conservar el
   pedido faltante si nombra uno y el comportamiento con uno o varios candidatos. Distinguir horario
   general, día concreto, fecha especial y horario sin confirmar. Conservar las instrucciones de los
@@ -1138,11 +1138,17 @@ Se mantiene la regla de que el conocimiento de cada empresa se configura sin pro
     válida y vacía permite afirmar que no hay formularios disponibles para esa persona.
   - Se reprodujeron 11 fallos unitarios y dos rechazos en integración. Pasaron 1.009 pruebas de aplicación,
     37 de arquitectura y 17 de integración local, ambas compilaciones sin avisos y 371 controles del arnés.
-    Se probó la composición en ambos idiomas con proveedor simulado. Falta revisar la compatibilidad de
-    las respuestas y sugerencias. Al activar B, comprobar la oferta y los reintentos entre ambas versiones.
-- [ ] **Tarea 4 · Soporte (7 y 8, riesgo de envío).** Resumen fiel y directo para quien confirma, sin «La persona
-  indica que…». Si falta el tipo, preguntar si es problema o mejora. Si se conoce, pedir sólo el dato pendiente.
-  Probar cambios, confirmación y reintentos sin efectos duplicados ni envíos reales.
+    Se probó la composición en ambos idiomas con proveedor simulado. La revisión independiente de A
+    no encontró regresiones en las respuestas ni sugerencias. En B comprobar la oferta, la recuperación
+    entre versiones, un horario con excepción en la zona local, Atención manual y una sola salida al reintentar.
+  - Riesgo previo señalado por lectura, sin reproducir. Si se desactiva la redacción mientras el cierre
+    espera el bloqueo del contacto, podría encolarse un texto común ya preparado. Evaluar por separado
+    la vigencia de la autorización al aplicar el borrador. Es un recorrido distinto de la consulta personal.
+- [ ] **Tarea 4 · Soporte (7 y 8, riesgo de envío).** Partida `97ce1699e`.
+  Resumen fiel y directo para quien confirma, sin «La persona indica que…». Si falta el tipo, preguntar
+  si es problema o mejora. Si se conoce, pedir sólo el dato pendiente. Probar cambios, confirmación y
+  reintentos sin efectos duplicados ni envíos reales. A conserva las propuestas anteriores y prepara
+  la lectura de las nuevas. La activación queda en B.
 
 **Pendiente de privacidad aparte de las ocho correcciones.** Con dos bases habilitadas y la acción activa,
 se retiró la base consultada tras leerla y antes de llamar otra vez a la IA. En una prueba aislada de
