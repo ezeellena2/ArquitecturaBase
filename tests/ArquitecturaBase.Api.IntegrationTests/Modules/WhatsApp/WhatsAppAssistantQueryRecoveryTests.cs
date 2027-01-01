@@ -20,7 +20,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace ArquitecturaBase.Api.IntegrationTests.Modules.WhatsApp;
 
 [Collection(ApiTestGroup.Name)]
-public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
+public sealed partial class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
 {
     private const string PersonalAnswer = "El total de hoy es 42.";
     private const string Retry = "No pude completar la consulta en este momento. Podés volver a intentarlo en este chat.";
@@ -218,15 +218,7 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
         var answer = culture == "es" ? PersonalAnswer : "Today's total is 42.";
         using var provider = new WhatsAppQueryProvider(answer) { GreetFirst = shutdown is "preload" or "greeting" };
         await using var host = await CreateAsync(owner, provider);
-        var manager = await host.OperatorAsync(["ai.read", "ai.manage"], Ct);
-        using var client = host.Client(manager);
-        using var current = await client.GetAsync("/api/ai/connection", Ct);
-        using var configured = await client.PutAsJsonAsync("/api/ai/connection", new
-        {
-            requestId = Guid.NewGuid(), provider = "OpenAI", model = "fictional-model", credentialChange = "Replace",
-            apiKey = "fictional-assistant-key", enabled = true, expectedRevision = (await current.ReadJsonAsync()).GetProperty("revision").GetInt64()
-        }, Ct);
-        configured.EnsureSuccessStatusCode();
+        await ConfigureModelAsync(host);
 
         var (person, work) = await PrepareAsync(host, culture);
         var original = await RequestAsync(host, person.ContactId);
@@ -280,6 +272,20 @@ public sealed class WhatsAppAssistantQueryRecoveryTests(ApiFactory factory)
         if (shutdown == "enabled") Assert.Equal(answer, outgoing.Body);
         else if (stopped) Assert.Equal(culture == "es" ? Retry : "I couldn't complete your request just now. You can try again in this chat.", outgoing.Body);
         else Assert.StartsWith(culture == "es" ? "¡Hola!" : "Hi!", outgoing.Body, StringComparison.Ordinal);
+    }
+
+    private static async Task<long> ConfigureModelAsync(WhatsAppAssistantScenario host)
+    {
+        var manager = await host.OperatorAsync(["ai.read", "ai.manage"], Ct);
+        using var client = host.Client(manager);
+        using var current = await client.GetAsync("/api/ai/connection", Ct);
+        using var configured = await client.PutAsJsonAsync("/api/ai/connection", new
+        {
+            requestId = Guid.NewGuid(), provider = "OpenAI", model = "fictional-model", credentialChange = "Replace",
+            apiKey = "fictional-assistant-key", enabled = true, expectedRevision = (await current.ReadJsonAsync()).GetProperty("revision").GetInt64()
+        }, Ct);
+        configured.EnsureSuccessStatusCode();
+        return (await configured.ReadJsonAsync()).GetProperty("connection").GetProperty("revision").GetInt64();
     }
 
     private Task<WhatsAppAssistantScenario> CreateAsync(WhatsAppPersonalReadProbe owner, WhatsAppQueryProvider? provider = null) =>
