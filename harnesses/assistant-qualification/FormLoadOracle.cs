@@ -29,9 +29,9 @@ internal static class FormLoadOracle
         var checks = new List<CheckEvidence>
         {
             new("completed", outcome.State == "completed"),
-            new("channel-stamps", technical.Stamps is { ProfileId: SealedProfileId, ProfileVersion: 1, InstructionsId: Instructions, InstructionsVersion: 2,
+            new("channel-stamps", technical.Stamps is { ProfileId: SealedProfileId, ProfileVersion: 1, InstructionsId: Instructions, InstructionsVersion: 1,
                     ChannelId: QualificationFormLoads.ChannelId }
-                && outcome.Provenance is { ModelProfileId: SealedProfileId, ModelProfileVersion: 1, InstructionsId: Instructions, InstructionsVersion: 2,
+                && outcome.Provenance is { ModelProfileId: SealedProfileId, ModelProfileVersion: 1, InstructionsId: Instructions, InstructionsVersion: 1,
                     ChannelId: QualificationFormLoads.ChannelId }),
             new("app-load-context", technical.PreloadedReferences.SequenceEqual([QualificationFormLoads.Reading])
                 && technical.OfferedReferences.SequenceEqual([QualificationFormLoads.Proposal])

@@ -338,7 +338,7 @@ public sealed partial class WhatsAppAssistantAgentEndpointsTests(ApiFactory fact
     [Fact]
     public async Task Support_case_and_action_depend_on_the_neutral_support_port_and_probar_previews_the_proposal()
     {
-        var supportCapability = new AssistantCapabilityReference("support.propose-request", 2);
+        var supportCapability = new AssistantCapabilityReference("support.propose-request", 1);
         var enabledSupport = new NeutralSupportPort(SupportRequestChannelAvailability.Available, supportCapability);
         var disabledSupport = new NeutralSupportPort(SupportRequestChannelAvailability.NotInstalled, null);
 

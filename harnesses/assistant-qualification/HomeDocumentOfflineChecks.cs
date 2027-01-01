@@ -514,7 +514,7 @@ internal static class HomeDocumentOfflineChecks
         var tools = (payload is null ? [] : testCase.RequiredTools.Length > 0 ? testCase.RequiredTools : [AuthoringOracle.ProposeForm])
             .Select(tool => new ObservedCapability(tool, tool == AuthoringOracle.ProposeForm ? AuthoringOracle.DocumentFormVersion : 1, 128,
                 tool == AuthoringOracle.ProposeForm ? "proposed" : "complete")).ToArray();
-        var technical = new TurnMetadata(3, tools.Length, 512, null, null, true, null, new("gpt-6.1-sol-candidate-1", 1, "public", "home-system", 3, "home"), tools)
+        var technical = new TurnMetadata(3, tools.Length, 512, null, null, true, null, new("gpt-6.1-sol-candidate-1", 1, "public", "home-system", 2, "home"), tools)
         {
             ConversationId = conversation, Ordinal = ordinal, OfferedReferences = DocumentOffer, OfferedCapabilities = DocumentOffer.Select(item => item.Id).ToArray(),
             AttachmentKey = inheritedKey ?? QualificationHomeDocuments.Key(word ? requestId : reading!.Value, document.ContentType),

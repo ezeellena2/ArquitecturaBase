@@ -10,8 +10,8 @@ internal static class AiAssistantChannelPolicy
 {
     private static readonly string[] HomeQueries = ["users.summary", "roles.list", "roles.permissions", "system.help", "business.information"];
     // I4: raise the versions written only after all copies can read the new seals.
-    public const int HomeInstructionsVersion = 3;
-    public const int ChannelInstructionsVersion = 2;
+    public const int HomeInstructionsVersion = 2;
+    public const int ChannelInstructionsVersion = 1;
     private const int HighestHomeInstructionsVersion = 3;
     private const int HighestChannelInstructionsVersion = 2;
     private static readonly AssistantTerminalReference HomeTerminalV1 = new("assistant_answer", 1);

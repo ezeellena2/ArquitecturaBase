@@ -16,7 +16,7 @@ namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Channels;
 public sealed class WhatsAppAssistantDraftContextTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private static readonly AssistantCapabilityReference DraftReply = new(WhatsAppAssistantAgentCapabilitySource.DraftId, 3);
+    private static readonly AssistantCapabilityReference DraftReply = new(WhatsAppAssistantAgentCapabilitySource.DraftId, 2);
 
     [Theory]
     [InlineData("automatic")]

@@ -139,7 +139,7 @@ public sealed class AiAssistantOperationsTests
         Assert.DoesNotContain(ArtificialIntelligencePermissions.AssistantUse, fixture.Permissions.Permissions[fixture.ActorId]);
         using var profile = JsonDocument.Parse(turn.ExecutionProfileJson!);
         Assert.Equal("capabilities-v1", profile.RootElement.GetProperty("instructionsId").GetString());
-        Assert.Equal(2, profile.RootElement.GetProperty("instructionsVersion").GetInt32());
+        Assert.Equal(1, profile.RootElement.GetProperty("instructionsVersion").GetInt32());
         Assert.Equal(request.OccurredAtUtc, profile.RootElement.GetProperty("occurredAtUtc").GetDateTime());
         var context = profile.RootElement.GetProperty("channelContext");
         Assert.Equal(fixture.ActorId, context.GetProperty("actorUserId").GetGuid());

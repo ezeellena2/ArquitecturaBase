@@ -9,7 +9,7 @@ using ArquitecturaBase.Domain.Modules.WhatsApp;
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
 /// <summary>
-/// I4 (AB-352): each channel offers whatsapp.agent@2, whatsapp.reply@2 and whatsapp.draft-reply@3 in the place of the older ones, which stay
+/// I4 (AB-352): each channel offers whatsapp.agent@2, whatsapp.reply@2 and whatsapp.draft-reply@2 in the place of the first ones, which stay
 /// registered as they were while a turn sealed with them may be read. Every word the model reads changes only on purpose.
 /// </summary>
 public sealed partial class WhatsAppAssistantOfferTests
@@ -18,15 +18,15 @@ public sealed partial class WhatsAppAssistantOfferTests
 
     private const string Automatic = "forms.propose-registration@1 forms.clarify-registration@1 whatsapp.decline-form@1 forms.missing-request.propose@1 "
         + "forms.catalog-filters.metadata@1 forms.catalog-filters.propose@1 forms.authoring.forms@1 forms.authoring.catalogs@1 forms.authoring.propose-form@2 "
-        + "forms.authoring.propose-catalog@2 forms.authoring.propose-import@1 forms.authoring.decline@1 whatsapp.reply@2 whatsapp.draft-reply@3 whatsapp.agent-knowledge@1";
+        + "forms.authoring.propose-catalog@2 forms.authoring.propose-import@1 forms.authoring.decline@1 whatsapp.reply@2 whatsapp.draft-reply@2 whatsapp.agent-knowledge@1";
 
     [Theory]
     [InlineData("automatic", Automatic, "assistant_proposal@2")]
     [InlineData("manual", "forms.propose-registration@1 forms.clarify-registration@1 whatsapp.decline-form@1 forms.missing-request.propose@1 "
-        + "whatsapp.reply@2 whatsapp.draft-reply@3 whatsapp.agent-knowledge@1", "assistant_proposal@1")]
-    [InlineData("test", "whatsapp.agent-knowledge@1 forms.propose-registration@1 forms.clarify-registration@1 whatsapp.reply@2 whatsapp.draft-reply@3",
+        + "whatsapp.reply@2 whatsapp.draft-reply@2 whatsapp.agent-knowledge@1", "assistant_proposal@1")]
+    [InlineData("test", "whatsapp.agent-knowledge@1 forms.propose-registration@1 forms.clarify-registration@1 whatsapp.reply@2 whatsapp.draft-reply@2",
         "assistant_proposal@2")]
-    public async Task Each_channel_offers_only_the_current_versions_in_order(string channel, string offered, string terminal)
+    public async Task Each_channel_offers_the_second_versions_in_the_place_of_the_first(string channel, string offered, string terminal)
     {
         var fixture = new WhatsAppAssistantContextFixture();
         fixture.Agents.Agent = new(1, "es", new("Asistente", "", "", "", "", new("Te paso con una persona.", null)), [],

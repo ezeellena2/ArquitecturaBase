@@ -14,7 +14,7 @@ public sealed class HelpdeskAssistantCapabilitySourceTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public void Module_registration_offers_propose_request_v2_requiring_helpdesk_request_for_actor_and_subject_and_not_offered_in_home()
+    public void Module_registration_exposes_propose_request_v1_requiring_helpdesk_request_for_actor_and_subject_and_not_offered_in_home()
     {
         var services = new ServiceCollection();
         services.AddHelpdeskApplication();
@@ -30,8 +30,8 @@ public sealed class HelpdeskAssistantCapabilitySourceTests
 
         var versions = definitions.Where(d => d.Id == HelpdeskAssistantCapabilitySource.ProposeRequestId).OrderBy(d => d.Version).ToArray();
         Assert.Equal([1, 2], versions.Select(d => d.Version));
-        Assert.Equal(2, Assert.Single(versions, d => d.Conversation.Count != 0).Version);
-        Assert.Equal(2, HelpdeskAssistantCapabilitySource.ProposeRequestReference.Version);
+        Assert.Equal(1, Assert.Single(versions, d => d.Conversation.Count != 0).Version);
+        Assert.Equal(1, HelpdeskAssistantCapabilitySource.ProposeRequestReference.Version);
         Assert.Equal("BEDF556EDE30C3B23A9F2E12A4A98FB28C507C23416964F9E604C6FDAE3A4C3C",
             Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(versions[0].Description))));
         Assert.All(versions, definition =>

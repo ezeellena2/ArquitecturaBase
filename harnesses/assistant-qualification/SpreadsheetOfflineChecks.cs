@@ -668,7 +668,7 @@ internal static class SpreadsheetOfflineChecks
         var tools = testCase.RequiredTools.Select(tool => new ObservedCapability(tool, tool == expected.Capability ? expected.Version : 1, 128,
             ProposalIds.Contains(tool) ? "proposed" : "complete")).ToArray();
         var references = offered ?? Program.HomeAuthoringCapabilities;
-        var technical = new TurnMetadata(3, tools.Length, 512, null, null, true, null, new("gpt-6.1-sol-candidate-1", 1, "public", "home-system", 3, "home"), tools)
+        var technical = new TurnMetadata(3, tools.Length, 512, null, null, true, null, new("gpt-6.1-sol-candidate-1", 1, "public", "home-system", 2, "home"), tools)
         {
             ConversationId = conversation, Ordinal = ordinal, OfferedReferences = references, OfferedCapabilities = references.Select(reference => reference.Id).ToArray(),
             AttachmentKey = inheritedKey ?? QualificationSpreadsheets.HomeKey(requestId, sheet.Kind), AttachmentSha256 = testCase.Spreadsheet.Sha256,

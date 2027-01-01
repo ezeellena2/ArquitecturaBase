@@ -91,7 +91,7 @@ public sealed class WhatsAppAssistantFileCatalogTests(ApiFactory factory)
     [Fact]
     public async Task With_support_allowed_the_automatic_assistant_omits_it_with_a_spreadsheet_and_never_passes_sixteen_definitions()
     {
-        var supportCapability = new AssistantCapabilityReference("support.propose-request", 2);
+        var supportCapability = new AssistantCapabilityReference("support.propose-request", 1);
         var support = new NeutralSupportDouble(supportCapability);
         var supportSource = new NeutralSupportCapabilitySource(supportCapability);
         await using var host = await WhatsAppAssistantScenario.CreateAsync(factory, Ct, builder => builder.ConfigureTestServices(services =>

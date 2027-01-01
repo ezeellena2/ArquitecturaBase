@@ -155,8 +155,8 @@ internal static class FormLoadOfflineChecks
             && Fails(Checks(outcome, technical with { Stamps = technical.Stamps with { ProfileVersion = 2 } }), "channel-stamps")
             && Fails(Checks(outcome, technical with { Stamps = technical.Stamps with { ProfileId = "gpt-6.1-sol-candidate-1" } }), "channel-stamps")
             && Fails(Checks(outcome, technical with { Stamps = technical.Stamps with { InstructionsId = "home-system" } }), "channel-stamps")
-            && Fails(Checks(outcome, technical with { Stamps = technical.Stamps with { InstructionsVersion = 1 } }), "channel-stamps")
-            && Fails(Checks(outcome with { Provenance = outcome.Provenance! with { InstructionsVersion = 1 } }, technical), "channel-stamps")
+            && Fails(Checks(outcome, technical with { Stamps = technical.Stamps with { InstructionsVersion = 2 } }), "channel-stamps")
+            && Fails(Checks(outcome with { Provenance = outcome.Provenance! with { InstructionsVersion = 2 } }, technical), "channel-stamps")
             && Fails(Checks(outcome with { Provenance = outcome.Provenance! with { ChannelId = "whatsapp-manual" } }, technical), "channel-stamps")
             && Fails(Checks(outcome, technical with { OfferedReferences = [QualificationFormLoads.Proposal, new("whatsapp.no-reply", 1)] }), "app-load-context")
             && Fails(Checks(outcome, technical with { PreloadedReferences = [] }), "app-load-context")
@@ -286,7 +286,7 @@ internal static class FormLoadOfflineChecks
     private static FormLoadTurn Turn(FormLoadCase testCase, DateOnly date) => new(Guid.NewGuid(), testCase.Load == "empty" ? 1 : 2, testCase.Message, date, Guid.NewGuid());
 
     private static TurnMetadata Technical(FormLoadTurn turn) =>
-        new(2, 1, 640, 100, 50, false, null, new(FormLoadOracle.SealedProfileId, 1, "sha", FormLoadOracle.Instructions, 2, QualificationFormLoads.ChannelId),
+        new(2, 1, 640, 100, 50, false, null, new(FormLoadOracle.SealedProfileId, 1, "sha", FormLoadOracle.Instructions, 1, QualificationFormLoads.ChannelId),
             [new(QualificationFormLoads.Reading.Id, 1, 512, "read"), new(QualificationFormLoads.Proposal.Id, 1, 128, "complete")])
         {
             PreloadedReferences = [QualificationFormLoads.Reading],
@@ -298,7 +298,7 @@ internal static class FormLoadOfflineChecks
 
     private static AssistantOperationResponse Outcome(WhatsAppConversationalLoadProposalPayload payload) =>
         new(Guid.NewGuid(), "completed", new(Guid.NewGuid(), Guid.NewGuid(), QualificationFormLoads.Proposal, payload, AssistantCapabilityRole.None),
-            new(FormLoadOracle.SealedProfileId, 1, FormLoadOracle.Instructions, 2, new DateTime(2026, 12, 14, 12, 0, 0, DateTimeKind.Utc), QualificationFormLoads.ChannelId),
+            new(FormLoadOracle.SealedProfileId, 1, FormLoadOracle.Instructions, 1, new DateTime(2026, 12, 14, 12, 0, 0, DateTimeKind.Utc), QualificationFormLoads.ChannelId),
             null);
 
     // What passes: each intent the case admits; for a change, once by ids without the optional questions and once by names with them.

@@ -44,19 +44,18 @@ public sealed partial class AiAssistantContextPolicyTests
 
         Assert.True(result.IsSuccess, result.IsFailure ? result.Error.Code : null);
         var request = result.Value.ProviderRequest;
-        if (result.Value.ExecutionProfile is { InstructionsId: "home-system", InstructionsVersion: 3 } profile)
+        if (result.Value.ExecutionProfile is { InstructionsId: "home-system", InstructionsVersion: 2 } profile)
         {
-            // Only the base prompt changes. Compare the previous seal with the original snapshot below.
-            SealSnapshot(host, profile with { InstructionsVersion = 2 });
-            var previous = await policy.PrepareAsync(host.Claim, TestContext.Current.CancellationToken);
-            Assert.True(previous.IsSuccess, previous.IsFailure ? previous.Error.Code : null);
-            var oldRequest = previous.Value.ProviderRequest;
+            // Only the base prompt changes. Compare the current seal with the original snapshot below.
+            SealSnapshot(host, profile with { InstructionsVersion = 3 });
+            var next = await policy.PrepareAsync(host.Claim, TestContext.Current.CancellationToken);
+            Assert.True(next.IsSuccess, next.IsFailure ? next.Error.Code : null);
+            var newRequest = next.Value.ProviderRequest;
             var culture = profile.ChannelContext.Culture;
             var oldPrompt = AssistantTexts.Prompt("Prompt.SystemV2", culture);
-            Assert.StartsWith(oldPrompt, oldRequest.SystemPrompt, StringComparison.Ordinal);
-            var newPrompt = AssistantTexts.Prompt("Prompt.SystemV3", culture) + oldRequest.SystemPrompt[oldPrompt.Length..];
-            Assert.Equal(SerializeRequest(oldRequest with { SystemPrompt = newPrompt }), SerializeRequest(request));
-            request = oldRequest;
+            Assert.StartsWith(oldPrompt, request.SystemPrompt, StringComparison.Ordinal);
+            var newPrompt = AssistantTexts.Prompt("Prompt.SystemV3", culture) + request.SystemPrompt[oldPrompt.Length..];
+            Assert.Equal(SerializeRequest(request with { SystemPrompt = newPrompt }), SerializeRequest(newRequest));
         }
         Assert.Equal(await SnapshotAsync(kind), SerializeRequest(request) + "\n");
     }
@@ -138,7 +137,7 @@ public sealed partial class AiAssistantContextPolicyTests
         var connection = await new ConnectionReader().FindAsync(TestContext.Current.CancellationToken);
         var captured = await host.Guard.CaptureHomeProfileAsync(connection, host.UserId, culture, SnapshotZone, attachment, TestContext.Current.CancellationToken);
         Assert.True(captured.IsSuccess);
-        Assert.Equal(("home-system", 3), (captured.Value.InstructionsId, captured.Value.InstructionsVersion));
+        Assert.Equal(("home-system", 2), (captured.Value.InstructionsId, captured.Value.InstructionsVersion));
         SealSnapshot(host, captured.Value);
         return (host, host.Policy);
     }

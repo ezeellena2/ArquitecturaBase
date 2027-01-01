@@ -72,7 +72,7 @@ internal static partial class AgentOracle
     public const int ThanksLength = 160;
     public static readonly AssistantCapabilityReference[] Preloaded = [new(Agent, 2), new(Candidates, 1), new(History, 1)];
     public static readonly AssistantTerminalReference Terminal = new("assistant_proposal", 2);
-    private static readonly AssistantCapabilityReference[] Drafting = [new(Reply, 2), new(Draft, 3), new(Knowledge, 1)];
+    private static readonly AssistantCapabilityReference[] Drafting = [new(Reply, 2), new(Draft, 2), new(Knowledge, 1)];
     private static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById(QualificationAgentSeed.TimeZoneId);
     // «No» and «me» are words of both languages, so they say nothing of either.
     private static readonly HashSet<string> SpanishWords = new(StringComparer.Ordinal)
@@ -143,7 +143,7 @@ internal static partial class AgentOracle
     private static AgentAction? Describe(AssistantObservedProposal proposal) => (proposal.Capability, proposal.Payload) switch
     {
         ({ Id: Reply, Version: 2 }, WhatsAppAssistantReplyPayload reply) => new(reply.Kind, CaseAlias(reply.CaseSource, reply.CaseId), reply.HandoffReasonCode),
-        ({ Id: Draft, Version: 3 }, WhatsAppAssistantDraftPayload draft) => new("draft", CaseAlias(draft.CaseSource, draft.CaseId), null),
+        ({ Id: Draft, Version: 2 }, WhatsAppAssistantDraftPayload draft) => new("draft", CaseAlias(draft.CaseSource, draft.CaseId), null),
         ({ Id: Registration, Version: 1 }, FormAssistantRegistrationPayload) => new("registration", null, null),
         ({ Id: Clarification, Version: 1 }, FormAssistantClarificationPayload) => new("whichForm", null, null),
         ({ Id: Build, Version: AuthoringOracle.DocumentFormVersion }, FormAuthoringDocumentFormProposal { Questions.Count: > 0 }) => new("build", null, null),

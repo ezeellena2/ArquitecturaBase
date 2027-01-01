@@ -83,11 +83,11 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
         Assert.Equal(2, scenario.Handler.Requests.Count);
     }
 
-    // Simulate the previous writer on a pending turn, checking the version actually emitted on acceptance.
-    private static async Task RestoreEarlierInstructionsAsync(AiAssistantExecutionScenario scenario, Guid requestId, int written, int earlier)
+    // Simulate the next writer on a pending turn, checking the version actually emitted on acceptance.
+    private static async Task RaiseInstructionsAsync(AiAssistantExecutionScenario scenario, Guid requestId, int written, int next)
     {
         var original = $"\"instructionsVersion\":{written}";
-        var replacement = $"\"instructionsVersion\":{earlier}";
+        var replacement = $"\"instructionsVersion\":{next}";
         var changed = await scenario.ScopeAsync(services => services.GetRequiredService<ApplicationDbContext>().Database.ExecuteSqlAsync($"""
             UPDATE "AiAssistantTurns" SET "ExecutionProfileJson" = replace("ExecutionProfileJson", {original}, {replacement})
             WHERE "RequestId" = {requestId} AND strpos("ExecutionProfileJson", {original}) > 0
@@ -103,7 +103,7 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
         await using var scenario = await AiAssistantExecutionScenario.CreateAsync(factory, AiProvider.OpenAI, "users.summary");
         var requestId = Guid.NewGuid();
         await scenario.SubmitAsync(requestId, "How many users are there?");
-        if (version == 2) await RestoreEarlierInstructionsAsync(scenario, requestId, 3, 2);
+        if (version == 3) await RaiseInstructionsAsync(scenario, requestId, 2, 3);
 
         Assert.True(await scenario.ProcessNextAsync());
         using var turn = await scenario.Client.GetAsync($"/api/ai/assistant/turns/{requestId}", Ct);
@@ -156,7 +156,7 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
 
         var accepted = await scenario.ScopeAsync(services => services.GetRequiredService<IAssistantOperations>().SubmitAsync(request, Ct));
         Assert.True(accepted.IsSuccess, accepted.IsFailure ? accepted.Error.Code : null);
-        if (instructions == 1) await RestoreEarlierInstructionsAsync(scenario, request.RequestId, 2, 1);
+        if (instructions == 2) await RaiseInstructionsAsync(scenario, request.RequestId, 1, 2);
         var replay = await scenario.ScopeAsync(services => services.GetRequiredService<IAssistantOperations>()
             .SubmitAsync(request with { Context = Context(offeredVersion) }, Ct));
         Assert.True(replay.IsSuccess, replay.IsFailure ? replay.Error.Code : null);
@@ -205,7 +205,7 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
         var access = await services.GetRequiredService<ISupportRequestChannel>().FindAccessAsync(Guid.Empty, Ct);
         Assert.SkipUnless(access.IsInstalled, "Requires the support module.");
         var offered = Assert.IsType<AssistantCapabilityReference>(access.ProposeCapability);
-        Assert.Equal(2, offered.Version);
+        Assert.Equal(1, offered.Version);
         var definition = Assert.Single(services.GetServices<IAssistantCapabilitySource>().SelectMany(source => source.Definitions),
             item => item.Id == offered.Id && item.Version == offered.Version);
         var provider = new AiAssistantContinuationProviderDouble(offered.Id);
@@ -228,7 +228,7 @@ public sealed class AiAssistantSealedVersionTests(ApiFactory factory)
             provider.Arguments = JsonSerializer.Serialize(input, JsonSerializerOptions.Web);
             var accepted = await scenario.ScopeAsync(sp => sp.GetRequiredService<IAssistantOperations>().SubmitAsync(request, Ct));
             Assert.True(accepted.IsSuccess, accepted.IsFailure ? accepted.Error.Code : null);
-            if (instructions == 1) await RestoreEarlierInstructionsAsync(scenario, request.RequestId, 2, 1);
+            if (instructions == 2) await RaiseInstructionsAsync(scenario, request.RequestId, 1, 2);
             var replay = await scenario.ScopeAsync(sp => sp.GetRequiredService<IAssistantOperations>().SubmitAsync(request with { Context = other }, Ct));
             Assert.Equal(request.RequestId, replay.Value.RequestId);
             Assert.True(await scenario.ProcessNextAsync());

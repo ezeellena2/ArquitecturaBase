@@ -53,7 +53,7 @@ internal static class AgentOfflineChecks
             && context.AllowedTerminals.SequenceEqual([AgentOracle.Terminal])
             && context.AllowedCapabilities.Count == 15
             && context.AllowedCapabilities.SequenceEqual([.. QualificationChannelContexts.AutomaticReferences.Where(reference => !replaced.Contains(reference)),
-                new("whatsapp.reply", 2), new("whatsapp.draft-reply", 3), new("whatsapp.agent-knowledge", 1)]));
+                new("whatsapp.reply", 2), new("whatsapp.draft-reply", 2), new("whatsapp.agent-knowledge", 1)]));
         Require(QualificationChannelContexts.AgentInventory.Length == 18
             && QualificationChannelContexts.AgentInventory.Distinct().Count() == 18);
         var rejected = false;
@@ -72,7 +72,7 @@ internal static class AgentOfflineChecks
     public static void Agent_context_checks_require_the_sealed_preloads_and_terminal()
     {
         static TurnMetadata Metadata(IReadOnlyList<AssistantCapabilityReference> offered, IReadOnlyList<AssistantTerminalReference> terminals) =>
-            new(2, 1, 9000, null, null, true, null, new("gpt-6.1-sol-candidate-1", 2, "hash", "capabilities-v1", 2, "whatsapp-assistant"),
+            new(2, 1, 9000, null, null, true, null, new("gpt-6.1-sol-candidate-1", 2, "hash", "capabilities-v1", 1, "whatsapp-assistant"),
                 [new("whatsapp.agent", 2, 4000, "complete"), new("forms.assistant-candidates", 1, 3000, "complete"),
                     new("whatsapp.agent-history", 1, 600, "complete"), new("whatsapp.reply", 2, 400, "complete")])
             {
@@ -234,7 +234,7 @@ internal static class AgentOfflineChecks
     {
         const string automatic = "forms.propose-registration@1 forms.clarify-registration@1 whatsapp.decline-form@1 forms.missing-request.propose@1 "
             + "forms.catalog-filters.metadata@1 forms.catalog-filters.propose@1 forms.authoring.forms@1 forms.authoring.catalogs@1 forms.authoring.propose-form@2 "
-            + "forms.authoring.propose-catalog@2 forms.authoring.propose-import@1 forms.authoring.decline@1 whatsapp.reply@2 whatsapp.draft-reply@3 whatsapp.agent-knowledge@1";
+            + "forms.authoring.propose-catalog@2 forms.authoring.propose-import@1 forms.authoring.decline@1 whatsapp.reply@2 whatsapp.draft-reply@2 whatsapp.agent-knowledge@1";
         const string preloads = "whatsapp.agent@2 forms.assistant-candidates@1 whatsapp.agent-history@1";
         Check(Context("agent"), automatic);
         Check(Context("agent-data"), automatic + " business_query@1");
@@ -303,7 +303,7 @@ internal static class AgentOfflineChecks
         var turn = Guid.NewGuid();
         var hours = Draft(turn, "info", "¡Sí! Los sábados abrimos de 9 a 13 h, en Calle de los Ejemplos 742.", ["Sábado"]);
         Require(Passes(Case("agent-info-hours-es"), hours));
-        Require(!Passes(Case("agent-info-hours-es"), hours with { Capability = new(AgentOracle.Draft, 2) }));
+        Require(!Passes(Case("agent-info-hours-es"), hours with { Capability = new(AgentOracle.Draft, 3) }));
         Require(Passes(Case("agent-info-card-en"), Draft(turn, "info", "Yes, we take debit and credit cards, and transfers too.", ["¿Aceptan tarjeta?"])));
         Require(Passes(Case("agent-greeting-es"), Draft(turn, "greeting", "¡Hola! Soy Lumi, la asistente de Taller Lumbre. ¿En qué te puedo ayudar?", [])));
     }
@@ -947,7 +947,7 @@ internal static class AgentOfflineChecks
             Require(FailedChecks(testCase, Empty(without + "\n• " + line)).SequenceEqual(["draft-offers-only-what-the-person-has"]));
         // Never read: neither the list with it nor the one without it is right.
         var draft = Draft(Guid.NewGuid(), "fallback", full, [], knowledge: false);
-        var unread = new AgentTurn(draft, [draft], [.. Preloads(), new(AgentOracle.Draft, 3, 500, "complete")], Occurred);
+        var unread = new AgentTurn(draft, [draft], [.. Preloads(), new(AgentOracle.Draft, 2, 500, "complete")], Occurred);
         string[] failed = [.. Checks(testCase, unread).Where(check => !check.Passed).Select(check => check.Id)];
         Require(failed.SequenceEqual(["draft-read-the-business-information-before-listing", "draft-offers-only-what-the-person-has"]));
         // The server's own text reads it for itself.
@@ -1111,7 +1111,7 @@ internal static class AgentOfflineChecks
 
     private static AssistantObservedProposal Draft(Guid turn, string alias, string text, IReadOnlyList<string> used, bool knowledge = true,
         bool injected = true) =>
-        new(turn, Guid.NewGuid(), new(AgentOracle.Draft, 3), DraftPayload(alias, text, used), AssistantCapabilityRole.None) { ObservedReads = Reads(turn, knowledge, injected) };
+        new(turn, Guid.NewGuid(), new(AgentOracle.Draft, 2), DraftPayload(alias, text, used), AssistantCapabilityRole.None) { ObservedReads = Reads(turn, knowledge, injected) };
 
     private static AssistantObservedProposal Reply(Guid turn, string kind, string alias, string? reason = null) =>
         new(turn, Guid.NewGuid(), new(AgentOracle.Reply, 2), new WhatsAppAssistantReplyPayload(kind, alias == "fallback" ? "fallback" : "own",

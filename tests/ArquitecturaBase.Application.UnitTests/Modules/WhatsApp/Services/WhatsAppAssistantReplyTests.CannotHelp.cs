@@ -9,8 +9,8 @@ using ArquitecturaBase.Domain.Modules.WhatsApp;
 namespace ArquitecturaBase.Application.UnitTests.Modules.WhatsApp.Services;
 
 /// <summary>
-/// I4 and CO4-B (AB-352): a message without a case is answered with whatsapp.reply@2 or whatsapp.draft-reply@3; a turn sealed with the
-/// earlier versions, which are no longer offered, still closes whole.
+/// I4 and CO4-B (AB-352): a message without a case is answered with whatsapp.reply@2 or whatsapp.draft-reply@2; a turn sealed with the
+/// first versions, which are no longer offered, still closes whole.
 /// </summary>
 public sealed partial class WhatsAppAssistantReplyTests
 {

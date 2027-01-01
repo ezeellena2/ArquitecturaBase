@@ -29,7 +29,7 @@ internal static partial class QualificationSupportRequests
 {
     static partial void ResolveInstalledSupport(ref AssistantCapabilityReference? capability, List<string> permissions)
     {
-        capability = new("helpdesk.propose-request", 2);
+        capability = new("helpdesk.propose-request", 1);
         permissions.Add(HelpdeskPermissions.Request);
     }
 }

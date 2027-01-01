@@ -17,11 +17,11 @@ public sealed partial class WhatsAppAssistantOfferTests
         + "forms.authoring.catalogs@1 forms.authoring.propose-form@2 forms.authoring.propose-catalog@2 forms.authoring.propose-import@1 forms.authoring.decline@1";
     private const string WithoutAgent = Manual + Authoring;
     private const string BasicReplies = "whatsapp.offered-forms@1 whatsapp.no-reply@1 whatsapp.decline-form@1";
-    private const string Replies = "whatsapp.reply@2 whatsapp.draft-reply@3 whatsapp.agent-knowledge@1";
+    private const string Replies = "whatsapp.reply@2 whatsapp.draft-reply@2 whatsapp.agent-knowledge@1";
     private const string AgentWithoutForms = "whatsapp.decline-form@1 " + Replies;
     private const string Preloads = "whatsapp.agent@2 forms.assistant-candidates@1 whatsapp.agent-history@1";
     private const string AgentAndHistory = "whatsapp.agent@2 whatsapp.agent-history@1";
-    private const string Support = " support.propose-request@2";
+    private const string Support = " support.propose-request@1";
     private const string Query = " business_query@1";
     private const string Document = "forms.documents.candidates@1 forms.documents.propose-entry@1";
     private const string Rows = "forms.documents.candidates@1 forms.documents.propose-rows@1";
@@ -90,8 +90,8 @@ public sealed partial class WhatsAppAssistantOfferTests
         AssertOffer(result.Value.Context, offered, preloaded, 1);
     }
 
-    private const string TestOffer = "whatsapp.agent-knowledge@1 forms.propose-registration@1 forms.clarify-registration@1 whatsapp.reply@2 whatsapp.draft-reply@3";
-    private const string TestWithoutForms = "whatsapp.agent-knowledge@1 whatsapp.reply@2 whatsapp.draft-reply@3";
+    private const string TestOffer = "whatsapp.agent-knowledge@1 forms.propose-registration@1 forms.clarify-registration@1 whatsapp.reply@2 whatsapp.draft-reply@2";
+    private const string TestWithoutForms = "whatsapp.agent-knowledge@1 whatsapp.reply@2 whatsapp.draft-reply@2";
 
     [Theory]
     [InlineData(true, false, TestOffer, Preloads)]
@@ -127,9 +127,9 @@ public sealed partial class WhatsAppAssistantOfferTests
     [InlineData(true, "pdf", true, true, Document)]
     [InlineData(false, "pdf", true, true, "")]
     [InlineData(true, "jpg", true, true, Document + Support)]
-    [InlineData(false, "jpg", true, true, "support.propose-request@2")]
-    [InlineData(true, "jpg", true, false, "whatsapp.no-reply@1 support.propose-request@2")]
-    [InlineData(false, "jpg", true, false, "whatsapp.no-reply@1 support.propose-request@2")]
+    [InlineData(false, "jpg", true, true, "support.propose-request@1")]
+    [InlineData(true, "jpg", true, false, "whatsapp.no-reply@1 support.propose-request@1")]
+    [InlineData(false, "jpg", true, false, "whatsapp.no-reply@1 support.propose-request@1")]
     [InlineData(true, "jpg", false, true, Document)]
     [InlineData(false, "jpg", false, true, "")]
     [InlineData(true, "jpg", false, false, Document)]
