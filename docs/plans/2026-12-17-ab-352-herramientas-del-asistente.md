@@ -1192,8 +1192,8 @@ se retiró la base consultada tras leerla y antes de llamar otra vez a la IA. En
 el de la otra. El cuarto pedido al proveedor simulado aún incluyó la fila ficticia de la base retirada.
 WhatsApp sólo envió el aviso de derivación. El control con ambas bases vigentes entregó la respuesta.
 El recorrido ya existía en `838973e0c` según la lectura del código. No se probaron servicios reales.
-La revisión confirmó por lectura que el problema persiste en A y B. Se reprodujo en WhatsApp con datos
-ficticios. Inicio comparte el código, pero falta reproducirlo allí. Cada vez que se vayan a enviar datos
+La revisión confirmó por lectura que el problema estaba en las dos versiones originales de A y B.
+Se reprodujo con datos ficticios en Inicio y WhatsApp. Cada vez que se vayan a enviar datos
 a la IA, verificar el permiso y comprobar que siga vigente la misma versión de la conexión que los aportó.
 Si se perdió el acceso, impedir que salgan los datos. Si se conserva, entregar una sola respuesta.
 Proteger ambos paquetes y repetir los cruces con las versiones corregidas, incluida la vuelta de B a A.
@@ -1202,10 +1202,18 @@ El titular pidió corregir y revisar en local y priorizar el inicio de una prueb
 por instalación. Los inconvenientes esporádicos que no afecten el acceso, los datos ni el uso habitual
 se registran para después. No hace falta completar el resto del plan para probar formularios.
 
-- [ ] **Privacidad en Inicio y WhatsApp, riesgo de datos.** Partida `b05d75830`. Reproducir con dos bases
+- [x] **Privacidad en Inicio y WhatsApp, riesgo de datos.** Partida `b05d75830`. Reproducir con dos bases
   y proveedor simulado. Antes de enviar cada continuación, pedir al dueño de la lectura que valide el
   recibo correspondiente. Probar retiro, cambio de revisión, pérdida de permiso, aclaración y reintento.
-  Verificar los pedidos al proveedor y la entrega, con acceso vigente y sin él. Revisión independiente.
+  Verificar los pedidos al proveedor y la entrega, con acceso vigente y sin él.
+  - Con `39d2a2794` y `fa75c0e84` se valida el recibo antes de cada continuación de la consulta.
+    Al retirar la base elegida o cambiar su revisión ya no se envió el cuarto pedido al proveedor
+    simulado. Con el acceso vigente se entregó una sola respuesta. Se probaron también el cambio de
+    códigos al aclarar, la pérdida de permiso y los reintentos. De los 19 casos nuevos de integración,
+    13 fallaban antes del arreglo. Pasaron 770 pruebas unitarias, 63 de arquitectura, 76 de integración
+    local y 371 controles del arnés. Ambas compilaciones terminaron sin advertencias.
+- [ ] Desde `fa75c0e84`, revisar de forma independiente la protección en ambos canales, los datos
+  que llegan al proveedor y la entrega única con acceso vigente.
 - [ ] Preparar A y B corregidas sin reescribir el historial. Mantener la protección en ambas y conservar
   las cuatro selecciones de instrucciones de cada una. Repetir los cruces en ambos sentidos, incluida
   la privacidad, y revisar los paquetes finales y la vuelta. Las dos versiones anteriores quedan descartadas.
