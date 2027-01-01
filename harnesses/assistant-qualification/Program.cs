@@ -576,7 +576,9 @@ internal static partial class Program
         {
             ("home-system",1)=>"Prompt.SystemV1",
             ("home-system",2)=>"Prompt.SystemV2",
+            ("home-system",3)=>"Prompt.SystemV3",
             ("capabilities-v1",1)=>"Prompt.CapabilitiesV1",
+            ("capabilities-v1",2)=>"Prompt.CapabilitiesV2",
             ("document-read-v1",1)=>"Prompt.DocumentReadV1", // ReadDocument, in the turn's culture.
             _=>throw new InvalidOperationException("Unknown instruction stamp."),
         };

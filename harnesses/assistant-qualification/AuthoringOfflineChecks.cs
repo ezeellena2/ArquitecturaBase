@@ -729,7 +729,9 @@ internal static class AuthoringOfflineChecks
                 && version2 != Program.HashPublicInstructions("home-system", 1, culture)
                 && Program.HashPublicInstructions("home-system", 1, culture) == EvidenceWriter.HashPublicText(manager.GetString("Prompt.SystemV1", CultureInfo.GetCultureInfo(culture))!)
                 && Program.HashPublicInstructions("capabilities-v1", 1, culture) == EvidenceWriter.HashPublicText(manager.GetString("Prompt.CapabilitiesV1", CultureInfo.GetCultureInfo(culture))!));
-            foreach (var (id, version) in new[] { ("home-system", 3), ("capabilities-v1", 2), ("home-system", 0) })
+            Require(Program.HashPublicInstructions("home-system", 3, culture) == EvidenceWriter.HashPublicText(manager.GetString("Prompt.SystemV3", CultureInfo.GetCultureInfo(culture))!)
+                && Program.HashPublicInstructions("capabilities-v1", 2, culture) == EvidenceWriter.HashPublicText(manager.GetString("Prompt.CapabilitiesV2", CultureInfo.GetCultureInfo(culture))!));
+            foreach (var (id, version) in new[] { ("home-system", 4), ("capabilities-v1", 3), ("home-system", 0) })
             {
                 var rejected = false;
                 try { _ = Program.HashPublicInstructions(id, version, culture); } catch (InvalidOperationException) { rejected = true; }
