@@ -10,6 +10,7 @@ Configura headers de seguridad, proxies de confianza y el fallback del SPA. El n
 - Preservá cookies, issuer y Host público al configurar proxies. No agregar CORS para separar el SPA del backend.
 - Los headers y el fallback tienen comportamiento diferente en Development y Production; verificá archivos estáticos, rutas SPA y rutas técnicas inexistentes.
 - `UseSpaStaticFiles` guarda un año (`immutable`) sólo lo de `/assets`, que Vite nombra por hash. El resto de los archivos y el `index.html` van con `no-cache`: `silent-renew.html` se abre en cada carga y nombra assets por hash. Un archivo sin hash no va en `/assets`.
+- Los archivos web de un módulo privado van en `/assets/modules/<Id>/` y dan 404 si esa instalación no lo tiene prendido (`PrivateAssetFileProvider`): un paquete trae los de todas las empresas. Decide por el archivo encontrado, no por la dirección pedida. Con `HasLanding`, la presentación pública suma `private-landing:<Id>` a `installedFeatures` y el front muestra esa portada.
 - No aceptar forwarded headers de cualquier origen sin la configuración de confianza documentada.
 
 ## Referencias

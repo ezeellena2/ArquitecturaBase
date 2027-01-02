@@ -30,13 +30,21 @@ internal static class SpaExtensions
     /// por hash, así que guardado apuntaría, después de un despliegue, a archivos que ya no existen. Un archivo que
     /// no está no pasa por acá: su 404 no se guarda.
     /// </para>
+    /// <para>
+    /// Los de un módulo privado existen sólo donde está prendido (<see cref="PrivateAssetFileProvider"/>).
+    /// </para>
     /// </summary>
-    public static WebApplication UseSpaStaticFiles(this WebApplication app)
+    public static WebApplication UseSpaStaticFiles(this WebApplication app, ModuleSwitches modules)
     {
         ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(modules);
 
+        var environment = app.Environment;
         app.UseStaticFiles(new StaticFileOptions
         {
+            FileProvider = string.IsNullOrEmpty(environment.WebRootPath)
+                ? environment.WebRootFileProvider
+                : new PrivateAssetFileProvider(environment.WebRootFileProvider, environment.WebRootPath, modules.IsPrivateModuleEnabled),
             OnPrepareResponse = file => file.Context.Response.Headers.CacheControl =
                 file.Context.Request.Path.StartsWithSegments(HashedAssetsPath, StringComparison.OrdinalIgnoreCase)
                     ? CachedForAYear

@@ -49,6 +49,17 @@ public sealed class ModuleSwitchesTests
         switches.EnsureEveryEnabledModuleIsPackaged();
     }
 
+    [Fact]
+    public void Only_a_private_module_turned_on_has_its_web_files()
+    {
+        var switches = Switches(("Installation:Id", North), ("Modules:Windmill:Enabled", "true"), ("Modules:Tides:Enabled", "true"));
+
+        Assert.True(switches.IsPrivateModuleEnabled("Windmill"));
+        Assert.False(switches.IsPrivateModuleEnabled("Orchard"));
+        Assert.False(switches.IsPrivateModuleEnabled("Tides"));
+        Assert.False(switches.IsPrivateModuleEnabled("Volcano"));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

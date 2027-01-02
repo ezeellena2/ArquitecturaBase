@@ -174,6 +174,18 @@ public sealed class SpaHostingTests(ApiFactory factory)
         Assert.Null(response.Headers.CacheControl?.MaxAge);
     }
 
+    /// <summary>The package has files of a private module that this installation does not have turned on (ADR 0048).</summary>
+    [Fact]
+    public async Task The_files_of_the_private_module_of_another_installation_do_not_exist()
+    {
+        using var client = factory.CreateClient();
+
+        using var response = await client.SendAsync(HttpMethod.Get, "/assets/modules/Windmill/Landing.js");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Null(response.Headers.CacheControl?.MaxAge);
+    }
+
     [Fact]
     public async Task Api_responses_are_not_cached_by_mistake()
     {

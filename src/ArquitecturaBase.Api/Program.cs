@@ -14,6 +14,7 @@ using ArquitecturaBase.Api.OpenApi;
 using ArquitecturaBase.Api.RateLimiting;
 using ArquitecturaBase.Api.RequestContext;
 using ArquitecturaBase.Application;
+using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Modules.WhatsApp;    // módulo WhatsApp
 using ArquitecturaBase.Application.Modules.ArtificialIntelligence;
 using ArquitecturaBase.Application.Modules.ExternalDatabases;
@@ -119,6 +120,10 @@ if (moduleSwitches.IsModuleEnabled("Mcp"))
 foreach (var module in PrivateModules.Where(module => moduleSwitches.IsModuleEnabled(module.Id)))
 {
     module.AddServices(builder.Services, builder.Configuration);
+    if (module.HasLanding)
+    {
+        builder.Services.AddSingleton<IClientCapabilitySource>(new PrivateLandingCapabilitySource(module.Id));
+    }
 }
 
 moduleSwitches.EnsureEveryEnabledModuleIsPackaged();
@@ -182,7 +187,7 @@ app.UseHttpsRedirection();
 // Después de la autenticación a propósito: el SPA es público, pero así sale dentro de UseStatusCodePages.
 // El orden entre estos dos importa: un archivo que existe se sirve como archivo; el resto de las rutas del
 // navegador abren el index.html.
-app.UseSpaStaticFiles();
+app.UseSpaStaticFiles(moduleSwitches);
 app.UseSpaFallback();
 
 app.MapDefaultEndpoints();

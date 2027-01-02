@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using ArquitecturaBase.Api.Hosting;
 using ArquitecturaBase.Api.IntegrationTests.Reports;
 using ArquitecturaBase.Api.IntegrationTests.Support;
 using ArquitecturaBase.Application.Interfaces.Channels;
@@ -43,12 +44,25 @@ public sealed partial class PrivateModuleIsolationTests(ApiFactory factory)
             .Distinct(StringComparer.Ordinal)
             .Where(module => Program.PrivateModules.Any(known => known.Id == module));
 
+        // A module can be only a landing, without code of the back.
+        var withCode = own.Where(module => HasCode(module));
+
         Assert.NotEmpty(registered);
-        Assert.Equal(own.Order(StringComparer.Ordinal), present.Order(StringComparer.Ordinal));
+        Assert.Equal(withCode.Order(StringComparer.Ordinal), present.Order(StringComparer.Ordinal));
         await using var scope = host.Services.CreateAsyncScope();
         Assert.Empty(ReportCompositionTests.Mistakes([.. scope.ServiceProvider.GetServices<IReportSource>()],
             scope.ServiceProvider.GetRequiredService<IPermissionCatalog>().Contains));
+
+        var landings = Program.PrivateModules.Where(module => own.Contains(module.Id) && module.HasLanding)
+            .Select(module => PrivateLandingCapabilitySource.Prefix + module.Id);
+        Assert.Equal(landings, scope.ServiceProvider.GetServices<IClientCapabilitySource>().SelectMany(source => source.InstalledFeatures)
+            .Where(feature => feature.StartsWith(PrivateLandingCapabilitySource.Prefix, StringComparison.Ordinal)));
     }
+
+    private static bool HasCode(string module) => AppDomain.CurrentDomain.GetAssemblies()
+        .Where(assembly => assembly.GetName().Name is "ArquitecturaBase.Application" or "ArquitecturaBase.Infrastructure" or "ArquitecturaBase.Api")
+        .SelectMany(assembly => assembly.GetTypes())
+        .Any(type => type.Namespace?.Split('.') is [_, _, "Modules", var name, ..] && name == module);
 
     private static IEnumerable<Type?> TypesOf(ServiceDescriptor service) => service.IsKeyedService
         ? [service.ServiceType, service.KeyedImplementationType, service.KeyedImplementationInstance?.GetType()]

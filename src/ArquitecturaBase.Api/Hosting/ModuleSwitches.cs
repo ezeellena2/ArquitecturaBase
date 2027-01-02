@@ -8,6 +8,8 @@ internal sealed class ModuleSwitches
     // The modules that Program.cs composes: the template asks for each of its own by name.
     private readonly HashSet<string> packaged = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly HashSet<string> enabledPrivate = new(StringComparer.Ordinal);
+
     internal ModuleSwitches(IConfiguration configuration, IReadOnlyCollection<PrivateModule> privateModules)
     {
         enabled = configuration.GetSection("Modules").GetChildren()
@@ -22,6 +24,11 @@ internal sealed class ModuleSwitches
             {
                 throw new InvalidOperationException($"The module {module.Id} is not assigned to this installation (Installation:Id).");
             }
+
+            if (enabled[module.Id])
+            {
+                enabledPrivate.Add(module.Id);
+            }
         }
     }
 
@@ -30,6 +37,9 @@ internal sealed class ModuleSwitches
         packaged.Add(module);
         return enabled.GetValueOrDefault(module, true);
     }
+
+    /// <summary>A private module that this installation has: by its exact Id, which also names the folder of its web files.</summary>
+    internal bool IsPrivateModuleEnabled(string module) => enabledPrivate.Contains(module);
 
     /// <summary>After composing: turning on a module that this package does not carry stops the start instead of being ignored.</summary>
     internal void EnsureEveryEnabledModuleIsPackaged()

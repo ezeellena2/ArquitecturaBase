@@ -339,6 +339,8 @@ public sealed partial class ApiFactory : WebApplicationFactory<Program>, IAsyncL
         File.WriteAllText(Path.Combine(_webRoot, "silent-renew.html"), SilentRenewMarker);
         Directory.CreateDirectory(Path.Combine(_webRoot, "assets"));
         File.WriteAllText(Path.Combine(_webRoot, "assets", "main.js"), AssetMarker);
+        Directory.CreateDirectory(Path.Combine(_webRoot, "assets", "modules", "Windmill"));
+        File.WriteAllText(Path.Combine(_webRoot, "assets", "modules", "Windmill", "Landing.js"), AssetMarker);
         builder.UseWebRoot(_webRoot);
 
         ConfigureModuleSettings(builder);
