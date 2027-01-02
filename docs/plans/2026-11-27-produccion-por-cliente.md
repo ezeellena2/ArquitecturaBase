@@ -347,7 +347,7 @@ prender uno ajeno, o que el paquete no trae, corta el arranque.
 
 #### CE-P4a · Portada pública por instalación
 
-**Aprobada por el titular el 02/01/2027.** Es el primer corte de CE-P4: una sola pantalla, `/` sin sesión. El menú y las
+**Aprobada por el titular el 02/01/2027. Ese día quedaron programados los cortes 1 a 5, sin subir; falta el 6, la publicación.** Es el primer corte de CE-P4: una sola pantalla, `/` sin sesión. El menú y las
 pantallas con permiso siguen en CE-P4. Los diseños ya elegidos están en el repositorio privado, en `portada/` de cada empresa.
 
 **Cómo queda.** La portada es un componente de React del módulo privado. Reemplaza la pantalla entera, con su propio encabezado y pie, y su
