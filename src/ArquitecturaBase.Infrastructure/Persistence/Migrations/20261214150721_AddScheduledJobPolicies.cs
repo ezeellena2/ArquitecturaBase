@@ -22,7 +22,7 @@ namespace ArquitecturaBase.Infrastructure.Persistence.Migrations
                 SET "ScheduledJobs" = jsonb_build_object('private-file-cleanup',
                     jsonb_build_object('mode', "CleanupMode", 'frequency', "CleanupFrequency"))
                 WHERE "CleanupMode" <> 'Automatic' OR "CleanupFrequency" <> 'Hourly';
-                """);
+                """.ReplaceLineEndings("\n"));
         }
 
         /// <inheritdoc />
