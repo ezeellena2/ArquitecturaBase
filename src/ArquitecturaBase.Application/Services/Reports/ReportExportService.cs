@@ -25,7 +25,7 @@ internal sealed class ReportExportService(ReportAccessGuard access, ReportQueryP
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(30);
 
     public Task<Result<ReportPreviewResponse>> PreviewAsync(string key, ExportReportRequest request, int page, CancellationToken cancellationToken) =>
-        OperationLog.RunAsync(logger, "PreviewReport", () => ReadAsync<ReportPreviewResponse>(key, request, async (read, ct) =>
+        OperationLog.RunAsync(logger, "PreviewReport", () => ReadAsync<ReportPreviewResponse>(key, request, withDetail: true, async (read, ct) =>
         {
             ReportSheetPreviewResponse? sheet = null;
             ReportRowsPreviewResponse? rows = null;
@@ -48,7 +48,7 @@ internal sealed class ReportExportService(ReportAccessGuard access, ReportQueryP
         }, cancellationToken));
 
     public Task<Result<ReportFileResponse>> ExportAsync(string key, ExportReportRequest request, CancellationToken cancellationToken) =>
-        OperationLog.RunAsync(logger, "ExportReport", () => ReadAsync<ReportFileResponse>(key, request, async (read, ct) =>
+        OperationLog.RunAsync(logger, "ExportReport", () => ReadAsync<ReportFileResponse>(key, request, request.Detail, async (read, ct) =>
         {
             if (request.File == ReportFile.Pdf)
                 return new ReportFileResponse(new MemoryStream(renderer.Render(await PdfAsync(read, request, ct), ct), writable: false), PdfType, read.FileName);
@@ -61,7 +61,7 @@ internal sealed class ReportExportService(ReportAccessGuard access, ReportQueryP
     private Task<ReportPdf> PdfAsync(ReadReport read, ExportReportRequest request, CancellationToken cancellationToken) =>
         pdf.OfAsync(read.Reading, read.Columns, request.Parts, read.Texts, ReportQueryPolicy.Culture, cancellationToken);
 
-    private async Task<Result<T>> ReadAsync<T>(string key, ExportReportRequest request, Func<ReadReport, CancellationToken, Task<Result<T>>> work, CancellationToken cancellationToken)
+    private async Task<Result<T>> ReadAsync<T>(string key, ExportReportRequest request, bool withDetail, Func<ReadReport, CancellationToken, Task<Result<T>>> work, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var allowed = await access.CheckAsync(key, export: true, cancellationToken);
@@ -72,7 +72,7 @@ internal sealed class ReportExportService(ReportAccessGuard access, ReportQueryP
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
         try
         {
-            var query = await queries.OfAsync(allowed.Value.UserId, request, MaximumRecords, forScreen: false, linked.Token);
+            var query = await queries.OfAsync(allowed.Value.UserId, request, MaximumRecords, forScreen: false, withDetail, linked.Token);
             var read = await allowed.Value.Source.ReadAsync(query, linked.Token);
             if (read.IsFailure) return read.Error;
             if (read.Value.Records.Count == 0) return ReportErrors.Empty;

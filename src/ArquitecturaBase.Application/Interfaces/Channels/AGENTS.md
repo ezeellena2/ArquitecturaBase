@@ -9,6 +9,7 @@ IClientCapabilitySource aporta identificadores instalados. Settings los compone 
 - `IPermissionCatalogSource` aporta códigos y textos de un módulo mediante `TryAddEnumerable`. No requiere versión apagada: sin fuentes el catálogo mantiene los permisos del núcleo.
 - `IReportSource` aporta un reporte (`TryAddEnumerable`, sólo lee): [receta](../../../../docs/guides/agregar-un-reporte.md).
 - `IExternalDataReader`: la lectura fija de un módulo sobre [otra base](../../../../docs/features/bases-externas.md#lecturas-de-un-módulo), entera o con error.
+- `IExternalDataCache`: guarda esa lectura cinco minutos.
 - `ILiveNoticeTypeSource` declara los tipos de aviso en vivo (`<prefijo>.<nombre>`) de un módulo y los permisos que habilitan a recibirlos, mediante `TryAddEnumerable` y sin versión apagada ([ADR 0043](../../../../docs/decisions/0043-avisos-en-vivo-por-sse-sin-sondeo-de-pantallas.md)).
 
 - Los adaptadores opcionales se registran dentro del módulo.

@@ -68,7 +68,7 @@ internal sealed class ReportService(ReportAccessGuard access, ReportQueryPolicy 
         var allowed = await access.CheckAsync(key, export: false, cancellationToken);
         if (allowed.IsFailure) return allowed.Error;
         if (await validator.ValidateAsync(request, cancellationToken) is { } invalid) return invalid;
-        var query = await queries.OfAsync(allowed.Value.UserId, request, MaximumRecords, forScreen: true, cancellationToken);
+        var query = await queries.OfAsync(allowed.Value.UserId, request, MaximumRecords, forScreen: true, withDetail: request is OpenReportRecordRequest, cancellationToken);
         var read = await allowed.Value.Source.ReadAsync(query, cancellationToken);
         return read.IsFailure ? read.Error : answer(read.Value, new(query));
     }

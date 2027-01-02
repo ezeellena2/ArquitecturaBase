@@ -338,6 +338,10 @@ public sealed class ExternalDatabaseSqlServerTests
         // The limits of the session and a read that holds nothing open last from one query to the next.
         Assert.Equal([2500], (await ReadAsync("SELECT @@LOCK_TIMEOUT", snapshot)).Value);
         Assert.Equal([1], (await ReadAsync("SELECT @@TRANCOUNT", snapshot)).Value);
+        // Each query is one round trip, which behind a tunnel is what costs, and leaves no transaction open.
+        var before = await ReaderRoundTripsAsync(owner, first.Id, cancellationToken);
+        Assert.True((await ReadAsync("WITH ids AS (SELECT Id FROM dbo.ProbeTable) SELECT Id FROM ids -- the end", snapshot)).IsSuccess);
+        Assert.Equal((before.Trips + 1, 0), await ReaderRoundTripsAsync(owner, first.Id, cancellationToken));
 
         // What failed or was cut is not used again.
         Assert.True((await ReadAsync("SELECT Gone FROM dbo.ProbeTable", snapshot)).IsFailure);
@@ -358,6 +362,18 @@ public sealed class ExternalDatabaseSqlServerTests
         // The end of the request closes it.
         session.Dispose();
         Assert.Empty(await ReaderSessionsAsync(owner, 0, cancellationToken));
+    }
+
+    private static async Task<(int Trips, int Transactions)> ReaderRoundTripsAsync(SqlConnection owner, short session, CancellationToken cancellationToken)
+    {
+        await using var command = new SqlCommand("""
+            SELECT c.num_reads, s.open_transaction_count FROM sys.dm_exec_connections c
+            JOIN sys.dm_exec_sessions s ON s.session_id = c.session_id WHERE c.session_id = @session;
+            """, owner);
+        command.Parameters.AddWithValue("@session", session);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        Assert.True(await reader.ReadAsync(cancellationToken));
+        return (reader.GetInt32(0), reader.GetInt32(1));
     }
 
     /// <summary>The open sessions of the reader. SQL Server takes an instant to notice a close, so it waits for the expected number.</summary>

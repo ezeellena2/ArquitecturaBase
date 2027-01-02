@@ -14,6 +14,15 @@ public sealed record ReportQuery(Guid UserId, string Culture, TimeZoneInfo Zone,
     /// </summary>
     public bool ForScreen { get; init; }
 
+    /// <summary>
+    /// What each record has inside is going to be used: a record that is opened, or a file with a row of each. Without it, a source that
+    /// reads it apart can leave it out.
+    /// </summary>
+    public bool WithDetail { get; init; }
+
+    /// <summary>The person asked to read again: a source that keeps what it read for a while does not use it.</summary>
+    public bool Refresh { get; init; }
+
     /// <summary>What is chosen in each filter, by its id. A filter without anything chosen is not here.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Filters { get; init; } = NoFilters;
     public string? Search { get; init; }

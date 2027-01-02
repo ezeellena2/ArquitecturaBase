@@ -192,6 +192,13 @@ Ahora el pedido abre una, con el mismo control del destino y del certificado, y 
 la revisión de la conexión. Se descartó conservarla entre pedidos: sobreviviría a una contraseña cambiada, y dejaría algo abierto con la
 app en reposo. El diagnóstico y las consultas del asistente siguen abriendo la suya.
 
+**Enmienda (2027-01-02, segunda): un viaje por consulta y cinco minutos guardados.** Cambiar de solapa en un reporte esperaba otra vez de 7 a
+9 segundos: nada de lo leído servía para la solapa siguiente, y cada consulta hacía tres idas y vueltas por el túnel. Ahora los límites, la
+transacción que no se confirma y la consulta van en un solo envío, y un módulo puede guardar lo leído cinco minutos con `IExternalDataCache`.
+Se guarda en Redis ([ADR 0009](0009-redis-como-unico-cache-de-datos.md)), comprimido y cifrado con las claves del módulo, porque puede nombrar
+personas. La clave lleva la conexión con su revisión, así pausarla corta también lo guardado. Se descartó copiar las tablas a la base de la
+aplicación: habría que mantenerlas al día en segundo plano y quedarían datos de la empresa en dos lugares.
+
 **Enmienda (2026-12-21, AB-357): la red no se restringe.** El titular decidió no mudar las instalaciones a entornos de
 Container Apps con red propia, con la base externa de un cliente ya conectada. El enrutamiento del punto 5 queda acotado
 por el certificado (`Mandatory`, `Strict` o el fijo) y por la conexión sin sólo lectura ni recuperación de sesión: la

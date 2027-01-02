@@ -1,5 +1,6 @@
 using ArquitecturaBase.Application.Channels.Reports;
 using ArquitecturaBase.Application.Common.Pagination;
+using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Models.Reports;
 using ArquitecturaBase.Domain.Reports;
 using ArquitecturaBase.Domain.Results;
@@ -222,6 +223,42 @@ public sealed class ReportServiceTests
         Assert.Equal(ReportErrors.NotFound, (await fixture.Reports.OpenAsync("another", Open("F-2004"), Ct)).Error);
         fixture.Grant(SalesReport.Export);
         Assert.Equal(ReportErrors.Forbidden, (await fixture.Reports.OpenAsync(CollectionsReport.ReportKey, Open("F-2004"), Ct)).Error);
+    }
+
+    [Fact]
+    public async Task The_source_is_told_when_what_is_inside_is_needed_and_when_to_read_again()
+    {
+        var source = new Asked();
+        var fixture = new ReportFixture(source: source);
+
+        await fixture.Reports.SearchAsync(Asked.ReportKey, Search(), Ct);
+        await fixture.Reports.SearchAsync(Asked.ReportKey, Search() with { Refresh = true }, Ct);
+        await fixture.Reports.OpenAsync(Asked.ReportKey, Open("1"), Ct);
+        ExportReportRequest excel = new(ReportFile.Excel, new Dictionary<string, IReadOnlyList<string>>());
+        await fixture.Exports.ExportAsync(Asked.ReportKey, excel, Ct);
+        await fixture.Exports.ExportAsync(Asked.ReportKey, excel with { Detail = true }, Ct);
+        // The dialog says how many rows the file with a row of each would have.
+        await fixture.Exports.PreviewAsync(Asked.ReportKey, excel, 1, Ct);
+
+        Assert.Equal([(false, false), (false, true), (true, false), (false, false), (true, false), (true, false)], source.Queries.Select(query => (query.WithDetail, query.Refresh)));
+    }
+
+    /// <summary>The test report, keeping what it was asked.</summary>
+    private sealed class Asked : IReportSource
+    {
+        public const string ReportKey = SalesReport.ReportKey;
+        private readonly SalesReport sales = new(null, false);
+        public List<ReportQuery> Queries { get; } = [];
+        public string Key => sales.Key;
+        public string ViewPermission => sales.ViewPermission;
+        public string ExportPermission => sales.ExportPermission;
+        public ReportDescription Describe(string culture) => sales.Describe(culture);
+
+        public Task<Result<ReportReading>> ReadAsync(ReportQuery query, CancellationToken cancellationToken)
+        {
+            Queries.Add(query);
+            return sales.ReadAsync(query, cancellationToken);
+        }
     }
 
     private static SearchReportRequest Search() => new(new Dictionary<string, IReadOnlyList<string>>());

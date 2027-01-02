@@ -23,7 +23,9 @@ internal sealed partial class SqlClientExternalDataSession(SqlClientExternalData
     private const int Timeout = -2;
 
     // A table that someone holds locked fails soon instead of waiting behind them, and in a deadlock this read is the one that gives way.
-    private const string Limits = "SET LOCK_TIMEOUT 2500; SET DEADLOCK_PRIORITY LOW;";
+    // The transaction is never confirmed. All goes in one batch: behind a tunnel, each round trip costs more than most of the queries.
+    private const string Before = "SET LOCK_TIMEOUT 2500; SET DEADLOCK_PRIORITY LOW; BEGIN TRANSACTION;\n";
+    private const string After = "\n;ROLLBACK TRANSACTION;";
 
     private SqlConnection? database;
     private (Guid Id, long Revision) openedFor;
@@ -102,23 +104,19 @@ internal sealed partial class SqlClientExternalDataSession(SqlClientExternalData
         }
 
         (database, openedFor) = (opened.Value, (connection.Id, connection.Revision));
-        await using var limits = database.CreateCommand();
-        limits.CommandTimeout = connection.Target.CommandTimeoutSeconds;
-        limits.CommandText = Limits;
-        await limits.ExecuteNonQueryAsync(cancellationToken);
         return database;
     }
+
+    // The query is text of the code of a module, already checked to be one SELECT; its values go as parameters.
+    private static string InOneTrip(string sql) => Before + sql + After;
 
     /// <summary>The rows, or null when there are more than the maximum.</summary>
     private static async Task<List<T>?> ReadAsync<T>(SqlConnection database, ExternalDataQuery query, Func<IDataRecord, T> map, int timeoutSeconds,
         CancellationToken cancellationToken)
     {
-        // The transaction is never confirmed.
-        await using var transaction = (SqlTransaction)await database.BeginTransactionAsync(cancellationToken);
         await using var command = database.CreateCommand();
-        command.Transaction = transaction;
         command.CommandTimeout = timeoutSeconds;
-        command.CommandText = query.Sql;
+        command.CommandText = InOneTrip(query.Sql);
         foreach (var (name, value) in query.Parameters)
         {
             command.Parameters.AddWithValue(name, value);
@@ -138,6 +136,8 @@ internal sealed partial class SqlClientExternalDataSession(SqlClientExternalData
             rows.Add(map(reader));
         }
 
+        // An error after the last row comes only with the next result.
+        await reader.NextResultAsync(cancellationToken);
         return rows;
     }
 

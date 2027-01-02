@@ -1,5 +1,7 @@
+using ArquitecturaBase.Application.Interfaces.Channels;
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Integrations;
 using ArquitecturaBase.Application.Modules.ExternalDatabases.Interfaces.Persistence;
+using ArquitecturaBase.Infrastructure.Modules.ExternalDatabases.Caching;
 using ArquitecturaBase.Infrastructure.Modules.ExternalDatabases.Persistence.Readers;
 using ArquitecturaBase.Infrastructure.Modules.ExternalDatabases.Persistence.Repositories;
 using ArquitecturaBase.Infrastructure.Modules.ExternalDatabases.Security;
@@ -26,6 +28,7 @@ public static class ExternalDatabasesInfrastructureRegistration
         services.TryAddSingleton<IExternalDatabaseTester>(provider => provider.GetRequiredService<SqlClientExternalDatabaseConnector>());
         services.TryAddScoped<IExternalQuerySession, SqlClientExternalQuerySession>();
         services.TryAddScoped<IExternalDataSession, SqlClientExternalDataSession>();
+        services.Replace(ServiceDescriptor.Scoped<IExternalDataCache, ExternalDataCache>());
         services.TryAddScoped<IExternalDatabaseRepository, ExternalDatabaseRepository>();
         services.TryAddScoped<IExternalDatabaseReader, ExternalDatabaseReader>();
         return services;

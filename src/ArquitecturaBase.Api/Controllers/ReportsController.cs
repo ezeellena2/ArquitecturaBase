@@ -46,6 +46,7 @@ public sealed class ReportsController(IReportService reports, IReportExportServi
             Sort = request.Sort,
             Page = request.Page ?? PagedRequest.DefaultPage,
             PageSize = request.PageSize ?? PagedRequest.DefaultPageSize,
+            Refresh = request.Refresh ?? false,
         }, cancellationToken)).ToActionResult(this);
 
     // The key of a record can also name a person.

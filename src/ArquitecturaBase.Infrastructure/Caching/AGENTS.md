@@ -1,6 +1,6 @@
 # Caching: Redis compartido
 
-`RedisCache` es el único adaptador de datos cacheados; `RedisCacheKey`, scripts y opciones definen claves, leases y límites. `CachingRegistration` registra cliente, salud y métricas; `SystemSettingsCache` es el adaptador del área; un módulo tiene el suyo en su carpeta (ARCA: `Registry/ArcaRegistryCache`).
+`RedisCache` es el único adaptador de datos cacheados; `RedisCacheKey`, scripts y opciones definen claves, leases y límites. `CachingRegistration` registra cliente, salud y métricas; `SystemSettingsCache` es el adaptador del área; un módulo tiene el suyo en su carpeta (ARCA: `Registry/ArcaRegistryCache`; Bases externas: `Caching/ExternalDataCache`).
 
 ## Al modificar
 

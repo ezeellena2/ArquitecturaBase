@@ -116,13 +116,27 @@ internal sealed class SaleReader(IExternalDataReader external, IOptions<SalesOpt
 }
 ```
 
+Para que cambiar de solapa o de filtro no vuelva a leer, la fuente pide por `IExternalDataCache`, que guarda lo leído cinco minutos:
+
+```csharp
+var sales = await cache.ReadAsync<ISaleReader, DateTime, IReadOnlyList<SaleRow>>(options.Value.Connection, $"sales:{from:yyyyMMdd}:v1", from,
+    static (reader, from, ct) => reader.ListAsync(from, ct), query.Refresh, cancellationToken);
+```
+
+- El nombre lleva todo lo que cambia el resultado y termina en la versión de su forma: si cambia el tipo, sube. Si el lector depende de quién
+  mira, no se guarda así.
+- `query.Refresh` es «Actualizar». La hora del reporte es `sales.Value.ReadAtUtc`, la de la lectura.
+- Guardá lo que usan todas las solapas en una sola lectura. Lo que sólo se ve adentro de un registro se lee aparte, cuando `query.WithDetail`.
 - El código de la conexión es configuración de la instalación. Los valores van siempre como parámetros, nunca pegados al texto.
 - Un texto viaja como `nvarchar`. Si la columna es `varchar`, como en muchos sistemas viejos, convertilo en la consulta
   (`CAST(@code AS varchar(10))`): si no, SQL Server puede recorrer la tabla entera en lugar de usar su índice.
 - **Muchos valores se unen como una tabla**, `FROM (VALUES (@c0), (@c1)) v (code) JOIN dbo.Sales s ON s.Code = v.code`, y no con `IN`. Si la
   columna no usa un índice, un `IN` compara cada fila con cada valor: con 500 valores y 250.000 filas tardó 4 segundos, y unida, 0,2. Entran
   hasta 2.100 parámetros por consulta.
-- Medí la consulta con una base inventada del tamaño de la real antes de usarla con la de la empresa.
+- **Una suma por fila va agrupada y unida** (`LEFT JOIN (SELECT Code, SUM(Amount) … GROUP BY Code)`), no como subconsulta. Si la tabla no tiene
+  índice por ese dato, sumale `OPTION (HASH JOIN)`: sin eso, una lectura de 188 filas demoraba 1,9 segundos en vez de menos de 0,1.
+- Medí la consulta con una base inventada del tamaño de la real antes de usarla con la de la empresa, y con los valores como parámetros: con
+  los valores escritos, SQL Server puede elegir otro camino y no mostrar la demora.
 - El lector trae los datos como están allá. Las cuentas y las reglas van aparte, en funciones que se prueban sin base.
 - El error vuelve tal cual y la pantalla lo muestra. La fila se arma en el momento: el registro no sirve después.
 

@@ -82,6 +82,12 @@ Bases externas: el código de la conexión, la consulta con sus valores como par
 - **Entera o nada.** Si hay más filas que las admitidas, si demora más que el tiempo límite o si otro tiene tomada la tabla más de 2,5
   segundos, falla. Nunca se muestra una parte.
 - **Sólo una lectura.** La consulta tiene que ser un único `SELECT` que no guarde nada, y corre en una transacción que no se confirma.
+- **Un viaje por consulta.** Los límites, la transacción, la consulta y su cierre van en un solo envío: con el servidor detrás de un túnel,
+  cada ida y vuelta cuesta más que la mayoría de las consultas.
+- **Lo leído se puede guardar cinco minutos** con `IExternalDataCache`, para todos los que piden lo mismo: cambiar de solapa, filtro o
+  página no vuelve a leer, y «Actualizar» sí. Va a Redis comprimido y cifrado con las claves del módulo. Un error no se guarda. Pausar la
+  conexión, probarla o guardarla otra vez deja de usar lo guardado en el acto. Lo que comprimido pasa los 256 KiB no se guarda, y sin Redis
+  cada pedido lee la otra base. El permiso de quien mira se controla siempre antes, en cada pedido.
 - **Una conexión por pedido.** Las consultas del mismo pedido van una detrás de otra por la misma conexión: con el servidor detrás de un
   túnel, abrirla cuesta más que casi cualquier consulta. Se cierra al terminar el pedido, y antes si una consulta falla o si la conexión
   se guardó o se probó de nuevo. Entre un pedido y otro no queda nada abierto. El estado y la prueba se miran antes de cada consulta.

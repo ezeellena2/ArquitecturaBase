@@ -20,6 +20,9 @@ public sealed record SearchReportRequest(IReadOnlyDictionary<string, IReadOnlyLi
 {
     public int Page { get; init; } = PagedRequest.DefaultPage;
     public int PageSize { get; init; } = PagedRequest.DefaultPageSize;
+
+    /// <summary>Reads the data again, even if they were kept a moment ago.</summary>
+    public bool Refresh { get; init; }
     public string? Tab { get; init; }
     public string? Search { get; init; }
     public string? Sort { get; init; }

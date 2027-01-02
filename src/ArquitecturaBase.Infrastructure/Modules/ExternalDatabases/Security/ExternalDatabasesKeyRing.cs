@@ -67,6 +67,54 @@ internal sealed class ExternalDatabasesKeyRing(IOptions<ExternalDatabasesSecretP
         }
     }
 
-    private byte[] AssociatedData(Guid id, string keyId) =>
-        Encoding.UTF8.GetBytes($"ArquitecturaBase.ExternalDatabases|1|{options.Value.InstallationId}|{keyId}|{id:D}");
+    /// <summary>What was read from another database, for the shared cache. It only opens with the same <paramref name="context"/>.</summary>
+    public ExternalDataEnvelope Seal(string context, ReadOnlySpan<byte> plain)
+    {
+        var settings = options.Value;
+        var key = Convert.FromBase64String(settings.Keys[settings.ActiveKeyId]);
+        try
+        {
+            var nonce = RandomNumberGenerator.GetBytes(12);
+            var tag = new byte[16];
+            var cipher = new byte[plain.Length];
+            using var aes = new AesGcm(key, tag.Length);
+            aes.Encrypt(nonce, plain, cipher, tag, AssociatedData("cache|" + context, settings.ActiveKeyId));
+            return new ExternalDataEnvelope(settings.ActiveKeyId, cipher, nonce, tag);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    /// <summary>Null when it was sealed with a key that is gone, for something else, or was changed.</summary>
+    public byte[]? Unseal(string context, ExternalDataEnvelope envelope)
+    {
+        if (!options.Value.Keys.TryGetValue(envelope.KeyId, out var encodedKey))
+        {
+            return null;
+        }
+
+        var key = Convert.FromBase64String(encodedKey);
+        var plain = new byte[envelope.Ciphertext.Length];
+        try
+        {
+            using var aes = new AesGcm(key, 16);
+            aes.Decrypt(envelope.Nonce, envelope.Ciphertext, envelope.Tag, plain, AssociatedData("cache|" + context, envelope.KeyId));
+            return plain;
+        }
+        catch (CryptographicException)
+        {
+            return null;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    private byte[] AssociatedData(Guid id, string keyId) => AssociatedData(id.ToString("D"), keyId);
+
+    private byte[] AssociatedData(string context, string keyId) =>
+        Encoding.UTF8.GetBytes($"ArquitecturaBase.ExternalDatabases|1|{options.Value.InstallationId}|{keyId}|{context}");
 }

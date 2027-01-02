@@ -25,6 +25,9 @@ public sealed record SearchReportHttpRequest : ReportFilterHttpRequest
 {
     public int? Page { get; init; }
     public int? PageSize { get; init; }
+
+    /// <summary>Reads the data again, even if they were kept a moment ago: «Actualizar».</summary>
+    public bool? Refresh { get; init; }
 }
 
 /// <summary>A record of the list, by the key of its row, with the filters the list has.</summary>
