@@ -31,10 +31,15 @@ Un manifiesto y una carpeta por empresa:
 |---|---|
 | `backend/Domain`, `Application`, `Infrastructure` y `Api` | `src/ArquitecturaBase.<Capa>/Modules/<Id>` |
 | `tests/Domain.UnitTests`, `Application.UnitTests`, `Api.IntegrationTests` y `ArchitectureTests` | `tests/ArquitecturaBase.<Proyecto>/Modules/<Id>` |
+| `frontend`, con sus pruebas, letras e imágenes | `src/modules/<Id>` del front |
 
-Sólo viajan `.cs` y `.resx`, y `.json` en las pruebas. Documentos, configuración, planillas y credenciales quedan afuera, y la
-herramienta los nombra. Las pantallas propias todavía no se arman ([AB-380](https://ezequielellena0003.atlassian.net/browse/AB-380)): un
-reporte usa la pantalla de la plantilla ([guía](../../docs/guides/agregar-un-reporte.md)).
+Sólo viajan `.cs` y `.resx`, `.json` en las pruebas, y en `frontend` el código, los estilos, las letras y las imágenes. Documentos,
+configuración, planillas y credenciales quedan afuera, y la herramienta los nombra.
+
+De las pantallas propias se arma una, la portada pública: `frontend/Landing.tsx`, que reemplaza a la de la plantilla en `/`. Cada instalación
+tiene una como máximo, y un módulo puede ser sólo eso. Las pantallas con permiso todavía no
+([AB-380](https://ezequielellena0003.atlassian.net/browse/AB-380)): un reporte usa la de la plantilla
+([guía](../../docs/guides/agregar-un-reporte.md)).
 
 [`sample/`](sample/) tiene dos empresas inventadas: un módulo con todo (ruta, permiso, reporte, textos, trabajo por reloj y aviso) y otro
 que es sólo un reporte. Son el ejemplo para empezar y el ensayo de la herramienta.
@@ -60,7 +65,7 @@ node harnesses/private-build/run.mjs --manifest <manifiesto> --start north
 | `--pin <corrida>` | Escribe en el manifiesto los commits que probó esa corrida de `deploy.yml` en `main`. Rechaza una que no terminó en verde. |
 | (ninguna) | Arma la copia con esos commits. Los tres tienen que estar guardados y los públicos, en `main`. |
 | `--draft` | Un borrador: usa el commit actual de los dos públicos y lo que hay en la carpeta privada, aunque falte guardarlo. Sirve para programar; el registro lo dice y no se publica. |
-| `--test` | Compila y corre las reglas de arquitectura, la paridad de textos, el aislamiento entre instalaciones y las pruebas de cada módulo. |
+| `--test` | Compila y corre las reglas de arquitectura, la paridad de textos, el aislamiento entre instalaciones y las pruebas de cada módulo. Si alguno trae portada, también compila y prueba el front. |
 | `--start <instalación>` | Levanta Aspire y el SPA de la copia como esa instalación, con sus módulos prendidos y sus propios datos. Se apaga con `aspire stop`. |
 | `--output <carpeta>` | Dónde va la copia. Si no se dice, en la carpeta temporal del sistema. Nunca adentro de un repositorio. |
 

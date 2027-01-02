@@ -28,13 +28,14 @@ levanta, en la [herramienta](../../harnesses/private-build/README.md).
    | Errores | `<Entidad>Errors` en su Domain, con códigos que empiezan con el Id, y sus textos en `Resources/Errors.resx` y `Errors.en.resx` del módulo |
    | Trabajo por reloj o aviso | `IHangfireRecurringJob` y `AddNotification` o `AddDispatch`, como los demás módulos |
    | Rutas propias | Controllers en `Controllers/`, con `[HasPermission]` |
+   | Su portada pública | `frontend/Landing.tsx`, con export default: la pantalla entera, con el botón a `/login` y el selector de idioma ([reglas](../../../ArquitecturaBaseFront/src/modules/AGENTS.md)) |
 
 4. **Probalo como instalación**: cada prueba levanta la aplicación con `Installation:Id` y su módulo prendido. Las reglas de arquitectura y el
    aislamiento entre instalaciones ya las comprueba la plantilla sobre todo el paquete.
 
 Todavía no puede tener tablas, que se hacen con el primer módulo que guarde datos
-([CE-P3](../plans/2026-11-27-produccion-por-cliente.md#ce-p3--transacción-y-migraciones-por-módulo-privado-ab-379)), ni pantallas propias
-([AB-380](https://ezequielellena0003.atlassian.net/browse/AB-380)). Los dos módulos inventados de
+([CE-P3](../plans/2026-11-27-produccion-por-cliente.md#ce-p3--transacción-y-migraciones-por-módulo-privado-ab-379)), ni más pantallas propias
+que la portada ([AB-380](https://ezequielellena0003.atlassian.net/browse/AB-380)). Los dos módulos inventados de
 [`sample`](../../harnesses/private-build/sample/) son el ejemplo completo y el mínimo.
 
 ## Prenderlo en su instalación

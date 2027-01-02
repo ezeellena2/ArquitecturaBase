@@ -35,7 +35,7 @@ async function buildAndRun() {
   const copy = path.join(output, 'ArquitecturaBase');
   console.log(`private-build: ${options.draft ? 'draft' : 'approved revisions'} in ${output}`);
   for (const module of record.modules) {
-    console.log(`  ${module.id}: ${module.files.length} files, for ${module.installations.join(', ')}`);
+    console.log(`  ${module.id}: ${module.files.length + module.screens.length} files, for ${module.installations.join(', ')}`);
     if (module.leftOut.length) console.log(`    left out: ${module.leftOut.join(', ')}`);
   }
   if (options.test) await test(record, copy, path.join(output, '.private-build', 'record.json'));
@@ -56,10 +56,17 @@ async function test(record, copy, file) {
     const filters = [...common, ...own(name)];
     if (filters.length) steps.push(['test', '--no-build', '--project', project(name), '--', ...filters]);
   }
+  const commands = steps.map(args => ['dotnet', args, copy]);
+  // The compilation of the front also stops if a file of a module ends up out of its folder.
+  if (record.modules.some(module => module.screens.length)) {
+    const front = path.join(path.dirname(copy), 'ArquitecturaBaseFront');
+    commands.push(['npm', ['ci', '--no-audit', '--no-fund'], front], ['npm', ['run', 'build'], front],
+      ['npx', ['vitest', 'run', 'src/modules', 'src/test/architecture', 'src/layouts'], front]);
+  }
   const checks = [];
-  for (const args of steps) {
-    const started = Date.now(), code = await run('dotnet', args, copy);
-    checks.push({ command: `dotnet ${args.join(' ')}`, passed: code === 0, seconds: Math.round((Date.now() - started) / 1000) });
+  for (const [program, args, folder] of commands) {
+    const started = Date.now(), code = await run(program, args, folder);
+    checks.push({ command: `${program} ${args.join(' ')}`, passed: code === 0, seconds: Math.round((Date.now() - started) / 1000) });
     if (code !== 0) break;
   }
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), checks }, null, 2) + '\n');
@@ -79,7 +86,7 @@ async function start(record, copy, installation) {
 
 function run(program, args, cwd, env = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(program, args, { cwd, env: { ...process.env, ...env }, stdio: 'inherit' });
+    const child = spawn(program, args, { cwd, env: { ...process.env, ...env }, stdio: 'inherit', shell: process.platform === 'win32' && program.startsWith('np') });
     child.on('error', reject);
     child.on('close', resolve);
   });

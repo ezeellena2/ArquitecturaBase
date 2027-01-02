@@ -6,6 +6,7 @@ import { hash } from '../shared/core.mjs';
 
 const NAMES = { backend: 'ArquitecturaBase', frontend: 'ArquitecturaBaseFront' };
 const COMPOSITION = 'src/ArquitecturaBase.Api/Program.PrivateModules.Packaged.cs';
+const LANDINGS = 'src/modules/packaged.ts';
 const MIGRATIONS = 'src/ArquitecturaBase.Infrastructure/Persistence/Migrations';
 const RECORD = '.private-build';
 
@@ -16,6 +17,9 @@ const DESTINATIONS = Object.fromEntries([
   ...LAYERS.map(layer => [`backend/${layer}`, { project: `src/ArquitecturaBase.${layer}`, sources: ['.cs', '.resx'] }]),
   ...TESTS.map(project => [`tests/${project}`, { project: `tests/ArquitecturaBase.${project}`, sources: ['.cs', '.json'] }]),
 ]);
+
+// The screens go to the folder of the module in the front, with their images and fonts.
+const SCREENS = ['.ts', '.tsx', '.css', '.png', '.jpg', '.webp', '.svg', '.woff2'];
 
 const check = (condition, message) => { if (!condition) throw new Error(message); };
 
@@ -40,23 +44,31 @@ export function build({ manifestPath, output, repositories, draft = false, versi
     private: git(source, ['rev-parse', 'HEAD']).trim(),
   };
   const modules = manifest.modules.map(module => readModule(source, module, path.basename(manifestPath), draft));
+  checkLandings(modules);
 
   mkdirSync(path.join(target, RECORD), { recursive: true });
   const trees = Object.keys(NAMES).map(name => exportTree(repositories[name], revisions[name], target, name));
-  const copy = path.join(target, NAMES.backend);
-  for (const { id } of modules) check(!git(copy, ['ls-files', '--', `src/*/Modules/${id}/*`]), `The module ${id} is already in the template.`);
+  const copy = path.join(target, NAMES.backend), frontCopy = path.join(target, NAMES.frontend);
+  for (const { id } of modules) {
+    check(!git(copy, ['ls-files', '--', `src/*/Modules/${id}/*`]) && !git(frontCopy, ['ls-files', '--', `src/modules/${id}/*`]),
+      `The module ${id} is already in the template.`);
+  }
 
   const files = new Map(modules.flatMap(module => module.files.map(file => [file.path, file.content])));
   if (modules.length) files.set(COMPOSITION, Buffer.from(composition(modules)));
   placeFiles(copy, files);
+  const screens = new Map(modules.flatMap(module => module.screens.map(file => [file.path, file.content])));
+  if (screens.size) screens.set(LANDINGS, Buffer.from(landings(modules)));
+  placeFiles(frontCopy, screens);
 
   const migrations = readdirSync(path.join(copy, MIGRATIONS)).filter(name => /^\d{14}_\w+\.cs$/.test(name)).sort();
-  const listed = modules.map(({ id, installations, files: own, leftOut }) =>
-    ({ id, installations, files: own.map(file => ({ path: file.path, hash: hash(file.content) })), leftOut }));
+  const hashed = own => own.map(file => ({ path: file.path, hash: hash(file.content) }));
+  const listed = modules.map(({ id, installations, files: own, screens, leftOut }) =>
+    ({ id, installations, files: hashed(own), screens: hashed(screens), leftOut }));
   const record = {
     draft, revisions, versions: versions(copy), modules: listed,
     migrations: { count: migrations.length, last: migrations.at(-1)?.slice(0, -'.cs'.length) ?? null },
-    fingerprint: hash(JSON.stringify([trees, [...files].map(([name, content]) => [name, hash(content)]).sort()])),
+    fingerprint: hash(JSON.stringify([trees, [...files, ...screens].map(([name, content]) => [name, hash(content)]).sort()])),
   };
   writeFileSync(path.join(target, RECORD, 'record.json'), JSON.stringify(record, null, 2) + '\n');
   return record;
@@ -92,11 +104,11 @@ function revision(name, repository, base, draft) {
 }
 
 function readModule(source, { id, folder, installations }, manifestName, draft) {
-  const parts = [`${folder}/backend`, `${folder}/tests`];
+  const parts = [`${folder}/backend`, `${folder}/tests`, `${folder}/frontend`];
   check(draft || !git(source, ['status', '--porcelain', '--', manifestName, ...parts]),
     `The private repository has changes of ${id} without a commit. Commit them, or build a draft.`);
   const names = [...new Set(lines(git(source, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...parts])))].sort();
-  const files = [], leftOut = [];
+  const files = [], screens = [], leftOut = [];
   for (const name of names) {
     const absolute = path.join(source, name);
     if (!existsSync(absolute)) continue; // Deleted in a draft.
@@ -106,22 +118,50 @@ function readModule(source, { id, folder, installations }, manifestName, draft) 
     const destination = DESTINATIONS[`${area}/${layer}`], extension = path.extname(name);
     if (destination && rest.length && destination.sources.includes(extension)) {
       files.push({ path: `${destination.project}/Modules/${id}/${rest.join('/')}`, content: readFileSync(absolute) });
+    } else if (area === 'frontend' && SCREENS.includes(extension)) {
+      screens.push({ path: `src/modules/${id}/${relative.slice('frontend/'.length)}`, content: readFileSync(absolute) });
     } else {
       check(extension !== '.cs', `${relative} is not in a known layer: ${Object.keys(DESTINATIONS).join(', ')}.`);
       leftOut.push(relative);
     }
   }
   const layers = LAYERS.slice(1).filter(layer => files.some(file => file.path.startsWith(`src/ArquitecturaBase.${layer}/`)));
-  check(layers.length, `The module ${id} has no sources in backend/${LAYERS.slice(1).join(', backend/')}.`);
-  return { id, installations, layers, files: files.sort((a, b) => a.path < b.path ? -1 : 1), leftOut };
+  const hasLanding = screens.some(file => file.path === `src/modules/${id}/Landing.tsx`);
+  check(hasLanding || !screens.length, `The module ${id} has a frontend without Landing.tsx, the only screen that it can bring.`);
+  check(layers.length || hasLanding, `The module ${id} has no sources in backend/${LAYERS.slice(1).join(', backend/')} nor frontend/Landing.tsx.`);
+  const sorted = list => list.sort((a, b) => a.path < b.path ? -1 : 1);
+  return { id, installations, layers, hasLanding, files: sorted(files), screens: sorted(screens), leftOut };
+}
+
+/** An installation shows one landing: with two, which one would depend on the order. */
+function checkLandings(modules) {
+  const owners = new Map();
+  for (const { id, installations } of modules.filter(module => module.hasLanding)) {
+    for (const name of installations) {
+      check(!owners.has(name), `The installation ${name} has the landings of ${owners.get(name)} and ${id}.`);
+      owners.set(name, id);
+    }
+  }
+}
+
+/** The list of the front (src/modules/packaged.ts). Each landing is asked for only where it is shown. */
+function landings(modules) {
+  return `// The private build wrote this file from its manifest (ADR 0048).
+import { lazy, type ComponentType } from "react";
+
+export const privateLandings: Readonly<Record<string, ComponentType>> = {
+${modules.filter(module => module.hasLanding).map(({ id }) => `  ${id}: lazy(() => import("./${id}/Landing")),`).join('\n')}
+};
+`;
 }
 
 /** The other part of Program (src/ArquitecturaBase.Api/Program.PrivateModules.cs): explicit, nothing is discovered. */
 function composition(modules) {
   const usings = modules.flatMap(({ id, layers }) => layers.map(layer => `using ArquitecturaBase.${layer}.Modules.${id};`));
-  const added = modules.map(({ id, layers, installations }) => {
+  const added = modules.map(({ id, layers, installations, hasLanding }) => {
     const calls = layers.map(layer => `\n            .Add${id}${layer}(${layer === 'Infrastructure' ? 'configuration' : ''})`);
-    return `        modules.Add(new("${id}", [${installations.map(name => `"${name}"`).join(', ')}], (services, configuration) => services${calls.join('')}));`;
+    const register = calls.length ? `(services, configuration) => services${calls.join('')}` : '(_, _) => { }';
+    return `        modules.Add(new("${id}", [${installations.map(name => `"${name}"`).join(', ')}], ${register}${hasLanding ? ', HasLanding: true' : ''}));`;
   });
   return `// <auto-generated>The private build wrote this file from its manifest (ADR 0048).</auto-generated>
 ${['using ArquitecturaBase.Api.Hosting;', ...usings].sort().join('\n')}

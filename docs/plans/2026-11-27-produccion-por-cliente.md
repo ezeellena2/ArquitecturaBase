@@ -347,7 +347,7 @@ prender uno ajeno, o que el paquete no trae, corta el arranque.
 
 #### CE-P4a · Portada pública por instalación
 
-**Propuesta del 02/01/2027; falta la aprobación del titular.** Es el primer corte de CE-P4: una sola pantalla, `/` sin sesión. El menú y las
+**Aprobada por el titular el 02/01/2027.** Es el primer corte de CE-P4: una sola pantalla, `/` sin sesión. El menú y las
 pantallas con permiso siguen en CE-P4. Los diseños ya elegidos están en el repositorio privado, en `portada/` de cada empresa.
 
 **Cómo queda.** La portada es un componente de React del módulo privado. Reemplaza la pantalla entera, con su propio encabezado y pie, y su
@@ -356,7 +356,8 @@ botón va a `/login`, que no cambia. Una instalación sin portada propia sigue c
 - **Un paquete lleva las portadas de todas**, así que esconderla en el navegador no alcanza. Lo que compila cada módulo va a
   `/assets/modules/<Id>/` (código, estilos, letras, imágenes y textos) y el servidor responde 404 si ese módulo no está prendido. En el
   código común sólo quedan el Id opaco y los nombres de archivo.
-- **Quién la tiene** lo dice la presentación pública (`/api/settings/presentation`), con el Id de la portada o nada.
+- **Quién la tiene** lo dice la presentación pública (`/api/settings/presentation`): `installedFeatures` suma
+  `private-landing:<Id>`.
 - **Mientras llega la presentación** se ve la carga, no la genérica. Si la presentación o la portada no cargan, aparece la genérica, para
   que siempre se pueda ingresar.
 - **Idioma.** Cada portada trae sus textos en español e inglés y conserva el selector.
