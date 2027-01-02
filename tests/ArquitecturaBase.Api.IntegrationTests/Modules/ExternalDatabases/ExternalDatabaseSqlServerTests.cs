@@ -179,6 +179,7 @@ public sealed class ExternalDatabaseSqlServerTests
 
         await VerifyQuerySessionAsync(probe, reader, pinned, cancellationToken);
         await VerifyModuleReadAsync(probe, reader, pinned, setup.ConnectionString, cancellationToken);
+        await VerifyModuleConnectionAsync(probe, reader, pinned, owner, cancellationToken);
         foreach (var principal in writers)
         {
             var result = await probe.TestAsync(reader with { SqlUserName = principal }, pinned, ProbePassword, cancellationToken);
@@ -273,7 +274,7 @@ public sealed class ExternalDatabaseSqlServerTests
         ExternalDatabaseServerCertificate certificate, string ownerConnection, CancellationToken cancellationToken)
     {
         var snapshot = probe.Snapshot(target, certificate, ProbePassword);
-        var session = probe.CreateDataSession();
+        using var session = probe.CreateDataSession();
         async Task<Result<IReadOnlyList<T>>> ReadAsync<T>(string name, string sql, Func<IDataRecord, T> map, int maximumRows = 200,
             Dictionary<string, object>? parameters = null, ExternalDatabaseTestRow? connection = null) =>
             await session.ListAsync(connection ?? snapshot, new(name, sql, maximumRows) { Parameters = parameters ?? [] }, map, cancellationToken);
@@ -291,7 +292,7 @@ public sealed class ExternalDatabaseSqlServerTests
         Assert.Equal(ExternalDataErrors.TooManyRows, (await ReadAsync("probe.short", whole, record => record.GetString(0), maximumRows: 100)).Error);
 
         Assert.Equal(ExternalDataErrors.Unavailable, (await ReadAsync("probe.renamed", "SELECT Gone FROM dbo.ProbeTable", _ => 0)).Error);
-        var slow = snapshot with { Target = target with { CommandTimeoutSeconds = 3 } };
+        var slow = snapshot with { Target = target with { CommandTimeoutSeconds = 3 }, Revision = snapshot.Revision + 1 };
         Assert.Equal(ExternalDataErrors.Unavailable, (await ReadAsync("probe.slow",
             "SELECT MAX(CHECKSUM(a.name, b.name, c.name)) FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.all_columns c", _ => 0, connection: slow)).Error);
 
@@ -307,7 +308,7 @@ public sealed class ExternalDatabaseSqlServerTests
         }
         Assert.True((await ReadAsync("probe.free", whole, _ => 0)).IsSuccess);
 
-        var impostor = snapshot with { ServerCertificate = TestServerCertificates.Other() };
+        var impostor = snapshot with { ServerCertificate = TestServerCertificates.Other(), Revision = snapshot.Revision + 1 };
         Assert.Equal(ExternalDataErrors.NotReady, (await ReadAsync("probe.impostor", whole, _ => 0, connection: impostor)).Error);
 
         var logged = probe.Logs.GetSnapshot().Select(record => record.Message).ToArray();
@@ -317,6 +318,75 @@ public sealed class ExternalDatabaseSqlServerTests
         Assert.DoesNotContain(logged, message => message.Contains("SELECT", StringComparison.Ordinal) || message.Contains("ProbeTable", StringComparison.Ordinal)
             || message.Contains("Gone", StringComparison.Ordinal) || message.Contains("xxx", StringComparison.Ordinal));
         Assert.All(probe.Logs.GetSnapshot(), record => Assert.Null(record.Exception));
+    }
+
+    // The reads of one request share the connection: opening it costs more than most queries when the server is behind a tunnel.
+    private static async Task VerifyModuleConnectionAsync(ExternalDatabaseProbe probe, ExternalDatabaseTarget target,
+        ExternalDatabaseServerCertificate certificate, SqlConnection owner, CancellationToken cancellationToken)
+    {
+        var snapshot = probe.Snapshot(target, certificate, ProbePassword);
+        var session = probe.CreateDataSession();
+        async Task<Result<IReadOnlyList<int>>> ReadAsync(string sql, ExternalDatabaseTestRow connection, int maximumRows = 200) =>
+            await session.ListAsync(connection, new("probe.shared", sql, maximumRows), record => record.GetInt32(0), cancellationToken);
+        const string ids = "SELECT Id FROM dbo.ProbeTable";
+
+        Assert.Empty(await ReaderSessionsAsync(owner, 0, cancellationToken));
+        Assert.True((await ReadAsync(ids, snapshot)).IsSuccess);
+        var first = Assert.Single(await ReaderSessionsAsync(owner, 1, cancellationToken));
+        Assert.True((await ReadAsync("SELECT Value FROM dbo.ProbeTable", snapshot)).IsSuccess);
+        Assert.Equal(first, Assert.Single(await ReaderSessionsAsync(owner, 1, cancellationToken)));
+        // The limits of the session and a read that holds nothing open last from one query to the next.
+        Assert.Equal([2500], (await ReadAsync("SELECT @@LOCK_TIMEOUT", snapshot)).Value);
+        Assert.Equal([1], (await ReadAsync("SELECT @@TRANCOUNT", snapshot)).Value);
+
+        // What failed or was cut is not used again.
+        Assert.True((await ReadAsync("SELECT Gone FROM dbo.ProbeTable", snapshot)).IsFailure);
+        Assert.Empty(await ReaderSessionsAsync(owner, 0, cancellationToken));
+        Assert.Equal(ExternalDataErrors.TooManyRows, (await ReadAsync(ids, snapshot, maximumRows: 5)).Error);
+        Assert.Empty(await ReaderSessionsAsync(owner, 0, cancellationToken));
+
+        // A connection saved again, with another certificate, is verified again even if the previous one is still open.
+        Assert.True((await ReadAsync(ids, snapshot)).IsSuccess);
+        var second = Assert.Single(await ReaderSessionsAsync(owner, 1, cancellationToken));
+        Assert.NotEqual(first, second);
+        var saved = snapshot with { Revision = snapshot.Revision + 1 };
+        Assert.Equal(ExternalDataErrors.NotReady,
+            (await ReadAsync(ids, saved with { ServerCertificate = TestServerCertificates.Other() })).Error);
+        Assert.Empty(await ReaderSessionsAsync(owner, 0, cancellationToken));
+        Assert.True((await ReadAsync(ids, saved)).IsSuccess);
+
+        // The end of the request closes it.
+        session.Dispose();
+        Assert.Empty(await ReaderSessionsAsync(owner, 0, cancellationToken));
+    }
+
+    /// <summary>The open sessions of the reader. SQL Server takes an instant to notice a close, so it waits for the expected number.</summary>
+    private static async Task<IReadOnlyList<(short Id, DateTime Since)>> ReaderSessionsAsync(SqlConnection owner, int expected,
+        CancellationToken cancellationToken)
+    {
+        List<(short, DateTime)> sessions = [];
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            sessions.Clear();
+            await using (var command = new SqlCommand(
+                "SELECT session_id, login_time FROM sys.dm_exec_sessions WHERE login_name = N'stage3_reader';", owner))
+            await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+            {
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    sessions.Add((reader.GetInt16(0), reader.GetDateTime(1)));
+                }
+            }
+
+            if (sessions.Count == expected)
+            {
+                break;
+            }
+
+            await Task.Delay(100, cancellationToken);
+        }
+
+        return sessions;
     }
 
     private const string SqlServerConfiguration = """

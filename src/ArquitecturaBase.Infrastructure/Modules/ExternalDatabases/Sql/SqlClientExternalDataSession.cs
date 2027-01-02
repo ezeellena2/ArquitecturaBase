@@ -13,15 +13,20 @@ namespace ArquitecturaBase.Infrastructure.Modules.ExternalDatabases.Sql;
 /// <summary>
 /// The query of a module, whole or not at all. The logs name it and say how long it took and the number of the error of SQL Server:
 /// never its text, a row or the message of SqlClient, which may carry data.
+/// The queries of one scope, which run one after another, share the connection: behind a tunnel, opening it costs more than most of
+/// them. It closes with the scope, and before that if a query fails or if the connection was saved or tested again.
 /// </summary>
 internal sealed partial class SqlClientExternalDataSession(SqlClientExternalDatabaseConnector connector, TimeProvider clock,
-    ILogger<SqlClientExternalDataSession> logger) : IExternalDataSession
+    ILogger<SqlClientExternalDataSession> logger) : IExternalDataSession, IDisposable
 {
     // The number that SqlClient gives to its own timeout.
     private const int Timeout = -2;
 
     // A table that someone holds locked fails soon instead of waiting behind them, and in a deadlock this read is the one that gives way.
     private const string Limits = "SET LOCK_TIMEOUT 2500; SET DEADLOCK_PRIORITY LOW;";
+
+    private SqlConnection? database;
+    private (Guid Id, long Revision) openedFor;
 
     public async Task<Result<IReadOnlyList<T>>> ListAsync<T>(ExternalDatabaseTestRow connection, ExternalDataQuery query, Func<IDataRecord, T> map,
         CancellationToken cancellationToken)
@@ -33,25 +38,26 @@ internal sealed partial class SqlClientExternalDataSession(SqlClientExternalData
 
         var started = clock.GetTimestamp();
         int Elapsed() => (int)clock.GetElapsedTime(started).TotalMilliseconds;
+        var finished = false;
         try
         {
-            var opened = await connector.OpenAsync(connection, cancellationToken);
+            var opened = await OpenAsync(connection, cancellationToken);
             if (opened.IsFailure)
             {
                 LogNotOpened(query.Name, opened.Error.Code);
                 return opened.Error == ExternalDatabaseErrors.Unavailable ? ExternalDataErrors.Unavailable : ExternalDataErrors.NotReady;
             }
 
-            await using var database = opened.Value;
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(TimeSpan.FromSeconds(connection.Target.CommandTimeoutSeconds));
-            var rows = await ReadAsync(database, query, map, connection.Target.CommandTimeoutSeconds, deadline.Token);
+            var rows = await ReadAsync(opened.Value, query, map, connection.Target.CommandTimeoutSeconds, deadline.Token);
             if (rows is null)
             {
                 LogTooManyRows(query.Name, query.MaximumRows);
                 return ExternalDataErrors.TooManyRows;
             }
 
+            finished = true;
             var elapsed = Elapsed();
             LogRead(query.Name, rows.Count, elapsed);
             return rows;
@@ -66,6 +72,41 @@ internal sealed partial class SqlClientExternalDataSession(SqlClientExternalData
             LogFailed(query.Name, Timeout, Elapsed());
             return ExternalDataErrors.Unavailable;
         }
+        finally
+        {
+            if (!finished)
+            {
+                Dispose();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        database?.Dispose();
+        database = null;
+    }
+
+    private async Task<Result<SqlConnection>> OpenAsync(ExternalDatabaseTestRow connection, CancellationToken cancellationToken)
+    {
+        if (database is { State: ConnectionState.Open } && openedFor == (connection.Id, connection.Revision))
+        {
+            return database;
+        }
+
+        Dispose();
+        var opened = await connector.OpenAsync(connection, cancellationToken);
+        if (opened.IsFailure)
+        {
+            return opened;
+        }
+
+        (database, openedFor) = (opened.Value, (connection.Id, connection.Revision));
+        await using var limits = database.CreateCommand();
+        limits.CommandTimeout = connection.Target.CommandTimeoutSeconds;
+        limits.CommandText = Limits;
+        await limits.ExecuteNonQueryAsync(cancellationToken);
+        return database;
     }
 
     /// <summary>The rows, or null when there are more than the maximum.</summary>
@@ -74,11 +115,6 @@ internal sealed partial class SqlClientExternalDataSession(SqlClientExternalData
     {
         // The transaction is never confirmed.
         await using var transaction = (SqlTransaction)await database.BeginTransactionAsync(cancellationToken);
-        await using var limits = database.CreateCommand();
-        limits.Transaction = transaction;
-        limits.CommandText = Limits;
-        await limits.ExecuteNonQueryAsync(cancellationToken);
-
         await using var command = database.CreateCommand();
         command.Transaction = transaction;
         command.CommandTimeout = timeoutSeconds;

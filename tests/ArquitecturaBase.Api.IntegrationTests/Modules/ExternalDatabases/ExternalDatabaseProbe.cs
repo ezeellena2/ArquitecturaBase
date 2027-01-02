@@ -36,7 +36,7 @@ internal sealed class ExternalDatabaseProbe
 
     public FakeLogCollector Logs { get; } = new();
 
-    public IExternalDataSession CreateDataSession() =>
+    public SqlClientExternalDataSession CreateDataSession() =>
         new SqlClientExternalDataSession(connector, TimeProvider.System, new FakeLogger<SqlClientExternalDataSession>(Logs));
 
     public ExternalDatabaseTestRow Snapshot(ExternalDatabaseTarget target, ExternalDatabaseServerCertificate? serverCertificate,

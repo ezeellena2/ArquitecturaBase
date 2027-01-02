@@ -186,6 +186,12 @@ se le exige lo que al SQL de la IA: sólo que sea un único `SELECT` que no guar
 [reglas](../features/bases-externas.md#lecturas-de-un-módulo) y sus motivos están en la ficha. Se descartó que cada módulo tenga su cadena
 de conexión: repetiría la credencial y dejaría afuera la prueba de sólo lectura.
 
+**Enmienda (2027-01-02): las lecturas de un módulo comparten la conexión del pedido.** Cada consulta abría la suya, con el túnel, el
+certificado y el ingreso de nuevo: en una instalación real, una consulta de 6 filas demoraba 2,2 segundos y una pantalla hacía seis.
+Ahora el pedido abre una, con el mismo control del destino y del certificado, y la cierra al terminar, al fallar una consulta o si cambió
+la revisión de la conexión. Se descartó conservarla entre pedidos: sobreviviría a una contraseña cambiada, y dejaría algo abierto con la
+app en reposo. El diagnóstico y las consultas del asistente siguen abriendo la suya.
+
 **Enmienda (2026-12-21, AB-357): la red no se restringe.** El titular decidió no mudar las instalaciones a entornos de
 Container Apps con red propia, con la base externa de un cliente ya conectada. El enrutamiento del punto 5 queda acotado
 por el certificado (`Mandatory`, `Strict` o el fijo) y por la conexión sin sólo lectura ni recuperación de sesión: la

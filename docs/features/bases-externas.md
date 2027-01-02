@@ -82,6 +82,9 @@ Bases externas: el código de la conexión, la consulta con sus valores como par
 - **Entera o nada.** Si hay más filas que las admitidas, si demora más que el tiempo límite o si otro tiene tomada la tabla más de 2,5
   segundos, falla. Nunca se muestra una parte.
 - **Sólo una lectura.** La consulta tiene que ser un único `SELECT` que no guarde nada, y corre en una transacción que no se confirma.
+- **Una conexión por pedido.** Las consultas del mismo pedido van una detrás de otra por la misma conexión: con el servidor detrás de un
+  túnel, abrirla cuesta más que casi cualquier consulta. Se cierra al terminar el pedido, y antes si una consulta falla o si la conexión
+  se guardó o se probó de nuevo. Entre un pedido y otro no queda nada abierto. El estado y la prueba se miran antes de cada consulta.
 - **La prueba se renueva sola** al vencer y cuando la última falló porque el servidor no respondía. Una conexión que el servidor rechazó
   (contraseña, certificado o permisos) espera a quien administra: repetir una contraseña equivocada puede bloquear la cuenta de SQL Server.
 
