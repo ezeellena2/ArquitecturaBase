@@ -1274,8 +1274,12 @@ se registran para después. No hace falta completar el resto del plan para proba
     actuales en una copia temporal del arnés. Pasaron las cuatro sin repetir pedidos anteriores.
   - Quedan para seguimiento la respuesta doble en inglés y los controles de fechas, cantidades y
     datos confirmados. Esta muestra no califica un perfil ni acredita la configuración de cada empresa.
-- [ ] **Activar B (`c423f4798`).** Pedir autorización propia para subir y publicar B y exigir su corrida
-  en verde. Conservar A como único destino de vuelta.
+- [x] **Subir B (`c423f4798`) y preparar las publicaciones.** El 01/01/2027 el titular autorizó subir B
+  y publicarla en las dos instalaciones con la corrida en verde. Pasaron la corrida conjunta
+  `53216976752` con el front `22450151b` y el seguimiento `53220610584`. Se comprobaron la integridad
+  del paquete, el manifiesto y la imagen en el registro. Ambas publicaciones seleccionaron ese paquete.
+- [ ] **Activar B y comprobar las dos instalaciones.** Falta la aprobación de cada destino en GitHub.
+  Verificar salud, tráfico, imagen y retiro de la versión anterior. Volver sólo a A (`f0a077c99`).
 - [ ] **Prueba de uso por instalación.** Comprobar la conexión de IA, el agente, la vinculación y los permisos.
   Probar un formulario con datos ficticios y una pregunta habitual cuya respuesta se pueda contrastar.
   Para habilitar consultas con datos reales, verificar además la conexión de la base, la respuesta
