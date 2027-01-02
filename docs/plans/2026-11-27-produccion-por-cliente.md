@@ -345,6 +345,39 @@ prender uno ajeno, o que el paquete no trae, corta el arranque.
 - **Implementar.** Integrar rutas y navegación mediante el punto explícito del SPA. Separar paquetes, recursos e idiomas por identificador opaco. Servirlos con control del servidor antes de estáticos y fallback. Reutilizar diseño, sesión y región de la instalación.
 - **Verificar.** Probar dos instalaciones y una vacía con el mismo paquete. Verificar menú, permisos y rutas con Playwright y Vitest. Inspeccionar precargas, traducciones y errores para descartar filtraciones.
 
+#### CE-P4a · Portada pública por instalación
+
+**Propuesta del 02/01/2027; falta la aprobación del titular.** Es el primer corte de CE-P4: una sola pantalla, `/` sin sesión. El menú y las
+pantallas con permiso siguen en CE-P4. Los diseños ya elegidos están en el repositorio privado, en `portada/` de cada empresa.
+
+**Cómo queda.** La portada es un componente de React del módulo privado. Reemplaza la pantalla entera, con su propio encabezado y pie, y su
+botón va a `/login`, que no cambia. Una instalación sin portada propia sigue con la genérica.
+
+- **Un paquete lleva las portadas de todas**, así que esconderla en el navegador no alcanza. Lo que compila cada módulo va a
+  `/assets/modules/<Id>/` (código, estilos, letras, imágenes y textos) y el servidor responde 404 si ese módulo no está prendido. En el
+  código común sólo quedan el Id opaco y los nombres de archivo.
+- **Quién la tiene** lo dice la presentación pública (`/api/settings/presentation`), con el Id de la portada o nada.
+- **Mientras llega la presentación** se ve la carga, no la genérica. Si la presentación o la portada no cargan, aparece la genérica, para
+  que siempre se pueda ingresar.
+- **Idioma.** Cada portada trae sus textos en español e inglés y conserva el selector.
+- **Letras e imágenes** van adentro del paquete: la política de seguridad no deja pedir letras a otro sitio.
+- **Una portada por instalación.** El armado rechaza dos. Un módulo puede ser sólo una portada, sin código del back.
+
+Descartado: una página HTML suelta servida por el servidor. En `/` también vive el tablero de quien ya ingresó, y habría que decidir en dos
+lugares cuál de los dos se muestra.
+
+| Corte | Repositorio | Qué | Prueba inicial |
+|---|---|---|---|
+| 1 | Front | El pie de la portada genérica usa el nombre de la instalación en lugar de «Tu organización» | Con marca cargada, el pie dice su nombre |
+| 2 | Front | Registro de módulos privados, vacío en público; `/` elige portada propia, carga o genérica; archivos de cada módulo en su carpeta | Las tres situaciones y la falla de carga |
+| 3 | Back | Id de la portada en la presentación; 404 de `/assets/modules/<Id>/` ajeno o apagado, antes de los archivos estáticos | Dos instalaciones y una vacía con el mismo paquete |
+| 4 | Back, armado | `frontend/` de cada módulo viaja a la copia; módulo sólo con portada; `--test` corre también las pruebas del front; dos empresas inventadas con portada | Una portada ajena no aparece en el código común |
+| 5 | Privado | Una portada por empresa, cada una en su cambio, comparada con su diseño en 1440, 1280, 390 y 320 | Botón a `/login` y textos en los dos idiomas |
+| 6 | Publicación | Corrida verde de la base, `--pin`, paquete y publicación en cada instalación con aprobación | La portada propia se ve y la dirección de la ajena da 404 |
+
+Una instalación que recibe su primer módulo privado deja de publicarse desde el flujo público y pasa al privado. Necesita antes su archivo en
+`instalaciones/` y sus permisos en Azure, que se crean una vez con el sí del titular.
+
 #### CE-P5 · Promoción privada por huella y ensayo de recuperación (AB-381)
 
 - **Épica AB-1.** No espera a CE-P3, cerrada sin hacer, y a CE-P4 sólo si el módulo trae pantallas que no sean reportes. Antes de modificar producción, demostrar en ensayo la aprobación efectiva y el aislamiento del paquete.
