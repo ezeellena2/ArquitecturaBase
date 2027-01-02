@@ -1278,8 +1278,11 @@ se registran para después. No hace falta completar el resto del plan para proba
   y publicarla en las dos instalaciones con la corrida en verde. Pasaron la corrida conjunta
   `53216976752` con el front `22450151b` y el seguimiento `53220610584`. Se comprobaron la integridad
   del paquete, el manifiesto y la imagen en el registro. Ambas publicaciones seleccionaron ese paquete.
-- [ ] **Activar B y comprobar las dos instalaciones.** Falta la aprobación de cada destino en GitHub.
-  Verificar salud, tráfico, imagen y retiro de la versión anterior. Volver sólo a A (`f0a077c99`).
+- [x] **Activar B y comprobar las dos instalaciones.** El 02/01/2027 terminaron en verde las publicaciones
+  `53221112655` y `53221117501`, aprobadas por el titular. Las dos atienden con la misma imagen de B y el 100 %
+  del tráfico, sanas y con una réplica. A quedó inactiva, con cero réplicas. Respondieron bien la salud, la web,
+  la configuración de ingreso y el rechazo sin sesión. Se repitió el aviso conocido de `libgssapi`. Sin ingreso
+  manual ni preguntas al asistente todavía. Volver sólo a A (`f0a077c99`).
 - [ ] **Prueba de uso por instalación.** Comprobar la conexión de IA, el agente, la vinculación y los permisos.
   Probar un formulario con datos ficticios y una pregunta habitual cuya respuesta se pueda contrastar.
   Para habilitar consultas con datos reales, verificar además la conexión de la base, la respuesta
