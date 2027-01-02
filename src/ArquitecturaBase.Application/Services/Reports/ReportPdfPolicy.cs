@@ -39,7 +39,11 @@ internal sealed class ReportPdfPolicy(ISystemSettingsReader settings, IPrivateFi
             ReportColumnType.Text or ReportColumnType.State => ReportPdfColumnKind.Text,
             _ => ReportPdfColumnKind.Whole,
         }, info.Strong))], [.. reading.Records.Select(record => (IReadOnlyList<ReportPdfCell>)[.. columns.Select((column, index) =>
-            texts.Cell(record.Values[column], infos[index])).Select(cell => new ReportPdfCell(cell.Text ?? Nothing, cell.Tone))])]) { Note = reading.Note };
+            texts.Cell(record.Values[column], infos[index])).Select(cell => new ReportPdfCell(cell.Text ?? Nothing, cell.Tone))])])
+        {
+            Note = reading.Note,
+            Foot = texts.Foot(reading, columns) is { } foot ? [.. foot.Select(cell => new ReportPdfCell(cell.Text ?? ""))] : null,
+        };
     }
 
     private async Task<ReportPdfBrand> BrandAsync(CancellationToken cancellationToken)

@@ -166,6 +166,20 @@ public sealed class ReportServiceTests
         Assert.Equal(new ReportLegend("Vencido", "Al día"), found.Charts[1].Legend);
     }
 
+    [Theory]
+    [InlineData("es", "2.697.200", "354.000", "3.051.200")]
+    [InlineData("en", "2,697,200", "354,000", "3,051,200")]
+    public async Task The_row_of_totals_is_of_every_record_and_not_of_the_page(string culture, string cash, string checks, string total)
+    {
+        using var scope = new CultureScope(culture);
+
+        var boxes = (await Collections().Reports.SearchAsync(CollectionsReport.ReportKey, Search() with { Tab = "boxes", PageSize = 1 }, Ct)).Value;
+
+        Assert.Single(boxes.Page.Items);
+        Assert.Equal(["Total (4)", cash, checks, null, total], boxes.Foot!.Select(cell => cell.Text));
+        Assert.Null((await Collections().Reports.SearchAsync(CollectionsReport.ReportKey, Search(), Ct)).Value.Foot);
+    }
+
     [Fact]
     public async Task What_a_record_does_not_have_goes_with_the_words_of_its_column()
     {

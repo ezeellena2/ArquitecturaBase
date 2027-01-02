@@ -24,6 +24,11 @@ internal sealed class ReportTextPolicy(ReportQuery query)
         Text(value, column, exact ? column.ExactDecimals ?? column.Decimals : column.Decimals) is { } text ? new(text, value.Tone)
             : new(column.Without, column.Without is null ? ReportTone.Neutral : column.WithoutTone);
 
+    /// <summary>The row of totals of those columns: the first one says what it is, and the ones that add nothing up stay empty.</summary>
+    public IReadOnlyList<ReportCellResponse>? Foot(ReportReading reading, IReadOnlyList<int> columns) => reading.Foot is not { } foot ? null
+        : [.. columns.Select((column, index) => index == 0 ? new ReportCellResponse(ReportTexts.Total(reading.Records.Count, culture), ReportTone.Neutral)
+            : new(foot[column] is { } value ? Text(new(value), reading.Tab.Columns[column], reading.Tab.Columns[column].Decimals) : null, ReportTone.Neutral))];
+
     private string? Text(ReportValue value, ReportColumnInfo column, int decimals) => value.Raw switch
     {
         null or "" => null,

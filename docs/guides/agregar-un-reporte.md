@@ -156,6 +156,7 @@ var sales = await cache.ReadAsync<ISaleReader, DateTime, IReadOnlyList<SaleRow>>
 | `Empty` | Lo que dice la tabla sin nada: «No hay facturas a cobrar.» |
 | En una columna, `Without` | Lo que dice cuando falta el dato: «Sin dato» |
 | `ExactDecimals` | Los decimales en el registro abierto y en el Excel, cuando la tabla lleva menos |
+| `Added` | La columna se suma en el renglón del final, en la pantalla y en el PDF. Sólo para números, y no en la primera columna a la vista, que dice «Total» |
 | `OrderTexts` | Cómo se dicen sus dos órdenes: «lo más urgente primero» |
 | `Files` | Qué archivos ofrece. Sin decir nada, los dos |
 

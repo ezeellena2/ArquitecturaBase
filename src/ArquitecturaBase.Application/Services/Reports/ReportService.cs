@@ -53,7 +53,8 @@ internal sealed class ReportService(ReportAccessGuard access, ReportQueryPolicy 
             return new ReportSearchResponse(new PagedResult<ReportRowResponse>(rows, request.Page, request.PageSize, reading.Records.Count),
                 [.. reading.Totals.Select(total => texts.Total(total, reading.Tab))], [.. reading.Charts.Select(texts.Chart)],
                 [.. reading.Options.Select(options => new ReportFilterOptionsResponse(options.Filter, options.Options))], reading.Note,
-                [.. reading.Counts.Select(count => new ReportTabCountResponse(count.Key, count.Value))], texts.DataFrom(reading.ReadAtUtc));
+                [.. reading.Counts.Select(count => new ReportTabCountResponse(count.Key, count.Value))], texts.DataFrom(reading.ReadAtUtc),
+                texts.Foot(reading, [.. columns.Select(column => column.Index)]));
         }, cancellationToken));
 
     public Task<Result<ReportRecordResponse>> OpenAsync(string key, OpenReportRecordRequest request, CancellationToken cancellationToken) =>

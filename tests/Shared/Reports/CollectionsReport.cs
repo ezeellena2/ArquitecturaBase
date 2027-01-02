@@ -215,10 +215,10 @@ internal sealed class CollectionsReport(Ledger? ledger = null) : TabbedReportSou
             Columns =
             [
                 Text("branch", T(culture, "Sucursal", "Branch"), box => box.Branch),
-                Number("cash", T(culture, "Efectivo ($)", "Cash ($)"), box => box.Cash) with { ExactDecimals = 2 },
-                Number("checks", T(culture, "Cheques ($)", "Checks ($)"), box => box.Checks) with { ExactDecimals = 2 },
+                Number("cash", T(culture, "Efectivo ($)", "Cash ($)"), box => box.Cash) with { Added = true, ExactDecimals = 2 },
+                Number("checks", T(culture, "Cheques ($)", "Checks ($)"), box => box.Checks) with { Added = true, ExactDecimals = 2 },
                 Number("dollars", T(culture, "Dólares", "Dollars"), _ => null) with { Without = T(culture, "Sin dato", "No data") },
-                Number("total", T(culture, "Total sin dólares ($)", "Total without dollars ($)"), box => box.Cash + box.Checks) with { Strong = true, ExactDecimals = 2 },
+                Number("total", T(culture, "Total sin dólares ($)", "Total without dollars ($)"), box => box.Cash + box.Checks) with { Strong = true, Added = true, ExactDecimals = 2 },
             ],
             Filters = [ByBranch<Box>(culture, box => box.Branch), new("year", T(culture, "Año", "Year"), T(culture, "Todos los años", "Any year")) { Pinned = true }],
             Measures = [Sum("cash", T(culture, "Efectivo", "Cash"), box => box.Cash, Pesos), Sum("total", "Total", box => box.Cash + box.Checks, Pesos)],

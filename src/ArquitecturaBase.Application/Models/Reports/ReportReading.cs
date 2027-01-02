@@ -34,6 +34,9 @@ public sealed record ReportReading(ReportDescription Report, ReportTabDescriptio
     /// <summary>The fact under the table, when there is one.</summary>
     public string? Note { get; init; }
 
+    /// <summary>What each column adds up over every listed record, not only a page, and null in the ones that do not. Without any, there is no row of totals.</summary>
+    public IReadOnlyList<decimal?>? Foot { get; init; }
+
     /// <summary>How many records the tabs that say it list, by their id: each one with its own filters.</summary>
     public IReadOnlyDictionary<string, int> Counts { get; init; } = new Dictionary<string, int>();
 

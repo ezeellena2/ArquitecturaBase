@@ -24,10 +24,11 @@ public sealed record ReportDetailResponse(string One, string Many);
 
 /// <summary>
 /// What the screen of a tab shows. Everything comes written: the same texts go in the PDF. <paramref name="Counts"/> has how many records
-/// the tabs that say it have.
+/// the tabs that say it have and <paramref name="Foot"/>, a cell per column in sight with the total of every record, when some column adds up.
 /// </summary>
 public sealed record ReportSearchResponse(PagedResult<ReportRowResponse> Page, IReadOnlyList<ReportTotalResponse> Totals, IReadOnlyList<ReportChartResponse> Charts,
-    IReadOnlyList<ReportFilterOptionsResponse> Options, string? Note, IReadOnlyList<ReportTabCountResponse> Counts, string DataFrom);
+    IReadOnlyList<ReportFilterOptionsResponse> Options, string? Note, IReadOnlyList<ReportTabCountResponse> Counts, string DataFrom,
+    IReadOnlyList<ReportCellResponse>? Foot);
 
 public sealed record ReportTabCountResponse(string Tab, int Records);
 

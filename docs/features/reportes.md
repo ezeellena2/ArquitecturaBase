@@ -14,6 +14,7 @@ La base trae el motor y ningún reporte.
 - Los filtros funcionan como en los [listados](../specs/2026-12-22-filtrar-exportar-y-enviar-design.md#filtros-con-varias-opciones): adentro
   de uno alcanza con una opción y entre filtros se cumplen todos. La búsqueda no mira acentos ni mayúsculas.
 - **Los totales y los gráficos son de todo lo que cumple los filtros**, no de la página.
+- **Una tabla puede terminar con un renglón de totales**, «Total (23)», con la suma de las columnas que lo declaran. Suma todo lo que se lista, no la página, y sale igual en el PDF. El Excel lleva sólo filas.
 - Un gráfico de reparto tiene hasta ocho barras: las siete más grandes y «Otras 4 opciones» con el resto. Uno por mes muestra los
   últimos 36, también los que están en cero. Uno por mes de vencimiento muestra lo vencido, los doce meses que siguen hasta el último con
   algo, lo que vence después y lo que no tiene fecha.

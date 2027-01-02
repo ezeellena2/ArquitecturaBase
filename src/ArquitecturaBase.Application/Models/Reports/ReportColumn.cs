@@ -46,6 +46,9 @@ public record ReportColumnInfo(string Id, string Title, ReportColumnType Type)
     /// <summary>The datum people look for, in bold.</summary>
     public bool Strong { get; init; }
 
+    /// <summary>A number the row of totals under the table adds up. The first column in sight is never one: there goes «Total (23)».</summary>
+    public bool Added { get; init; }
+
     /// <summary>Out of the screen and of the PDF: it only goes in the Excel, with all the columns.</summary>
     public bool Hidden { get; init; }
 }

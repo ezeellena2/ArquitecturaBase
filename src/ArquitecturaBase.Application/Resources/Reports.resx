@@ -6,6 +6,7 @@
   <data name="DataFrom" xml:space="preserve"><value>Datos del {0}</value></data>
   <data name="ReadAt" xml:space="preserve"><value>Datos del</value></data>
   <data name="Page" xml:space="preserve"><value>Página {0} de {1}</value></data>
+  <data name="Total" xml:space="preserve"><value>Total ({0})</value></data>
   <data name="OtherOptions" xml:space="preserve"><value>Otras {0} opciones</value></data>
   <data name="More" xml:space="preserve"><value>y {0} más</value></data>
 </root>

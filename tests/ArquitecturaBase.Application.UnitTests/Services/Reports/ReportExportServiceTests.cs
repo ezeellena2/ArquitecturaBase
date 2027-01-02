@@ -245,6 +245,19 @@ public sealed class ReportExportServiceTests
     }
 
     [Fact]
+    public async Task The_row_of_totals_goes_in_the_pdf_apart_from_the_records()
+    {
+        using var scope = new CultureScope("es");
+        var fixture = new ReportFixture(source: new CollectionsReport());
+
+        await fixture.Exports.ExportAsync(CollectionsReport.ReportKey, Pdf() with { Tab = "boxes" }, Ct);
+
+        var table = fixture.Renderer.Report!.Table!;
+        Assert.Equal(4, table.Rows.Count);
+        Assert.Equal(["Total (4)", "2.697.200", "354.000", "", "3.051.200"], table.Foot!.Select(cell => cell.Text));
+    }
+
+    [Fact]
     public async Task The_filters_of_a_tab_narrow_its_file_and_the_others_do_not_go_in_it()
     {
         using var scope = new CultureScope("es");

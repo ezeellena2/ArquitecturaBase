@@ -29,7 +29,7 @@ internal sealed record ReportPdfSheet(float Width, float Height, float Margin, f
         var standing = new ReportPdfSheet(ShortSide, LongSide, 42, []);
         if (table is null) return standing;
         var lying = new ReportPdfSheet(LongSide, ShortSide, 36, []);
-        var needs = table.Columns.Select((column, index) => Need.Of(column, table.Rows.Select(row => row[index].Text), measure)).ToArray();
+        var needs = table.Columns.Select((column, index) => Need.Of(column, table.Rows.Select(row => row[index].Text), table.Foot?[index].Text ?? "", measure)).ToArray();
         var easy = needs.Sum(need => need.Easy);
         if (easy <= standing.Usable) return standing with { Columns = Share(needs, standing.Usable) };
         if (easy <= lying.Usable || needs.Sum(need => need.Least) <= lying.Usable) return lying with { Columns = Share(needs, lying.Usable) };
@@ -62,10 +62,10 @@ internal sealed record ReportPdfSheet(float Width, float Height, float Margin, f
     {
         private const float Sides = Padding * 2;
 
-        public static Need Of(ReportPdfColumn column, IEnumerable<string> values, Func<string, bool, float> measure)
+        public static Need Of(ReportPdfColumn column, IEnumerable<string> values, string total, Func<string, bool, float> measure)
         {
             var texts = values.Distinct(StringComparer.Ordinal).ToArray();
-            var widest = texts.Select(text => measure(text, column.Strong)).DefaultIfEmpty().Max();
+            var widest = texts.Select(text => measure(text, column.Strong)).Append(measure(total, true)).Max();
             var title = Words(column.Title).Max(word => measure(word, true));
             var least = Math.Max(title, column.Kind != ReportPdfColumnKind.Text ? widest
                 : texts.SelectMany(Words).Distinct(StringComparer.Ordinal).Select(word => Math.Min(LongWord, measure(word, column.Strong))).DefaultIfEmpty().Max());

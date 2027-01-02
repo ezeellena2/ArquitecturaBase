@@ -234,6 +234,29 @@ public sealed class TabbedReportSourceTests
     }
 
     [Fact]
+    public async Task The_row_of_totals_adds_up_every_listed_record_in_the_columns_that_say_it()
+    {
+        var every = await Read(Query("boxes"));
+        var some = await Read(Query("boxes") with { Filters = Filters(("branch", ["centro", "norte"])) });
+
+        // What nobody says, as the dollars, is not added up as a zero.
+        Assert.Equal([null, 2_697_200m, 354_000, null, 3_051_200], every.Foot!);
+        Assert.Equal([null, 1_787_200m, 354_000, null, 2_141_200], some.Foot!);
+        Assert.Null((await Read(Query())).Foot);
+        Assert.Null((await Read(Query("boxes") with { Filters = Filters(("branch", ["none"])) })).Foot);
+    }
+
+    [Theory]
+    [InlineData(true, "The column 'customer' is not a number and cannot be added up.")]
+    [InlineData(false, "The column 'pending' is the first one in sight, where the row of totals says what it is.")]
+    public void A_sheet_that_adds_up_what_it_cannot_fails_when_it_is_described(bool text, string expected)
+    {
+        var failure = Assert.Throws<InvalidOperationException>(() => new WrongFoot(text).Describe("es"));
+
+        Assert.Equal(expected, failure.Message);
+    }
+
+    [Fact]
     public async Task A_record_says_how_it_is_called_when_it_is_not_what_it_is_and_its_first_datum()
     {
         Assert.Null((await Read(Query())).Records[0].Name);
@@ -313,6 +336,15 @@ public sealed class TabbedReportSourceTests
             Filters = [new("state", "Estado", "Cualquiera")],
             Measures = [Sum("time", "Tiempo", row => row)],
             Totals = [new("Vencido", "time") { Choice = new("state", "overdue") }],
+        };
+    }
+
+    private sealed class WrongFoot(bool text) : Bare
+    {
+        protected override ReportDefinition<decimal> Define(string culture) => new()
+        {
+            Title = "Ventas", One = "venta", Many = "ventas", Key = row => row.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Columns = text ? [Code("number", "Número", _ => "1"), Text("customer", "Cliente", _ => "Demo") with { Added = true }] : [Number("pending", "A cobrar", row => row) with { Added = true }],
         };
     }
 

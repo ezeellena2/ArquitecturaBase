@@ -257,7 +257,7 @@ internal sealed class ReportPdfLayout
         // The header never stays alone at the foot of a sheet.
         Ensure(header + (table.Rows.Count == 0 ? 0 : Math.Min(RowHeight(CellsOf(table, 0, inside).Max(lines => lines.Length)), Floor - Ceiling - header)));
         var slice = StartSlice(table, titles, header);
-        for (var index = 0; index < table.Rows.Count; index++)
+        for (var index = 0; index < table.Rows.Count + (table.Foot is null ? 0 : 1); index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var cells = CellsOf(table, index, inside);
@@ -304,9 +304,16 @@ internal sealed class ReportPdfLayout
 
     private static float RowHeight(int lines) => RowRoom + lines * LineHeight;
 
-    private string[][] CellsOf(ReportPdfTable table, int row, float[] inside) => [.. table.Rows[row].Select((cell, column) =>
-        Measure(cell.Text, table.Columns[column].Strong) <= inside[column] + .1f && !cell.Text.Contains('\n', StringComparison.Ordinal) ? new[] { cell.Text }
-            : (table.Columns[column].Strong ? pieces.SmallStrong : pieces.Small).Lines(cell.Text, inside[column]))];
+    // The row of totals goes after the last record.
+    private static bool IsFoot(ReportPdfTable table, int row) => row == table.Rows.Count;
+    private static IReadOnlyList<ReportPdfCell> RowOf(ReportPdfTable table, int row) => IsFoot(table, row) ? table.Foot! : table.Rows[row];
+
+    private string[][] CellsOf(ReportPdfTable table, int row, float[] inside) => [.. RowOf(table, row).Select((cell, column) =>
+    {
+        var strong = table.Columns[column].Strong || IsFoot(table, row);
+        return Measure(cell.Text, strong) <= inside[column] + .1f && !cell.Text.Contains('\n', StringComparison.Ordinal) ? new[] { cell.Text }
+            : (strong ? pieces.SmallStrong : pieces.Small).Lines(cell.Text, inside[column]);
+    })];
 
     private Slice StartSlice(ReportPdfTable table, string[][] titles, float header)
     {
@@ -323,11 +330,11 @@ internal sealed class ReportPdfLayout
         canvas.ClipRect(SKRect.Create(Left, slice.Top, sheet.Usable, header));
         canvas.DrawRoundRect(Left, slice.Top, sheet.Usable, header + 6, 3, 3, pieces.Header);
         canvas.Restore();
-        PaintCells(canvas, table, titles, 0, titles.Max(lines => lines.Length), slice.Top, _ => pieces.HeaderInk, title: true);
+        PaintCells(canvas, table, titles, 0, titles.Max(lines => lines.Length), slice.Top, _ => pieces.HeaderInk, strong: true);
         foreach (var row in slice.Rows)
         {
             if (row.Top > slice.Top + header) canvas.DrawLine(Left, row.Top, Right, row.Top, pieces.Line);
-            PaintCells(canvas, table, row.Cells, row.From, row.Count, row.Top, column => pieces.Of(table.Rows[row.Index][column].Tone), title: false);
+            PaintCells(canvas, table, row.Cells, row.From, row.Count, row.Top, column => pieces.Of(RowOf(table, row.Index)[column].Tone), strong: IsFoot(table, row.Index));
         }
 
         var x = Left;
@@ -335,12 +342,12 @@ internal sealed class ReportPdfLayout
         canvas.DrawRoundRect(Left, slice.Top, sheet.Usable, slice.Bottom - slice.Top, 3, 3, pieces.Line);
     }
 
-    private void PaintCells(SKCanvas canvas, ReportPdfTable table, string[][] cells, int from, int count, float top, Func<int, SKPaint> paint, bool title)
+    private void PaintCells(SKCanvas canvas, ReportPdfTable table, string[][] cells, int from, int count, float top, Func<int, SKPaint> paint, bool strong)
     {
         var x = Left;
         for (var column = 0; column < cells.Length; column++)
         {
-            var letter = title || table.Columns[column].Strong ? pieces.SmallStrong : pieces.Small;
+            var letter = strong || table.Columns[column].Strong ? pieces.SmallStrong : pieces.Small;
             for (var line = 0; line < count && from + line < cells[column].Length; line++)
             {
                 var baseline = top + 10.6f + line * LineHeight;

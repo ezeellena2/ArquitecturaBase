@@ -19,6 +19,9 @@ internal static class ReportTexts
 
     public static string Page(int page, int pages, string culture) => DisplayNumbers.Format(culture, Get("Page", culture), page, pages);
 
+    /// <summary>What the row of totals is, with how many records it adds up: «Total (23)».</summary>
+    public static string Total(int count, string culture) => DisplayNumbers.Format(culture, Get("Total", culture), count);
+
     /// <summary>What a chart leaves out: «Otras 4 opciones».</summary>
     public static string OtherOptions(int count, string culture) => DisplayNumbers.Format(culture, Get("OtherOptions", culture), count);
 

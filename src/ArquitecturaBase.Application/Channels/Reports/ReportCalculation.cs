@@ -36,6 +36,11 @@ internal sealed class ReportCalculation<TRow>(ReportDefinition<TRow> definition,
             if (Filter(definition, choice.Filter).Options is not null) NameOf(definition, choice.Filter, choice.Option);
         }
 
+        if (definition.Columns.FirstOrDefault(column => column.Added && column.Type != ReportColumnType.Number) is { } other)
+            throw new InvalidOperationException($"The column '{other.Id}' is not a number and cannot be added up.");
+        if (definition.Columns.First(column => !column.Hidden) is { Added: true } first)
+            throw new InvalidOperationException($"The column '{first.Id}' is the first one in sight, where the row of totals says what it is.");
+
         return new(id, name, definition.Title, definition.One, definition.Many, definition.Columns, definition.Search?.Label, definition.Filters, definition.Sort,
             definition.Totals.Count, [.. definition.Charts.Select(chart => Describe(definition, chart))],
             definition.Detail is { } detail ? new(detail.One, detail.Many, detail.Columns) : null, definition.Files, definition.Empty);
@@ -86,7 +91,7 @@ internal sealed class ReportCalculation<TRow>(ReportDefinition<TRow> definition,
             [.. Applied(given, options)],
             [.. definition.Totals.Select(total => Total(total, Around(total.Choice?.Filter)))],
             [.. definition.Charts.Zip(tab.Charts, (chart, info) => Chart(chart, info, Around(chart.Filter), options))],
-            [.. options.Select(filter => new ReportFilterOptions(filter.Key, filter.Value))]) { Note = definition.Note?.Invoke(matching) };
+            [.. options.Select(filter => new ReportFilterOptions(filter.Key, filter.Value))]) { Note = definition.Note?.Invoke(matching), Foot = Foot(ordered) };
 
         // On the screen, what filters by touching it is not narrowed by its own filter: the others stay in sight to go to them.
         List<TRow> Around(string? filter) =>
@@ -174,6 +179,9 @@ internal sealed class ReportCalculation<TRow>(ReportDefinition<TRow> definition,
         var counted = where is null ? rows : rows.FindAll(row => where(row));
         return new(total.Title, measure.Over(counted), measure.Unit, counted.Count, total.Choice, total.Detail?.Invoke(rows));
     }
+
+    private IReadOnlyList<decimal?>? Foot(List<TRow> listed) => listed.Count == 0 || !definition.Columns.Any(column => column.Added) ? null
+        : [.. definition.Columns.Select(column => column.Added ? listed.Sum(row => column.Value(row).Raw as decimal? ?? 0) : (decimal?)null)];
 
     private Func<TRow, bool> Has(string filter, string option)
     {

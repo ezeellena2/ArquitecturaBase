@@ -49,6 +49,9 @@ public sealed record ReportPdfBar(string Label, double Size, string Value, strin
 
 public sealed record ReportPdfTable(IReadOnlyList<ReportPdfColumn> Columns, IReadOnlyList<IReadOnlyList<ReportPdfCell>> Rows)
 {
+    /// <summary>The row of totals, in bold, which closes the table. Without it there is none.</summary>
+    public IReadOnlyList<ReportPdfCell>? Foot { get; init; }
+
     /// <summary>The fact under it.</summary>
     public string? Note { get; init; }
 

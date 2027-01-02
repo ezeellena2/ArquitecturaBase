@@ -58,6 +58,21 @@ public sealed class ReportPdfRendererTests
         Assert.All(pages, (page, index) => Assert.Contains($"Página {index + 1} de {pages.Length}", TextOf(page), StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(83)]
+    [InlineData(400)]
+    public void The_row_of_totals_closes_the_table_once_and_its_numbers_do_not_split(int rows)
+    {
+        var report = ReportPdfSample.Of(rows);
+        var foot = report.Table!.Columns.Select((column, index) => new ReportPdfCell(index == 0 ? "Total" : column.Kind == ReportPdfColumnKind.Number ? "888.888.888.888,88" : "")).ToArray();
+        using var pdf = Open(report with { Table = report.Table with { Foot = foot } });
+
+        var words = pdf.GetPages().SelectMany(WordsOf).ToArray();
+        Assert.Equal(report.Table.Columns.Count(column => column.Kind == ReportPdfColumnKind.Number), words.Count(word => word == "888.888.888.888,88"));
+        Assert.True(Array.IndexOf(words, "888.888.888.888,88") > Array.LastIndexOf(words, ReportPdfSample.NumberOf(rows)));
+    }
+
     [Fact]
     public void The_sheet_stands_while_its_columns_fit_lies_down_when_they_do_not_and_grows_when_lying_is_not_enough()
     {
