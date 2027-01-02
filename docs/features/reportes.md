@@ -9,7 +9,7 @@ La base trae el motor y ningún reporte.
 - Cada reporte tiene **dos permisos: ver y exportar**. Exportar sin ver no abre nada. A quien sólo puede ver no le aparece «Exportar», y
   el servidor responde 403 si lo pide igual.
 - La pantalla es `/reportes/<clave>`, con lo que dice su ficha y nada más. Un reporte que no está instalado da 404.
-- Arriba dice **de cuándo son los datos**, y «Actualizar» los vuelve a leer.
+- «Actualizar» vuelve a leer los datos. La pantalla no dice de cuándo son (02/01/2027); el Excel y el PDF, sí.
 - Los filtros funcionan como en los [listados](../specs/2026-12-22-filtrar-exportar-y-enviar-design.md#filtros-con-varias-opciones): adentro
   de uno alcanza con una opción y entre filtros se cumplen todos. La búsqueda no mira acentos ni mayúsculas.
 - **Los totales y los gráficos son de todo lo que cumple los filtros**, no de la página.
